@@ -51,10 +51,14 @@ func (e *Executor) CompareAndSwapRef(ctx context.Context, id domain.RepositoryID
 	oldSHA, newSHA := strings.ToLower(update.ExpectedSHA), strings.ToLower(update.NewSHA)
 	switch {
 	case isPreviewRef(ref) || isProductionPreviewRef(ref):
-		if (oldSHA == "") == (newSHA == "") {
+		if update.SuccessRunID != "" || (oldSHA == "") == (newSHA == "") {
 			return fmt.Errorf("preview ref %q requires either creation or cleanup", ref)
 		}
 	case isFixedRef(ref) && newSHA != "":
+	case update.SuccessRunID != "":
+		if err := repo.checkSuccessUpdate(ctx, update); err != nil {
+			return err
+		}
 	case ref == repo.BaseRef && update.RequireFastForward && oldSHA != "" && newSHA != "":
 	default:
 		return fmt.Errorf("Git ref update is not allowed for %q", ref)

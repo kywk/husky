@@ -95,11 +95,12 @@ type branchRules struct {
 	base string
 	glob string
 	key  *regexp.Regexp
+	managed map[string]bool
 }
 
 func (r branchRules) matches(ref string) bool {
 	branch, ok := strings.CutPrefix(ref, branchPrefix)
-	if !ok || branch == r.base || gitlab.IsManagedBranch(ref) {
+	if !ok || branch == r.base || gitlab.IsManagedBranch(ref) || r.managed[ref] {
 		return false
 	}
 	match, _ := path.Match(r.glob, branch)
@@ -126,7 +127,11 @@ func (w *Worker) branchChanges(ctx context.Context, work store.GitLabSyncWork) (
 	if err != nil {
 		return nil, fmt.Errorf("invalid GitLab ticket key pattern: %w", err)
 	}
-	rules := branchRules{base: settings.BaseBranch, glob: settings.TicketBranchPattern, key: key}
+	managed, err := w.db.DeploymentSuccessRefs(ctx, work.Binding.Board.ID)
+	if err != nil {
+		return nil, err
+	}
+	rules := branchRules{base: settings.BaseBranch, glob: settings.TicketBranchPattern, key: key, managed: managed}
 	repo := work.Binding.Board.Repository.RepositoryID
 	if work.Event.Kind == provider.EventBranchPush {
 		if !rules.matches(work.Event.Ref) {

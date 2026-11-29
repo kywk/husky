@@ -69,6 +69,12 @@ func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch S
 		if err := updated.validate(); err != nil {
 			return err
 		}
+		if updated.BaseBranch != current.Settings.BaseBranch || updated.TicketBranchPattern != current.Settings.TicketBranchPattern ||
+			updated.ProductionEnvironment != current.Settings.ProductionEnvironment {
+			if err := validateCurrentSuccessBranches(ctx, tx, boardID, updated); err != nil {
+				return err
+			}
+		}
 		if updated.BaseBranch != current.Settings.BaseBranch || updated.ProductionEnvironment != current.Settings.ProductionEnvironment {
 			var locked bool
 			err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
