@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"husky/internal/gitlabsync"
+	"husky/internal/application"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -34,7 +34,7 @@ func run(ctx context.Context) error {
 	}
 	cancel()
 	worker := server.NewWorker()
-	if err := gitlabsync.RegisterWorker(worker, db, gitlabsync.NewClient(db, nil), nil); err != nil {
+	if err := application.RegisterJobs(worker, db); err != nil {
 		return err
 	}
 	log.Print("Husky worker ready")

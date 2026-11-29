@@ -9,3 +9,12 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 | 了解 API、worker、GitLab 與 PostgreSQL 的關係 | [架構圖](docs/architecture/overview.md)、[實作計畫](docs/tracking/implementation-plan.md) |
 | 串接前後端 | [API 契約與 JSON 範例](docs/api/README.md) |
 | 參與開發 | [專案協作規範](AGENTS.md)、[分工計畫](docs/tracking/tasks.md) |
+
+## 本機開發
+
+後端需要 Go 1.25 以上、Git 與 PostgreSQL。前端使用 Node.js 22.12 以上及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](lab/README.md) 啟動服務。Husky API 與 worker 使用同一份資料庫，各自啟動時會套用 migration。
+
+1. 在開發用終端設定 `HUSKY_DATABASE_URL`、`HUSKY_DEV_ADMIN_ENABLED=true` 與 `HUSKY_DEV_ADMIN_TOKEN`。管理員 token 使用自行產生的隨機值。將各看板指定的 GitLab API／Git 寫入憑證、webhook 驗證值設為環境變數，建立看板時填入對應的 `env:NAME`。
+2. 使用相同設定，分別執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。API 預設監聽 `127.0.0.1:8080`，可由 `GET /healthz` 確認資料庫連線。
+3. 在 `web/` 執行 `npm ci`，再執行 `HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev`。開啟終端顯示的本機網址，以開發管理員 token 登入。
+4. 建立 workspace、綁定 GitLab project 並設定 webhook。每個 repo 的 Runner 驗證 token 以 `HUSKY_RUNNER_TOKEN_REFS` 對應。此變數為 JSON 物件，例如 `{"平台實例UUID/123":"env:PAYMENT_RUNNER_TOKEN"}`。將對應值注入 API，並於該 repo 的 CI 以 `HUSKY_RUNNER_TOKEN` 提供相同值。更新啟動環境後重新啟動 API。

@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"husky/internal/gitlabsync"
+	"husky/internal/application"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -52,7 +52,9 @@ func run(ctx context.Context) error {
 		return err
 	}
 	cancel()
-	gitlabsync.RegisterRoutes(srv, db, gitlabsync.NewClient(db, nil))
+	if err := application.RegisterRoutes(srv, db); err != nil {
+		return err
+	}
 	log.Printf("Husky API listening at %s", address)
 	return server.ListenAndServe(ctx, address, srv)
 }

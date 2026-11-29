@@ -1,0 +1,43 @@
+package application
+
+import (
+	"os"
+
+	"husky/internal/board"
+	"husky/internal/gitlab"
+	"husky/internal/gitlabsync"
+	"husky/internal/orchestration"
+	"husky/internal/release"
+	"husky/internal/server"
+	"husky/internal/store"
+)
+
+func RegisterRoutes(srv *server.Server, db *store.Store) error {
+	runs := orchestration.NewStore(db.Pool())
+	client := gitlabsync.NewClient(db, nil)
+	gitlabsync.RegisterRoutes(srv, db, client)
+	board.Register(srv, db)
+	release.RegisterRoutes(srv, release.NewStore(db, runs))
+	source, err := orchestration.RunnerTokenRefs(os.Getenv("HUSKY_RUNNER_TOKEN_REFS"))
+	if err != nil {
+		return err
+	}
+	orchestration.RegisterRoutes(srv, runs, source)
+	return nil
+}
+
+func RegisterJobs(process *server.Worker, db *store.Store) error {
+	runs := orchestration.NewStore(db.Pool())
+	client := gitlabsync.NewClient(db, nil)
+	git := newGitExecutor(db, client)
+	ci := gitlab.NewCI(client, runs)
+	engine := orchestration.NewWorker(runs, client, git, ci, orchestration.WorkerOptions{})
+	if err := gitlabsync.RegisterWorker(process, db, client, runs.WakePipeline); err != nil {
+		return err
+	}
+	if err := orchestration.RegisterJobs(process, engine, 0); err != nil {
+		return err
+	}
+	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)
+	return process.RegisterJob("release", publisher.Run)
+}
