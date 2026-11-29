@@ -120,6 +120,9 @@ func (t Topology) environments() map[string]string {
 	return environments
 }
 
+// ValidateTopology checks a topology independently of any board or its assignments.
+func ValidateTopology(t Topology) error { return validateTopology(t) }
+
 func validateTopology(t Topology) error {
 	if len(t.Lines) == 0 || t.Targets == nil {
 		return invalid("lines must contain at least one line and targets must be an array")

@@ -45,10 +45,17 @@ CREATE TABLE board_deployment_template_applications (
         REFERENCES workspace_deployment_template_versions (workspace_id, template_id, version)
 );
 
-DROP TRIGGER invalidate_deployment_line_legacy_mapping ON boards;
-CREATE TRIGGER invalidate_deployment_line_legacy_mapping BEFORE UPDATE ON boards
-    FOR EACH ROW WHEN ((NEW.dev_environment, NEW.sit_environment, NEW.uat_environment, NEW.production_environment,
-                        NEW.base_branch, NEW.ticket_branch_pattern) IS DISTINCT FROM
-                       (OLD.dev_environment, OLD.sit_environment, OLD.uat_environment, OLD.production_environment,
-                        OLD.base_branch, OLD.ticket_branch_pattern))
-    EXECUTE FUNCTION invalidate_deployment_line_legacy_mapping();
+CREATE FUNCTION advance_deployment_line_branch_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.lines_revision := NEW.lines_revision + 1;
+    RETURN NEW;
+END
+$$;
+
+-- The existing legacy-mapping trigger already advances the revision when an environment changes.
+CREATE TRIGGER advance_deployment_line_branch_revision BEFORE UPDATE ON boards
+    FOR EACH ROW WHEN ((NEW.base_branch, NEW.ticket_branch_pattern) IS DISTINCT FROM
+                       (OLD.base_branch, OLD.ticket_branch_pattern)
+        AND (NEW.dev_environment, NEW.sit_environment, NEW.uat_environment, NEW.production_environment)
+            IS NOT DISTINCT FROM (OLD.dev_environment, OLD.sit_environment, OLD.uat_environment, OLD.production_environment))
+    EXECUTE FUNCTION advance_deployment_line_branch_revision();

@@ -1,6 +1,7 @@
 export interface Workspace {
   id: string
   name: string
+  canManageDeploymentTemplates?: boolean
 }
 
 export interface Repository {
@@ -193,7 +194,8 @@ export interface ConnectBoard {
     credentialRef: string
     webhookSecretRef?: string
   }
-  settings: BoardSettings
+  settings?: BoardSettings
+  skipWorkspaceTemplate?: boolean
 }
 
 export interface TicketEntry {

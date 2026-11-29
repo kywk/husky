@@ -88,6 +88,9 @@ func (h handler) patch(w http.ResponseWriter, r *http.Request) {
 	respond(w, view, err)
 }
 
+// WriteConfigError preserves the deployment-line mutation error contract for composed operations.
+func WriteConfigError(w http.ResponseWriter, err error) { respond(w, View{}, err) }
+
 func respond(w http.ResponseWriter, view View, err error) {
 	var stale revisionConflict
 	switch {

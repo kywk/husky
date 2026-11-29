@@ -14,6 +14,14 @@ export const queries = {
     queryKey: ['workspace', workspaceId, 'boards'],
     queryFn: ({ signal }) => api.boards(workspaceId, signal),
   }),
+  templates: (workspaceId: string) => queryOptions({
+    queryKey: ['workspace', workspaceId, 'deployment-templates'],
+    queryFn: ({ signal }) => api.deploymentTemplates(workspaceId, signal),
+  }),
+  templateVersions: (workspaceId: string, templateId: string) => queryOptions({
+    queryKey: [...queries.templates(workspaceId).queryKey, templateId, 'versions'],
+    queryFn: ({ signal }) => api.deploymentTemplateVersions(workspaceId, templateId, signal),
+  }),
   board: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'board', boardId],
     queryFn: ({ signal }) => api.board(boardId, signal),
@@ -22,6 +30,15 @@ export const queries = {
   settings: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
     queryFn: ({ signal }) => api.boardSettings(boardId, signal),
+  }),
+  boardTemplate: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'deployment-template'],
+    queryFn: async ({ signal }) => {
+      const data = await api.boardTemplate(boardId, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的樣板套用資訊與目前看板不符。')
+      return data
+    },
+    enabled: Boolean(boardId),
   }),
   lines: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'lines'],
