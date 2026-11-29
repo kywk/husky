@@ -250,6 +250,15 @@ func finishSync(t *testing.T, ctx context.Context, db *store.Store, binding stor
 	if err != nil || work == nil {
 		t.Fatalf("claim branch sync: %+v, %v", work, err)
 	}
+	if work.Event.Kind == "" {
+		if err := db.SaveGitLabScanPage(ctx, work, provider.BranchPage{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.FinishGitLabScan(ctx, *work, store.GitLabScanVerification{}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
 	if err := db.FinishGitLabSync(ctx, *work, changes, nil); err != nil {
 		t.Fatal(err)
 	}

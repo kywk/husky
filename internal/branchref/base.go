@@ -19,6 +19,12 @@ func ValidateBaseBranch(branch string) error {
 	return nil
 }
 
+// IsManagedBranch reports whether a full ref belongs to a reserved branch namespace.
+func IsManagedBranch(ref string) bool {
+	name, ok := strings.CutPrefix(ref, Heads)
+	return ok && isManagedBranch(name)
+}
+
 func isManagedBranch(branch string) bool {
 	root, _, _ := strings.Cut(branch, "/")
 	return root == "husky" || root == "preview"

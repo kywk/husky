@@ -28,6 +28,8 @@
 
 使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。看板與工作區樣板的 `baseBranch` 都使用 Git 短分支名，例如 `release/main`，並避開 `husky` 與 `preview` 命名空間。`ticketBranchPattern` 使用比對短分支名的 glob，`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"UAT":"staging"}}`。
 
+更新 `ticketBranchPattern` 後，webhook 與巡檢依新規則建立卡片。既有活動卡片仍會更新 SHA，也會反映分支刪除或恢復。巡檢須讀完所有分頁並確認分支缺失，才會標記刪除。可從 `GET /api/v1/boards/{id}/sync` 查看同步錯誤與最近一次成功巡檢時間。
+
 升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.md)更新。
 
 需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。

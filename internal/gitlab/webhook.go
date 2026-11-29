@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"husky/internal/branchref"
 	"husky/internal/domain"
 	"husky/internal/provider"
 )
@@ -83,7 +84,7 @@ func (c *Client) VerifyAndParse(ctx context.Context, connectionID string, header
 		if headers.Get("X-Gitlab-Event") != "Push Hook" || !found || !validRefName(branch) {
 			return provider.Event{}, ErrWebhookInvalid
 		}
-		if IsManagedBranch(payload.Ref) {
+		if branchref.IsManagedBranch(payload.Ref) {
 			return provider.Event{}, ErrWebhookIgnored
 		}
 		event.Kind, event.Ref = provider.EventBranchPush, payload.Ref

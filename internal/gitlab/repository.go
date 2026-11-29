@@ -104,10 +104,6 @@ func (p project) lookupRef(ctx context.Context, ref string) (string, bool, error
 	return strings.ToLower(item.Commit.ID), true, nil
 }
 
-func IsManagedBranch(ref string) bool {
-	return strings.HasPrefix(ref, branchPrefix+"husky/") || strings.HasPrefix(ref, branchPrefix+"preview/")
-}
-
 func validRefName(name string) bool {
 	if name == "" || name == "@" || len(name) > 1024 || strings.HasSuffix(name, ".") || strings.Contains(name, "..") || strings.Contains(name, "@{") {
 		return false
