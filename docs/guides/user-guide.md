@@ -2,6 +2,32 @@
 
 本指南描述開發與驗收用的預定操作流程。首版採開發用系統總管理員身分，各服務分別管理自己的看板與部署紀錄。
 
+## 啟動開發環境與管理 API
+
+1. 準備 Go 1.25 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。
+2. 在 API 環境設定 `HUSKY_DEV_ADMIN_ENABLED=true` 與隨機產生的 `HUSKY_DEV_ADMIN_TOKEN`。API 預設監聽 `127.0.0.1:8080`，可透過 `HUSKY_API_ADDR` 設定。管理請求使用 `Authorization: Bearer <token>`。
+3. 在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
+4. 以 `POST /api/v1/workspaces` 傳入 `{"name":"Payments"}` 建立工作區，再使用回傳的 `id` 呼叫 `POST /api/v1/workspaces/{id}/boards`。`GET` 同一路徑可查看該工作區的可見看板。
+
+建立 GitLab 看板的請求範例
+
+```json
+{
+  "name": "Payments API",
+  "gitlab": {
+    "baseUrl": "https://gitlab.example",
+    "projectId": "123",
+    "projectPath": "team/payments-api",
+    "credentialRef": "env:PAYMENTS_GITLAB_TOKEN",
+    "webhookSecretRef": "env:PAYMENTS_GITLAB_HOOK_SECRET"
+  }
+}
+```
+
+`projectId` 使用 GitLab 的數字 project ID，以字串傳入。將兩個 `env:` 參照所指的值放在 API 與 worker 的程序環境。管理員可用 `GET /api/v1/boards/{id}/settings` 取得設定及 `connection.id`。接上 GitLab webhook 時，使用 `/api/v1/hooks/gitlab/{connection.id}`。
+
+使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。`baseBranch` 使用短分支名，例如 `release/main`；`ticketBranchPattern` 使用比對短分支名的 glob；`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"REG":"staging"}}`。
+
 ## 管理員接入 GitLab
 
 1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、QAS、REG 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
