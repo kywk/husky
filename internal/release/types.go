@@ -7,8 +7,6 @@ import (
 	"husky/internal/domain"
 )
 
-const production = domain.Environment("PROD")
-
 type Selection struct {
 	RunID      string `json:"runId"`
 	ArtifactID string `json:"artifactId"`
@@ -86,7 +84,6 @@ type problem struct {
 func (e *problem) Error() string { return e.Reason }
 
 var (
-	errNotFound         = errors.New("release or publish job not found")
 	errLeaseLost        = errors.New("publish job lease lost")
 	errCandidateChanged = &problem{"candidate_changed", "Release 內容已變更，請重新組版、部署 REG 並核准。"}
 	errMainChanged      = &problem{"main_changed", "基底分支已變更，請重新組版、部署 REG 並核准。"}

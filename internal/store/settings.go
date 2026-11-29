@@ -12,13 +12,14 @@ import (
 )
 
 type Settings struct {
-	BaseBranch          string             `json:"baseBranch"`
-	TicketBranchPattern string             `json:"ticketBranchPattern"`
-	TicketKeyPattern    string             `json:"ticketKeyPattern"`
-	ScanIntervalSeconds int                `json:"scanIntervalSeconds"`
-	DebounceSeconds     int                `json:"debounceSeconds"`
-	DebounceMaxSeconds  int                `json:"debounceMaxSeconds"`
-	Environments        EnvironmentTargets `json:"environments"`
+	BaseBranch            string             `json:"baseBranch"`
+	TicketBranchPattern   string             `json:"ticketBranchPattern"`
+	TicketKeyPattern      string             `json:"ticketKeyPattern"`
+	ScanIntervalSeconds   int                `json:"scanIntervalSeconds"`
+	DebounceSeconds       int                `json:"debounceSeconds"`
+	DebounceMaxSeconds    int                `json:"debounceMaxSeconds"`
+	Environments          EnvironmentTargets `json:"environments"`
+	ProductionEnvironment string             `json:"productionEnvironment"`
 }
 
 type EnvironmentTargets struct {
@@ -28,13 +29,14 @@ type EnvironmentTargets struct {
 }
 
 type SettingsPatch struct {
-	BaseBranch          *string `json:"baseBranch"`
-	TicketBranchPattern *string `json:"ticketBranchPattern"`
-	TicketKeyPattern    *string `json:"ticketKeyPattern"`
-	ScanIntervalSeconds *int    `json:"scanIntervalSeconds"`
-	DebounceSeconds     *int    `json:"debounceSeconds"`
-	DebounceMaxSeconds  *int    `json:"debounceMaxSeconds"`
-	Environments        struct {
+	BaseBranch            *string `json:"baseBranch"`
+	TicketBranchPattern   *string `json:"ticketBranchPattern"`
+	TicketKeyPattern      *string `json:"ticketKeyPattern"`
+	ScanIntervalSeconds   *int    `json:"scanIntervalSeconds"`
+	DebounceSeconds       *int    `json:"debounceSeconds"`
+	DebounceMaxSeconds    *int    `json:"debounceMaxSeconds"`
+	ProductionEnvironment *string `json:"productionEnvironment"`
+	Environments          struct {
 		DEV *string `json:"DEV"`
 		QAS *string `json:"QAS"`
 		REG *string `json:"REG"`
@@ -63,16 +65,30 @@ func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch S
 		if err != nil {
 			return notFound(err)
 		}
-		current.Settings = patch.apply(current.Settings)
-		if err := current.Settings.validate(); err != nil {
+		updated := patch.apply(current.Settings)
+		if err := updated.validate(); err != nil {
 			return err
 		}
+		if updated.BaseBranch != current.Settings.BaseBranch || updated.ProductionEnvironment != current.Settings.ProductionEnvironment {
+			var locked bool
+			err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
+				WHERE board_id=$1 AND phase IN ('applying_main','main_applied','deploying','archiving')
+				AND (candidate->>'baseRef' <> ('refs/heads/' || $2::text) OR candidate->>'productionEnvironment' <> $3))`,
+				boardID, updated.BaseBranch, updated.ProductionEnvironment).Scan(&locked)
+			if err != nil {
+				return err
+			}
+			if locked {
+				return ErrReleasePublishing
+			}
+		}
+		current.Settings = updated
 		args := append(current.Settings.values(), boardID)
 		_, err = tx.Exec(ctx, `UPDATE boards SET
 			base_branch = $1, ticket_branch_pattern = $2, ticket_key_pattern = $3,
 			scan_interval_seconds = $4, debounce_seconds = $5, debounce_max_seconds = $6,
-			dev_environment = $7, qas_environment = $8, reg_environment = $9
-			WHERE id = $10`, args...)
+			dev_environment = $7, qas_environment = $8, reg_environment = $9, production_environment = $10
+			WHERE id = $11`, args...)
 		binding = current
 		return err
 	})
@@ -89,6 +105,7 @@ func (patch SettingsPatch) apply(settings Settings) Settings {
 	settings.Environments.DEV = valueOr(settings.Environments.DEV, patch.Environments.DEV)
 	settings.Environments.QAS = valueOr(settings.Environments.QAS, patch.Environments.QAS)
 	settings.Environments.REG = valueOr(settings.Environments.REG, patch.Environments.REG)
+	settings.ProductionEnvironment = valueOr(settings.ProductionEnvironment, patch.ProductionEnvironment)
 	return settings
 }
 
@@ -125,6 +142,12 @@ func (settings Settings) validate() error {
 		if !nonblank(target) {
 			return fmt.Errorf("%w: environment targets must be nonempty", ErrInvalid)
 		}
+		if settings.ProductionEnvironment == target {
+			return fmt.Errorf("%w: productionEnvironment must have its own target", ErrInvalid)
+		}
+	}
+	if settings.ProductionEnvironment != "" && !nonblank(settings.ProductionEnvironment) {
+		return fmt.Errorf("%w: productionEnvironment must be an environment name or empty", ErrInvalid)
 	}
 	return nil
 }
@@ -133,7 +156,7 @@ func (settings Settings) values() []any {
 	return []any{
 		settings.BaseBranch, settings.TicketBranchPattern, settings.TicketKeyPattern,
 		settings.ScanIntervalSeconds, settings.DebounceSeconds, settings.DebounceMaxSeconds,
-		settings.Environments.DEV, settings.Environments.QAS, settings.Environments.REG,
+		settings.Environments.DEV, settings.Environments.QAS, settings.Environments.REG, settings.ProductionEnvironment,
 	}
 }
 

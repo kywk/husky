@@ -28,7 +28,10 @@ func NewClient(db *store.Store, httpClient *http.Client) *gitlab.Client {
 		environments := binding.Settings.Environments
 		return gitlab.Connection{
 			BaseURL: binding.Connection.BaseURL, AccessToken: token,
-			Environments: map[domain.Environment]string{domain.EnvDEV: environments.DEV, domain.EnvQAS: environments.QAS, domain.EnvREG: environments.REG},
+			Environments: map[domain.Environment]string{
+				domain.EnvDEV: environments.DEV, domain.EnvQAS: environments.QAS, domain.EnvREG: environments.REG,
+				domain.EnvPROD: binding.Settings.ProductionEnvironment,
+			},
 		}, nil
 	}
 	webhook := func(ctx context.Context, connectionID, projectID string) (gitlab.WebhookBinding, error) {

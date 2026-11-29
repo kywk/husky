@@ -28,6 +28,8 @@
 
 使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。`baseBranch` 使用短分支名，例如 `release/main`；`ticketBranchPattern` 使用比對短分支名的 glob；`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"REG":"staging"}}`。
 
+需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。
+
 ## 管理員接入 GitLab
 
 1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、QAS、REG 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
@@ -49,7 +51,8 @@
 1. 建立或選擇對應的 release 列表，將本批工單移入並排序。新列表使用同一服務內唯一的識別碼，例如 `20261219`。不同 release 共用該服務的一個 REG，依序部署。
 2. 測試前核對看板頂端的 REG 現行 release、組版編號、SHA 與產物。例如 A #3 是最近成功版本、B #4 正在部署時，等待 B 有明確結果，再開始 B 的 UAT。
 3. 對已驗證的 REG 現行候選登記 UAT 結果。正式發版應選取同一批次與候選，確認 main 基底與列表內容仍相符。若已變動，依新候選重新部署、驗證。
-4. 確認正式發版完成後，從封存列表查當時每張工單、順序、SHA、產物及 pipeline。日後 REG 換版或工單分支被刪除，仍能用封存紀錄追溯。
+4. 查看發版進度。若 main 已快轉、正式部署失敗，先核對 pipeline 並排除問題，再重送同一候選與產物以續作。若畫面要求重新驗證，等待新候選完成 REG 部署後重新核准。[發版 API](../api/releases.md)
+5. 正式發版完成後，從封存列表查當時每張工單、順序、SHA、產物及 pipeline。日後 REG 換版或工單分支被刪除，仍能用封存紀錄追溯。
 
 ## 查詢跨服務工單
 

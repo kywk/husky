@@ -133,6 +133,8 @@ func WriteError(w http.ResponseWriter, err error) {
 		status, response.Code = http.StatusNotFound, "not_found"
 	case errors.Is(err, store.ErrRepoRegistered):
 		status, response.Code = http.StatusConflict, "repository_already_registered"
+	case errors.Is(err, store.ErrReleasePublishing):
+		status, response.Code = http.StatusConflict, "release_publishing"
 	case errors.Is(err, store.ErrInvalid):
 		status, response.Code = http.StatusBadRequest, "invalid_request"
 		response.Message = strings.TrimPrefix(err.Error(), store.ErrInvalid.Error()+": ")
