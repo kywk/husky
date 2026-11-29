@@ -89,8 +89,8 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
 }) {
   const result = useQuery(queries.templateVersions(latest.workspaceId, latest.templateId))
   const [versionNumber, setVersionNumber] = useState<number>()
-  const history = [latest, ...(result.isSuccess ? result.data.filter(({ version }) => version < latest.version) : [])]
-  const selected = history.find(({ version }) => version === versionNumber) ?? latest
+  const history = isUnavailable(result.error) ? [] : (result.data ?? []).filter(({ version }) => version < latest.version)
+  const selected = versionNumber === undefined ? latest : history.find(({ version }) => version === versionNumber)
   const makeDefault = useMutation({
     mutationFn: (templateId: string | null) => api.setDefaultDeploymentTemplate(latest.workspaceId, templateId),
     onSuccess: refresh,
@@ -117,15 +117,16 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
           setVersionNumber(event.target.value === '' ? undefined : Number(event.target.value))
         }}>
           <option value="">v{latest.version}（最新版）</option>
-          {history.slice(1).map(({ version, name }) => <option key={version} value={version}>v{version} · {name}</option>)}
+          {history.map(({ version, name }) => <option key={version} value={version}>v{version} · {name}</option>)}
+          {versionNumber !== undefined && !selected ? <option value={versionNumber}>v{versionNumber}（暫時無法讀取）</option> : null}
         </select></label>
-        <p className="muted"><Time value={selected.createdAt} /> · {selected.createdBy}</p>
+        {selected ? <p className="muted"><Time value={selected.createdAt} /> · {selected.createdBy}</p> : null}
       </div>
       {result.isPending ? <Loading label="讀取舊版本…" /> : null}
       {result.isError ? <LoadError error={result.error} retry={() => void result.refetch()} /> : null}
-      <TemplatePreview version={selected} />
+      {selected ? <TemplatePreview version={selected} /> : null}
     </section>
-    <ApplyTemplate version={selected} />
+    {selected ? <ApplyTemplate version={selected} /> : null}
   </>
 }
 
