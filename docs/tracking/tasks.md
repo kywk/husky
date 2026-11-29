@@ -36,3 +36,5 @@ T01 至 T11 已完成實作、整合與驗收。各任務連結指向實作交�
 | DL5 | 3 | GitLab／Runner 實機與瀏覽器整合、使用指南、清理及合併 | 全部任務完成後執行 |
 | DL6 | 2 | Workspace 樣板版本、建立與套用、repo 覆寫與授權、workspace 管理 UI | 使用 DL1 拓撲模型與修訂契約，DL7 提供分支欄位 |
 | DL7 | 2 | repo 實體目標對應 Git 分支、驗證、執行快照與 CAS 更新，目標編輯 UI | 與 DL1、DL2、DL3、DL6 共用 target.successBranch 欄位 |
+
+各 wave 的整合結果與跨任務驗收記錄在[部署線整合紀錄](devlog/deployment-lines.md)。DL1 的儲存契約及 DL3 的執行契約分別見[看板部署線](../api/deployment-lines.md)與[部署執行](../api/deployment-line-runtime.md)。

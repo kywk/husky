@@ -37,7 +37,7 @@ python3 -B scripts/qa/dl5.py --instance qa --check
 合併部署線設定、執行引擎與 QA 後，從該版 checkout 將 `FINAL_SHA` 設為完整 40 碼整合提交，在該 SHA 執行一次實機驗收。腳本從該提交建置 API、worker 並取用 Runner fixtures。非同步驗收點預設等候 240 秒，可用 `--timeout` 調整。
 
 ```sh
-python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA"
+PLAYWRIGHT_CHROMIUM_CHANNEL=chrome python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA" --with-ui
 ```
 
 | 驗收 | 操作與預期結果 |
@@ -45,9 +45,15 @@ python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA"
 | DL-02、DL-03 | 建立正式與內測線，由真實 GitLab push webhook 將工單送入共用 local。一次指派到兩條線的 DEV，保留同一來源卡及兩筆指派。 |
 | DL-04 | 兩條線共用 `dl5/dev-shared`。比對 GitLab 的 pipeline 建立時間與前一個 job 完成時間，並核對共享目標的現行版本所屬線別。 |
 | DL-05 | 把相同候選派送至 `dl5/uat-public` 與 `dl5/uat-internal`。Runner 下載原始 job 的產物，逐位元組及 SHA-256 核對，內測刻意在核對後失敗。透過產品 API 單獨重試內測，正式 UAT 保持原部署操作，且重送 fanout 沿用既有 run。 |
-| 自訂成功分支 | `dl5/uat-internal` 首次失敗後，GitLab 查詢 `deploy/qa-canary` 回傳 404。重試成功後，該分支指向候選 SHA。 |
+| DL-09 自訂成功分支 | `dl5/uat-internal` 首次失敗後，GitLab 查詢 `deploy/qa-canary` 回傳 404。重試成功後，該分支指向候選 SHA。 |
 
 腳本會列出證據目錄，`evidence.jsonl` 保存 SHA、目標、pipeline、Runner job、操作 ID、產物摘要與驗收結果。`deployments/` 保存成功操作的假部署收據。完整情境會產生五筆 GitLab pipeline，結尾為 `scenario_passed`。憑證由 lab 的私有檔案、容器環境或測試專案的遮罩變數提供。
+
+雙 repo 樣板情境使用兩個專用 GitLab 專案與 Runner。兩個 repo 套用同一份 Staging 樣板，第二個 repo 覆寫環境與成功分支。腳本比對各自的 GitLab deployment、候選 SHA 與實際分支，並再次讀取兩個 repo 的設定。
+
+```sh
+python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA" --template-pair
+```
 
 結束時回收本次 API、worker、假部署容器、Runner 與回環網路。專用 GitLab project、Runner 註冊資料及 PostgreSQL schema 保留供追查。如需手動停止該次 Runner，使用證據中的 DL5 專案 ID。獨立實例的操作見 [lab 維運手冊](../../lab/README.md#dl5-獨立驗收路由)。
 
