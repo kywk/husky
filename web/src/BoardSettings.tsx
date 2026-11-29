@@ -1,0 +1,193 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, RotateCw } from 'lucide-react'
+import type { FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { api } from './api'
+import type { BoardSettings, BoardSummary, Environment } from './contracts'
+import { queries } from './queries'
+import { boardUrl, useBoard, useWorkspace, workspaceUrl } from './routes'
+import { LoadError, Loading, Notice } from './ui'
+
+const environments = ['DEV', 'QAS', 'REG'] as const
+
+const defaults: BoardSettings = {
+  baseBranch: 'main',
+  ticketBranchPattern: 'ticket/*',
+  ticketKeyPattern: '([A-Z][A-Z0-9]*-[0-9]+)',
+  environments: { DEV: 'DEV', QAS: 'QAS', REG: 'REG' },
+  scanIntervalSeconds: 300,
+  debounceSeconds: 10,
+  debounceMaxSeconds: 60,
+}
+
+const intervals = [
+  ['scanIntervalSeconds', '分支巡檢間隔（秒）'],
+  ['debounceSeconds', '異動收集間隔（秒）'],
+  ['debounceMaxSeconds', '最長收集時間（秒）'],
+] as const
+
+function field(data: FormData, name: string) {
+  return String(data.get(name) ?? '').trim()
+}
+
+function settingsFrom(data: FormData): BoardSettings {
+  return {
+    baseBranch: field(data, 'baseBranch'),
+    ticketBranchPattern: field(data, 'ticketBranchPattern'),
+    ticketKeyPattern: field(data, 'ticketKeyPattern'),
+    environments: {
+      DEV: field(data, 'DEV'),
+      QAS: field(data, 'QAS'),
+      REG: field(data, 'REG'),
+    },
+    scanIntervalSeconds: Number(field(data, 'scanIntervalSeconds')),
+    debounceSeconds: Number(field(data, 'debounceSeconds')),
+    debounceMaxSeconds: Number(field(data, 'debounceMaxSeconds')),
+  }
+}
+
+function SettingsFields({ settings = defaults, disabled }: { settings?: BoardSettings; disabled?: boolean }) {
+  return <>
+    <fieldset disabled={disabled}>
+      <legend>工單分支與排程</legend>
+      <div className="field-grid">
+        <label>基底分支<input name="baseBranch" required defaultValue={settings.baseBranch} /></label>
+        <label>分支比對規則<input name="ticketBranchPattern" required defaultValue={settings.ticketBranchPattern} /></label>
+        <label className="full-field">工單編號擷取規則<input name="ticketKeyPattern" required
+          defaultValue={settings.ticketKeyPattern} /></label>
+        {intervals.map(([key, label]) => <label key={key}>{label}
+          <input name={key} type="number" min={1} max={2147483647} step={1} required defaultValue={settings[key]} />
+        </label>)}
+      </div>
+    </fieldset>
+    <fieldset disabled={disabled}>
+      <legend>GitLab 環境映射</legend>
+      <div className="field-grid three">
+        {environments.map((env) => <label key={env}>{env}<input name={env} required
+          defaultValue={settings.environments[env]} /></label>)}
+      </div>
+    </fieldset>
+  </>
+}
+
+export function ConnectBoardPage() {
+  const { workspace } = useWorkspace()
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const connect = useMutation({
+    mutationFn: (data: FormData) => api.connectBoard(workspace.id, {
+      name: field(data, 'name'),
+      gitlab: {
+        baseUrl: field(data, 'baseUrl'),
+        projectId: field(data, 'projectId'),
+        projectPath: field(data, 'projectPath'),
+        credentialRef: field(data, 'credentialRef'),
+        webhookSecretRef: field(data, 'webhookSecretRef') || undefined,
+      },
+      settings: settingsFrom(data),
+    }),
+    onSuccess: (board) => {
+      if (board.workspaceId !== workspace.id) throw new Error('API 回應的看板與目前工作區不符。')
+      const queryKey = queries.boards(workspace.id).queryKey
+      client.setQueryData<BoardSummary[]>(queryKey, (current) => [
+        ...(current ?? []).filter(({ id }) => id !== board.id), board,
+      ])
+      navigate(boardUrl(workspace.id, board.id))
+      void client.invalidateQueries({ queryKey })
+    },
+  })
+
+  return <section className="page-stack" aria-labelledby="connect-title">
+    <Link className="inline-link back-link" to={workspaceUrl(workspace.id)}>
+      <ArrowLeft size={16} aria-hidden="true" />服務看板
+    </Link>
+    <header className="standalone-heading">
+      <h1 id="connect-title">接入 GitLab 服務</h1>
+      <p>將 GitLab 專案綁定至 {workspace.name} 的部署看板。</p>
+    </header>
+    <form className="surface form settings-form" onSubmit={(event) => {
+      event.preventDefault()
+      if (!connect.isPending) connect.mutate(new FormData(event.currentTarget))
+    }}>
+      <fieldset disabled={connect.isPending}>
+        <legend>專案連線</legend>
+        <div className="field-grid">
+          <label>看板名稱<input name="name" required /></label>
+          <label>GitLab 實例<input name="baseUrl" type="url" required placeholder="https://gitlab.example.com" /></label>
+          <label>GitLab Project ID<input name="projectId" required inputMode="numeric" pattern="[1-9][0-9]*" /></label>
+          <label>GitLab 專案路徑<input name="projectPath" placeholder="team/payments-api" /></label>
+          <label>憑證參照<input name="credentialRef" required autoComplete="off" pattern="env:[A-Za-z_][A-Za-z0-9_]*"
+            aria-describedby="credential-hint" /></label>
+          <label>Webhook 驗證參照<input name="webhookSecretRef" autoComplete="off" pattern="env:[A-Za-z_][A-Za-z0-9_]*"
+            aria-describedby="credential-hint" /></label>
+        </div>
+        <p id="credential-hint" className="muted">使用伺服器已配置的 `env:名稱` 參照。</p>
+      </fieldset>
+      <SettingsFields disabled={connect.isPending} />
+      {connect.error ? <Notice tone="danger">{connect.error.message}</Notice> : null}
+      <div className="form-actions"><button className="button primary" disabled={connect.isPending}>
+        {connect.isPending ? '接入中…' : '接入並建立看板'}
+      </button></div>
+    </form>
+  </section>
+}
+
+export function BoardSettingsPage() {
+  const { board, stale } = useBoard()
+  const client = useQueryClient()
+  const boardKey = queries.board(board.workspaceId, board.id).queryKey
+  const settingsKey = queries.settings(board.workspaceId, board.id)
+  const config = useQuery(settingsKey)
+  const save = useMutation({
+    mutationFn: (settings: BoardSettings) => api.updateBoardSettings(board.id, settings),
+    onSuccess: (updated) => {
+      client.setQueryData(settingsKey.queryKey, updated)
+      void client.invalidateQueries({ queryKey: boardKey, exact: true })
+    },
+  })
+  const reconcile = useMutation({
+    mutationFn: (env: Environment) => api.reconcile(board.id, env),
+    onSuccess: () => client.invalidateQueries({ queryKey: boardKey }),
+  })
+  const busy = save.isPending || reconcile.isPending
+  const settings = config.data
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!busy && !stale && !config.isError && settings) save.mutate(settingsFrom(new FormData(event.currentTarget)))
+  }
+
+  return <section className="page-stack" aria-labelledby="settings-title">
+    <div className="section-heading"><h2 id="settings-title">接入設定</h2></div>
+    {config.isPending ? <Loading label="讀取接入設定…" /> : null}
+    {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
+    {settings && !config.isError ? <form className="surface form settings-form" onSubmit={submit}>
+      <dl className="facts">
+        <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
+        <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
+        <div><dt>Webhook 路徑</dt><dd><code>/api/v1/hooks/gitlab/{settings.connection.id}</code></dd></div>
+      </dl>
+      <SettingsFields settings={settings} disabled={busy || stale} />
+      {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
+      {save.isSuccess ? <div role="status"><Notice tone="success">已儲存接入設定。</Notice></div> : null}
+      <div className="form-actions"><button className="button primary" disabled={busy || stale}>
+        {save.isPending ? '儲存中…' : '儲存設定'}
+      </button></div>
+    </form> : null}
+    <section className="surface settings-form section-stack" aria-labelledby="reconcile-heading">
+      <h3 id="reconcile-heading">核對環境部署</h3>
+      <p className="muted">請求 Husky 以 GitLab 部署紀錄和產物證據核對目標環境。</p>
+      <div className="button-row">
+        {environments.map((env) => <button className="button" type="button" disabled={busy || stale}
+          key={env} onClick={() => reconcile.mutate(env)}>
+          <RotateCw size={16} aria-hidden="true" />
+          {reconcile.isPending && reconcile.variables === env ? `正在要求核對 ${env}…` : `核對 ${env}`}
+        </button>)}
+      </div>
+      {reconcile.error ? <Notice tone="danger">{reconcile.error.message}</Notice> : null}
+      {reconcile.isSuccess ? <div role="status"><Notice tone="success">
+        已送出 {reconcile.variables} 核對要求。可在看板追蹤環境狀態。
+      </Notice></div> : null}
+    </section>
+  </section>
+}
