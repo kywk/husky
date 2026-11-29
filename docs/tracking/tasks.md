@@ -34,3 +34,5 @@ T01 至 T11 已完成實作、整合與驗收。各任務連結指向實作交�
 | DL3 | 2 | 目標鎖與佇列、候選組版、CI dispatch guard、固定產物多目標部署及重試 | 依 DL1，與既有環境及 release 協調 |
 | DL4 | 2 | 執行結果與工單摘要、既有發版銜接、A/B 槽之可追溯結果 | 依 DL1、DL2，與 DL3 對齊查詢 |
 | DL5 | 3 | GitLab／Runner 實機與瀏覽器整合、使用指南、清理及合併 | 全部任務完成後執行 |
+| DL6 | 2 | Workspace 樣板版本、建立與套用、repo 覆寫與授權、workspace 管理 UI | 使用 DL1 拓撲模型與修訂契約，DL7 提供分支欄位 |
+| DL7 | 2 | repo 實體目標對應 Git 分支、驗證、執行快照與 CAS 更新，目標編輯 UI | 與 DL1、DL2、DL3、DL6 共用 target.successBranch 欄位 |

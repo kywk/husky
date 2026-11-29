@@ -80,3 +80,5 @@ M1 先凍結 API 欄位與事件範例，讓 React、GitLab adapter 與領域模
 | 1 | 部署線與指派的 PostgreSQL 模型、API；並行完成 React 看板與設定介面 | 檢查遷移、資料隔離、修訂衝突與前端建置，核對兩端欄位 |
 | 2 | 目標排程、Git 組版與 CI、快照重試、共用目標仲裁、多目標產物晉級、摘要與發版銜接 | 針對共享目標、並行目標及既有發版驗證 |
 | 3 | 正式與內測雙線、多部署槽、升級與操作指南 | 同一整合版本執行 PostgreSQL、瀏覽器及隔離 GitLab/Runner 驗證，合回 develop |
+
+DL-09 與 Wave 1 平行準備樣板及分支契約。Wave 2 串入 repo 接入、設定、排程快照、固定分支更新及 React 設定頁；Wave 3 核對兩個 repo 的差異與實際 Git ref。
