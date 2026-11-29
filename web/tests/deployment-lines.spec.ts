@@ -24,6 +24,8 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
     latest: { runId: '12', lineId: 'internal', stageId: 'qa', status: 'failed', reason: '部署腳本失敗' },
     queue: [{ lineId: 'default', stageId: 'uat', status: 'queued', readyAt: card.updatedAt }],
   }
+  const releaseScope = { lineId: 'internal', stageId: 'qa', releaseStageId: 'send' }
+  const releaseBinding = { ...releaseScope, configRevision: data.configRevision, targetId: 'uat', verificationEnvironment: 'UAT' }
   const candidate = { runId: '15', artifactId: 'internal-qa-15', sha: '9'.repeat(40) }
   const requests: AssignmentChange[] = []
   await mockApi(page, {
@@ -45,23 +47,26 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
     },
     'POST /boards/payments/releases': async (route) => {
       expect(route.request().postDataJSON()).toEqual({
-        releaseKey: 'internal-20261230', lineId: 'internal', stageId: 'qa', releaseStageId: 'send', expectedRevision: 6,
+        releaseKey: 'internal-20261230', ...releaseScope, expectedRevision: 6,
       })
       data = { ...data, revision: data.revision + 1, releaseBatches: [...data.releaseBatches, {
-        id: 'release-internal', releaseKey: 'internal-20261230', lineId: 'internal', stageId: 'qa', releaseStageId: 'send', position: 5,
+        id: 'release-internal', releaseKey: 'internal-20261230', ...releaseScope, position: 5,
       }] }
       board = { ...board, revision: board.revision + 1, lists: [...board.lists, {
-        id: 'release-internal', kind: 'release', releaseKey: 'internal-20261230', revision: 1, cards: [],
+        id: 'release-internal', kind: 'release', releaseKey: 'internal-20261230', revision: 1, cards: [], releaseScope,
       }] }
       await route.fulfill({ status: 201, json: board })
     },
     'GET /releases/release-internal/candidates': (route) => route.fulfill({ json: {
       boardId: board.id, releaseListId: 'release-internal', current: candidate, candidates: [candidate],
-      batch: { lineId: 'internal', stageId: 'qa', releaseStageId: 'send', configRevision: 1, targetId: 'uat', verificationEnvironment: 'UAT' },
+      batch: releaseBinding,
     } }),
     'POST /releases/release-internal/approvals': async (route) => {
       expect(route.request().postDataJSON()).toEqual({ runId: candidate.runId, artifactId: candidate.artifactId })
-      await route.fulfill({ status: 201, json: { ...candidate, id: 'approval-15', actorId: 'tester', approvedAt: card.updatedAt } })
+      await route.fulfill({ status: 201, json: {
+        ...candidate, id: 'approval-15', boardId: board.id, releaseListId: 'release-internal',
+        releaseKey: 'internal-20261230', actorId: 'tester', approvedAt: card.updatedAt, batch: releaseBinding,
+      } })
     },
   })
   await signIn(page)
@@ -113,7 +118,9 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
   await expect(batch).toHaveCount(0)
   await internal.click()
   await batch.getByRole('link', { name: '管理 release/internal-20261230' }).click()
-  await page.getByRole('button', { name: '核准驗收環境現行候選' }).click()
+  const approval = page.getByRole('region', { name: '驗收核准' })
+  await expect(approval.getByText('UAT', { exact: true })).toBeVisible()
+  await approval.getByRole('button', { name: '核准現行驗收候選' }).click()
   await page.getByRole('dialog', { name: '核准驗收' }).getByRole('button', { name: '核准驗收' }).click()
   await expect(page.getByText('已記錄組版 #15 的驗收核准。')).toBeVisible()
 })

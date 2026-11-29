@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Board, Run, TicketEntry } from '../src/contracts'
+import type { Board, Run, TicketEntry, TicketRunProgress } from '../src/contracts'
 import type { AssignmentChange } from '../src/deploymentLineContracts'
 import {
   base, conflictRun, deploying, lineView, mockApi, revisionConflict, signIn, unknown,
@@ -134,19 +134,32 @@ test('衝突明細保留快照順序、阻塞檔案及未處理步驟', async ({
 
 test('工作區切換、摘要直達卡片及異區直接網址', async ({ page }) => {
   const legacy = { ...deploying.repository, projectId: '800', path: 'commerce/legacy' }
+  const deployingRun: TicketRunProgress = { runId: '3', runStatus: 'deploying' }
+  const blockedRun: TicketRunProgress = {
+    runId: '2', runStatus: 'blocked', stepStatus: 'pending', reason: '上游衝突',
+    failedStep: {
+      kind: 'upstream', inputSha: conflictRun.snapshot.baseSha, status: 'conflict',
+      conflictFiles: ['internal/payments/service.go'],
+    },
+  }
   const entries: TicketEntry[] = [
     {
       boardId: 'payments', repository: deploying.repository,
       branchRef: deploying.lists[3].cards[0].branchRef, cardId: 'card-pay-124',
-      listKind: 'release', releaseKey: '20261205', runId: '3', runStatus: 'deploying', archives: [],
+      listKind: 'release', releaseKey: '20261205', ...deployingRun, archives: [],
+      assignments: [{
+        id: 'assignment-card-pay-124', lineId: 'default', lineName: '預設', stageId: 'uat', stageName: 'UAT',
+        targetId: 'uat', targetName: 'UAT', releaseListId: 'release-a', releaseKey: '20261205',
+        targetState: 'deploying', latestRun: deployingRun,
+      }],
     },
     {
-      boardId: 'legacy', repository: legacy, branchRef: 'refs/heads/ticket/PAY-124-legacy',
-      listKind: 'sit', runStatus: 'blocked', stepStatus: 'pending', reason: '上游衝突', archives: [],
-      failedStep: {
-        kind: 'upstream', inputSha: conflictRun.snapshot.baseSha, status: 'conflict',
-        conflictFiles: ['internal/payments/service.go'],
-      },
+      boardId: 'legacy', repository: legacy, branchRef: 'refs/heads/ticket/PAY-124-legacy', cardId: 'card-pay-124-legacy',
+      listKind: 'sit', ...blockedRun, archives: [],
+      assignments: [{
+        id: 'assignment-card-pay-124-legacy', lineId: 'default', lineName: '預設', stageId: 'sit', stageName: 'SIT',
+        targetId: 'sit', targetName: 'SIT', targetState: 'empty', latestRun: blockedRun,
+      }],
     },
   ]
   await mockApi(page, {
@@ -157,12 +170,15 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await page.getByRole('link', { name: '工單摘要' }).click()
   await page.getByRole('searchbox', { name: '工單編號' }).fill('PAY-124')
   await page.getByRole('button', { name: '查詢工單' }).click()
-  await expect(page.getByRole('table').getByRole('row')).toHaveCount(3)
-  await expect(page.getByRole('table').getByText('上游衝突')).toBeVisible()
-  await expect(page.getByRole('table').getByText('上游步驟')).toBeVisible()
-  await expect(page.getByRole('table').getByText('尚未處理')).toBeVisible()
-  await expect(page.getByRole('table').getByText('internal/payments/service.go')).toBeVisible()
-  await page.getByRole('table').getByRole('link', { name: 'commerce/payments' }).click()
+  const table = page.getByRole('table')
+  await expect(table.getByRole('row')).toHaveCount(3)
+  const blocked = table.getByRole('row').filter({ has: page.getByRole('link', { name: 'commerce/legacy' }) })
+  await expect(blocked.getByText('上游衝突')).toBeVisible()
+  await expect(blocked.getByText('上游步驟')).toBeVisible()
+  await expect(blocked.getByText('尚未處理')).toBeVisible()
+  await expect(blocked.getByText('internal/payments/service.go')).toBeVisible()
+  await expect(blocked.getByRole('link', { name: '組版 #2' })).toHaveAttribute('href', '/workspaces/commerce/boards/legacy/runs/2')
+  await table.getByRole('link', { name: 'commerce/payments' }).click()
   await expect(page).toHaveURL(/[?]card=card-pay-124$/)
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
 

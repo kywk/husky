@@ -87,6 +87,7 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
               <div><dt>來源</dt><dd>{origin(runtime.current.lineId, runtime.current.stageId)}</dd></div>
               <div><dt>候選 SHA</dt><dd><Sha value={runtime.current.sha} /></dd></div>
               <div><dt>產物</dt><dd><code>{runtime.current.artifactId}</code></dd></div>
+              <div><dt>部署 ID</dt><dd><code>{runtime.current.deploymentId}</code></dd></div>
               <div><dt>部署時間</dt><dd><Time value={runtime.current.deployedAt} /></dd></div>
               <div><dt>CI/CD</dt><dd><PipelineLink pipeline={runtime.current.pipeline} /></dd></div>
               {runtime.current.routing ? <RoutingReading reading={runtime.current.routing} /> : null}
