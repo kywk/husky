@@ -7,7 +7,8 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 | 接入 repo、移卡、測試與發版 | [操作指南](docs/guides/user-guide.md) |
 | 查閱環境繼承、UAT 與封存規則 | [產品規格與驗收條件](docs/requirements/spec.md) |
 | 了解 API、worker、GitLab 與 PostgreSQL 的關係 | [架構圖](docs/architecture/overview.md)、[實作計畫](docs/tracking/implementation-plan.md) |
-| 規劃多部署線、共用環境與 A/B 部署槽 | [可配置部署線提案](docs/architecture/deployment-lines.md) |
+| 設定多部署線、共用環境與 A/B 部署槽 | [部署線架構](docs/architecture/deployment-lines.md) |
+| 統一 workspace 樣板或覆寫單一 repo 的環境與成功分支 | [樣板與覆寫規則](docs/api/deployment-templates.md) |
 | 串接前後端 | [API 契約與 JSON 範例](docs/api/README.md) |
 | 參與開發 | [專案協作規範](AGENTS.md)、[分工計畫](docs/tracking/tasks.md) |
 

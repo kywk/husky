@@ -29,7 +29,7 @@ try {
   await page.getByRole('link', { name: '工單摘要', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
-  const result = page.getByRole('region', { name: '跨服務工單結果' })
+  const result = page.getByRole('row').filter({ hasText: 'refs/heads/ticket/' + input.ticket })
   await expect(result).toContainText('正式')
   await expect(result).toContainText('內測')
   await page.screenshot({ path: join(input.evidenceDir, 'ticket-lines.png') })
