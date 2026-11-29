@@ -96,24 +96,34 @@ func (s *Store) withBoard(ctx context.Context, boardID string, use func(pgx.Tx) 
 	})
 }
 
-func readList(ctx context.Context, tx pgx.Tx, boardID, listID string) (list domain.List, archived bool, err error) {
+func readList(ctx context.Context, tx pgx.Tx, boardID, listID string) (list releaseList, archived bool, err error) {
 	err = tx.QueryRow(ctx, `SELECT id,kind,release_key,revision,archived_at IS NOT NULL FROM board_lists
 		WHERE id=$1 AND board_id=$2 AND kind='release'`, listID, boardID).
 		Scan(&list.ID, &list.Kind, &list.ReleaseKey, &list.Revision, &archived)
 	if err != nil || archived {
 		return list, archived, mapNotFound(err)
 	}
+	list.binding, err = readBatchBinding(ctx, tx, boardID, listID, nil)
+	if err != nil {
+		return list, false, err
+	}
+	if list.binding != nil {
+		list.Cards, err = readBatchCards(ctx, tx, boardID, listID, *list.binding)
+		return list, false, err
+	}
 	rows, err := tx.Query(ctx, `SELECT id,branch_ref,ticket_key,sha,branch_present FROM cards
 		WHERE board_id=$1 AND list_id=$2 AND archived_at IS NULL ORDER BY position,id`, boardID, listID)
 	if err != nil {
 		return list, false, err
 	}
-	list.Cards, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Card, error) {
-		var card domain.Card
-		err := row.Scan(&card.ID, &card.BranchRef, &card.TicketKey, &card.SHA, &card.BranchPresent)
-		return card, err
-	})
+	list.Cards, err = pgx.CollectRows(rows, scanCard)
 	return list, false, err
+}
+
+func scanCard(row pgx.CollectableRow) (domain.Card, error) {
+	var card domain.Card
+	err := row.Scan(&card.ID, &card.BranchRef, &card.TicketKey, &card.SHA, &card.BranchPresent)
+	return card, err
 }
 
 func (s *Store) prepareMain(ctx context.Context, j job) error {
@@ -122,10 +132,10 @@ func (s *Store) prepareMain(ctx context.Context, j job) error {
 		if err != nil {
 			return err
 		}
-		if archived || !matchesFrozenList(j, list) {
+		if archived || !j.matchesCurrentList(list) {
 			return errCandidateChanged
 		}
-		baseRef, environment, err := readPublishTarget(ctx, tx, j.BoardID)
+		baseRef, environment, err := readPublishTarget(ctx, tx, j.BoardID, list.binding)
 		if err != nil {
 			return err
 		}
@@ -138,9 +148,12 @@ func (s *Store) prepareMain(ctx context.Context, j job) error {
 	})
 }
 
-func readPublishTarget(ctx context.Context, tx pgx.Tx, boardID string) (baseRef, productionEnvironment string, err error) {
+func readPublishTarget(ctx context.Context, tx pgx.Tx, boardID string, binding *BatchBinding) (baseRef, productionEnvironment string, err error) {
 	var branch string
 	err = tx.QueryRow(ctx, `SELECT base_branch, production_environment FROM boards WHERE id=$1`, boardID).Scan(&branch, &productionEnvironment)
+	if binding != nil && binding.ProductionTargetID != "" {
+		productionEnvironment = binding.ProductionEnvironment
+	}
 	return "refs/heads/" + branch, productionEnvironment, mapNotFound(err)
 }
 
@@ -175,6 +188,9 @@ func (s *Store) revalidate(ctx context.Context, j job, issue *problem) error {
 func queueRebuilds(ctx context.Context, tx pgx.Tx, boardID string, only, except *string, changedAt time.Time) error {
 	rows, err := tx.Query(ctx, `SELECT id FROM board_lists
 		WHERE board_id=$1 AND kind<>'local' AND archived_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM deployment_line_release_batches batch
+	  WHERE batch.board_id = board_lists.board_id AND batch.list_id = board_lists.id
+	    AND (batch.line_id,batch.stage_id) <> ('default','uat'))
 		AND ($2::uuid IS NULL OR id=$2) AND ($3::uuid IS NULL OR id<>$3) ORDER BY position`, boardID, only, except)
 	if err != nil {
 		return err
@@ -188,7 +204,21 @@ func queueRebuilds(ctx context.Context, tx pgx.Tx, boardID string, only, except 
 			return err
 		}
 	}
-	return nil
+	_, err = tx.Exec(ctx, `
+		SELECT queue_deployment_line_rebuild($1, destination.line_id, destination.stage_id, destination.list_id, $4)
+		FROM (
+		    SELECT s.line_id, s.stage_id, NULL::uuid AS list_id
+		    FROM deployment_line_stages s
+		    WHERE s.board_id = $1 AND s.kind = 'deploy' AND (s.line_id, s.stage_id) <> ('default', 'uat')
+		      AND $2::uuid IS NULL
+		    UNION ALL
+		    SELECT batch.line_id, batch.stage_id, batch.list_id
+		    FROM deployment_line_release_batches batch JOIN board_lists l ON (l.board_id,l.id) = (batch.board_id,batch.list_id)
+		    WHERE batch.board_id = $1 AND l.archived_at IS NULL
+		      AND ($2::uuid IS NULL OR batch.list_id = $2) AND ($3::uuid IS NULL OR batch.list_id <> $3)
+		) destination
+	`, boardID, only, except, changedAt)
+	return err
 }
 
 func (s *Store) registerDeployment(ctx context.Context, j job, request provider.DeploymentRequest) error {
@@ -257,7 +287,7 @@ func mapNotFound(err error) error {
 
 func (s *Store) finishArchive(ctx context.Context, j job, evidence *domain.DeploymentEvidence) error {
 	if j.MainSHA != j.candidate.Approval.SHA || (j.candidate.ProductionEnvironment != "" &&
-		!matchesEvidence(evidence, domain.EnvPROD, j.MainSHA, j.ArtifactID)) {
+		!matchesEvidence(evidence, j.productionEvidenceEnvironment(), j.MainSHA, j.ArtifactID)) {
 		return fmt.Errorf("publish job %s lacks the required archive evidence", j.ID)
 	}
 	return s.withBoard(ctx, j.BoardID, func(tx pgx.Tx) error {
@@ -281,13 +311,15 @@ func (s *Store) finishArchive(ctx context.Context, j job, evidence *domain.Deplo
 
 func archiveList(ctx context.Context, tx pgx.Tx, j job, snapshot Archive) error {
 	_, err := tx.Exec(ctx, `UPDATE cards c SET archived_at=$3
-		WHERE board_id=$1 AND list_id=$2 AND archived_at IS NULL AND EXISTS (
+		WHERE c.board_id=$1 AND c.archived_at IS NULL
+		  AND (c.list_id=$2 OR ($5 AND EXISTS (SELECT 1 FROM board_lists l
+		    WHERE l.board_id = c.board_id AND l.id = c.list_id AND l.kind = 'local')))
+		  AND NOT EXISTS (SELECT 1 FROM deployment_line_assignments a
+		    WHERE a.board_id=c.board_id AND a.card_id=c.id AND a.release_list_id IS DISTINCT FROM $2)
+		  AND EXISTS (
 			SELECT 1 FROM jsonb_to_recordset($4::jsonb) AS item("cardId" uuid, "branchRef" text, sha text)
 			WHERE item."cardId"=c.id AND item."branchRef"=c.branch_ref AND item.sha=c.sha
-		) AND NOT EXISTS (
-			SELECT 1 FROM deployment_line_assignments a WHERE a.board_id=c.board_id AND a.card_id=c.id
-			  AND a.release_list_id IS DISTINCT FROM c.list_id
-		)`, j.BoardID, j.ReleaseListID, snapshot.PublishedAt, snapshot.Cards)
+		)`, j.BoardID, j.ReleaseListID, snapshot.PublishedAt, snapshot.Cards, j.candidate.Approval.Batch != nil)
 	if err != nil {
 		return err
 	}

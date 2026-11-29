@@ -41,3 +41,16 @@
 樣板讀寫、版本歷史、預設選擇與既有看板套用皆需工作區管理者權限。套用另需看板的 repo 可見權。`GET /api/v1/workspaces` 的 `canManageDeploymentTemplates` 提供 UI 導覽所需的權限資訊。開發管理員沿用既有開發模式，其他身分需有 `workspace_memberships.role = 'admin'`，舊 membership 的初始值為 `member`。
 
 錯誤回應沿用 `401 unauthenticated`、`403 forbidden` 及 `404 not_found`。跨工作區的樣板識別碼與版本回 `404`。無效設定回 `400 invalid_request`。過期的樣板寫入回 `409` 與 `{"code":"version_conflict","currentVersion":2}`，過期的看板套用回 `409` 與 `{"code":"revision_conflict","currentRevision":5}`。若移除或變更仍有活動指派或發版批次的階段，回 `409 stage_in_use`。
+
+
+## 成功部署分支
+
+工作區樣板與 repo 的 `targets` 均可使用下列欄位。repo 的 `PUT /api/v1/boards/{boardID}/lines` 隨完整拓撲儲存，清空或省略 `successBranch` 即使用預設值。
+
+```json
+{"id":"staging","name":"Staging","environment":"staging/internal","successBranch":"deploy/staging"}
+```
+
+分支須為 Git 短分支名，避開 `main`、repo 基底、工單規則與已追蹤工單，以及 `preview`、`husky`、`refs` 命名空間。不同目標須使用互不重疊的路徑，例如 `deploy` 與 `deploy/staging` 會相撞。與執行中快照衝突的設定以及正式發版目標自訂分支會回 `400 invalid_request`。
+
+run 的 `successRef` 為建立當時固定的完整 ref。預設 DEV、SIT 與 UAT 批次沿用 `husky/dev`、`husky/sit` 與 `husky/release/<批次>`，其餘新式目標的預設是 `husky/targets/<targetId>`。核對部署成功後，worker 用 Git CAS 寫入原部署 SHA。`ref_sync_pending` 可依 run ID 重試，既有部署紀錄及其 ref 會保留。當前自訂分支與曾固定到 run 的自訂分支均排除於工單 webhook 和巡檢。

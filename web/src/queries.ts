@@ -76,10 +76,21 @@ export const queries = {
     queryKey: ['workspace', workspaceId, 'ticket', key],
     queryFn: ({ signal }) => api.ticket(workspaceId, key, signal),
     enabled: key.length > 0,
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   archives: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives'],
     queryFn: ({ signal }) => api.archives(boardId, signal),
+  }),
+  releaseCandidates: (workspaceId: string, boardId: string, releaseId: string, enabled: boolean) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'candidates'],
+    queryFn: async ({ signal }) => {
+      const data = await api.releaseCandidates(releaseId, signal)
+      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw new Error('API 回應的候選與此發版批次不符。')
+      return data
+    },
+    enabled,
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   publish: (workspaceId: string, boardId: string, id: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'publishes', id],
@@ -90,15 +101,6 @@ export const queries = {
       const status = query.state.data?.status
       return status === 'queued' || status === 'publishing' ? pollMs : false
     },
-  }),
-  releaseCandidates: (workspaceId: string, boardId: string, id: string) => queryOptions({
-    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', id, 'candidates'],
-    queryFn: async ({ signal }) => {
-      const data = await api.releaseCandidates(id, signal)
-      if (data.boardId !== boardId || data.releaseListId !== id) throw new Error('API 回應的候選版本與目前批次不符。')
-      return data
-    },
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
 }
 

@@ -53,9 +53,7 @@ func (h handler) createRelease(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, err)
 		return
 	}
-	var request struct {
-		ReleaseKey string `json:"releaseKey"`
-	}
+	var request createReleaseRequest
 	if !decodeBody(w, r, &request) {
 		return
 	}
@@ -63,14 +61,29 @@ func (h handler) createRelease(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, http.StatusBadRequest, "invalid_release_key")
 		return
 	}
+	if request.configured() {
+		if request.LineID == "" || request.StageID == "" || request.ReleaseStageID == "" || request.ExpectedRevision <= 0 {
+			writeCode(w, http.StatusBadRequest, "invalid_release_scope")
+			return
+		}
+		subject, _ := server.SubjectFromContext(ctx)
+		if !subject.DevelopmentAdmin {
+			server.WriteError(w, server.ErrForbidden)
+			return
+		}
+	}
 	var response domain.Board
 	err = pgx.BeginFunc(ctx, h.db.Pool(), func(tx pgx.Tx) error {
-		if err := insertRelease(ctx, tx, board, request.ReleaseKey); err != nil {
+		if err := insertRelease(ctx, tx, board, request); err != nil {
 			return err
 		}
 		response, err = readBoard(ctx, tx, board)
 		return err
 	})
+	if errors.Is(err, errReleaseScope) {
+		writeCode(w, http.StatusBadRequest, "invalid_release_scope")
+		return
+	}
 	respond(w, http.StatusCreated, response, err)
 }
 

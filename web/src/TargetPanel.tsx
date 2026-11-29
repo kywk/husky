@@ -7,6 +7,7 @@ import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentL
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
 import { runUrl } from './routes'
+import { RoutingReading } from './RoutingReading'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
@@ -23,6 +24,9 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
   const defaultLine = data.lines.find(({ id }) => id === 'default')
   const runtime = query.data
   const missing = query.error instanceof ApiError && query.error.status === 404
+  const physicalEnvironment = runtime && !query.isError ? runtime.targetEnvironment : missing && environment ? undefined : target.environment
+  const latest = runtime?.latest && runtime.latest.runId !== runtime.active?.runId && runtime.latest.runId !== runtime.current?.runId
+    ? runtime.latest : undefined
 
   function origin(lineId: string, stageId: string) {
     const line = data.lines.find(({ id }) => id === lineId)
@@ -35,23 +39,25 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
   }
 
   function runSummary(run: TargetRun) {
+    const batch = run.listId && data.releaseBatches.find(({ id }) => id === run.listId)
     return <>
       <div className="meta-line">
-        <Link to={href(run.id)}>組版 #{run.id}</Link>
+        {run.runId ? <Link to={href(run.runId)}>組版 #{run.runId}</Link> : null}
         <span>{origin(run.lineId, run.stageId)}</span>
+        {batch ? <span>release/{batch.releaseKey}</span> : null}
         <StatusBadge value={runStatuses[run.status]} />
       </div>
       <div className="meta-line">
         {run.candidateSha ? <Sha value={run.candidateSha} /> : null}
-        {run.artifactId ? <code>{run.artifactId}</code> : null}
-        <Time value={run.createdAt} />
+        {run.readyAt ? <span>最早 <Time value={run.readyAt} /></span> : null}
+        {run.pipeline ? <PipelineLink pipeline={run.pipeline} /> : null}
       </div>
       {run.reason ? <p>{run.reason}</p> : null}
     </>
   }
 
   return <Dialog title={title} onClose={onClose}>
-    <p className="target-environment">GitLab 環境 <code>{target.environment}</code></p>
+    {physicalEnvironment ? <p className="target-environment">GitLab 環境 <code>{physicalEnvironment}</code></p> : null}
     {query.isPending ? <Loading label="讀取部署目標…" /> : null}
     {missing && environment ? <EnvironmentPanel board={board} runs={runs} environment={environment}
       origin={defaultLine?.name} /> : null}
@@ -72,8 +78,10 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
         <div className="uat-version">
           {runtime.current ? <div className="version-block">
             <div className="version-head">
-              <h3>{runtime.state === 'unknown' ? '最近確認版本' : '現行版本'}</h3>
-              <Link to={href(runtime.current.runId)}>組版 #{runtime.current.runId}</Link>
+              <h3>{runtime.state === 'unknown' ? '最近確認版本' : runtime.state === 'deploying' ? '先前確認版本' : '現行版本'}</h3>
+              <Link to={href(runtime.current.runId)}>
+                {runtime.current.releaseKey ? `release/${runtime.current.releaseKey} ` : '組版 '}#{runtime.current.runId}
+              </Link>
             </div>
             <dl className="version-details">
               <div><dt>來源</dt><dd>{origin(runtime.current.lineId, runtime.current.stageId)}</dd></div>
@@ -81,6 +89,7 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
               <div><dt>產物</dt><dd><code>{runtime.current.artifactId}</code></dd></div>
               <div><dt>部署時間</dt><dd><Time value={runtime.current.deployedAt} /></dd></div>
               <div><dt>CI/CD</dt><dd><PipelineLink pipeline={runtime.current.pipeline} /></dd></div>
+              {runtime.current.routing ? <RoutingReading reading={runtime.current.routing} /> : null}
             </dl>
           </div> : <p className="muted">尚無已確認的部署版本。</p>}
         </div>
@@ -89,9 +98,14 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
             <h3 className="activity-label">{runtime.state === 'unknown' ? '待核對' : '進行中'}</h3>
             {runSummary(runtime.active)}
           </div> : null}
+          {latest ? <div className="activity-row">
+            <h3 className="activity-label">最近執行</h3>
+            {runSummary(latest)}
+          </div> : null}
           <div className="queue">
             <h3>等待執行 <span className="count">{runtime.queue.length}</span></h3>
-            {runtime.queue.length ? <ol>{runtime.queue.map((run) => <li key={run.id}>{runSummary(run)}</li>)}</ol>
+            {runtime.queue.length ? <ol>{runtime.queue.map((run) => <li
+              key={run.runId || `${run.lineId}/${run.stageId}/${run.listId ?? ''}`}>{runSummary(run)}</li>)}</ol>
               : <p className="muted">目前沒有排隊批次</p>}
           </div>
         </div>

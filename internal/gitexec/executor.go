@@ -17,6 +17,10 @@ type Repository struct {
 	Remote string
 	// BaseRef defaults to refs/heads/main.
 	BaseRef string
+	// TicketBranchPattern is the repo's short-name glob for source cards.
+	TicketBranchPattern string
+	// AuthorizeSuccessRef verifies the pinned ref and deployment evidence for a run.
+	AuthorizeSuccessRef func(context.Context, provider.RefUpdate) error
 	// HTTPToken authenticates Git requests to Remote. HTTPUsername defaults to oauth2.
 	HTTPToken    string
 	HTTPUsername string

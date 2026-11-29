@@ -108,6 +108,9 @@ func UpdateConfigTx(ctx context.Context, tx pgx.Tx, board store.Board, expected 
 	if err := validateTopology(topology); err != nil {
 		return View{}, err
 	}
+	if err := store.ValidateBoardSuccessBranches(ctx, tx, board.ID, topology.SuccessBranches()); err != nil {
+		return View{}, err
+	}
 	view, err := readView(ctx, tx, board)
 	if err != nil || reflect.DeepEqual(view.Topology, topology) {
 		return view, err

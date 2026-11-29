@@ -104,6 +104,7 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
         <div><dt>候選 SHA</dt><dd><Sha value={run.candidateSha} full /></dd></div>
         <div><dt>來源欄位修訂版</dt><dd>{run.snapshot.listRevision}</dd></div>
         <div><dt>預覽分支</dt><dd><code>{run.previewRef}</code></dd></div>
+        {run.successRef ? <div><dt>成功部署分支</dt><dd><code>{run.successRef}</code></dd></div> : null}
         {run.snapshot.upstream ? <div>
           <dt>繼承版本</dt>
           <dd><Link to={runUrl(board.workspaceId, board.id, run.snapshot.upstream.runId)}>

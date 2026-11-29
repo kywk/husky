@@ -36,6 +36,13 @@ export interface BoardList {
   releaseKey?: string
   revision: number
   cards: Card[]
+  releaseScope?: ReleaseScope
+}
+
+interface ReleaseScope {
+  lineId: string
+  stageId: string
+  releaseStageId: string
 }
 
 export interface Pipeline {
@@ -52,7 +59,7 @@ export interface RoutingObservation {
 
 export interface DeploymentEvidence {
   routing?: RoutingObservation
-  environment: Environment
+  environment: string
   sha: string
   artifactId: string
   pipeline: Pipeline
@@ -166,6 +173,7 @@ export interface Run {
   createdAt: string
   snapshot: RunSnapshot
   previewRef: string
+  successRef?: string
   candidateSha?: string
   status: RunStatus
   steps: MergeStep[]
@@ -205,20 +213,47 @@ export interface ConnectBoard {
   skipWorkspaceTemplate?: boolean
 }
 
-export interface TicketEntry {
+export interface TicketRunProgress {
+  runId?: string
+  runStatus?: RunStatus
+  candidateSha?: string
+  stepStatus?: MergeStepStatus
+  failedStep?: MergeStep
+  deploymentStatus?: DeploymentStatus
+  pipeline?: Pipeline
+  reason?: string
+}
+
+interface TicketCandidateProof extends DeploymentEvidence {
+  runId: string
+  cardSha: string
+}
+
+export interface TicketAssignment {
+  id: string
+  lineId: string
+  lineName: string
+  stageId: string
+  stageName: string
+  targetId?: string
+  targetName?: string
+  releaseListId?: string
+  releaseKey?: string
+  targetState?: EnvironmentStatus['state']
+  pending?: boolean
+  latestRun?: TicketRunProgress
+  current?: TicketCandidateProof
+  lastConfirmed?: TicketCandidateProof
+}
+
+export interface TicketEntry extends TicketRunProgress {
   boardId: string
   repository: Repository
   cardId?: string
   branchRef: string
   listKind?: ListKind
   releaseKey?: string
-  runId?: string
-  runStatus?: RunStatus
-  stepStatus?: MergeStepStatus
-  failedStep?: MergeStep
-  deploymentStatus?: DeploymentStatus
-  pipeline?: Pipeline
-  reason?: string
+  assignments?: TicketAssignment[]
   archives: { id: string; releaseKey: string }[]
 }
 
@@ -227,11 +262,28 @@ export interface Candidate {
   artifactId: string
 }
 
+interface ReleaseBatchBinding extends ReleaseScope {
+  configRevision: number
+  targetId: string
+  verificationEnvironment: string
+  productionTargetId?: string
+  productionEnvironment?: string
+}
+
+export interface ConfiguredReleaseCandidates {
+  boardId: string
+  releaseListId: string
+  batch: ReleaseBatchBinding
+  current?: Candidate & { sha: string }
+  candidates: (Candidate & { sha: string })[]
+}
+
 export interface Approval extends Candidate {
   id: string
   actorId: string
   approvedAt: string
   sha: string
+  batch?: ReleaseBatchBinding
 }
 
 export interface PublishInput extends Candidate {
@@ -245,6 +297,7 @@ export interface PublishJob extends Candidate {
   boardId: string
   releaseListId: string
   status: PublishStatus
+  approvalId?: string
   code?: string
   reason?: string
   mainSha?: string

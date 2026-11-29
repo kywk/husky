@@ -45,13 +45,15 @@ type WakePipeline func(context.Context, pgx.Tx, domain.RepositoryID, string) err
 func (s *Store) EnqueueGitLabEvent(ctx context.Context, connectionID string, event provider.Event) error {
 	var accepted bool
 	err := s.pool.QueryRow(ctx, `WITH binding AS (
-			SELECT r.id FROM repositories r
+			SELECT r.id, b.id AS board_id FROM repositories r
 			JOIN provider_instances i ON i.id = r.instance_id
 			JOIN boards b ON b.repository_id = r.id
 			WHERE r.connection_id = $1 AND i.id = $2 AND r.project_id = $3 AND i.provider = $4
 		), written AS (
 			INSERT INTO gitlab_event_inbox (repository_id, event_id, kind, branch_ref, pipeline_id)
 			SELECT id, $5, $6, $7, $8 FROM binding
+			WHERE $6 <> 'branch_push' OR NOT EXISTS (
+				SELECT 1 FROM deployment_success_refs refs WHERE refs.board_id = binding.board_id AND refs.ref = $7)
 			ON CONFLICT (repository_id, event_id) DO NOTHING RETURNING id
 		)
 		SELECT EXISTS (SELECT 1 FROM written) OR EXISTS (SELECT 1 FROM binding)`,
@@ -209,7 +211,17 @@ func applyGitLabBranches(ctx context.Context, tx pgx.Tx, binding Binding, now ti
 	}
 	modified := make(map[string]bool)
 	added := false
+	if len(changes) == 0 {
+		return nil
+	}
+	managed, err := deploymentSuccessRefs(ctx, tx, boardID)
+	if err != nil {
+		return err
+	}
 	for _, change := range changes {
+		if managed[change.Ref] {
+			continue
+		}
 		list, created, err := applyGitLabBranch(ctx, tx, boardID, now, change)
 		if err != nil {
 			return err

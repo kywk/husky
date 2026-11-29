@@ -26,15 +26,20 @@ func readBoard(ctx context.Context, tx pgx.Tx, scope store.Board) (domain.Board,
 		return domain.Board{}, err
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT id::text, kind, COALESCE(release_key, ''), revision FROM board_lists
-		WHERE board_id = $1 AND archived_at IS NULL ORDER BY position, id
+		SELECT l.id::text, l.kind, COALESCE(l.release_key, ''), l.revision,
+		       CASE WHEN batch.list_id IS NOT NULL AND legacy.list_id IS NULL THEN jsonb_build_object(
+		         'lineId', batch.line_id, 'stageId', batch.stage_id, 'releaseStageId', batch.release_stage_id) END
+		FROM board_lists l
+		LEFT JOIN deployment_line_release_batches batch ON (batch.board_id,batch.list_id)=(l.board_id,l.id)
+		LEFT JOIN orchestration_legacy_bindings legacy ON (legacy.board_id,legacy.list_id)=(l.board_id,l.id)
+		WHERE l.board_id = $1 AND l.archived_at IS NULL ORDER BY l.position, l.id
 	`, scope.ID)
 	if err != nil {
 		return domain.Board{}, err
 	}
 	board.Lists, err = pgx.AppendRows(make([]domain.List, 0), rows, func(row pgx.CollectableRow) (domain.List, error) {
 		list := domain.List{Cards: make([]domain.Card, 0)}
-		err := row.Scan(&list.ID, &list.Kind, &list.ReleaseKey, &list.Revision)
+		err := row.Scan(&list.ID, &list.Kind, &list.ReleaseKey, &list.Revision, &list.ReleaseScope)
 		return list, err
 	})
 	if err != nil {
@@ -88,6 +93,8 @@ func readMoveScope(ctx context.Context, db orchestration.Queryer, board store.Bo
 		JOIN board_lists AS destination ON destination.board_id = card.board_id AND destination.id = $3
 		WHERE card.board_id = $1 AND card.id = $2 AND card.archived_at IS NULL
 		  AND source.archived_at IS NULL AND destination.archived_at IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM deployment_line_release_batches b
+		    WHERE b.board_id = card.board_id AND b.list_id = destination.id AND (b.line_id,b.stage_id) <> ('default','uat'))
 	`, board.ID, card, destination).Scan(&scope.CardID, &scope.FromListID, &scope.ToListID)
 	return scope, err
 }
@@ -102,11 +109,15 @@ func readTicket(ctx context.Context, tx pgx.Tx, board store.Board, key string) (
 		return nil, err
 	}
 	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ticketEntry, error) {
-		entry := ticketEntry{BoardID: board.ID, Repository: board.Repository, Archives: make([]archiveReference, 0)}
+		entry := ticketEntry{BoardID: board.ID, Repository: board.Repository,
+			Assignments: []ticketAssignment{}, Archives: []archiveReference{}}
 		err := row.Scan(&entry.CardID, &entry.BranchRef, &entry.ListKind, &entry.ReleaseKey)
 		return entry, err
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := readTicketAssignments(ctx, tx, board.ID, key, entries); err != nil {
 		return nil, err
 	}
 	runs := orchestration.NewQueries(tx)
@@ -115,7 +126,7 @@ func readTicket(ctx context.Context, tx pgx.Tx, board store.Board, key string) (
 		run, err := runs.LatestCardRun(ctx, board.ID, entry.CardID)
 		switch {
 		case err == nil:
-			entry.setRun(run)
+			entry.setRun(entry.CardID, run)
 		case errors.Is(err, pgx.ErrNoRows):
 			// A new or local card may have no run yet.
 		default:
@@ -156,7 +167,8 @@ func includeTicketArchives(ctx context.Context, tx pgx.Tx, board store.Board, ke
 		if !found {
 			i = len(entries)
 			byBranch[branchRef] = i
-			entries = append(entries, ticketEntry{BoardID: board.ID, Repository: board.Repository, BranchRef: branchRef})
+			entries = append(entries, ticketEntry{BoardID: board.ID, Repository: board.Repository, BranchRef: branchRef,
+				Assignments: []ticketAssignment{}})
 		}
 		entries[i].Archives = append(entries[i].Archives, archive)
 	}

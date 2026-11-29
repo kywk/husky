@@ -60,6 +60,9 @@ func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch S
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		binding, err = UpdateBoardSettingsTx(ctx, tx, boardID, patch)
+		if err == nil && (patch.BaseBranch != nil || patch.TicketBranchPattern != nil || patch.ProductionEnvironment != nil) {
+			err = validateCurrentSuccessBranches(ctx, tx, boardID, binding.Settings)
+		}
 		return err
 	})
 	return binding, err
