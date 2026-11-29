@@ -1,0 +1,250 @@
+export interface Workspace {
+  id: string
+  name: string
+}
+
+export interface Repository {
+  provider: string
+  instance: string
+  projectId: string
+  path: string
+}
+
+export interface BoardSummary {
+  id: string
+  workspaceId: string
+  name?: string
+  repository: Repository
+}
+
+export type Environment = 'DEV' | 'QAS' | 'REG'
+export type ListKind = 'local' | 'dev' | 'qas' | 'release'
+
+export interface Card {
+  id: string
+  branchRef: string
+  ticketKey?: string
+  sha: string
+  branchPresent: boolean
+  updatedAt: string
+}
+
+export interface BoardList {
+  id: string
+  kind: ListKind
+  releaseKey?: string
+  revision: number
+  cards: Card[]
+}
+
+export interface Pipeline {
+  id: string
+  url: string
+}
+
+export interface DeploymentEvidence {
+  environment: Environment
+  sha: string
+  artifactId: string
+  pipeline: Pipeline
+  deploymentId: string
+  deployedAt: string
+}
+
+export interface DeploymentVersion extends DeploymentEvidence {
+  runId: string
+  listId: string
+  releaseKey?: string
+}
+
+export interface ActiveDeployment {
+  runId: string
+  listId: string
+  releaseKey?: string
+  candidateSha: string
+  startedAt: string
+  pipeline?: Pipeline
+}
+
+export interface QueuedRebuild {
+  listId: string
+  releaseKey?: string
+  listRevision: number
+  readyAt: string
+}
+
+export interface EnvironmentStatus {
+  state: 'empty' | 'confirmed' | 'deploying' | 'unknown'
+  current: DeploymentVersion | null
+  lastSuccessful: DeploymentVersion | null
+  active: ActiveDeployment | null
+  queue: QueuedRebuild[]
+  waitingReason?: string
+}
+
+export interface Board extends BoardSummary {
+  revision: number
+  lists: BoardList[]
+  environments: Partial<Record<Environment, EnvironmentStatus>>
+  syncError?: string
+}
+
+export interface MoveCard {
+  expectedRevision: number
+  destinationListId: string
+  beforeCardId?: string
+}
+
+export type RunStatus = 'queued' | 'merging' | 'blocked' | 'deploying' | 'awaiting_reconciliation'
+  | 'ref_sync_pending' | 'succeeded' | 'failed' | 'superseded'
+export type MergeStepStatus = 'pending' | 'merged' | 'conflict' | 'missing_branch' | 'failed'
+export type DeploymentStatus = 'pending' | 'deploying' | 'succeeded' | 'ci_failed' | 'deployment_failed' | 'unknown'
+
+export interface CardSnapshot {
+  cardId: string
+  branchRef: string
+  ticketKey?: string
+  sha: string
+  branchPresent: boolean
+}
+
+interface UpstreamSnapshot {
+  runId: string
+  deploymentId: string
+  sha: string
+}
+
+interface RunSnapshot {
+  listRevision: number
+  baseSha: string
+  upstream?: UpstreamSnapshot
+  cards: CardSnapshot[]
+}
+
+export interface MergeStep {
+  kind: 'upstream' | 'card'
+  cardId?: string
+  inputSha: string
+  status: MergeStepStatus
+  resultSha?: string
+  conflictFiles?: string[]
+}
+
+export interface DeploymentAttempt {
+  operationId: string
+  status: DeploymentStatus
+  pipeline?: Pipeline
+  deploymentId?: string
+  startedAt: string
+  finishedAt?: string
+  evidence?: DeploymentEvidence
+  reason?: string
+}
+
+export interface Run {
+  id: string
+  boardId: string
+  listId: string
+  releaseKey?: string
+  environment: Environment
+  createdAt: string
+  snapshot: RunSnapshot
+  previewRef: string
+  candidateSha?: string
+  status: RunStatus
+  steps: MergeStep[]
+  deployments: DeploymentAttempt[]
+  reason?: string
+}
+
+export interface BoardSettings {
+  baseBranch: string
+  ticketBranchPattern: string
+  ticketKeyPattern: string
+  environments: Record<Environment, string>
+  scanIntervalSeconds: number
+  debounceSeconds: number
+  debounceMaxSeconds: number
+}
+
+export interface BoardConfiguration extends BoardSettings {
+  connection: {
+    id: string
+    baseUrl: string
+    credentialRef: string
+    webhookSecretRef?: string
+  }
+}
+
+export interface ConnectBoard {
+  name: string
+  gitlab: {
+    baseUrl: string
+    projectId: string
+    projectPath: string
+    credentialRef: string
+    webhookSecretRef?: string
+  }
+  settings: BoardSettings
+}
+
+export interface TicketEntry {
+  boardId: string
+  repository: Repository
+  cardId?: string
+  branchRef: string
+  listKind?: ListKind
+  releaseKey?: string
+  runId?: string
+  runStatus?: RunStatus
+  stepStatus?: MergeStepStatus
+  deploymentStatus?: DeploymentStatus
+  pipeline?: Pipeline
+  reason?: string
+  archives?: { id: string; releaseKey: string }[]
+}
+
+export interface Candidate {
+  runId: string
+  artifactId: string
+}
+
+export interface Approval extends Candidate {
+  id: string
+  actorId: string
+  approvedAt: string
+  sha: string
+}
+
+export interface PublishInput extends Candidate {
+  approvalId?: string
+}
+
+export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded'
+
+export interface PublishJob extends Candidate {
+  id: string
+  boardId: string
+  releaseListId: string
+  status: PublishStatus
+  code?: string
+  reason?: string
+  mainSha?: string
+  archiveId?: string
+}
+
+export interface Archive {
+  id: string
+  releaseKey: string
+  runId: string
+  cards: CardSnapshot[] | null
+  baseSha: string
+  candidateSha: string
+  mainSha: string
+  artifactId: string
+  approval: Approval
+  publishedBy: string
+  publishedAt: string
+  pipeline?: Pipeline
+  deploymentId?: string
+}

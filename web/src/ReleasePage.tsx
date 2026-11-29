@@ -1,0 +1,214 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { ApiError, api } from './api'
+import type { Board, BoardList, Candidate, PublishInput, PublishStatus, Run } from './contracts'
+import { queries } from './queries'
+import { boardUrl, runUrl, useBoard } from './routes'
+import { Dialog, Empty, LoadError, Loading, Notice, Sha, StatusBadge, Time, listName } from './ui'
+
+interface ReleaseCandidate extends Candidate {
+  sha?: string
+}
+
+interface Operation {
+  kind: 'approve' | 'publish' | 'resume'
+  candidate: ReleaseCandidate
+}
+
+const jobStatuses = {
+  queued: ['發版排隊中', 'info'],
+  publishing: ['發版處理中', 'info'],
+  retryable: ['可續作發版', 'warning'],
+  revalidation_required: ['需重新驗證', 'danger'],
+  succeeded: ['發版完成', 'success'],
+} satisfies Record<PublishStatus, Parameters<typeof StatusBadge>[0]['value']>
+
+function sameCandidate(left: Candidate | undefined, right: Candidate) {
+  return left?.runId === right.runId && left.artifactId === right.artifactId
+}
+
+function validationMessage(code?: string) {
+  if (code === 'main_changed') return 'main 基底已變動。請重組版、部署 REG，再重新核准 UAT。'
+  if (code === 'candidate_changed') return 'release 內容已變動。請部署新候選並重新核准 UAT。'
+}
+
+function publishCandidates(runs: Run[], boardId: string, release: BoardList): ReleaseCandidate[] {
+  return runs.filter((run) => run.boardId === boardId && run.listId === release.id
+    && run.environment === 'REG' && run.snapshot.listRevision === release.revision)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .flatMap((run) => {
+      const attempt = run.deployments.slice().reverse().find((item) => item.status === 'succeeded'
+        && item.evidence?.environment === 'REG' && item.evidence.sha === run.candidateSha)
+      const evidence = attempt?.evidence
+      return evidence?.artifactId ? [{ runId: run.id, artifactId: evidence.artifactId, sha: evidence.sha }] : []
+    })
+}
+
+export function ReleasePage() {
+  const { board, stale } = useBoard()
+  const { releaseId } = useParams()
+  return releaseId ? <ReleaseOperations key={releaseId} releaseId={releaseId} board={board} stale={stale} /> : null
+}
+
+function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; board: Board; stale: boolean }) {
+  const [search, setSearch] = useSearchParams()
+  const id = search.get('publish') ?? ''
+  const release = board.lists.find((list) => list.kind === 'release' && list.id === releaseId)
+  const client = useQueryClient()
+  const runs = useQuery({ ...queries.runs(board.workspaceId, board.id), enabled: Boolean(release) })
+  const job = useQuery(queries.publish(board.workspaceId, board.id, id))
+  const [selection, setSelection] = useState('')
+  const [operation, setOperation] = useState<Operation>()
+  const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
+  const approval = useMutation({
+    mutationFn: (candidate: Candidate) => api.approve(releaseId, candidate),
+    onSuccess: () => setOperation(undefined),
+  })
+  const publish = useMutation({
+    mutationFn: (input: PublishInput) => api.publish(releaseId, input),
+    onError: (error, candidate) => {
+      if (error instanceof ApiError && validationMessage(error.code)) setNeedsRevalidation(candidate)
+    },
+    onSuccess: (work) => {
+      if (work.boardId !== board.id || work.releaseListId !== releaseId) {
+        throw new Error('API 回應的發版工作與目前 release 不符。')
+      }
+      client.setQueryData(queries.publish(board.workspaceId, board.id, work.id).queryKey, work)
+      setSearch({ publish: work.id }, { replace: true })
+      setOperation(undefined)
+    },
+  })
+  if (!release && !id) return <Empty title="Release 無法開啟">
+    <Link to={`${boardUrl(board.workspaceId, board.id)}/archives`}>查看發版封存</Link>
+  </Empty>
+
+  const returnedJob = job.data
+  const work = !job.isError && returnedJob?.boardId === board.id && returnedJob.releaseListId === releaseId
+    && returnedJob.id === id ? returnedJob : undefined
+  const reg = board.environments.REG
+  const current = reg?.state === 'confirmed' && reg.current?.listId === releaseId && reg.current.artifactId
+    ? { runId: reg.current.runId, artifactId: reg.current.artifactId, sha: reg.current.sha } : undefined
+  const staleCandidate = work?.status === 'revalidation_required' ? work : needsRevalidation
+  const candidates = release && !runs.isError
+    ? publishCandidates(runs.data ?? [], board.id, release).filter((item) => !sameCandidate(staleCandidate, item))
+    : []
+  const candidate = candidates.find((item) => item.runId === selection) ?? candidates[0]
+  const jobBusy = work?.status === 'queued' || work?.status === 'publishing'
+  const mayStart = !id || work?.status === 'revalidation_required' || work?.status === 'succeeded'
+  const pending = approval.isPending || publish.isPending
+  const base = boardUrl(board.workspaceId, board.id)
+  const approvalReceipt = approval.data
+  const operationError = operation?.kind === 'approve' ? approval.error : publish.error
+  const validOperation = operation && !stale && (
+    operation.kind === 'approve' ? sameCandidate(current, operation.candidate)
+      : operation.kind === 'resume' ? work?.status === 'retryable' && sameCandidate(work, operation.candidate)
+      : mayStart && candidates.some((item) => sameCandidate(item, operation.candidate))
+  )
+  const nextAction = operation?.kind === 'approve' ? '核准 UAT'
+    : operation?.kind === 'resume' ? '續作發版' : '確認正式發版'
+
+  function begin(next: Operation) {
+    if (next.kind !== 'approve') publish.reset()
+    setOperation(next)
+  }
+
+  function submit() {
+    if (!operation || !validOperation || pending) return
+    const { runId, artifactId } = operation.candidate
+    if (operation.kind === 'approve') {
+      approval.mutate({ runId, artifactId })
+      return
+    }
+    publish.mutate({
+      runId,
+      artifactId,
+      approvalId: sameCandidate(approvalReceipt, operation.candidate) ? approvalReceipt?.id : undefined,
+    })
+  }
+
+  return <section className="page-stack" aria-labelledby="release-heading">
+    <Link className="inline-link back-link" to={base}><ArrowLeft size={16} aria-hidden="true" />回到看板</Link>
+    <div className="section-heading">
+      <div><h2 id="release-heading">{release ? listName(release) : '發版工作'}</h2>
+        {release ? <p>欄位修訂版 {release.revision}</p> : null}</div>
+    </div>
+    {release ? <>
+      <section className="surface section-stack" aria-labelledby="uat-heading">
+        <h3 id="uat-heading">UAT 核准</h3>
+        {current ? <>
+          <CandidateDetails candidate={current} href={runUrl(board.workspaceId, board.id, current.runId)} />
+          <button className="button" type="button" disabled={stale || pending || sameCandidate(approvalReceipt, current)}
+            onClick={() => begin({ kind: 'approve', candidate: current })}>
+            <ShieldCheck size={17} aria-hidden="true" />核准 REG 現行候選
+          </button>
+        </> : <p className="muted">REG 確認部署此 release 的候選後，即可核准 UAT。</p>}
+        {approvalReceipt ? <div role="status"><Notice tone="success">
+          已記錄組版 #{approvalReceipt.runId} 的 UAT 核准。{approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
+        </Notice></div> : null}
+      </section>
+      <section className="surface section-stack" aria-labelledby="publish-heading">
+        <h3 id="publish-heading">正式發版</h3>
+        {runs.isPending ? <Loading label="讀取候選版本…" />
+          : runs.isError ? <LoadError error={runs.error} retry={() => void runs.refetch()} />
+          : candidate ? <>
+            <label className="candidate-select">符合目前 release 修訂版的候選
+              <select value={candidate.runId} onChange={(event) => setSelection(event.target.value)}>
+                {candidates.map((item) => <option key={item.runId} value={item.runId}>
+                  組版 #{item.runId} · {item.artifactId}
+                </option>)}
+              </select>
+            </label>
+            <CandidateDetails candidate={candidate} href={runUrl(board.workspaceId, board.id, candidate.runId)} />
+            <p className="muted">送出後，Husky 會核對 UAT 紀錄、release 內容與 main 基底。</p>
+            <button className="button primary" type="button" disabled={stale || pending || !mayStart}
+              onClick={() => begin({ kind: 'publish', candidate })}><Send size={16} aria-hidden="true" />申請正式發版</button>
+          </> : <p className="muted">目前修訂版尚無已確認的 REG 部署產物。</p>}
+      </section>
+    </> : null}
+    {id && job.isPending ? <Loading label="讀取發版工作…" /> : null}
+    {job.isError ? <LoadError error={job.error} retry={() => void job.refetch()} /> : null}
+    {returnedJob && !job.isError && !work ? <Notice tone="danger">此發版工作無法開啟。</Notice> : null}
+    {work ? <section className="surface section-stack" aria-labelledby="job-heading">
+      <div className="heading-with-state"><h3 id="job-heading">發版工作 #{work.id}</h3>
+        <StatusBadge value={jobStatuses[work.status]} />
+      </div>
+      <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
+      {work.mainSha ? <p>main SHA <Sha value={work.mainSha} full /></p> : null}
+      {validationMessage(work.code) ? <Notice tone="warning">{validationMessage(work.code)}</Notice> : null}
+      {work.reason ? <p>{work.reason}</p> : null}
+      {jobBusy ? <p className="muted">頁面開啟時會自動更新發版結果。</p> : null}
+      {work.status === 'retryable' ? <button className="button" type="button" disabled={stale || pending}
+        onClick={() => begin({ kind: 'resume', candidate: work })}>續作同一批發版</button> : null}
+      {work.status === 'succeeded' && work.archiveId
+        ? <Link to={`${base}/archives?archive=${encodeURIComponent(work.archiveId)}`}>查看封存快照</Link> : null}
+    </section> : null}
+    {operation ? <Dialog title={nextAction} busy={pending} onClose={() => setOperation(undefined)}>
+      <form className="form" onSubmit={(event) => { event.preventDefault(); submit() }}>
+        <CandidateDetails candidate={operation.candidate} href={runUrl(board.workspaceId, board.id, operation.candidate.runId)} />
+        {operation.kind === 'publish' ? <p>這項操作會以已驗證候選更新 main，並沿用該次產物。</p> : null}
+        {operationError ? <Notice tone="danger">
+          {(operationError instanceof ApiError ? validationMessage(operationError.code) : undefined) ?? operationError.message}
+        </Notice> : null}
+        {!validOperation && !operationError
+          ? <Notice tone="warning">候選或工作狀態已有更新，請取消後選擇最新狀態。</Notice> : null}
+        <div className="form-actions">
+          <button className="button" type="button" autoFocus disabled={pending}
+            onClick={() => setOperation(undefined)}>取消</button>
+          <button className="button primary" disabled={pending || !validOperation}>
+            {pending ? '提交中…' : nextAction}
+          </button>
+        </div>
+      </form>
+    </Dialog> : null}
+  </section>
+}
+
+function CandidateDetails({ candidate, href }: { candidate: ReleaseCandidate; href: string }) {
+  return <dl className="facts">
+    <div><dt>組版</dt><dd><Link to={href}>#{candidate.runId}</Link></dd></div>
+    {candidate.sha ? <div><dt>候選 SHA</dt><dd><Sha value={candidate.sha} full /></dd></div> : null}
+    <div><dt>產物</dt><dd><code>{candidate.artifactId}</code></dd></div>
+  </dl>
+}

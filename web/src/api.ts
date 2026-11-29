@@ -1,0 +1,104 @@
+import type {
+  Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
+  Environment, MoveCard, PublishInput, PublishJob, Run, TicketEntry, Workspace,
+} from './contracts'
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string, readonly code?: string) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export function isUnavailable(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status)
+}
+
+const segment = encodeURIComponent
+const prefix = '/api/v1'
+let bearerToken = ''
+
+export function setBearerToken(token: string) {
+  bearerToken = token
+}
+
+async function fetchApi(path: string, options: RequestInit = {}): Promise<Response> {
+  const headers = new Headers({ Accept: 'application/json' })
+  if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`)
+  if (options.body) headers.set('Content-Type', 'application/json')
+
+  let response: Response
+  try {
+    response = await fetch(prefix + path, { cache: 'no-store', ...options, headers })
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    throw new Error('無法連線至 Husky API。請稍後重試。')
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    const error = body?.error ?? body
+    const code = typeof error?.code === 'string' ? error.code : undefined
+    const message = code === 'repository_already_registered' ? '此 GitLab 專案已有看板。'
+      : response.status === 401 ? '登入已失效，請重新登入。'
+      : response.status === 403 ? '你的身分無法執行這項操作。'
+      : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
+    throw new ApiError(response.status, message, code)
+  }
+  return response
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetchApi(path, options)
+  if (!(response.headers.get('content-type') ?? '').includes('json')) {
+    throw new Error('Husky API 回應格式錯誤。請確認 API 服務可用。')
+  }
+  return response.json()
+}
+
+const boardPath = (id: string) => `/boards/${segment(id)}`
+const workspacePath = (id: string) => `/workspaces/${segment(id)}`
+const runPath = (id: string) => `/runs/${segment(id)}`
+const releasePath = (id: string) => `/releases/${segment(id)}`
+
+function write<T>(path: string, method: 'POST' | 'PATCH', body?: object) {
+  return request<T>(path, { method, body: body ? JSON.stringify(body) : undefined })
+}
+
+async function submitCommand(path: string) {
+  const response = await fetchApi(path, { method: 'POST' })
+  if (response.status !== 202 && response.status !== 204) {
+    throw new Error('Husky API 未確認接受操作。請重新讀取狀態。')
+  }
+}
+
+export const api = {
+  workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
+  boards: (workspaceId: string, signal: AbortSignal) =>
+    request<BoardSummary[]>(`${workspacePath(workspaceId)}/boards`, { signal }),
+  board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  boardSettings: (id: string, signal: AbortSignal) =>
+    request<BoardConfiguration>(`${boardPath(id)}/settings`, { signal }),
+  runs: (boardId: string, signal: AbortSignal) => request<Run[]>(`${boardPath(boardId)}/runs`, { signal }),
+  run: (id: string, signal: AbortSignal) => request<Run>(runPath(id), { signal }),
+  ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
+    request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
+  archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
+  publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
+
+  createWorkspace: (name: string) => write<Workspace>('/workspaces', 'POST', { name }),
+  connectBoard: (workspaceId: string, input: ConnectBoard) =>
+    write<BoardSummary>(`${workspacePath(workspaceId)}/boards`, 'POST', input),
+  updateBoardSettings: (id: string, settings: BoardSettings) =>
+    write<BoardConfiguration>(`${boardPath(id)}/settings`, 'PATCH', settings),
+  reconcile: (id: string, env: Environment) =>
+    submitCommand(`${boardPath(id)}/environments/${env}/reconcile`),
+  createRelease: (boardId: string, releaseKey: string) =>
+    write<Board>(`${boardPath(boardId)}/releases`, 'POST', { releaseKey }),
+  moveCard: (boardId: string, cardId: string, input: MoveCard) =>
+    write<Board>(`${boardPath(boardId)}/cards/${segment(cardId)}`, 'PATCH', input),
+  retryRun: (id: string) => submitCommand(`${runPath(id)}/retry`),
+  approve: (releaseId: string, candidate: Candidate) =>
+    write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
+  publish: (releaseId: string, input: PublishInput) =>
+    write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
+}
