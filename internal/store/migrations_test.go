@@ -96,6 +96,8 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"historical run provenance", `SELECT count(*)::text FROM orchestration_runs WHERE config_revision IS NULL`, "2"},
 		{"open ref sync", `SELECT concat_ws(':', environment, preview_ref, success_ref, fixed_ref_expected_sha)
 			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:refs/heads/husky/qas:previous-sha"},
+		{"GitLab scan schedule backfill", `SELECT count(*)::text FROM gitlab_sync_state s JOIN boards b ON b.id = s.board_id
+			WHERE b.name = 'Legacy board' AND s.next_scan_at <= now() AND s.last_successful_scan_at IS NULL`, "1"},
 		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches
 			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL`, "SIT:stage/qa:refs/heads/preview/qas/legacy"},
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},

@@ -8,6 +8,10 @@ import (
 
 const Heads = "refs/heads/"
 
+func IsManagedBranch(ref string) bool {
+	return strings.HasPrefix(ref, Heads+"husky/") || strings.HasPrefix(ref, Heads+"preview/")
+}
+
 // Overlap reports whether two names use the same ref or a shared Git ref path.
 func Overlap(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")

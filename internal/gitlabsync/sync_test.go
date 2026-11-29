@@ -22,13 +22,14 @@ import (
 
 type branchProvider struct {
 	provider.Repository
-	refs map[domain.RepositoryID]map[string]string
-	list func(domain.RepositoryID, string) (provider.BranchPage, error)
+	refs   map[domain.RepositoryID]map[string]string
+	list   func(context.Context, domain.RepositoryID, string) (provider.BranchPage, error)
+	lookup func(context.Context, domain.RepositoryID, string) (string, bool, error)
 }
 
-func (p *branchProvider) ListBranches(_ context.Context, repo domain.RepositoryID, cursor string) (provider.BranchPage, error) {
+func (p *branchProvider) ListBranches(ctx context.Context, repo domain.RepositoryID, cursor string) (provider.BranchPage, error) {
 	if p.list != nil {
-		return p.list(repo, cursor)
+		return p.list(ctx, repo, cursor)
 	}
 	result := provider.BranchPage{}
 	for ref, sha := range p.refs[repo] {
@@ -37,7 +38,10 @@ func (p *branchProvider) ListBranches(_ context.Context, repo domain.RepositoryI
 	return result, nil
 }
 
-func (p *branchProvider) LookupRef(_ context.Context, repo domain.RepositoryID, ref string) (string, bool, error) {
+func (p *branchProvider) LookupRef(ctx context.Context, repo domain.RepositoryID, ref string) (string, bool, error) {
+	if p.lookup != nil {
+		return p.lookup(ctx, repo, ref)
+	}
 	sha, found := p.refs[repo][ref]
 	return sha, found, nil
 }
@@ -76,8 +80,9 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 	}
 	push(custom, "2", "first", customRef, "sync-hook-secret", http.StatusNoContent)
 	checkCount(t, ctx, db, 2, `SELECT count(*) FROM gitlab_event_inbox`)
-	runSync(t, ctx, worker)
-	runSync(t, ctx, worker) // First complete scan also recovers the missed archived-branch push.
+	for range 4 {
+		runSync(t, ctx, worker) // Two scans and two inbox events across the boards.
+	}
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='PAY-42' AND branch_present`, board.Board.ID, tracked)
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='123'`, custom.Board.ID, customRef)
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1`, custom.Board.ID)
@@ -97,7 +102,7 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 
 	delete(remote.refs[repo], tracked)
 	remote.refs[repo][discovered] = newer
-	remote.list = func(id domain.RepositoryID, cursor string) (provider.BranchPage, error) {
+	remote.list = func(_ context.Context, id domain.RepositoryID, cursor string) (provider.BranchPage, error) {
 		if id != repo {
 			return provider.BranchPage{Branches: []provider.Branch{{Ref: customRef, SHA: sha}}}, nil
 		}
@@ -108,7 +113,7 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 	}
 	forceScan := func() {
 		t.Helper()
-		execSync(t, ctx, db, `UPDATE gitlab_sync_state SET last_scan_at=now()-interval '1 day', scan_retry_at=NULL WHERE board_id=$1`, board.Board.ID)
+		execSync(t, ctx, db, `UPDATE gitlab_sync_state SET next_scan_at=clock_timestamp() WHERE board_id=$1`, board.Board.ID)
 	}
 	forceScan()
 	if err := worker.RunOnce(ctx); err == nil || !strings.Contains(err.Error(), "simulated second page failure") {
@@ -130,7 +135,12 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 		t.Fatalf("sync status %d %s", response.Code, response.Body)
 	}
 
-	remote.list = nil
+	remote.list = func(_ context.Context, id domain.RepositoryID, cursor string) (provider.BranchPage, error) {
+		if id != repo || cursor != "second" {
+			return provider.BranchPage{}, fmt.Errorf("expected to resume the second page, got %s %q", id.ProjectID, cursor)
+		}
+		return provider.BranchPage{Branches: []provider.Branch{{Ref: archived, SHA: newer}}}, nil
+	}
 	forceScan()
 	runSync(t, ctx, worker)
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND NOT branch_present AND sha=$3`, board.Board.ID, tracked, newer)
@@ -143,6 +153,7 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 		t.Fatalf("recovered scan: %+v, error=%v", status, err)
 	}
 
+	remote.list = nil
 	forceScan()
 	old, err := db.ClaimGitLabSync(ctx, board, false, time.Minute)
 	if err != nil || old == nil {
@@ -153,7 +164,7 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 	}
 	execSync(t, ctx, db, `UPDATE gitlab_sync_state SET lease_until=now()-interval '1 second' WHERE board_id=$1`, board.Board.ID)
 	runSync(t, ctx, worker)
-	if err := db.FinishGitLabSync(ctx, *old, nil, nil); !errors.Is(err, store.ErrGitLabSyncLeaseLost) {
+	if err := db.FinishGitLabScan(ctx, *old, store.GitLabScanVerification{}); !errors.Is(err, store.ErrGitLabSyncLeaseLost) {
 		t.Fatalf("stale worker wrote after recovery: %v", err)
 	}
 }
@@ -270,8 +281,8 @@ func postHook(t *testing.T, srv *server.Server, connection, kind, id, token, bod
 
 func runSync(t *testing.T, ctx context.Context, worker *Worker) {
 	t.Helper()
-	if err := worker.RunOnce(ctx); err != nil {
-		t.Fatal(err)
+	if worked, err := worker.runNext(ctx); err != nil || !worked {
+		t.Fatalf("sync worked=%t: %v", worked, err)
 	}
 }
 
