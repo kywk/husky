@@ -36,7 +36,41 @@ func releasePhysicalRun(ctx context.Context, tx pgx.Tx, run runLease) error {
 	return err
 }
 
+func blockPhysicalTarget(ctx context.Context, tx pgx.Tx, run runLease) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO orchestration_target_blocks(board_id, target_environment, run_id) VALUES ($1,$2,$3)
+		ON CONFLICT (board_id, target_environment) DO UPDATE SET run_id = EXCLUDED.run_id
+	`, run.boardID, run.target, run.id)
+	return err
+}
+
+// An initial dispatch must still inherit the same confirmed deployment.
+// A retry keeps its pinned candidate.
+func runDispatchUpstream(ctx context.Context, tx pgx.Tx, runID string) (wait string, stale bool, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT orchestration_physical_upstream_wait(r.board_id, upstream.target_environment),
+		       r.candidate_run_id IS NULL AND (r.line_id IS NULL OR r.list_id IS NULL)
+		       AND (SELECT count(*) FROM orchestration_dispatches a WHERE a.run_id = r.id AND NOT a.publication) <= 1
+		       AND (r.snapshot->'upstream'->>'deploymentId' IS DISTINCT FROM v.deployment_id
+		            OR r.snapshot->'upstream'->>'runId' IS DISTINCT FROM v.version->>'runId'
+		            OR r.snapshot->'upstream'->>'sha' IS DISTINCT FROM v.version->>'sha')
+		  FROM orchestration_runs r
+		  CROSS JOIN LATERAL (SELECT orchestration_run_upstream(r) AS target_environment) upstream
+		  LEFT JOIN orchestration_physical_versions v ON (v.board_id, v.target_environment) =
+		       (r.board_id, upstream.target_environment)
+		 WHERE r.id = $1
+	`, runID).Scan(&wait, &stale)
+	return wait, stale, err
+}
+
 func confirmPhysicalVersion(ctx context.Context, tx pgx.Tx, boardID, target, operationID string, skip domain.Environment, now time.Time) error {
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM orchestration_target_blocks block USING orchestration_physical_versions v
+		 WHERE block.board_id = $1 AND block.target_environment = $2
+		   AND (v.board_id, v.target_environment, v.operation_id) = (block.board_id, block.target_environment, $3)
+	`, boardID, target, operationID); err != nil {
+		return err
+	}
 	if err := syncLegacyTarget(ctx, tx, boardID, target, operationID, skip, now); err != nil {
 		return err
 	}
@@ -46,6 +80,13 @@ func confirmPhysicalVersion(ctx context.Context, tx pgx.Tx, boardID, target, ope
 		    UNION
 		    SELECT r.line_id, r.stage_id, r.list_id FROM orchestration_runs r
 		     WHERE r.board_id = $1 AND r.line_id IS NOT NULL AND r.candidate_run_id IS NULL
+		    UNION
+		    SELECT s.line_id, s.stage_id, NULL::uuid
+		      FROM deployment_line_stages s JOIN boards b ON b.id = s.board_id
+		      JOIN orchestration_line_target_names target ON (target.board_id, target.config_revision, target.target_id) =
+		           (s.board_id, s.config_revision, s.target_id)
+		     WHERE s.board_id = $1 AND s.kind = 'deploy' AND (s.line_id, s.stage_id) <> ('default', 'uat')
+		       AND NOT target.release_target AND target.target_environment <> b.production_environment
 		), dependents AS (
 		    SELECT DISTINCT s.line_id, s.stage_id, d.release_list_id
 		      FROM deployment_line_stages s JOIN destinations d USING (line_id, stage_id)
@@ -78,6 +119,7 @@ func syncLegacyTarget(ctx context.Context, tx pgx.Tx, boardID, target, operation
 		ON CONFLICT (board_id, environment) DO UPDATE SET state = 'confirmed',
 		    current_operation_id = EXCLUDED.current_operation_id,
 		    last_success_operation_id = EXCLUDED.last_success_operation_id,
+		    blocking_run_id = NULL,
 		    observed_target = EXCLUDED.observed_target, observation_at = NULL,
 		    observation_lease_until = NULL, observation_reason = ''
 		WHERE orchestration_environments.active_run_id IS NULL
