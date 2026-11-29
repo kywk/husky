@@ -2,14 +2,19 @@
 
 所有路徑使用 `/api/v1` 前綴。`{releaseListId}` 是看板回應中 release 列表的 `id`。發版命令限已啟用的開發管理員使用，查詢發版與封存沿用所屬看板的可見權限。
 
+自訂線以 `POST /boards/{boardId}/releases` 建立批次，傳入 `releaseKey`、`lineId`、`stageId`、`releaseStageId` 及部署線的 `expectedRevision`。`stageId` 指定同一線上、位於正式發版階段之前的驗收部署欄位。回應使用原本的 Board 結構，配置的批次附帶 `releaseScope`。預設線建立批次可沿用 `releaseKey`。
+
 | 方法與路徑 | 請求 | 回應 |
 | --- | --- | --- |
 | `POST /releases/{releaseListId}/approvals` | `{"runId":"…","artifactId":"…"}` | `201` 與核准紀錄。只接受 UAT 已確認的 run 與產物。 |
 | `POST /releases/{releaseListId}/publish` | `{"runId":"…","artifactId":"…","approvalId":"…"}` | `202` 與發版工作。省略 `approvalId` 時使用該候選與產物最近一次的核准。 |
+| `GET /releases/{releaseListId}/candidates` | | 配置批次的 `boardId`、`releaseListId`、`batch` 及符合目前批次內容的 `candidates`。驗收實體目標證據可對應同一候選時附帶 `current`。 |
 | `GET /publishes/{id}` | | `200` 與發版工作。`id` 使用發版回應的值。 |
 | `GET /boards/{boardId}/archives` | | 看板的封存清單。 |
 
 核准回應包含 `id`、`boardId`、`releaseListId`、`releaseKey`、`runId`、`sha`、`artifactId`、`actorId`、`approvedAt`。UAT 切換版本後仍保留先前核准。發版需比對同一 release 的列表內容、基底與核准證據。
+
+配置批次的核准另附 `batch`，保存線別、驗收與發版階段識別、設定修訂版、驗收目標與選填的正式目標。正式部署沿用同一候選和產物，並使用發版工作固定的目標。封存的 `approval.batch` 保留核准當時的設定識別。
 
 發版工作包含 `id`、`boardId`、`releaseListId`、`runId`、`artifactId`、`approvalId`、`status`、`requestedBy`、`requestedAt`。等待或失敗時可能附 `code` 與 `reason`。完成快轉後提供 `mainSha`，封存完成後提供 `archiveId`。
 

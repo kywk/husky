@@ -62,7 +62,7 @@ func TestPostgresTicketAssignmentProofs(t *testing.T) {
 		slotA.Current.CardSHA != testSHA || slotA.Current.Routing == nil || slotA.Current.Routing.WeightBPS != 2500 {
 		t.Fatalf("slot A lost confirmed proof: %+v", slotA)
 	}
-	if slotB.Current == nil || slotB.Current.RunID != b || slotB.Current.Routing != nil || slotB.LastConfirmed == nil ||
+	if slotB.Current != nil || slotB.TargetState != domain.EnvironmentUnknown || slotB.LastConfirmed == nil || slotB.LastConfirmed.Routing != nil ||
 		slotB.LastConfirmed.RunID != b || slotB.LatestRun == nil || slotB.LatestRun.RunID != failed || slotB.LatestRun.Reason != "不符的部署回條" ||
 		slotB.LatestRun.Pipeline == nil || slotB.LatestRun.Pipeline.ID != failed {
 		t.Fatalf("slot B lost its last proof or independent failure: %+v", slotB)

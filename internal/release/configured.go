@@ -119,11 +119,14 @@ func verificationTarget(ctx context.Context, tx pgx.Tx, boardID string, list rel
 			return domain.EnvironmentStatus{}, err
 		}
 		environment := environments[domain.EnvUAT]
-		var busy bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM orchestration_target_reservations p
-			JOIN boards b ON b.id=p.board_id WHERE p.board_id=$1 AND p.target_environment=b.uat_environment)`, boardID).Scan(&busy)
-		if busy {
-			environment.State = domain.EnvironmentDeploying
+		var targetID string
+		if err := tx.QueryRow(ctx, `SELECT target_id FROM orchestration_legacy_bindings WHERE board_id=$1 AND list_id=$2`,
+			boardID, list.ID).Scan(&targetID); err != nil {
+			return domain.EnvironmentStatus{}, err
+		}
+		target, err := queries.TargetRuntime(ctx, boardID, targetID)
+		if target.State != domain.EnvironmentConfirmed || target.Active != nil {
+			environment.State = domain.EnvironmentUnknown
 		}
 		return environment, err
 	}
@@ -239,7 +242,7 @@ func readBatchCards(ctx context.Context, tx pgx.Tx, boardID, listID string, bind
 }
 
 func matchesConfiguredList(boardID string, list releaseList, run domain.Run) bool {
-	return run.ID != "" && run.BoardID == boardID && run.ListID == list.ID && run.ReleaseKey == list.ReleaseKey &&
+	return list.binding != nil && run.ID != "" && run.BoardID == boardID && run.ListID == list.ID && run.ReleaseKey == list.ReleaseKey &&
 		list.Kind == domain.ListRelease && list.ReleaseKey != "" && run.Environment == list.verificationEnvironment() &&
 		run.Snapshot.ListRevision == list.Revision && run.Snapshot.BaseSHA != "" && run.Snapshot.Upstream == nil && run.CandidateSHA != "" &&
 		matchesCards(list.Cards, run.Snapshot.Cards)

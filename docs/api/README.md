@@ -32,6 +32,7 @@
 ## 工單摘要與封存
 
 - 工單摘要依可讀的 repo 與分支分列。每列包含 `boardId`、`repository`、`branchRef` 及 `archives`（`id`、`releaseKey`）。有活動卡時包含 `cardId`、`listKind`，release 卡片另含 `releaseKey`。最近一次包含該卡的 run 可提供 `runId`、`runStatus`、`stepStatus`、`failedStep`、`deploymentStatus`、`pipeline` 與 `reason`。只出現在封存中的分支也會列出。
+- `assignments` 依部署線與階段列出每個指派，包含 `id`、`lineId`、`lineName`、`stageId`、`stageName`，並依設定附上目標及批次。`latestRun` 提供該指派最近組版、合併步驟、失敗原因及 pipeline。`current` 提供實體目標上可確認屬於此指派的證據，包含 `runId`、工單 `cardSha`、候選 `sha`、不可變 `artifactId`、部署與 pipeline 識別。狀態待核對或目標已切換時，仍可在 `lastConfirmed` 找到此指派自己的最近確認紀錄。
 - 封存陣列回傳當次發版的不可變快照，包含 `id`、`releaseKey`、`runId`、依序排列的 `cards`、`baseSha`、`candidateSha`、`mainSha`、`artifactId`、`approval`、`publishedBy`、`publishedAt` 和可查得的部署證據。
 - 可讀範圍內沒有符合項目時回傳 `[]`。摘要與直接查詢皆以服務端解析的 workspace 與 repo 權限為準。
 

@@ -48,7 +48,7 @@ type TargetRun struct {
 	StageID      string           `json:"stageId"`
 	ListID       string           `json:"listId,omitempty"`
 	Status       domain.RunStatus `json:"status"`
-	CandidateSHA string          `json:"candidateSha,omitempty"`
+	CandidateSHA string           `json:"candidateSha,omitempty"`
 	Reason       string           `json:"reason,omitempty"`
 	ReadyAt      *time.Time       `json:"readyAt,omitempty"`
 	Pipeline     *domain.Pipeline `json:"pipeline,omitempty"`
@@ -74,10 +74,23 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		SELECT t.target_id, t.target_environment, CASE
 		       WHEN active.status = 'awaiting_reconciliation' THEN 'unknown'
 		       WHEN active.run IS NOT NULL THEN 'deploying'
+		       WHEN unverified.result OR EXISTS (
+		           SELECT 1 FROM orchestration_targets legacy
+		           WHERE legacy.board_id=b.id AND legacy.target_environment=t.target_environment
+		             AND legacy.state='unknown') THEN 'unknown'
 		       WHEN current.version IS NOT NULL THEN 'confirmed' ELSE 'empty' END,
 		       current.version, active.run, latest.run, COALESCE(queue.items, '[]'::jsonb)
 		  FROM boards b JOIN orchestration_line_target_names t ON t.board_id = b.id AND t.config_revision = b.lines_config_revision
 		  LEFT JOIN orchestration_physical_versions current ON current.board_id = b.id AND current.target_environment = t.target_environment
+		  LEFT JOIN orchestration_deployments current_attempt ON current_attempt.operation_id = current.operation_id
+		  LEFT JOIN LATERAL (
+		      SELECT EXISTS (
+		          SELECT 1 FROM orchestration_dispatches d JOIN orchestration_deployments result USING (operation_id)
+		          JOIN orchestration_runs r ON r.id=d.run_id AND r.board_id=d.board_id
+		          WHERE d.board_id=b.id AND d.target_environment=t.target_environment AND r.line_id IS NOT NULL
+		            AND result.status='deployment_failed' AND result.attempt_order > COALESCE(current_attempt.attempt_order,0)
+		      ) AS result
+		  ) unverified ON true
 		  LEFT JOIN orchestration_target_reservations p ON p.board_id = b.id AND p.target_environment = t.target_environment
 		  LEFT JOIN orchestration_dispatches publish ON publish.operation_id = p.operation_id
 		  LEFT JOIN LATERAL (
@@ -98,8 +111,15 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		  LEFT JOIN LATERAL (
 		      SELECT jsonb_build_object('runId', r.id, 'lineId', COALESCE(r.line_id, 'default'),
 		                 'stageId', COALESCE(r.stage_id, lower(r.environment)), 'listId', r.list_id,
-		                 'status', r.status, 'candidateSha', r.candidate_sha, 'reason', r.reason) AS run
-		        FROM orchestration_runs r WHERE r.board_id = b.id AND r.target_environment = t.target_environment
+		                 'status', r.status, 'candidateSha', r.candidate_sha, 'reason', r.reason,
+		                 'pipeline', CASE WHEN attempt.pipeline_id <> '' THEN
+		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) AS run
+		        FROM orchestration_runs r
+		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a
+		            JOIN orchestration_deployments d USING (operation_id)
+		            WHERE a.board_id=r.board_id AND a.run_id=r.id AND NOT a.publication AND a.target_environment=t.target_environment
+		            ORDER BY d.attempt_order DESC LIMIT 1) attempt ON true
+		       WHERE r.board_id = b.id AND r.target_environment = t.target_environment
 		       ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 		  ) latest ON true
 		  LEFT JOIN LATERAL (
