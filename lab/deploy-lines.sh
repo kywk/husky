@@ -2,7 +2,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-[[ "$CI_PROJECT_PATH" =~ ^husky-lines-qa/husky-dl5-[a-f0-9]{12}-lines$ ]]
+[[ "$CI_PROJECT_PATH" =~ ^husky-lines-qa/husky-dl5-[a-f0-9]{12}-lines2?$ ]]
 test "$(id -u)" -ne 0
 test ! -r /etc/gitlab-runner/config.toml
 test ! -S /var/run/docker.sock

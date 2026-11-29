@@ -123,17 +123,23 @@ def execute(args, evidence, directory, run_id, scratch):
     image = lab.build(source, commit, directory, dockerfile=recipe)
 
     try:
-        project = lab.create_project("lines", source)
-        lab.create_artifact_reader(project)
+        projects = [lab.create_project(role, source) for role in (("lines", "lines2") if args.template_pair else ("lines",))]
+        if not args.template_pair:
+            lab.create_artifact_reader(projects[0])
         lab.sql(f"CREATE SCHEMA {lab.schema}")
         receipts = directory / "deployments"
         lab.start_fake_deploy(source, scratch, receipts)
         scenario = DeploymentLinesScenario(lab, lab.start_api(image), evidence, receipts, args.timeout)
         workspace = scenario.workspace()
-        board = scenario.board(workspace, project, lab.config["gitlab_internal_url"],
-                               lab.config["husky_api_internal_url"], lab.app_env[project.env_key("HOOK_SECRET")])
-        scenario.husky = lab.start_worker(image, {project.role: board})
-        view = scenario.exercise(board)
+        boards = [scenario.board(workspace, project, lab.config["gitlab_internal_url"],
+                                 lab.config["husky_api_internal_url"], lab.app_env[project.env_key("HOOK_SECRET")])
+                  for project in projects]
+        scenario.husky = lab.start_worker(image, {b.project.role: b for b in boards})
+        if args.template_pair:
+            scenario.exercise_template_pair(workspace, boards)
+        else:
+            board = boards[0]
+            view = scenario.exercise(board)
         if args.with_ui:
             walkthrough(source, directory, lab, {**view, "workspaceId": workspace, "boardId": board.id},
                         filename="lines_walkthrough.mjs", checks=["DL-05", "DL-06"])
@@ -141,12 +147,14 @@ def execute(args, evidence, directory, run_id, scratch):
         cleaned = lab.stop(source)
     require(cleaned, "DL5 容器或 Runner 回收未確認，請核對 evidence.jsonl")
     evidence.record("DL5 實機驗收完成", status="scenario_passed", commit=commit, run_id=run_id,
-                    project_id=project.id, schema=lab.schema)
+                    project_ids=[project.id for project in projects], schema=lab.schema)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--with-ui", action="store_true", help="用相同版本的前端核對目標與跨線工單摘要")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--template-pair", action="store_true", help="驗證兩個 repo 的樣板環境與成功分支")
+    mode.add_argument("--with-ui", action="store_true", help="用相同版本的前端核對目標與跨線工單摘要")
     parser.add_argument("--instance", default="qa", help="lab 實例名稱，預設 qa")
     parser.add_argument("--revision", help="最終整合的完整 Git SHA")
     parser.add_argument("--check", action="store_true", help="只檢查 lab 連線與隔離設定")

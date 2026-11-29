@@ -116,7 +116,7 @@ def manage_qa_runner(lab, project_id, *, start, lines=False):
     if (project["namespace"]["full_path"] != namespace or project["visibility"] != "private"
             or project["shared_runners_enabled"]):
         raise ValueError(f"QA Runner 只用於 {namespace} 的私有專案，專案須停用實例 Runner。")
-    if lines and not re.fullmatch(r"husky-dl5-[a-f0-9]{12}-lines", project["path"]):
+    if lines and not re.fullmatch(r"husky-dl5-[a-f0-9]{12}-lines2?", project["path"]):
         raise ValueError("DL5 Runner 需要本次 DL5 腳本產生的 QA 專案。")
     runner = project_runner(api, path, credential, name, tag=tag)
     write_private(lab.home / filename, (SOURCE / "qa-runner.compose.yaml").read_bytes())

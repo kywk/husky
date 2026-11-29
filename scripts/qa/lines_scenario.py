@@ -272,3 +272,44 @@ class DeploymentLinesScenario(Scenario):
                              retry_pipeline_id=retry.pipeline_id, pipelines=sorted(pipeline_ids, key=int))
 
         return {"ticket": branch.split("/", 1)[1], "artifactId": candidate["artifactId"]}
+
+    def exercise_template_pair(self, workspace, boards):
+        line = {"id": "internal", "name": "內測", "stages": [
+            {"id": "staging", "name": "Staging", "kind": "deploy", "targetId": "staging"}]}
+        target = {"id": "staging", "name": "Staging", "environment": "dl5/staging", "successBranch": "deploy/staging"}
+        template = self.husky.call("POST", f"/workspaces/{workspace}/deployment-templates", {
+            "name": "共用 Staging", "baseBranch": "main", "ticketBranchPattern": "ticket/*",
+            "lines": [line], "targets": [target]}, 201)
+        records = []
+        for index, board in enumerate(boards):
+            path = board.api_path + "/lines"
+            before = self.husky.call("GET", path)
+            self.husky.call("POST", board.api_path + "/deployment-template", {
+                "templateId": template["templateId"], "version": 1, "expectedRevision": before["revision"]})
+            config = self.husky.call("GET", path)
+            require(config["targets"] == [target], "repo 初始部署設定與共用樣板不符")
+            selected = target
+            if index:
+                selected = {**target, "environment": "dl5/canary", "successBranch": "deploy/canary"}
+                self.husky.call("PUT", path, {"expectedRevision": config["revision"], "lines": [line], "targets": [selected]})
+            branch = "ticket/DLQA-901"
+            sha, _ = self.push(board, branch, "staging.txt", board.project.path + "\n")
+            card = self.wait_card(board, branch, "local", sha)
+            config = self.husky.call("GET", path)
+            self.husky.call("PATCH", path + "/assignments", {"expectedRevision": config["revision"],
+                            "cardId": card["id"], "operation": "add", "destinations": [{"lineId": "internal", "stageId": "staging"}]})
+            runs_path = self.runtime_path(board) + "/runs?" + urlencode({"cardId": card["id"], "stageId": "staging"})
+            runs = wait_for("樣板 staging run", lambda: self.husky.call("GET", runs_path), self.timeout)
+            run = self.terminal_run(board, runs[0]["id"], "succeeded")
+            attempt = run["deployments"][-1]
+            deployment = self.gitlab.call("GET", board.project.api_path + "/deployments/" + segment(attempt["deploymentId"]))
+            require(deployment["status"] == "success" and deployment["environment"]["name"] == selected["environment"]
+                    and deployment["sha"] == run["candidateSha"] == self.branch_sha(board.project, selected["successBranch"]),
+                    "GitLab 成功部署與 repo 環境或分支不符")
+            records.append((board, selected, run["candidateSha"]))
+            self.evidence.record("已核對同一樣板的 repo 部署", ac=["DL-09"], project_id=board.project.id,
+                                 target=selected, sha=run["candidateSha"], deployment_id=deployment["id"],
+                                 pipeline_id=attempt["pipeline"]["id"], template_id=template["templateId"])
+        for board, selected, sha in records:
+            require(self.husky.call("GET", board.api_path + "/lines")["targets"] == [selected]
+                    and self.branch_sha(board.project, selected["successBranch"]) == sha, "另一個 repo 的覆寫改變了本 repo")
