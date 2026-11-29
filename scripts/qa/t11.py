@@ -295,7 +295,7 @@ def execute(args, evidence, directory, run_id, source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--revision", default="feature/husky-v1", help="測試的產品 commit 或 ref")
+    parser.add_argument("--revision", default="HEAD", help="測試的產品 commit 或 ref")
     parser.add_argument("--check", action="store_true", help="只核對 t124 lab、GitLab 與 PostgreSQL")
     parser.add_argument("--with-ui", action="store_true", help="用同一版本的 Web 和 Playwright 走查真實產品 API")
     parser.add_argument("--timeout", type=int, default=240, help="每個非同步驗收點的逾時秒數")
