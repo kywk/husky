@@ -215,7 +215,15 @@ class Lab:
         return husky
 
     def stop_service(self, service):
-        self.docker(["stop", "--time", "5", self.containers[service]], "停止本次 QA 容器", timeout=20)
+        ident = self.containers[service]
+        self.docker(["stop", "--time", "5", ident], "停止本次 QA 容器", timeout=20)
+
+        def removed():
+            current = self.docker(["container", "ls", "-aq", "--filter", f"id={ident}"], "核對本次 QA 容器已回收")
+            return True if not current else None
+
+        # Docker stop 可在 --rm 釋放名稱之前回傳。
+        wait_for(f"QA {service} 容器回收", removed, 15, interval=0.2)
         del self.containers[service]
 
     def stop(self, source):
@@ -273,6 +281,11 @@ def execute(args, evidence, directory, run_id, source):
                                                 lab.app_env[project.env_key("HOOK_SECRET")]) for project in projects}
         scenario.husky = lab.start_worker(image, boards)
         view = scenario.exercise(boards, workspace, other, f"QA-{int(run_id, 16)}")
+        archived = json.loads(lab.sql(f"SELECT snapshot FROM {lab.schema}.release_archives"))
+        require(archived["id"] == view["archiveId"] and archived["mainSha"] == view["mainSha"]
+                and archived["artifactId"] == view["artifactId"], "PostgreSQL 封存與產品 API 證據不一致")
+        evidence.record("PostgreSQL 封存快照與 API 證據一致", ac=["AC-10"], schema=lab.schema,
+                        archive_id=view["archiveId"], main_sha=view["mainSha"], artifact_id=view["artifactId"])
         evidence.record("T11 產品 API 情境已完成", status="scenario_passed", commit=commit, run_id=run_id)
         if args.with_ui:
             walkthrough(source, directory, lab, view)
