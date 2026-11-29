@@ -210,7 +210,9 @@ func conflictingTicketRef(ctx context.Context, q rowQueryer, boardID string, ref
 // deployed SHA and CAS expectation recorded for this repo and run.
 func (s *Store) AuthorizeSuccessRef(ctx context.Context, boardID string, update provider.RefUpdate) error {
 	var base, targetID, environment string
-	err := s.pool.QueryRow(ctx, `SELECT r.base_ref, COALESCE(t.target_id, ''), r.target_environment
+	var defaultRef bool
+	err := s.pool.QueryRow(ctx, `SELECT r.base_ref, COALESCE(t.target_id, ''), r.target_environment,
+		r.success_ref = orchestration_default_success_ref(r)
 		FROM orchestration_runs r LEFT JOIN LATERAL
 		    orchestration_success_target(r.board_id, r.config_revision, r.target_id, r.environment) t ON true
 		WHERE r.board_id = $1 AND r.id = $2 AND r.success_ref = $3 AND r.candidate_sha = $4
@@ -220,7 +222,7 @@ func (s *Store) AuthorizeSuccessRef(ctx context.Context, boardID string, update 
 		      WHERE request.board_id = r.board_id AND request.run_id = r.id AND NOT request.publication
 		        AND request.candidate_sha = r.candidate_sha AND d.status = 'succeeded'
 		        AND d.evidence->>'sha' = r.candidate_sha)`,
-		boardID, update.SuccessRunID, update.Ref, update.NewSHA, update.ExpectedSHA).Scan(&base, &targetID, &environment)
+		boardID, update.SuccessRunID, update.Ref, update.NewSHA, update.ExpectedSHA).Scan(&base, &targetID, &environment, &defaultRef)
 	if err != nil {
 		return fmt.Errorf("verify recorded deployment and success ref: %w", notFound(err))
 	}
@@ -228,6 +230,9 @@ func (s *Store) AuthorizeSuccessRef(ctx context.Context, boardID string, update 
 		return errors.New("success ref overlaps the run's base ref")
 	}
 	if strings.HasPrefix(update.Ref, branchref.Heads+"husky/") {
+		if !defaultRef {
+			return errors.New("success ref overlaps the reserved Husky namespace")
+		}
 		return nil
 	}
 	if err := checkCurrentSuccessBranchOwner(ctx, s.pool, boardID, update.Ref, targetID, environment); err != nil {
