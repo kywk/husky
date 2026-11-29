@@ -35,7 +35,7 @@ func (s *Store) claimRun(ctx context.Context, now, until time.Time) (runLease, e
 			SELECT b.id::text, `+repositoryColumns+`, r.base_ref, r.id::text
 			  FROM orchestration_runs r
 			  JOIN boards b ON b.id = r.board_id `+repositoryJoins+`
-			 WHERE r.status = 'merging' AND r.next_action_at <= $1
+			 WHERE r.next_action_at <= $1
 			   AND (r.lease_until IS NULL OR r.lease_until <= $1)
 			 ORDER BY r.next_action_at, r.created_at, r.id
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
@@ -45,7 +45,7 @@ func (s *Store) claimRun(ctx context.Context, now, until time.Time) (runLease, e
 		}
 		return tx.QueryRow(ctx, `
 			UPDATE orchestration_runs SET lease_generation = lease_generation + 1, lease_until = $2
-			 WHERE id = $1 AND status = 'merging' AND next_action_at <= $3
+			 WHERE id = $1 AND next_action_at <= $3
 			   AND (lease_until IS NULL OR lease_until <= $3)
 			 RETURNING lease_generation, list_id::text, status, environment, release_key, preview_ref,
 			           candidate_sha, snapshot, fixed_ref_expected_sha
