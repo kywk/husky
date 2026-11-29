@@ -131,7 +131,8 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	}
 
 	templatePath := templatesPath + "/" + v1.TemplateID
-	v2Draft := sampleDraft("Internal v2", "trunk", "smoke", "stage-green", "deploy/green")
+	// The new base equals the old success branch. Replacing both in one transaction is valid.
+	v2Draft := sampleDraft("Internal v2", "deploy/staging", "smoke", "stage-green", "deploy/green")
 	v2Draft.TicketBranchPattern = "change/*"
 	v2 := apiCall[Version](t, srv, http.MethodPut, templatePath, "alice", updateRequest{1, v2Draft}, 200)
 	if v2.Version != 2 {
@@ -147,6 +148,19 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	}
 	assertBranches(t, ctx, db, first.ID, v1.BaseBranch, v1.TicketBranchPattern)
 	assertBranches(t, ctx, db, second.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	var intents int
+	if err := db.Pool().QueryRow(ctx, `SELECT (SELECT count(*) FROM rebuild_intents) +
+		(SELECT count(*) FROM deployment_line_rebuild_intents)`).Scan(&intents); err != nil || intents != 0 {
+		t.Fatalf("saving a template enqueued rebuilds: %d, %v", intents, err)
+	}
+	latest := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
+		"name": "Latest defaults", "gitlab": gitlabBinding("5"), "settings": map[string]string{"baseBranch": "custom/integration"},
+	}, 201)
+	assertBranches(t, ctx, db, latest.ID, "custom/integration", v2.TicketBranchPattern)
+	latestState := apiCall[boardState](t, srv, http.MethodGet, base+"/boards/"+latest.ID+"/deployment-template", "alice", nil, 200)
+	if latestState.Source == nil || latestState.Source.Version != 2 {
+		t.Fatalf("new repo did not adopt the latest default: %+v", latestState)
+	}
 	firstView := apiCall[lines.View](t, srv, http.MethodGet, firstPath+"/lines", "alice", nil, 200)
 	var oldRun string
 	err = db.Pool().QueryRow(ctx, `INSERT INTO orchestration_runs
