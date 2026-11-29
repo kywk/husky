@@ -156,7 +156,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         </> : <p className="muted">{batch ? '驗收環境確認部署此批次的候選後，即可核准。'
           : 'UAT 確認部署此 release 的候選後，即可核准 UAT。'}</p>}
         {approvalReceipt ? <div role="status"><Notice tone="success">
-          已記錄組版 #{approvalReceipt.runId} 的 {batch ? '驗收' : 'UAT'} 核准。{approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
+          已記錄組版 #{approvalReceipt.runId} {batch ? '的驗收核准。' : '的 UAT 核准。'}
+          {approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
         </Notice></div> : null}
       </section>
       <section className="surface section-stack" aria-labelledby="publish-heading">

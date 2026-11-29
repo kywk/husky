@@ -4,8 +4,9 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api, isUnavailable } from './api'
 import type {
-  DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, StageKind,
+  DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
 } from './deploymentLineContracts'
+import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { useBoard } from './routes'
 import { LoadError, Loading, Notice } from './ui'
@@ -50,7 +51,7 @@ function duplicate(values: string[]) {
   return values.find((value, index) => values.indexOf(value) !== index)
 }
 
-function validate({ lines, targets }: DeploymentLineSettings) {
+function validate({ lines, targets }: DeploymentLineSettings, batches: ReleaseBatch[]) {
   const lineId = duplicate(lines.map(({ id }) => id))
   if (lineId) return `部署線識別碼重複：${lineId}。`
   const targetId = duplicate(targets.map(({ id }) => id))
@@ -76,6 +77,14 @@ function validate({ lines, targets }: DeploymentLineSettings) {
         edges.get(stage.targetId)?.add(stage.upstreamTargetId)
       }
     }
+  }
+  for (const batch of batches) {
+    const scope = batchScope(batch)
+    if (scope.lineId === 'default') continue
+    const stages = lines.find(({ id }) => id === scope.lineId)?.stages ?? []
+    const source = stages.findIndex(({ id, kind }) => id === scope.stageId && kind === 'deploy')
+    const release = stages.findIndex(({ id, kind }) => id === scope.releaseStageId && kind === 'release')
+    if (source < 0 || release <= source) return `release/${batch.releaseKey} 的驗收階段須排在正式發版階段之前。`
   }
   const visiting = new Set<string>()
   const visited = new Set<string>()
@@ -134,6 +143,7 @@ export function DeploymentLineSettingsPage() {
     return <LoadError error={config.error} retry={() => void config.refetch()} />
   }
   const current = draft ?? snapshot(data)
+  const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const busy = save.isPending || reloading
   const locked = busy || config.isError || stale
@@ -142,6 +152,10 @@ export function DeploymentLineSettingsPage() {
     const key = `${lineId}/${stageId}`
     usage.set(key, (usage.get(key) ?? 0) + 1)
   }
+  const batchStages = new Set(batches.flatMap((batch) => {
+    const { lineId, stageId, releaseStageId } = batchScope(batch)
+    return lineId === 'default' ? [] : [`${lineId}/${stageId}`, `${lineId}/${releaseStageId}`]
+  }))
   const targetIds = current.targets.filter(({ id }) => id !== '')
 
   function newRow(): DraftRow { return { key: `new-${++sequence.current}`, isNew: true } }
@@ -194,10 +208,10 @@ export function DeploymentLineSettingsPage() {
     event.preventDefault()
     if (!draft || locked || outdated) return
     const input = requestFrom(draft)
-    const error = validate(input)
+    const error = validate(input, batches)
     if (error) {
       setValidationError(error)
-      errorSummary.current?.focus()
+      requestAnimationFrame(() => errorSummary.current?.focus())
       return
     }
     save.mutate(input)
@@ -217,12 +231,14 @@ export function DeploymentLineSettingsPage() {
         </Notice> : null}
         {validationError ? <Notice tone="danger">{validationError}</Notice> : null}
         {save.error && !outdated ? <Notice tone="danger">{save.error instanceof ApiError && save.error.code === 'stage_in_use'
-          ? '仍有活動指派使用這個階段。請先將指派移走，再調整設定。' : save.error.message}</Notice> : null}
+          ? '仍有活動指派或發版批次使用這個階段。請先處理後再調整設定。' : save.error.message}</Notice> : null}
         {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
       </div>
       <section className="form" aria-labelledby="targets-heading">
         <div className="settings-group-heading">
-          <div><h3 id="targets-heading">實體部署目標</h3><p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p></div>
+          <div><h3 id="targets-heading">實體部署目標</h3>
+            <p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p>
+          </div>
           <button className="button" type="button" disabled={locked} onClick={() => {
             const next = { ...newRow(), id: '', name: '', environment: '' }
             edit((value) => ({ ...value, targets: [...value.targets, next] }))
@@ -237,7 +253,7 @@ export function DeploymentLineSettingsPage() {
               <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target, { id })} />
               <label>目標名稱<input required name="target-name" value={target.name}
                 onChange={(event) => updateTarget(target, { name: event.target.value })} /></label>
-              <label>GitLab 環境<input required readOnly={!target.isNew} name="target-environment" value={target.environment}
+              <label>GitLab 環境<input required name="target-environment" value={target.environment}
                 autoCorrect="off" autoCapitalize="none" spellCheck={false}
                 onChange={(event) => updateTarget(target, { environment: event.target.value })} /></label>
             </div>
@@ -259,6 +275,7 @@ export function DeploymentLineSettingsPage() {
         </div>
         {current.lines.map((line, index) => {
           const usesLine = line.stages.some((stage) => usage.has(`${line.id}/${stage.id}`))
+          const hasBatch = line.stages.some((stage) => batchStages.has(`${line.id}/${stage.id}`))
           const changeLine = (patch: Partial<LineDraft>) => updateLine(line.key, (row) => ({ ...row, ...patch }))
           const name = line.name || line.id || '新部署線'
           return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
@@ -270,14 +287,16 @@ export function DeploymentLineSettingsPage() {
             </div>
             <div className="settings-row-actions">
               {usesLine ? <span className="muted">有活動指派</span> : null}
+              {hasBatch ? <span className="muted">有發版批次</span> : null}
               <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
                 edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
-              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || current.lines.length === 1}
+              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || hasBatch || current.lines.length === 1}
                 onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
             </div>
             <ol className="stage-settings-list" role="list">
               {line.stages.map((stage, stageIndex) => <li key={stage.key}>
                 <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}
+                  hasBatch={batchStages.has(`${line.id}/${stage.id}`)}
                   fixedKind={!stage.isNew && line.id === 'default' ? defaultKinds.get(stage.id) : undefined}
                   targets={targetIds} index={stageIndex} length={line.stages.length}
                   onChange={(change) => updateLine(line.key, (row) => ({
@@ -318,10 +337,11 @@ function Identifier({ label, row, onChange }: {
     onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-function StageFields({ stage, fixedKind, count, targets, index, length, onChange, onMove, onRemove }: {
+function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length, onChange, onMove, onRemove }: {
   stage: StageDraft
   fixedKind?: StageKind
   count: number
+  hasBatch: boolean
   targets: TargetDraft[]
   index: number
   length: number
@@ -339,7 +359,7 @@ function StageFields({ stage, fixedKind, count, targets, index, length, onChange
     <div className="field-grid three">
       <Identifier label="階段識別碼" row={stage} onChange={(id) => onChange({ id })} />
       <label>階段名稱<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
-      <label>階段用途<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0}
+      <label>階段用途<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0 || hasBatch}
         onChange={(event) => onChange({ kind: event.target.value as StageKind, targetId: undefined, upstreamTargetId: undefined })}>
         {Object.entries(stageKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
@@ -356,8 +376,9 @@ function StageFields({ stage, fixedKind, count, targets, index, length, onChange
     </div>
     <div className="settings-row-actions">
       {count ? <span className="muted">{count} 筆活動指派</span> : null}
+      {hasBatch ? <span className="muted">有發版批次</span> : null}
       <OrderButtons name={name} index={index} length={length} onMove={onMove} />
-      <RemoveButton label={`移除階段 ${name}`} disabled={count > 0 || length === 1} onClick={onRemove} />
+      <RemoveButton label={`移除階段 ${name}`} disabled={count > 0 || hasBatch || length === 1} onClick={onRemove} />
     </div>
   </fieldset>
 }

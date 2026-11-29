@@ -1,6 +1,6 @@
 import type { Board, BoardList, Card, Environment } from './contracts'
 import type {
-  AssignmentLocation, DeploymentAssignment, DeploymentLines, DeploymentStage, ReleaseBatch, ReleaseBatchScope,
+  AssignmentLocation, DeploymentAssignment, DeploymentLine, DeploymentLines, DeploymentStage, ReleaseBatch, ReleaseBatchScope,
 } from './deploymentLineContracts'
 
 export interface BoardEntry {
@@ -37,6 +37,11 @@ const columnId = ({ lineId, stageId, releaseListId }: AssignmentLocation) =>
 
 export function isReleaseBatchStage(lineId: string, stage: DeploymentStage) {
   return lineId === 'default' && stage.id === 'uat'
+}
+
+export function verificationStages(line: DeploymentLine) {
+  const lastRelease = line.stages.map(({ kind }) => kind).lastIndexOf('release')
+  return lastRelease < 0 ? [] : line.stages.slice(0, lastRelease).filter(({ kind }) => kind === 'deploy')
 }
 
 export function batchScope(batch: ReleaseBatch): ReleaseBatchScope {
@@ -97,10 +102,10 @@ export function buildBoardColumns(board: Board, data: DeploymentLines) {
           ? board.lists.find((list) => list.kind === stage.id) : undefined,
       }
     }
-    const stageBatches = batches.filter((item) => {
+    const stageBatches = stage.kind === 'deploy' ? batches.filter((item) => {
       const scope = batchScope(item)
       return scope.lineId === line.id && scope.stageId === stage.id
-    })
+    }) : []
     return batchStage && stageBatches.length ? stageBatches.map(column) : [column(), ...stageBatches.map(column)]
   })]))
   return { local, byLine, sourceCards }
