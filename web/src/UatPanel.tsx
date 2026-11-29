@@ -1,19 +1,24 @@
 import { RoutingReading } from './RoutingReading'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
-import type { Board, DeploymentVersion, Run } from './contracts'
+import type { Board, DeploymentVersion, Environment, Run } from './contracts'
 import { runUrl } from './routes'
 import { Badge, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
 
-export function UatPanel({ board, runs }: { board: Board; runs: Run[] }) {
-  const uat = board.environments.UAT
-  const current = uat?.state !== 'unknown' ? uat?.current : null
-  const last = uat?.lastSuccessful
-  const active = uat?.active
-  const queue = uat?.queue ?? []
+export function EnvironmentPanel({ board, runs, environment, origin }: {
+  board: Board
+  runs: Run[]
+  environment: Environment
+  origin?: string
+}) {
+  const state = board.environments[environment]
+  const current = state?.state !== 'unknown' ? state?.current : null
+  const last = state?.lastSuccessful
+  const active = state?.active
+  const queue = state?.queue ?? []
   const href = (id: string) => runUrl(board.workspaceId, board.id, id)
   const failure = runs
-    .filter((run) => run.environment === 'UAT')
+    .filter((run) => run.environment === environment)
     .flatMap((run) => run.deployments
       .filter((attempt) => ['ci_failed', 'deployment_failed'].includes(attempt.status))
       .map((attempt) => ({ run, attempt, time: Date.parse(attempt.finishedAt ?? attempt.startedAt) })))
@@ -24,30 +29,30 @@ export function UatPanel({ board, runs }: { board: Board; runs: Run[] }) {
     <div className="uat-header">
       <div className="section-title">
         <div className="environment-mark"><RadioTower size={21} aria-hidden="true" /></div>
-        <div><h2 id="uat-heading">UAT 環境</h2><p>驗收環境部署狀態</p></div>
+        <div><h2 id="uat-heading">{environment} 環境</h2>{origin ? <p>來源部署線：{origin}</p> : null}</div>
       </div>
-      {uat?.state === 'unknown' ? <Badge tone="warning">UAT 狀態待確認</Badge>
-        : uat?.state === 'deploying' ? <Badge tone="info">部署中</Badge>
-        : uat?.state === 'confirmed' ? <Badge tone="success">部署已確認</Badge>
-        : <Badge>{uat ? '尚無成功部署' : '暫無環境資料'}</Badge>}
+      {state?.state === 'unknown' ? <Badge tone="warning">{environment} 狀態待確認</Badge>
+        : state?.state === 'deploying' ? <Badge tone="info">部署中</Badge>
+        : state?.state === 'confirmed' ? <Badge tone="success">部署已確認</Badge>
+        : <Badge>{state ? '尚無成功部署' : '暫無環境資料'}</Badge>}
     </div>
     <div className="uat-body">
       <div className="uat-version">
-        {current && uat?.state === 'confirmed'
-          ? <Version label="UAT 現行" version={current} href={href(current.runId)} />
+        {current && state?.state === 'confirmed'
+          ? <Version label={`${environment} 現行`} version={current} href={href(current.runId)} />
           : last ? <Version label="最近成功" version={last} href={href(last.runId)} />
           : current ? <Version label="先前確認的版本" version={current} href={href(current.runId)} />
-          : <p className="muted">尚無已確認的 UAT 部署版本。</p>}
+          : <p className="muted">尚無已確認的 {environment} 部署版本。</p>}
         {current && last && current.runId !== last.runId ? <>
-          <Version label={uat?.state === 'confirmed' ? '最近成功' : '先前確認的版本'}
-            version={uat?.state === 'confirmed' ? last : current}
-            href={href(uat?.state === 'confirmed' ? last.runId : current.runId)} />
+          <Version label={state?.state === 'confirmed' ? '最近成功' : '先前確認的版本'}
+            version={state?.state === 'confirmed' ? last : current}
+            href={href(state?.state === 'confirmed' ? last.runId : current.runId)} />
         </> : null}
       </div>
       <div className="uat-activity">
         {active ? <div className="activity-row">
           <div>
-            <span className="activity-label">{uat?.state === 'unknown' ? '待核對批次' : '進行中批次'}</span>
+            <span className="activity-label">{state?.state === 'unknown' ? '待核對批次' : '進行中批次'}</span>
             <Link to={href(active.runId)}>{active.releaseKey ? `release/${active.releaseKey} ` : ''}#{active.runId}</Link>
           </div>
           <div className="meta-line">
@@ -55,7 +60,7 @@ export function UatPanel({ board, runs }: { board: Board; runs: Run[] }) {
             {active.pipeline ? <PipelineLink pipeline={active.pipeline} /> : null}
           </div>
         </div> : null}
-        {uat?.waitingReason ? <p className="waiting-reason">{uat.waitingReason}</p> : null}
+        {state?.waitingReason ? <p className="waiting-reason">{state.waitingReason}</p> : null}
         {laterFailure ? <div className="activity-row">
           <div>
             <StatusBadge value={deploymentStatuses[failure.attempt.status]} />

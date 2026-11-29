@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Board, BoardConfiguration, ConnectBoard, PublishInput, PublishJob, Run } from '../src/contracts'
-import { base, conflictRun, deploying, mockApi, signIn } from './fixtures'
+import { base, conflictRun, deploying, lineView, mockApi, signIn } from './fixtures'
 
 const settings: BoardConfiguration = {
   connection: { id: 'connection-events', baseUrl: 'https://gitlab.example.test', credentialRef: 'env:GL_TOKEN' },
@@ -31,6 +31,7 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
       await route.fulfill({ status: 201, json: board })
     },
     'GET /boards/events': (route) => route.fulfill({ json: board }),
+    'GET /boards/events/lines': (route) => route.fulfill({ json: lineView(board) }),
     'GET /boards/events/runs': (route) => route.fulfill({ json: [] }),
     'GET /boards/events/settings': (route) => route.fulfill({ json: settings }),
     'PATCH /boards/events/settings': async (route) => {
