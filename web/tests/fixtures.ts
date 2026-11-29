@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
-import type { Board, Run } from '../src/contracts'
+import type { Board, BoardRunSummary, Run } from '../src/contracts'
 import type { DeploymentLines } from '../src/deploymentLineContracts'
 
 function fixture<T>(name: string): T {
@@ -10,6 +10,13 @@ function fixture<T>(name: string): T {
 export const deploying = fixture<Board>('board-uat-deploying')
 export const unknown = fixture<Board>('board-uat-unknown')
 export const conflictRun = fixture<Run>('run-conflict')
+export const runSummary: BoardRunSummary = {
+  boardId: conflictRun.boardId,
+  lists: [{
+    id: conflictRun.id, listId: conflictRun.listId, status: conflictRun.status,
+    steps: conflictRun.steps.flatMap(({ cardId, inputSha, status }) => cardId ? [{ cardId, inputSha, status }] : []),
+  }],
+}
 export const revisionConflict = fixture<{ code: string; currentRevision: number }>('revision-conflict')
 export const base = '/workspaces/commerce/boards/payments'
 
@@ -55,8 +62,9 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
       '/workspaces/ops/boards': [],
       '/boards/payments': deploying,
       '/boards/payments/lines': lineView(),
-      '/boards/payments/runs': [conflictRun],
-      '/runs/2': conflictRun,
+      '/boards/payments/runs/summary': runSummary,
+      '/boards/payments/environments/UAT/run-failure': { boardId: deploying.id, environment: 'UAT' },
+      '/boards/payments/deployment-lines/runs/2': conflictRun,
       '/boards/payments/archives': [],
     }
     const json = request.method() === 'GET' ? defaults[path] : undefined

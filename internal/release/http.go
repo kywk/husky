@@ -18,6 +18,7 @@ type routes struct {
 func RegisterRoutes(srv *server.Server, state *Store) {
 	h := routes{server: srv, state: state}
 	srv.Handle("GET /api/v1/releases/{id}/candidates", h.candidates)
+	srv.Handle("GET /api/v1/releases/{id}/legacy-candidates", h.legacyCandidates)
 	srv.Handle("POST /api/v1/releases/{id}/approvals", h.approve)
 	srv.Handle("POST /api/v1/releases/{id}/publish", h.publish)
 	srv.Handle("GET /api/v1/publishes/{id}", h.getPublish)
@@ -35,6 +36,25 @@ func (h routes) candidates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.state.configuredCandidates(ctx, boardID, listID)
+	if err != nil {
+		writeCommandError(w, err)
+		return
+	}
+	server.WriteJSON(w, http.StatusOK, view)
+}
+
+func (h routes) legacyCandidates(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	listID := r.PathValue("id")
+	boardID, err := h.state.boardOfRelease(ctx, listID)
+	if err == nil {
+		_, err = h.server.Board(ctx, boardID)
+	}
+	if err != nil {
+		server.WriteError(w, err)
+		return
+	}
+	view, err := h.state.legacyCandidates(ctx, boardID, listID)
 	if err != nil {
 		writeCommandError(w, err)
 		return

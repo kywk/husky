@@ -1,6 +1,7 @@
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
-  Environment, MoveCard, PublishInput, PublishJob, Run, TicketEntry, Workspace,
+  BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
+  Run, RunHistoryPage, TicketEntry, Workspace,
 } from './contracts'
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
@@ -64,7 +65,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 const boardPath = (id: string) => `/boards/${segment(id)}`
 const workspacePath = (id: string) => `/workspaces/${segment(id)}`
 const templatesPath = (id: string) => `${workspacePath(id)}/deployment-templates`
-const runPath = (id: string) => `/runs/${segment(id)}`
+const runPath = (boardId: string, id: string) => `${boardPath(boardId)}/deployment-lines/runs/${segment(id)}`
 const releasePath = (id: string) => `/releases/${segment(id)}`
 const linesPath = (id: string) => `${boardPath(id)}/lines`
 
@@ -96,14 +97,23 @@ export const api = {
   ),
   boardSettings: (id: string, signal: AbortSignal) =>
     request<BoardConfiguration>(`${boardPath(id)}/settings`, { signal }),
-  runs: (boardId: string, signal: AbortSignal) => request<Run[]>(`${boardPath(boardId)}/runs`, { signal }),
-  run: (id: string, signal: AbortSignal) => request<Run>(runPath(id), { signal }),
+  runSummary: (boardId: string, signal: AbortSignal) => request<BoardRunSummary>(
+    `${boardPath(boardId)}/runs/summary`, { signal },
+  ),
+  runHistory: (boardId: string, cursor: string, signal: AbortSignal) => request<RunHistoryPage>(
+    `${boardPath(boardId)}/runs/history${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
+  environmentRunFailure: (boardId: string, environment: Environment, signal: AbortSignal) =>
+    request<EnvironmentRunFailure>(`${boardPath(boardId)}/environments/${environment}/run-failure`, { signal }),
+  run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
   releaseCandidates: (releaseId: string, signal: AbortSignal) =>
     request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),
+  legacyReleaseCandidates: (releaseId: string, signal: AbortSignal) =>
+    request<LegacyReleaseCandidates>(`${releasePath(releaseId)}/legacy-candidates`, { signal }),
 
   createWorkspace: (name: string) => write<Workspace>('/workspaces', 'POST', { name }),
   connectBoard: (workspaceId: string, input: ConnectBoard) =>
@@ -132,7 +142,7 @@ export const api = {
   deployCandidate: (boardId: string, candidateId: string, expectedRevision: number, targetIds: string[]) =>
     write<{ runs: Run[] }>(`${boardPath(boardId)}/deployment-lines/candidates/${segment(candidateId)}/deployments`,
       'POST', { expectedRevision, targetIds }),
-  retryRun: (id: string) => submitCommand(`${runPath(id)}/retry`),
+  retryRun: (boardId: string, id: string) => submitCommand(`${runPath(boardId, id)}/retry`),
   approve: (releaseId: string, candidate: Candidate) =>
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
   publish: (releaseId: string, input: PublishInput) =>

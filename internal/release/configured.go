@@ -152,21 +152,21 @@ func configuredVerificationTarget(ctx context.Context, queries *orchestration.Qu
 	return env, nil
 }
 
-type configuredCandidate struct {
+type releaseCandidate struct {
 	Selection
 	SHA string `json:"sha"`
 }
 
 type candidateView struct {
-	BoardID       string                `json:"boardId"`
-	ReleaseListID string                `json:"releaseListId"`
-	Batch         *BatchBinding         `json:"batch"`
-	Current       *configuredCandidate  `json:"current,omitempty"`
-	Candidates    []configuredCandidate `json:"candidates"`
+	BoardID       string             `json:"boardId"`
+	ReleaseListID string             `json:"releaseListId"`
+	Batch         *BatchBinding      `json:"batch"`
+	Current       *releaseCandidate  `json:"current,omitempty"`
+	Candidates    []releaseCandidate `json:"candidates"`
 }
 
 func (s *Store) configuredCandidates(ctx context.Context, boardID, listID string) (candidateView, error) {
-	view := candidateView{BoardID: boardID, ReleaseListID: listID, Candidates: []configuredCandidate{}}
+	view := candidateView{BoardID: boardID, ReleaseListID: listID, Candidates: []releaseCandidate{}}
 	err := pgx.BeginTxFunc(ctx, s.db.Pool(), pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		list, archived, err := readList(ctx, tx, boardID, listID)
 		if err != nil {
@@ -214,7 +214,7 @@ func (s *Store) configuredCandidates(ctx context.Context, boardID, listID string
 					!matchesEvidence(attempt.Evidence, list.verificationEnvironment(), run.CandidateSHA, attempt.Evidence.ArtifactID) {
 					continue
 				}
-				item := configuredCandidate{Selection: Selection{RunID: run.ID, ArtifactID: attempt.Evidence.ArtifactID}, SHA: run.CandidateSHA}
+				item := releaseCandidate{Selection: Selection{RunID: run.ID, ArtifactID: attempt.Evidence.ArtifactID}, SHA: run.CandidateSHA}
 				view.Candidates = append(view.Candidates, item)
 				if _, err := currentEvidence(run, item.ArtifactID, list.verificationEnvironment(), environment); err == nil {
 					view.Current = &item

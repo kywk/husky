@@ -181,6 +181,48 @@ export interface Run {
   reason?: string
 }
 
+export interface BoardRunSummary {
+  boardId: string
+  lists: {
+    id: string
+    listId: string
+    status: RunStatus
+    steps: { cardId: string; inputSha: string; status: MergeStepStatus }[]
+  }[]
+}
+
+export interface RunHistoryPage {
+  boardId: string
+  items: {
+    id: string
+    listId?: string
+    releaseKey?: string
+    environment: string
+    lineId: string
+    stageId: string
+    targetId: string
+    targetEnvironment: string
+    createdAt: string
+    candidateSha?: string
+    status: RunStatus
+    deploymentStatus?: DeploymentStatus
+    pipeline?: Pipeline
+  }[]
+  nextCursor?: string
+}
+
+export interface EnvironmentRunFailure {
+  boardId: string
+  environment: Environment
+  failure?: {
+    runId: string
+    status: 'ci_failed' | 'deployment_failed'
+    at: string
+    reason?: string
+    pipeline?: Pipeline
+  }
+}
+
 export interface BoardSettings {
   baseBranch: string
   ticketBranchPattern: string
@@ -270,12 +312,19 @@ interface ReleaseBatchBinding extends ReleaseScope {
   productionEnvironment?: string
 }
 
-export interface ConfiguredReleaseCandidates {
+export interface ReleaseCandidates {
   boardId: string
   releaseListId: string
+  candidates: (Candidate & { sha: string })[]
+}
+
+export interface LegacyReleaseCandidates extends ReleaseCandidates {
+  listRevision: number
+}
+
+export interface ConfiguredReleaseCandidates extends ReleaseCandidates {
   batch: ReleaseBatchBinding
   current?: Candidate & { sha: string }
-  candidates: (Candidate & { sha: string })[]
 }
 
 export interface Approval extends Candidate {

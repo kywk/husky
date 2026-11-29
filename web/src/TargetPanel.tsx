@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError } from './api'
-import type { Board, Run } from './contracts'
+import type { Board } from './contracts'
 import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentLineContracts'
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
@@ -11,12 +11,11 @@ import { RoutingReading } from './RoutingReading'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
-export function TargetDialog({ target, title, board, data, runs, onClose }: {
+export function TargetDialog({ target, title, board, data, onClose }: {
   target: DeploymentTarget
   title: string
   board: Board
   data: DeploymentLines
-  runs: Run[]
   onClose: () => void
 }) {
   const query = useQuery(queries.target(board.workspaceId, board.id, target.id))
@@ -59,7 +58,7 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
   return <Dialog title={title} onClose={onClose}>
     {physicalEnvironment ? <p className="target-environment">GitLab 環境 <code>{physicalEnvironment}</code></p> : null}
     {query.isPending ? <Loading label="讀取部署目標…" /> : null}
-    {missing && environment ? <EnvironmentPanel board={board} runs={runs} environment={environment}
+    {missing && environment ? <EnvironmentPanel board={board} environment={environment}
       origin={defaultLine?.name} /> : null}
     {missing && !environment ? <p className="muted">暫無此目標的部署資料。</p> : null}
     {query.isError && !missing ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}

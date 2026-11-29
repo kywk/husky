@@ -1,9 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isUnavailable } from './api'
+import type { Environment } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
+export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
+  [...queries.board(workspaceId, boardId).queryKey, 'runs']
 
 export const queries = {
   workspaces: () => queryOptions({
@@ -58,14 +61,38 @@ export const queries = {
     },
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
-  runs: (workspaceId: string, boardId: string) => queryOptions({
-    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'runs'],
-    queryFn: ({ signal }) => api.runs(boardId, signal),
+  runSummary: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...runQueryKey(workspaceId, boardId), 'summary'],
+    queryFn: async ({ signal }) => {
+      const data = await api.runSummary(boardId, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的組版摘要與目前看板不符。')
+      return data
+    },
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+  runHistory: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
+    queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor],
+    queryFn: async ({ signal }) => {
+      const data = await api.runHistory(boardId, cursor, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的組版紀錄與目前看板不符。')
+      return data
+    },
+    refetchOnWindowFocus: false,
+  }),
+  environmentRunFailure: (workspaceId: string, boardId: string, environment: Environment) => queryOptions({
+    queryKey: [...runQueryKey(workspaceId, boardId), 'failure', environment],
+    queryFn: async ({ signal }) => {
+      const data = await api.environmentRunFailure(boardId, environment, signal)
+      if (data.boardId !== boardId || data.environment !== environment) {
+        throw new Error('API 回應的失敗紀錄與目前目標不符。')
+      }
+      return data
+    },
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   run: (workspaceId: string, boardId: string, runId: string) => queryOptions({
-    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'runs', runId],
-    queryFn: ({ signal }) => api.run(runId, signal),
+    queryKey: [...runQueryKey(workspaceId, boardId), 'detail', runId],
+    queryFn: ({ signal }) => api.run(boardId, runId, signal),
     refetchInterval: (query) => {
       if (isUnavailable(query.state.error)) return false
       const status = query.state.data?.status
@@ -90,6 +117,16 @@ export const queries = {
       return data
     },
     enabled,
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+  legacyReleaseCandidates: (workspaceId: string, boardId: string, releaseId: string, revision?: number) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'legacy-candidates', revision],
+    queryFn: async ({ signal }) => {
+      const data = await api.legacyReleaseCandidates(releaseId, signal)
+      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw new Error('API 回應的候選與此發版批次不符。')
+      return data
+    },
+    enabled: revision !== undefined,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   publish: (workspaceId: string, boardId: string, id: string) => queryOptions({

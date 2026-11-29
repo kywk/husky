@@ -3,7 +3,7 @@ import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, api } from './api'
-import type { Board, BoardList, Candidate, PublishInput, PublishStatus, Run } from './contracts'
+import type { Board, Candidate, PublishInput, PublishStatus } from './contracts'
 import { queries } from './queries'
 import { boardUrl, runUrl, useBoard } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, Sha, StatusBadge, Time, listName } from './ui'
@@ -34,18 +34,6 @@ function validationMessage(code?: string, verification = 'UAT') {
   if (code === 'candidate_changed') return `release 內容已變動。請部署新候選並重新核准 ${verification}。`
 }
 
-function publishCandidates(runs: Run[], boardId: string, release: BoardList): ReleaseCandidate[] {
-  return runs.filter((run) => run.boardId === boardId && run.listId === release.id
-    && run.environment === 'UAT' && run.snapshot.listRevision === release.revision)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .flatMap((run) => {
-      const attempt = run.deployments.slice().reverse().find((item) => item.status === 'succeeded'
-        && item.evidence?.environment === 'UAT' && item.evidence.sha === run.candidateSha)
-      const evidence = attempt?.evidence
-      return evidence?.artifactId ? [{ runId: run.id, artifactId: evidence.artifactId, sha: evidence.sha }] : []
-    })
-}
-
 export function ReleasePage() {
   const { board, stale } = useBoard()
   const { releaseId } = useParams()
@@ -58,7 +46,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const release = board.lists.find((list) => list.kind === 'release' && list.id === releaseId)
   const releaseScope = release?.releaseScope
   const client = useQueryClient()
-  const runs = useQuery({ ...queries.runs(board.workspaceId, board.id), enabled: Boolean(release && !releaseScope) })
+  const legacy = useQuery(queries.legacyReleaseCandidates(board.workspaceId, board.id, releaseId, releaseScope ? undefined : release?.revision))
   const configured = useQuery(queries.releaseCandidates(board.workspaceId, board.id, releaseId, Boolean(releaseScope)))
   const job = useQuery(queries.publish(board.workspaceId, board.id, id))
   const [selection, setSelection] = useState('')
@@ -99,10 +87,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const approvalLabel = releaseScope ? '驗收核准' : 'UAT 核准'
   const current = releaseScope ? scopedCandidates?.current : legacyCurrent
   const staleCandidate = work?.status === 'revalidation_required' ? work : needsRevalidation
-  const available = releaseScope ? scopedCandidates?.candidates ?? []
-    : release && !runs.isError ? publishCandidates(runs.data ?? [], board.id, release) : []
+  const legacyCandidates = legacy.data && legacy.data.listRevision === release?.revision && !legacy.isError ? legacy.data.candidates : []
+  const available = releaseScope ? scopedCandidates?.candidates ?? [] : legacyCandidates
   const candidates = available.filter((item) => !sameCandidate(staleCandidate, item))
-  const candidateQuery = releaseScope ? configured : runs
+  const candidateQuery = releaseScope ? configured : legacy
   const candidate = candidates.find((item) => item.runId === selection) ?? candidates[0]
   const jobBusy = work?.status === 'queued' || work?.status === 'publishing'
   const mayStart = !id || work?.status === 'revalidation_required' || work?.status === 'succeeded'
