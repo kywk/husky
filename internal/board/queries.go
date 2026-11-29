@@ -99,80 +99,83 @@ func readMoveScope(ctx context.Context, db orchestration.Queryer, board store.Bo
 	return scope, err
 }
 
-func readTicket(ctx context.Context, tx pgx.Tx, board store.Board, key string) ([]ticketEntry, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT c.id::text, c.branch_ref, l.kind, COALESCE(l.release_key, '')
-		FROM cards c JOIN board_lists l ON l.board_id = c.board_id AND l.id = c.list_id
-		WHERE c.board_id = $1 AND c.ticket_key = $2 AND c.archived_at IS NULL AND l.archived_at IS NULL
-	`, board.ID, key)
-	if err != nil {
-		return nil, err
+func readTicket(ctx context.Context, tx pgx.Tx, boards []store.Board, key string) ([]ticketEntry, error) {
+	entries := make([]ticketEntry, 0)
+	if len(boards) == 0 {
+		return entries, nil
 	}
-	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ticketEntry, error) {
-		entry := ticketEntry{BoardID: board.ID, Repository: board.Repository,
-			Assignments: []ticketAssignment{}, Archives: []archiveReference{}}
-		err := row.Scan(&entry.CardID, &entry.BranchRef, &entry.ListKind, &entry.ReleaseKey)
-		return entry, err
-	})
-	if err != nil {
-		return nil, err
+	boardIDs := make([]string, len(boards))
+	for i, board := range boards {
+		boardIDs[i] = board.ID
 	}
-	if err := readTicketAssignments(ctx, tx, board.ID, key, entries); err != nil {
+	matchesByBoard, err := findTicketEntries(ctx, tx, boardIDs, key)
+	if err != nil {
 		return nil, err
 	}
 	runs := orchestration.NewQueries(tx)
-	for i := range entries {
-		entry := &entries[i]
-		run, err := runs.LatestCardRun(ctx, board.ID, entry.CardID)
-		switch {
-		case err == nil:
-			entry.setRun(entry.CardID, run)
-		case errors.Is(err, pgx.ErrNoRows):
-			// A new or local card may have no run yet.
-		default:
+	for _, board := range boards {
+		matches := matchesByBoard[board.ID]
+		if len(matches) == 0 {
+			continue
+		}
+		if err := readTicketAssignments(ctx, tx, board.ID, key, matches); err != nil {
 			return nil, err
 		}
+		for i := range matches {
+			entry := &matches[i]
+			entry.Repository = board.Repository
+			if entry.CardID == "" {
+				continue
+			}
+			run, err := runs.LatestCardRun(ctx, board.ID, entry.CardID)
+			switch {
+			case err == nil:
+				entry.setRun(entry.CardID, run)
+			case errors.Is(err, pgx.ErrNoRows):
+				// A new or local card may have no run yet.
+			default:
+				return nil, err
+			}
+		}
+		slices.SortFunc(matches, func(a, b ticketEntry) int { return strings.Compare(a.BranchRef, b.BranchRef) })
+		entries = append(entries, matches...)
 	}
-	entries, err = includeTicketArchives(ctx, tx, board, key, entries)
-	if err != nil {
-		return nil, err
-	}
-	slices.SortFunc(entries, func(a, b ticketEntry) int { return strings.Compare(a.BranchRef, b.BranchRef) })
 	return entries, nil
 }
 
-func includeTicketArchives(ctx context.Context, tx pgx.Tx, board store.Board, key string, entries []ticketEntry) ([]ticketEntry, error) {
-	byBranch := make(map[string]int, len(entries))
-	for i, entry := range entries {
-		byBranch[entry.BranchRef] = i
-	}
+func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key string) (map[string][]ticketEntry, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT a.id::text, a.snapshot->>'releaseKey', card.value->>'branchRef'
-		FROM release_archives a
-		CROSS JOIN LATERAL jsonb_array_elements(a.snapshot->'cards') AS card(value)
-		WHERE a.board_id = $1 AND card.value->>'ticketKey' = $2
-		ORDER BY a.published_at DESC, a.id
-	`, board.ID, key)
+		WITH active AS (
+		    SELECT c.board_id, c.branch_ref, c.id, l.kind, l.release_key
+		    FROM cards c JOIN board_lists l ON (l.board_id, l.id) = (c.board_id, c.list_id)
+		    WHERE c.board_id = ANY($1::text[]::uuid[]) AND c.ticket_key = $2
+		      AND c.archived_at IS NULL AND l.archived_at IS NULL
+		), archived AS (
+		    SELECT c.board_id, c.branch_ref, jsonb_agg(
+		        jsonb_build_object('id', a.id, 'releaseKey', a.snapshot->>'releaseKey')
+		        ORDER BY a.published_at DESC, a.id, c.position) AS refs
+		    FROM release_archive_ticket_cards c
+		    JOIN release_archives a ON (a.board_id, a.id) = (c.board_id, c.archive_id)
+		    WHERE c.board_id = ANY($1::text[]::uuid[]) AND c.ticket_key = $2
+		    GROUP BY c.board_id, c.branch_ref
+		)
+		SELECT board_id::text, branch_ref, COALESCE(active.id::text, ''), COALESCE(active.kind, ''),
+		       COALESCE(active.release_key, ''), COALESCE(archived.refs, '[]'::jsonb)
+		FROM active FULL JOIN archived USING (board_id, branch_ref)
+	`, boardIDs, key)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	matches := make(map[string][]ticketEntry)
 	for rows.Next() {
-		var archive archiveReference
-		var branchRef string
-		if err := rows.Scan(&archive.ID, &archive.ReleaseKey, &branchRef); err != nil {
+		entry := ticketEntry{Assignments: []ticketAssignment{}}
+		if err := rows.Scan(&entry.BoardID, &entry.BranchRef, &entry.CardID, &entry.ListKind, &entry.ReleaseKey, &entry.Archives); err != nil {
 			return nil, err
 		}
-		i, found := byBranch[branchRef]
-		if !found {
-			i = len(entries)
-			byBranch[branchRef] = i
-			entries = append(entries, ticketEntry{BoardID: board.ID, Repository: board.Repository, BranchRef: branchRef,
-				Assignments: []ticketAssignment{}})
-		}
-		entries[i].Archives = append(entries[i].Archives, archive)
+		matches[entry.BoardID] = append(matches[entry.BoardID], entry)
 	}
-	return entries, rows.Err()
+	return matches, rows.Err()
 }
 
 func readArchives(ctx context.Context, db orchestration.Queryer, boardID string) ([]json.RawMessage, error) {

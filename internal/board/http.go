@@ -168,16 +168,10 @@ func (h handler) getTicket(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, err)
 		return
 	}
-	entries := make([]ticketEntry, 0)
+	var entries []ticketEntry
 	err = pgx.BeginTxFunc(ctx, h.db.Pool(), snapshotRead, func(tx pgx.Tx) error {
-		for _, board := range boards {
-			matches, err := readTicket(ctx, tx, board, r.PathValue("key"))
-			if err != nil {
-				return err
-			}
-			entries = append(entries, matches...)
-		}
-		return nil
+		entries, err = readTicket(ctx, tx, boards, r.PathValue("key"))
+		return err
 	})
 	respond(w, http.StatusOK, entries, err)
 }

@@ -17,16 +17,18 @@ type ticketPlacement struct {
 }
 
 func readTicketAssignments(ctx context.Context, tx pgx.Tx, boardID, key string, entries []ticketEntry) error {
-	if len(entries) == 0 {
+	byCard := make(map[string]*ticketEntry, len(entries))
+	for i := range entries {
+		if entries[i].CardID != "" {
+			byCard[entries[i].CardID] = &entries[i]
+		}
+	}
+	if len(byCard) == 0 {
 		return nil
 	}
 	placements, err := readTicketPlacements(ctx, tx, boardID, key)
 	if err != nil {
 		return err
-	}
-	byCard := make(map[string]*ticketEntry, len(entries))
-	for i := range entries {
-		byCard[entries[i].CardID] = &entries[i]
 	}
 	runtime := ticketRuntime{tx: tx, boardID: boardID, queries: orchestration.NewQueries(tx),
 		runs: make(map[string]domain.Run), targets: make(map[string]orchestration.TargetRuntime)}

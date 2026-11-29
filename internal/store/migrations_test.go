@@ -105,6 +105,9 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 			WHERE NOT (candidate ? 'regDeployment')`, "UAT"},
 		{"archive evidence", `SELECT concat_ws(':', snapshot#>>'{uatDeployment,environment}', snapshot#>>'{uatDeployment,artifactId}',
 			 snapshot#>>'{productionDeployment,environment}') FROM release_archives WHERE NOT (snapshot ? 'regDeployment')`, "UAT:artifact-REG:PROD"},
+		{"historical archive ticket cards", `SELECT string_agg(concat_ws(':', c.position, c.ticket_key, c.branch_ref), ',' ORDER BY c.position)
+			FROM release_archive_ticket_cards c JOIN release_archives a ON (a.board_id, a.id) = (c.board_id, c.archive_id)`,
+			"1:REG-42:refs/heads/ticket/REG-42-web,3:REG-42:refs/heads/ticket/REG-42-worker"},
 	}
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {
@@ -179,6 +182,13 @@ SELECT board_id, list_id, id, run_id, artifact_id, actor_id, jsonb_build_object(
        'complete', candidate_sha FROM release_approvals;
 
 INSERT INTO release_archives (id, board_id, list_id, published_at, snapshot)
-SELECT id, board_id, list_id, now(), candidate || '{"productionDeployment":{"environment":"PROD"}}'
+SELECT id, board_id, list_id, now(), candidate || '{
+    "releaseKey":"v1", "productionDeployment":{"environment":"PROD"},
+    "cards":[
+        {"ticketKey":"REG-42","branchRef":"refs/heads/ticket/REG-42-web","sha":"archived-web"},
+        {"branchRef":"refs/heads/ticket/unidentified","sha":"archived-unknown"},
+        {"ticketKey":"REG-42","branchRef":"refs/heads/ticket/REG-42-worker","sha":"archived-worker"}
+    ]
+}'
 FROM release_publish_jobs;
 `
