@@ -182,6 +182,7 @@ func TestPostgresBoardReadIsolation(t *testing.T) {
 	unreadable := seedBoard(t, ctx, db, visible.WorkspaceID, "102")
 	outside := seedBoard(t, ctx, db, "", "103")
 	archived := seedBoard(t, ctx, db, visible.WorkspaceID, "104")
+	empty := seedBoard(t, ctx, db, visible.WorkspaceID, "105")
 	first := seedCard(t, ctx, db, visible.ID, visible.Sit, "PAY-124-api", 0)
 	blocked := seedCard(t, ctx, db, visible.ID, visible.Sit, "PAY-123-api", 1)
 	pending := seedCard(t, ctx, db, visible.ID, visible.Sit, "PAY-123-worker", 2)
@@ -191,16 +192,19 @@ func TestPostgresBoardReadIsolation(t *testing.T) {
 	publicRun := seedBlockedRun(t, ctx, db, visible.ID, visible.Sit, domain.EnvSIT, first, blocked, pending)
 	hiddenRun := seedBlockedRun(t, ctx, db, unreadable.ID, unreadable.Dev, domain.EnvDEV, privateCard)
 	foreignRun := seedBlockedRun(t, ctx, db, outside.ID, outside.Dev, domain.EnvDEV, foreignCard)
-	archiveID := seedArchive(t, ctx, db, archived, "PAY-123-web")
-	matchedArchive := seedArchive(t, ctx, db, visible, "PAY-123-api")
-	seedArchive(t, ctx, db, unreadable, "PAY-123-private")
+	at := time.Now().UTC()
+	archiveID := seedArchive(t, ctx, db, archived, "PAY-123-api", "20261205", at)
+	olderArchive := seedArchive(t, ctx, db, visible, "PAY-123-api", "20261205", at.Add(-time.Hour))
+	newerArchive := seedArchive(t, ctx, db, visible, "PAY-123-api", "20261206", at)
+	seedArchive(t, ctx, db, unreadable, "PAY-123-private", "20261205", at)
+	seedCard(t, ctx, db, empty.ID, empty.Local, "PAY-131-api", 0)
 
 	api := testAPI(t, db, testAuthorization{workspaceID: visible.WorkspaceID})
 	boardPath := "/api/v1/boards/"
 	runPath := "/api/v1/runs/"
 	workspacePath := "/api/v1/workspaces/"
 	list := requireJSON[[]store.Board](t, request(api, "GET", workspacePath+visible.WorkspaceID+"/boards", "alice", nil), 200)
-	if len(list) != 2 || list[0].ID != visible.ID || list[1].ID != archived.ID {
+	if len(list) != 3 || list[0].ID != visible.ID || list[1].ID != archived.ID || list[2].ID != empty.ID {
 		t.Fatalf("visible board list: %+v", list)
 	}
 	snapshot := requireJSON[domain.Board](t, request(api, "GET", boardPath+visible.ID, "alice", nil), 200)
@@ -221,7 +225,7 @@ func TestPostgresBoardReadIsolation(t *testing.T) {
 
 	archivePath := boardPath + archived.ID + "/archives"
 	archives := requireJSON[[]release.Archive](t, request(api, "GET", archivePath, "alice", nil), 200)
-	if len(archives) != 1 || archives[0].ID != archiveID || len(archives[0].Cards) != 2 || archives[0].Cards[1].BranchRef != "refs/heads/ticket/PAY-123-web" ||
+	if len(archives) != 1 || archives[0].ID != archiveID || len(archives[0].Cards) != 2 || archives[0].Cards[1].BranchRef != "refs/heads/ticket/PAY-123-api" ||
 		archives[0].Cards[1].SHA != testSHA || archives[0].MainSHA != testCandidateSHA || archives[0].Approval.ActorID != "tester" || archives[0].Pipeline.ID != "1" {
 		t.Fatalf("archive should keep published order and branch refs: %+v", archives)
 	}
@@ -250,18 +254,17 @@ func TestPostgresBoardReadIsolation(t *testing.T) {
 
 	ticketPath := workspacePath + visible.WorkspaceID + "/tickets/"
 	entries := requireJSON[[]ticketEntry](t, request(api, "GET", ticketPath+"PAY-123", "alice", nil), 200)
-	byBranch := make(map[string]ticketEntry, len(entries))
-	for _, entry := range entries {
-		byBranch[entry.BranchRef] = entry
+	if len(entries) != 3 {
+		t.Fatalf("expected only the three visible ticket branches, got %+v", entries)
 	}
-	conflict := byBranch["refs/heads/ticket/PAY-123-api"]
-	waiting := byBranch["refs/heads/ticket/PAY-123-worker"]
-	published := byBranch["refs/heads/ticket/PAY-123-web"]
-	if len(entries) != 3 || conflict.BoardID != visible.ID || conflict.CardID != blocked || conflict.ListKind != domain.ListSIT ||
+	conflict, waiting, published := entries[0], entries[1], entries[2]
+	if conflict.BoardID != visible.ID || conflict.CardID != blocked || conflict.ListKind != domain.ListSIT ||
 		conflict.RunID != publicRun || conflict.StepStatus != domain.StepConflict || conflict.FailedStep == nil || conflict.FailedStep.CardID != blocked ||
-		len(conflict.Archives) != 1 || conflict.Archives[0].ID != matchedArchive ||
-		waiting.CardID != pending || waiting.StepStatus != domain.StepPending || published.BoardID != archived.ID || published.CardID != "" ||
-		len(published.Archives) != 1 || published.Archives[0].ID != archiveID {
+		!slices.Equal(conflict.Archives, []archiveReference{{ID: newerArchive, ReleaseKey: "20261206"}, {ID: olderArchive, ReleaseKey: "20261205"}}) ||
+		waiting.CardID != pending || waiting.StepStatus != domain.StepPending || waiting.Archives == nil || len(waiting.Archives) != 0 ||
+		published.BoardID != archived.ID || published.BranchRef != conflict.BranchRef || published.CardID != "" ||
+		published.Assignments == nil || len(published.Assignments) != 0 ||
+		!slices.Equal(published.Archives, []archiveReference{{ID: archiveID, ReleaseKey: "20261205"}}) {
 		t.Fatalf("ticket entries: %+v", entries)
 	}
 	privateOnly := request(api, "GET", ticketPath+"PAY-177", "alice", nil)
@@ -522,13 +525,13 @@ func seedBlockedRun(t *testing.T, ctx context.Context, db *store.Store, boardID,
 	return runID
 }
 
-func seedArchive(t *testing.T, ctx context.Context, db *store.Store, board testBoard, branch string) string {
+func seedArchive(t *testing.T, ctx context.Context, db *store.Store, board testBoard, branch, key string, at time.Time) string {
 	t.Helper()
-	const key, artifact = "20261205", "build-1"
-	at := time.Now().UTC()
+	const artifact = "build-1"
 	listID := seedString(t, db.Pool().QueryRow(ctx, `
 		INSERT INTO board_lists (board_id, kind, position, release_key, archived_at)
-		VALUES ($1, 'release', 3, $2, $3) RETURNING id
+		SELECT $1, 'release', max(position) + 1, $2, $3 FROM board_lists WHERE board_id = $1
+		RETURNING id
 	`, board.ID, key, at))
 	runID := seedString(t, db.Pool().QueryRow(ctx, `SELECT gen_random_uuid()`))
 	evidence := domain.DeploymentEvidence{
