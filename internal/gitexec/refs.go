@@ -21,6 +21,9 @@ func isPreviewRef(ref string) bool {
 		key, id, ok := strings.Cut(runID, "/")
 		return ok && key != "" && id != "" && !strings.Contains(id, "/")
 	}
+	if target == "lines" {
+		return ok && runID != "" && !strings.Contains(runID, "/")
+	}
 	// Upgraded runs may still be building or cleaning up a recorded QAS preview.
 	return ok && (target == "dev" || target == "sit" || target == "qas") && runID != "" && !strings.Contains(runID, "/")
 }

@@ -21,36 +21,60 @@ type runLease struct {
 	generation    int64
 	status        domain.RunStatus
 	env           domain.Environment
+	target        string
 	releaseKey    string
 	previewRef    string
 	candidate     string
 	snapshot      domain.RunSnapshot
 	fixedExpected *string
+	lineID        string
+	stageID       string
+	configVersion int64
+	artifact      string
+	fromCandidate bool
+	priorAttempt  bool
 }
 
 func (s *Store) claimRun(ctx context.Context, now, until time.Time) (runLease, error) {
 	var run runLease
+	const legacyTarget = `COALESCE(NULLIF(r.target_environment, ''), ` +
+		`CASE r.environment WHEN 'DEV' THEN b.dev_environment WHEN 'SIT' THEN b.sit_environment ELSE b.uat_environment END)`
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
-			SELECT b.id::text, `+repositoryColumns+`, r.base_ref, r.id::text
+			SELECT b.id::text, `+repositoryColumns+`, r.base_ref, r.id::text, `+legacyTarget+`
 			  FROM orchestration_runs r
 			  JOIN boards b ON b.id = r.board_id `+repositoryJoins+`
 			 WHERE r.next_action_at <= $1
 			   AND (r.lease_until IS NULL OR r.lease_until <= $1)
+			   AND (r.status NOT IN ('merging','deploying','awaiting_reconciliation','ref_sync_pending') OR NOT EXISTS (
+			       SELECT 1 FROM orchestration_target_reservations p
+			        WHERE p.board_id = b.id AND p.target_environment = `+legacyTarget+` AND p.run_id IS DISTINCT FROM r.id
+			   ))
 			 ORDER BY r.next_action_at, r.created_at, r.id
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
-		`, now).Scan(append(run.fields(), &run.id)...)
+		`, now).Scan(append(run.fields(), &run.id, &run.target)...)
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			UPDATE orchestration_runs SET lease_generation = lease_generation + 1, lease_until = $2
 			 WHERE id = $1 AND next_action_at <= $3
 			   AND (lease_until IS NULL OR lease_until <= $3)
-			 RETURNING lease_generation, list_id::text, status, environment, release_key, preview_ref,
-			           candidate_sha, snapshot, fixed_ref_expected_sha
+			 RETURNING lease_generation, COALESCE(list_id::text, ''), status, environment, release_key, preview_ref,
+			           candidate_sha, snapshot, fixed_ref_expected_sha, COALESCE(line_id, ''), COALESCE(stage_id, ''),
+			           COALESCE(config_revision, 0), artifact_id, candidate_run_id IS NOT NULL,
+			           EXISTS (SELECT 1 FROM orchestration_dispatches d WHERE d.run_id = orchestration_runs.id AND NOT d.publication)
 		`, run.id, until, now).Scan(&run.generation, &run.listID, &run.status, &run.env, &run.releaseKey,
-			&run.previewRef, &run.candidate, &run.snapshot, &run.fixedExpected)
+			&run.previewRef, &run.candidate, &run.snapshot, &run.fixedExpected, &run.lineID, &run.stageID,
+			&run.configVersion, &run.artifact, &run.fromCandidate, &run.priorAttempt)
+		if err != nil {
+			return err
+		}
+		switch run.status {
+		case domain.RunMerging, domain.RunDeploying, domain.RunAwaitingReconciliation, domain.RunRefSyncPending:
+			return reservePhysicalTarget(ctx, tx, run.boardID, run.target, &run.id, nil)
+		}
+		return nil
 	})
 	return run, err
 }
@@ -182,6 +206,12 @@ func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, stat
 }
 
 func stopRun(ctx context.Context, tx pgx.Tx, run runLease, status domain.RunStatus, reason string, next *time.Time) error {
+	if err := releasePhysicalRun(ctx, tx, run); err != nil {
+		return err
+	}
+	if run.lineID != "" {
+		return setRunStatus(ctx, tx, run.id, status, reason, next)
+	}
 	var blockingID *string
 	if status == domain.RunFailed || status == domain.RunBlocked {
 		blockingID = &run.id
@@ -197,10 +227,14 @@ func stopRun(ctx context.Context, tx pgx.Tx, run runLease, status domain.RunStat
 	if tag.RowsAffected() != 1 {
 		return fmt.Errorf("run %s lost its environment reservation", run.id)
 	}
-	_, err = tx.Exec(ctx, `
+	return setRunStatus(ctx, tx, run.id, status, reason, next)
+}
+
+func setRunStatus(ctx context.Context, tx pgx.Tx, runID string, status domain.RunStatus, reason string, next *time.Time) error {
+	_, err := tx.Exec(ctx, `
 		UPDATE orchestration_runs SET status = $2, reason = $3, next_action_at = $4, lease_until = NULL
 		 WHERE id = $1
-	`, run.id, status, reason, next)
+	`, runID, status, reason, next)
 	return err
 }
 
@@ -217,15 +251,18 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 	}
 	return w.store.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		var revision domain.Revision
-		var baseRef string
+		var baseRef, target string
 		var waiting bool
-		var archived bool
+		var archived, legacy, shared bool
 		var queued bool
 		var upstream *domain.UpstreamSnapshot
 		err := tx.QueryRow(ctx, `
-			SELECT l.revision, 'refs/heads/' || b.base_branch,
+			SELECT l.revision, 'refs/heads/' || b.base_branch, t.target_environment,
 			       t.upstream_wait <> '' OR t.observation_at IS NOT NULL OR t.state NOT IN ('empty', 'confirmed'),
 			       l.archived_at IS NOT NULL,
+			       EXISTS (SELECT 1 FROM orchestration_legacy_bindings legacy WHERE legacy.list_id = l.id),
+			       ((b.dev_environment = t.target_environment)::int + (b.sit_environment = t.target_environment)::int +
+			        (b.uat_environment = t.target_environment)::int) > 1,
 			       EXISTS (SELECT 1 FROM rebuild_intents WHERE list_id = l.id),
 			       `+upstreamJSON+`
 			  FROM board_lists l
@@ -233,20 +270,20 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 			  JOIN orchestration_targets t ON t.board_id = b.id AND t.environment = $3
 			  LEFT JOIN orchestration_versions v ON v.operation_id = t.upstream_operation_id
 			 WHERE b.id = $1 AND l.id = $2 AND t.active_run_id = $4
-		`, run.boardID, run.listID, run.env, run.id).Scan(&revision, &baseRef, &waiting, &archived, &queued, &upstream)
+		`, run.boardID, run.listID, run.env, run.id).Scan(&revision, &baseRef, &target, &waiting, &archived, &legacy, &shared, &queued, &upstream)
 		if err != nil {
 			return err
 		}
-		if archived || queued || waiting || revision != run.snapshot.ListRevision || baseRef != run.baseRef ||
+		if archived || !legacy || queued || waiting || revision != run.snapshot.ListRevision || baseRef != run.baseRef || target != run.target ||
 			sha != run.snapshot.BaseSHA || !sameUpstream(upstream, run.snapshot.Upstream) {
-			if !archived && !queued {
+			if !archived && !queued && legacy {
 				if err := store.QueueRebuild(ctx, tx, run.boardID, run.listID, now); err != nil {
 					return err
 				}
 			}
 			return stopRun(ctx, tx, run, domain.RunSuperseded, "組版內容、基底或上游已變更", &now)
 		}
-		return reserveDeployment(ctx, tx, run, now)
+		return reserveDeployment(ctx, tx, run, now, shared)
 	})
 }
 
@@ -257,7 +294,7 @@ func sameUpstream(a, b *domain.UpstreamSnapshot) bool {
 	return *a == *b
 }
 
-func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Time) error {
+func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Time, shared bool) error {
 	var operationID string
 	if err := tx.QueryRow(ctx, `SELECT gen_random_uuid()::text`).Scan(&operationID); err != nil {
 		return err
@@ -266,12 +303,10 @@ func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Ti
 		OperationID: operationID, RunID: run.id, CandidateRef: run.previewRef,
 		CandidateSHA: run.candidate, Environment: run.env,
 	}
-	if err := insertDispatch(ctx, tx, run.boardID, request); err != nil {
-		return err
+	if shared {
+		request.TargetEnvironment = run.target
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO orchestration_deployments(operation_id, status, started_at) VALUES ($1,'pending',$2)
-	`, operationID, now); err != nil {
+	if err := registerRunAttempt(ctx, tx, run.boardID, request, now); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -280,9 +315,14 @@ func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Ti
 	`, run.boardID, run.env, run.id); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `
-		UPDATE orchestration_runs SET status = 'deploying', next_action_at = $2, lease_until = NULL, reason = ''
-		 WHERE id = $1
-	`, run.id, now)
+	return setRunStatus(ctx, tx, run.id, domain.RunDeploying, "", &now)
+}
+
+func registerRunAttempt(ctx context.Context, tx pgx.Tx, boardID string, request provider.DeploymentRequest, now time.Time) error {
+	if _, err := insertDispatch(ctx, tx, boardID, request, false); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO orchestration_deployments(operation_id, status, started_at) VALUES ($1,'pending',$2)`,
+		request.OperationID, now)
 	return err
 }

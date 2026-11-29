@@ -114,25 +114,27 @@ func completeRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now 
 		if err := updateLeased(ctx, tx, run, now); err != nil {
 			return err
 		}
-		var id string
+		var operationID string
 		err := tx.QueryRow(ctx, `
 			UPDATE orchestration_environments e SET active_run_id = NULL, blocking_run_id = NULL
 			  FROM orchestration_dispatches request
 			 WHERE e.board_id = $1 AND e.environment = $2 AND e.active_run_id = $3
 			   AND request.operation_id = e.current_operation_id AND request.run_id = $3
-			 RETURNING e.board_id::text
-		`, run.boardID, run.env, run.id).Scan(&id)
+			 RETURNING request.operation_id
+		`, run.boardID, run.env, run.id).Scan(&operationID)
 		if err != nil {
 			return err
 		}
 		if err := rebuildDownstream(ctx, tx, run.boardID, run.env, now); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
-			UPDATE orchestration_runs SET status = 'succeeded', reason = '', next_action_at = $2, lease_until = NULL
-			 WHERE id = $1
-		`, run.id, now)
-		return err
+		if err := confirmPhysicalVersion(ctx, tx, run.boardID, run.target, operationID, run.env, now); err != nil {
+			return err
+		}
+		if err := releasePhysicalRun(ctx, tx, run); err != nil {
+			return err
+		}
+		return setRunStatus(ctx, tx, run.id, domain.RunSucceeded, "", &now)
 	})
 }
 

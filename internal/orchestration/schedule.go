@@ -29,10 +29,13 @@ func (s *Store) claimIntent(ctx context.Context, now, leaseUntil time.Time) (int
 			       i.list_id::text, i.last_changed_at, i.target_revision
 			  FROM orchestration_queue i
 			  JOIN orchestration_targets t USING (board_id, environment)
+			  JOIN orchestration_physical_queue p ON p.board_id = i.board_id AND p.kind = 'legacy' AND p.list_id = i.list_id
 			  JOIN boards b ON b.id = i.board_id `+repositoryJoins+`
-			 WHERE i.queue_position = 1 AND i.ready_at <= $1 AND i.scheduler_next_at <= $1
+			 WHERE p.queue_position = 1 AND i.ready_at <= $1 AND i.scheduler_next_at <= $1
 			   AND t.active_run_id IS NULL AND t.state IN ('empty', 'confirmed')
 			   AND t.observation_at IS NULL AND t.upstream_wait = ''
+			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
+			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
 			 ORDER BY i.ready_at, i.first_changed_at, i.list_id
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(append(i.fields(), &i.listID, &i.changedAt, &i.revision)...)
@@ -76,23 +79,26 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 			return err
 		}
 		var env domain.Environment
-		var releaseKey string
+		var releaseKey, target string
 		snapshot := domain.RunSnapshot{BaseSHA: baseSHA, Cards: []domain.CardSnapshot{}}
 		err := tx.QueryRow(ctx, `
-			SELECT i.environment, i.release_key, l.revision, `+upstreamJSON+`
+			SELECT i.environment, i.release_key, t.target_environment, l.revision, `+upstreamJSON+`
 			  FROM orchestration_queue i
 			  JOIN boards b ON b.id = i.board_id
 			  JOIN board_lists l ON l.id = i.list_id
 			  JOIN orchestration_targets t ON t.board_id = i.board_id AND t.environment = i.environment
+			  JOIN orchestration_physical_queue p ON p.board_id = i.board_id AND p.kind = 'legacy' AND p.list_id = i.list_id
 			  LEFT JOIN orchestration_versions v ON v.operation_id = t.upstream_operation_id
 			 WHERE t.board_id = $1 AND i.list_id = $2 AND i.scheduler_generation = $3
 			   AND i.last_changed_at = $4 AND i.target_revision = $5 AND l.revision = i.target_revision
-			   AND i.ready_at <= $6 AND i.scheduler_next_at > $6 AND i.queue_position = 1
+			   AND i.ready_at <= $6 AND i.scheduler_next_at > $6 AND p.queue_position = 1
 			   AND 'refs/heads/' || b.base_branch = $7
 			   AND t.active_run_id IS NULL AND t.state IN ('empty', 'confirmed')
 			   AND t.observation_at IS NULL AND t.upstream_wait = ''
+			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
+			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
 		`, i.boardID, i.listID, i.generation, i.changedAt, i.revision, now, i.baseRef).
-			Scan(&env, &releaseKey, &snapshot.ListRevision, &snapshot.Upstream)
+			Scan(&env, &releaseKey, &target, &snapshot.ListRevision, &snapshot.Upstream)
 		if err != nil {
 			return err
 		}
@@ -108,9 +114,12 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 		previewRef := "refs/heads/preview/" + targetPath(env, releaseKey) + "/" + runID
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO orchestration_runs(id, board_id, list_id, release_key, environment,
-			                               created_at, snapshot, base_ref, preview_ref, status, next_action_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'merging',$6)
-		`, runID, i.boardID, i.listID, releaseKey, env, now, snapshot, i.baseRef, previewRef); err != nil {
+			                               created_at, snapshot, base_ref, preview_ref, status, next_action_at, target_environment)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'merging',$6,$10)
+		`, runID, i.boardID, i.listID, releaseKey, env, now, snapshot, i.baseRef, previewRef, target); err != nil {
+			return err
+		}
+		if err := reservePhysicalTarget(ctx, tx, i.boardID, target, &runID, nil); err != nil {
 			return err
 		}
 		if err := createSteps(ctx, tx, runID, snapshot); err != nil {
@@ -122,6 +131,13 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM rebuild_intents WHERE list_id = $1`, i.listID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM deployment_line_rebuild_intents pending
+			USING orchestration_legacy_bindings legacy WHERE legacy.list_id = $1 AND pending.board_id = legacy.board_id
+			AND pending.line_id = legacy.line_id AND pending.stage_id = legacy.stage_id
+			AND pending.release_list_id IS NOT DISTINCT FROM legacy.release_list_id`, i.listID)
 		return err
 	})
 }

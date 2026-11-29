@@ -170,10 +170,12 @@ func (c *CI) ObserveEnvironment(ctx context.Context, repo domain.RepositoryID, e
 	if err != nil {
 		return nil, err
 	}
-	target, err := p.environmentName(environment)
-	if err != nil {
-		return nil, err
+	switch environment {
+	case domain.EnvDEV, domain.EnvSIT, domain.EnvUAT, domain.EnvPROD:
+	default:
+		return nil, errors.New("unsupported Husky deployment environment")
 	}
+	target := p.configuredEnvironment(environment)
 	type targetState struct {
 		ID    int64
 		Name  string
@@ -217,5 +219,10 @@ func (c *CI) ObserveEnvironment(ctx context.Context, repo domain.RepositoryID, e
 	if op.environment != target || !op.matchesCandidate() {
 		return nil, errors.New("GitLab pipeline does not match the environment candidate")
 	}
-	return p.readEvidence(ctx, op, item)
+	evidence, err := p.readEvidence(ctx, op, item)
+	if err != nil {
+		return nil, err
+	}
+	evidence.Environment = environment
+	return evidence, nil
 }

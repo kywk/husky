@@ -12,7 +12,10 @@ type DeploymentRequest struct {
 	CandidateRef string
 	CandidateSHA string
 	Environment  domain.Environment
-	ArtifactID   string // 發版沿用已核准的產物時指定。
+	// TargetEnvironment is set for a configured stage, whose environment name is
+	// pinned in the request instead of resolved through the legacy board mapping.
+	TargetEnvironment string
+	ArtifactID        string // 派送既有候選或發版沿用已核准的產物時指定。
 }
 
 type CI interface {
