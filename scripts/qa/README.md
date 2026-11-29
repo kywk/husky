@@ -21,3 +21,36 @@ python3 -B scripts/qa/t11.py --revision HEAD
 每次執行會印出工作樹外的證據目錄。`evidence.jsonl` 記錄固定 commit、識別碼、SHA、產物與各驗收點結果。`scenario_passed` 表示上述產品 API 情境完成。部署由真實 GitLab Runner 呼叫 lab 的假部署服務。重啟、部署失敗、狀態待核對、權限邊界與發版漂移採同一產品版本的模組測試或受控情境驗證。完整範圍見 [T11 交接](../../docs/tracking/handoff/T11.md)。
 
 最終走查可加 `--with-ui`。腳本使用同一提交的 `web/` 建置，啟動 Vite 與 Playwright，再以真實 API 核對 UAT、三服務摘要、SIT 衝突、封存和工作區切換。走查結果與截圖存入同一證據目錄。沿用系統 Chrome 時設定 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome`，使用 Playwright Chromium 時先安裝對應的瀏覽器。Node 版本依 `web/package.json`。
+
+## DL5 多部署線實機驗收
+
+使用 Python 3.12 以上，以及能連到 lab Docker socket、127.0.0.1 GitLab 並讀寫 lab 狀態目錄的宿主機帳號。DL5 沿用隔離的 GitLab 與 PostgreSQL，使用獨立的 `husky-lines-qa` namespace、Runner、`dl5_*` schema、`husky-lines-api:8080` webhook 與 Runner 核對路由。`husky-lines-deploy:8090` 保存這次的假部署收據。
+
+首次佈建執行 `qa-lines-config`。此命令需要能對隔離 GitLab 容器執行 `gitlab-rails runner` 的 Docker 權限，會準備專用的短效 PAT、`qa-lines.json` 及 webhook allowlist 項目。已有 DL5 設定且 PAT 仍有效時，從 `--check` 開始。前置檢查會核對 Docker 網路、GitLab 身分與 PostgreSQL 連線。
+
+```sh
+docker info --format '{{.ServerVersion}}'
+python3 -B lab/lab.py --instance qa qa-lines-config
+python3 -B scripts/qa/dl5.py --instance qa --check
+```
+
+合併部署線設定、執行引擎與 QA 後，從該版 checkout 將 `FINAL_SHA` 設為完整 40 碼整合提交，在該 SHA 執行一次實機驗收。腳本從該提交建置 API、worker 並取用 Runner fixtures。非同步驗收點預設等候 240 秒，可用 `--timeout` 調整。
+
+```sh
+python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA"
+```
+
+| 驗收 | 操作與預期結果 |
+| --- | --- |
+| DL-02、DL-03 | 建立正式與內測線，由真實 GitLab push webhook 將工單送入共用 local。一次指派到兩條線的 DEV，保留同一來源卡及兩筆指派。 |
+| DL-04 | 兩條線共用 `dl5/dev-shared`。比對 GitLab 的 pipeline 建立時間與前一個 job 完成時間，並核對共享目標的現行版本所屬線別。 |
+| DL-05 | 把相同候選派送至 `dl5/uat-public` 與 `dl5/uat-internal`。Runner 下載原始 job 的產物，逐位元組及 SHA-256 核對，內測刻意在核對後失敗。透過產品 API 單獨重試內測，正式 UAT 保持原部署操作，且重送 fanout 沿用既有 run。 |
+| 自訂成功分支 | `dl5/uat-internal` 首次失敗後，GitLab 查詢 `deploy/qa-canary` 回傳 404。重試成功後，該分支指向候選 SHA。 |
+
+腳本會列出證據目錄，`evidence.jsonl` 保存 SHA、目標、pipeline、Runner job、操作 ID、產物摘要與驗收結果。`deployments/` 保存成功操作的假部署收據。完整情境會產生五筆 GitLab pipeline，結尾為 `scenario_passed`。憑證由 lab 的私有檔案、容器環境或測試專案的遮罩變數提供。
+
+結束時回收本次 API、worker、假部署容器、Runner 與回環網路。專用 GitLab project、Runner 註冊資料及 PostgreSQL schema 保留供追查。如需手動停止該次 Runner，使用證據中的 DL5 專案 ID。獨立實例的操作見 [lab 維運手冊](../../lab/README.md#dl5-獨立驗收路由)。
+
+```sh
+python3 -B lab/lab.py --instance qa qa-lines-runner-down "$DL5_PROJECT_ID"
+```

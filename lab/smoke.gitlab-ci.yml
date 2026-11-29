@@ -9,6 +9,7 @@ deploy_fake:
     name: $HUSKY_ENVIRONMENT
   script:
     - |
+      export LC_ALL=C
       test "$(id -u)" -ne 0
       test ! -r /etc/gitlab-runner/config.toml
       test ! -S /var/run/docker.sock
@@ -17,7 +18,8 @@ deploy_fake:
       test "$CI_COMMIT_SHA" = "$HUSKY_CANDIDATE_SHA"
       [[ "$HUSKY_RUN_ID" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
       [[ "$HUSKY_OPERATION_ID" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
-      case "$HUSKY_ENVIRONMENT" in DEV|SIT|UAT|PROD) ;; *) exit 1 ;; esac
+      environment_name='^[A-Za-z0-9_. /${}-]{1,255}$'
+      [[ "$HUSKY_ENVIRONMENT" =~ $environment_name && -n "${HUSKY_ENVIRONMENT// /}" ]]
 
       printf '%s\n' "$CI_COMMIT_SHA" > artifact.txt
       digest=$(sha256sum artifact.txt | cut -d ' ' -f 1)

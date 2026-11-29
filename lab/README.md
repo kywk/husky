@@ -97,7 +97,7 @@ networks:
 
 ## Pipeline 與證據
 
-`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱為 `DEV`、`SIT`、`UAT`、`PROD`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。
+`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱使用適合 GitLab 的 ASCII 字元，可包含英數字、空格、`_`、`-`、`.`、`/`、`$`、`{`、`}`，例如 `UAT` 或 `dl5/uat-internal`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。 [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/#environmentname)
 
 用 `name=husky:<operation_id>&source=api` 查 pipeline，再核對 variables。從 GitLab deployment 的 `deployable.id` 下載對應 job 的 `husky-deployment.json` 與 `artifact.txt`。JSON 欄位為 `operation_id`、`run_id`、`candidate_sha`、`environment`、`artifact_id`、`artifact_sha256`。Artifact 保留 14 天。假部署服務以操作 ID 持久化證據，重送相同證據回 `200`，若同一 ID 的證據有差異則回 `409`。
 
@@ -111,3 +111,16 @@ networks:
 | QA 佈建與內網傳輸 | 非管理員 PAT 建立私有 QA 專案，專案 Runner 上線，CI lint 通過。GitLab 實際 push webhook 送到內網假 API 得到 `201`，QA guard 核對假 API 得到 `204`。 | `qa-check.json` |
 
 T11 產品層驗收仍依 AC-01 至 AC-12 執行。 [產品規格](../docs/requirements/spec.md)
+
+## DL5 獨立驗收路由
+
+`qa-lines-config` 在指定實例加入 `husky-lines-api:8080` 到 GitLab webhook allowlist，並在同一實例目錄產生 `qa-lines.json`。DL5 使用 `husky-lines-qa/husky-dl5-*` 私有專案，透過 `qa-lines-runner` 建立標籤為 `husky-lines` 的專案專用 Runner。驗收腳本會啟動這次的 `husky-lines-api` 與 `husky-lines-deploy`，並將 fake-deploy 收據寫入這次的證據目錄。 [DL5 操作與驗收](../scripts/qa/README.md#dl5-多部署線實機驗收)
+
+若要把 GitLab 也分開，且宿主機有足夠資源，可建立 `lines` 實例並用另一組回環埠。後續 `--check`、`--revision` 和 Runner 操作都使用 `--instance lines`。
+
+```sh
+LAB_GITLAB_PORT=19981 LAB_POSTGRES_PORT=19982 LAB_FAKE_PORT=19983 \
+  python3 -B lab/lab.py --instance lines up
+python3 -B lab/lab.py --instance lines qa-lines-config
+python3 -B scripts/qa/dl5.py --instance lines --check
+```

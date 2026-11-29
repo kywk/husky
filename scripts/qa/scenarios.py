@@ -13,13 +13,14 @@ class Project:
     path: str
     base_sha: str
     runner_id: int
+    suite: str = "T11"
 
     @property
     def api_path(self):
         return f"/projects/{segment(self.id)}"
 
     def env_key(self, name):
-        return f"HUSKY_T11_{self.role.upper()}_{name}"
+        return f"HUSKY_{self.suite}_{self.role.upper()}_{name}"
 
 
 @dataclass
@@ -47,6 +48,8 @@ def card_in(board, branch, kind):
 
 
 class Scenario:
+    suite = "T11"
+
     def __init__(self, husky, gitlab, evidence, run_id, timeout):
         self.husky = husky
         self.gitlab = gitlab
@@ -55,11 +58,12 @@ class Scenario:
         self.timeout = timeout
 
     def workspace(self, suffix=""):
-        return self.husky.call("POST", "/workspaces", {"name": f"t11-{self.run_id}{suffix}"}, 201)["id"]
+        name = f"{self.suite.lower()}-{self.run_id}{suffix}"
+        return self.husky.call("POST", "/workspaces", {"name": name}, 201)["id"]
 
     def board(self, workspace_id, project, gitlab_internal, hook_base, hook_secret):
         payload = {
-            "name": f"T11 {project.role}",
+            "name": f"{self.suite} {project.role}",
             "gitlab": {
                 "baseUrl": gitlab_internal,
                 "projectId": project.id,
@@ -92,7 +96,7 @@ class Scenario:
 
     def push(self, board, branch, file, content, *, new=True):
         path = board.project.api_path
-        payload = {"branch": branch, "commit_message": f"T11 {self.run_id}: {branch}", "actions": [
+        payload = {"branch": branch, "commit_message": f"{self.suite} {self.run_id}: {branch}", "actions": [
             {"action": "create", "file_path": file, "content": content},
         ]}
         if new:

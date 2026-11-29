@@ -163,10 +163,12 @@ ALTER DATABASE husky OWNER TO husky;
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--instance", default="qa", help="本機實例名稱，預設 qa")
-    parser.add_argument("command", choices=("up", "smoke", "status", "logs", "down", "qa-config", "qa-runner", "qa-runner-down"))
+    runner_commands = ("qa-runner", "qa-runner-down", "qa-lines-runner", "qa-lines-runner-down")
+    parser.add_argument("command", choices=("up", "smoke", "status", "logs", "down", "qa-config", "qa-lines-config", *runner_commands))
     parser.add_argument("project_id", nargs="?", type=int, help="QA Runner 對應的 GitLab 專案 ID")
     args = parser.parse_args()
-    runner_command = args.command in {"qa-runner", "qa-runner-down"}
+    runner_command = args.command in runner_commands
+    lines = args.command.startswith("qa-lines-")
     if runner_command and (args.project_id is None or args.project_id < 1):
         parser.error("請提供正整數的 GitLab 專案 ID。")
     if not runner_command and args.project_id is not None:
@@ -174,7 +176,7 @@ def main():
     os.umask(0o077)
     lab = Lab(args.instance)
     lab.home.mkdir(parents=True, exist_ok=True)
-    with (lab.home / "lock").open("a") as lock:
+    with (lab.home / ("lines.lock" if lines else "lock")).open("a") as lock:
         if args.command not in {"status", "logs"}:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -192,14 +194,14 @@ def main():
             lab.compose("ps", "--all")
         elif args.command == "logs":
             lab.compose("logs", "--tail", "60")
-        elif args.command == "qa-config":
+        elif args.command in {"qa-config", "qa-lines-config"}:
             from qa import configure_qa
 
-            configure_qa(lab)
+            configure_qa(lab, lines=lines)
         elif runner_command:
             from qa import manage_qa_runner
 
-            manage_qa_runner(lab, args.project_id, start=args.command == "qa-runner")
+            manage_qa_runner(lab, args.project_id, start=not args.command.endswith("-down"), lines=lines)
         else:
             lab.compose("down")
 

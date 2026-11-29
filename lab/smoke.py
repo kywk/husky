@@ -56,21 +56,29 @@ class HTTP:
         return json.loads(self.request("POST", path, body, allowed=(201,))[1])
 
 
+def gitlab_rails(lab, ruby):
+    lab.compose("exec", "-T", "gitlab", "gitlab-rails", "runner", "-e", "production", "-",
+                input=ruby, capture=True, timeout=120)
+
+
 @contextmanager
-def bootstrap_api(lab):
-    raw_token = "glpat-" + secrets.token_urlsafe(32)
-    ruby = f"""
+def bootstrap_api(lab, *, configure_t11=True):
+    settings_code = """
 settings = ApplicationSetting.current
-allowlist = (Array(settings.outbound_local_requests_whitelist) + ['husky-api:8080']).uniq
-settings.update!(signup_enabled: false, enabled_git_access_protocol: 'http',
-  allow_local_requests_from_web_hooks_and_services: false, outbound_local_requests_whitelist: allowlist)
+settings.with_lock do
+  allowlist = (Array(settings.outbound_local_requests_whitelist) + ['husky-api:8080']).uniq
+  settings.update!(signup_enabled: false, enabled_git_access_protocol: 'http',
+    allow_local_requests_from_web_hooks_and_services: false, outbound_local_requests_whitelist: allowlist)
+end
+""" if configure_t11 else ""
+    raw_token = "glpat-" + secrets.token_urlsafe(32)
+    ruby = settings_code + f"""
 user = User.find_by_username!('root')
 token = user.personal_access_tokens.build(name: 'Husky T11 Bootstrap', scopes: %w[api create_runner], expires_at: Date.current + 1)
 token.set_token({json.dumps(raw_token)})
 token.save!
 """
-    lab.compose("exec", "-T", "gitlab", "gitlab-rails", "runner", "-e", "production", "-",
-                input=ruby, capture=True, timeout=120)
+    gitlab_rails(lab, ruby)
     api = HTTP(lab.gitlab_url + "/api/v4", {"PRIVATE-TOKEN": raw_token})
     try:
         yield api
@@ -101,11 +109,17 @@ def prepare_project(api, lab):
         current = json.loads(content)
         installed = base64.b64decode(current["content"])
         if installed != fixture:
-            previous = fixture.replace(b"DEV|SIT|UAT|PROD", b"DEV|QAS|REG|PROD")
-            if installed != previous:
+            fixed_names = (
+                b"      environment_name='^[A-Za-z0-9_. /${}-]{1,255}$'\n"
+                b'      [[ "$HUSKY_ENVIRONMENT" =~ $environment_name && -n "${HUSKY_ENVIRONMENT// /}" ]]'
+            )
+            previous = fixture.replace(b"      export LC_ALL=C\n", b"").replace(
+                fixed_names, b'      case "$HUSKY_ENVIRONMENT" in DEV|SIT|UAT|PROD) ;; *) exit 1 ;; esac',
+            )
+            if installed not in (previous, previous.replace(b"DEV|SIT|UAT|PROD", b"DEV|QAS|REG|PROD")):
                 raise ValueError(f"{PROJECT_PATH} 的 main 已有不同的 CI 設定。請將 lab/smoke.gitlab-ci.yml 同步到該分支。")
             api.request("PUT", file, {**update, "last_commit_id": current["last_commit_id"],
-                                     "commit_message": "Rename T11 deployment targets to SIT and UAT"})
+                                     "commit_message": "Accept dynamic deployment target names in the lab fixture"})
 
     status, _ = api.request("GET", f"{path}/variables/{DEPLOY_TOKEN}", allowed=(200, 404))
     if status == 404:
@@ -116,7 +130,7 @@ def prepare_project(api, lab):
     return path
 
 
-def project_runner(api, path, credential, name):
+def project_runner(api, path, credential, name, *, tag=RUNNER_TAG):
     if credential.is_file():
         runner = json.loads(credential.read_text())
         runners = api.get(f"{path}/runners")
@@ -125,7 +139,7 @@ def project_runner(api, path, credential, name):
     else:
         runner = api.post("/user/runners", {
             "runner_type": "project_type", "project_id": int(path.rsplit("/", 1)[1]),
-            "description": name, "tag_list": [RUNNER_TAG], "run_untagged": False, "locked": True,
+            "description": name, "tag_list": [tag], "run_untagged": False, "locked": True,
         })
         write_private(credential, (json.dumps(runner) + "\n").encode())
     return runner

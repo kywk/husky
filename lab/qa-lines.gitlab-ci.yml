@@ -1,0 +1,16 @@
+workflow:
+  name: 'husky:$HUSKY_OPERATION_ID'
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+
+deploy_fake:
+  stage: deploy
+  tags: [husky-lines]
+  environment:
+    name: $HUSKY_ENVIRONMENT
+  script:
+    - bash ci/husky-deploy-lines.sh
+  artifacts:
+    when: always
+    paths: [artifact.txt, husky-deployment.json, husky-dl5-result.txt]
+    expire_in: 14 days

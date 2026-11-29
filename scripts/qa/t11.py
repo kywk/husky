@@ -22,7 +22,6 @@ from support import API, CheckFailed, Evidence, require, segment, wait_for
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = Path.home() / ".local/state/husky/t11/qa"
-COMPOSE_PROJECT = "husky-t11-qa"
 CI_FILES = {
     "qa.gitlab-ci.yml": ".gitlab-ci.yml",
     "smoke.gitlab-ci.yml": "ci/husky-fake-deploy.yml",
@@ -41,56 +40,67 @@ def command(args, label, *, cwd=ROOT, env=None, timeout=120, log=None, data=None
     return result.stdout
 
 
-def metadata(name):
-    path = STATE / name
-    require(path.is_file(), f"缺少 lab 的 {name}，先執行 lab/lab.py qa-config")
+def metadata(name, state=STATE, setup="qa-config"):
+    path = state / name
+    require(path.is_file(), f"缺少 lab 的 {name}，先執行 lab/lab.py {setup}")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def credential(filename):
+def credential(filename, state=STATE):
     path = Path(filename).resolve()
-    require((STATE / "secrets").resolve() in path.parents and path.is_file(), "lab 憑證路徑不在專屬 secrets 目錄")
+    require((state / "secrets").resolve() in path.parents and path.is_file(), "lab 憑證路徑不在專屬 secrets 目錄")
     value = path.read_text(encoding="utf-8").strip()
     require(value and not any(char.isspace() for char in value), "lab 憑證為空或格式錯誤")
     return value
 
 
-def source_at(revision, destination):
+def source_at(revision, destination, ci_files=CI_FILES):
     commit = command(["git", "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"], "解析產品提交").decode().strip()
     archive = command(["git", "archive", "--format=tar", commit], "匯出產品提交")
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as files:
         files.extractall(destination, filter="data")
-    required = ["cmd/api/main.go", "cmd/worker/main.go", "lab/lab.py", *(f"lab/{name}" for name in CI_FILES)]
+    required = ["cmd/api/main.go", "cmd/worker/main.go", "lab/lab.py", *(f"lab/{name}" for name in ci_files)]
     missing = [path for path in required if not (destination / path).is_file()]
     require(not missing, f"產品提交 {commit[:12]} 缺少整合入口 {', '.join(missing)}")
     return commit
 
 
 class Lab:
-    def __init__(self, evidence, run_id):
+    suite = "T11"
+    namespace = "husky-qa"
+    api_alias = "husky-api"
+    ci_files = CI_FILES
+    setup_command = "qa-config"
+    runner_command = "qa-runner"
+    manifest = "qa.json"
+
+    def __init__(self, evidence, run_id, *, instance="qa"):
         self.evidence = evidence
         self.run_id = run_id
-        self.name = f"husky-t11-{run_id}"
-        self.schema = f"t11_{run_id}"
-        self.config = metadata("qa.json")
-        settings = metadata("settings.json")
+        self.instance = instance
+        self.compose_project = f"husky-t11-{instance}"
+        self.state = STATE.parent / instance
+        self.name = f"husky-{self.suite.lower()}-{run_id}"
+        self.schema = f"{self.suite.lower()}_{run_id}"
+        self.config = metadata(self.manifest, self.state, self.setup_command)
+        self.settings = metadata("settings.json", self.state, self.setup_command)
         self.network = self.config["network"]
-        require(self.network == COMPOSE_PROJECT + "_lab", "qa.json 指向非 T11 lab 網路")
-        require(self.config["husky_api_internal_url"] == "http://husky-api:8080"
-                and self.config["gitlab_internal_url"] == "http://gitlab", "qa.json 的內網入口已變更")
-        require(self.config["project_namespace"] == "husky-qa", "qa.json 指向非 QA GitLab namespace")
-        docker_host = urlsplit(settings["docker_host"])
+        require(self.network == self.compose_project + "_lab", "QA 設定指向非指定 lab 網路")
+        require(self.config["husky_api_internal_url"] == f"http://{self.api_alias}:8080"
+                and self.config["gitlab_internal_url"] == "http://gitlab", "QA 設定的內網入口已變更")
+        require(self.config["project_namespace"] == self.namespace, "QA 設定指向其他 GitLab namespace")
+        docker_host = urlsplit(self.settings["docker_host"])
         require(docker_host.scheme == "unix" and docker_host.path.startswith("/"), "lab Docker socket 須在本機")
         self.docker_env = os.environ.copy()
         self.docker_env.pop("DOCKER_CONTEXT", None)
-        self.docker_env["DOCKER_HOST"] = settings["docker_host"]
+        self.docker_env["DOCKER_HOST"] = self.settings["docker_host"]
         self.pg = self.config["postgres"]
         require(self.pg["internal_host"] == "postgres" and self.pg["database"] == "husky"
-                and self.pg["user"] == "husky", "qa.json 指向非 QA PostgreSQL")
-        self.pg_password = credential(self.pg["password_file"])
-        self.pg_image = settings["images"]["LAB_POSTGRES_IMAGE"]
+                and self.pg["user"] == "husky", "QA 設定指向非 QA PostgreSQL")
+        self.pg_password = credential(self.pg["password_file"], self.state)
+        self.pg_image = self.settings["images"]["LAB_POSTGRES_IMAGE"]
         self.gitlab = API("GitLab", self.config["gitlab_url"], "/api/v4",
-                          {"PRIVATE-TOKEN": credential(self.config["provision_token_file"])})
+                          {"PRIVATE-TOKEN": credential(self.config["provision_token_file"], self.state)})
         self.app_env = {
             "HUSKY_DATABASE_URL": f"postgres://husky:{quote(self.pg_password, safe='')}@postgres:{self.pg['internal_port']}"
                                   f"/husky?sslmode=disable&search_path={self.schema}",
@@ -113,15 +123,18 @@ class Lab:
             "-U", self.pg["user"], "-d", self.pg["database"], "-v", "ON_ERROR_STOP=1", "-c", statement,
         ], "QA PostgreSQL", env={"PGPASSWORD": self.pg_password, "PGCONNECT_TIMEOUT": "10"})
 
-    def preflight(self):
-        owner = self.gitlab.call("GET", "/user")
-        require(owner["username"] == self.config["project_namespace"] and not owner.get("is_admin"),
-                "lab PAT 應屬於專用非管理員帳號")
+    def check_connections(self):
         result = self.docker(["network", "inspect", "--format", '{{.Internal}} {{index .Labels "com.docker.compose.project"}}',
                               self.network], "核對 QA Docker 網路")
-        require(result == "true " + COMPOSE_PROJECT, "Docker 網路須為 t124 專用 internal 網路")
-        version = self.sql("SHOW server_version")
-        smoke = metadata("smoke.json")
+        require(result == "true " + self.compose_project, "Docker 網路須為指定 lab 的 internal 網路")
+        owner = self.gitlab.call("GET", "/user")
+        require(owner["username"] == self.namespace and not owner.get("is_admin"),
+                "lab PAT 應屬於專用非管理員帳號")
+        return self.sql("SHOW server_version")
+
+    def preflight(self):
+        version = self.check_connections()
+        smoke = metadata("smoke.json", self.state, self.setup_command)
         require(smoke["status"] == "success", "t124 的 Runner smoke 尚無成功證據")
         self.evidence.record("lab PostgreSQL 與 GitLab 已連線，Runner smoke 有成功證據", postgres_version=version,
                              network=self.network, lab_smoke_project_id=smoke["project_id"],
@@ -131,36 +144,34 @@ class Lab:
         name = f"{self.name}-{role}"
         response = self.gitlab.call("POST", "/projects", {"name": name, "path": name, "visibility": "private",
                                     "shared_runners_enabled": False, "initialize_with_readme": True,
+                                    **self.project_settings(),
                                     "default_branch": "main"}, 201)
         project_id = str(response["id"])
         path = response["path_with_namespace"]
-        require(path == f"{self.config['project_namespace']}/{name}" and response["visibility"] == "private",
+        require(path == f"{self.namespace}/{name}" and response["visibility"] == "private"
+                and not response["shared_runners_enabled"],
                 "新 GitLab project 的路徑或可見性不符 QA 範圍")
         api_path = f"/projects/{segment(project_id)}"
         self.evidence.record("QA 專用 GitLab project 已建立", role=role, project_id=project_id, project_path=path)
         expires = (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
         token = self.gitlab.call("POST", api_path + "/access_tokens", {
-            "name": "husky-t11-provider", "scopes": ["api", "write_repository"],
+            "name": f"husky-{self.suite.lower()}-provider", "scopes": ["api", "write_repository"],
             "access_level": 40, "expires_at": expires,
         }, 201)["token"]
         runner_token = secrets.token_hex(24)
-        for key, value in {
-            "HUSKY_RUNNER_TOKEN": runner_token,
-            "HUSKY_LAB_DEPLOY_TOKEN": credential(self.config["fake_deploy_token_file"]),
-        }.items():
-            self.gitlab.call("POST", api_path + "/variables", {"key": key, "value": value, "masked": True,
-                             "protected": False, "raw": True}, 201)
+        self.variable(api_path, "HUSKY_RUNNER_TOKEN", runner_token, masked=True)
+        self.variable(api_path, "HUSKY_LAB_DEPLOY_TOKEN", self.deploy_token(), masked=True)
         actions = [{"action": "create", "file_path": path, "content": (source / "lab" / name).read_text(encoding="utf-8")}
-                   for name, path in CI_FILES.items()]
+                   for name, path in self.ci_files.items()]
         base = self.gitlab.call("POST", api_path + "/repository/commits", {
-            "branch": "main", "commit_message": f"T11 {self.run_id} CI fixture", "actions": actions,
+            "branch": "main", "commit_message": f"{self.suite} {self.run_id} CI fixture", "actions": actions,
         }, 201)["id"]
         self.runner_projects.append(project_id)
-        runner = json.loads(command([sys.executable, "lab/lab.py", "qa-runner", project_id],
+        runner = json.loads(command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command, project_id],
                                     "註冊 QA 專用 GitLab Runner", cwd=source, env=self.docker_env))
         require(str(runner["project_id"]) == project_id and runner["runner_tag"] == self.config["runner_tag"],
                 "QA Runner 綁定了不同的專案或標籤")
-        project = Project(role, project_id, path, base, int(runner["runner_id"]))
+        project = Project(role, project_id, path, base, int(runner["runner_id"]), self.suite)
         self.app_env[project.env_key("GITLAB_TOKEN")] = token
         self.app_env[project.env_key("HOOK_SECRET")] = secrets.token_hex(24)
         self.app_env[project.env_key("RUNNER_TOKEN")] = runner_token
@@ -168,9 +179,19 @@ class Lab:
                              runner_id=project.runner_id)
         return project
 
-    def build(self, source, commit, directory):
-        image = f"husky-t11-qa:{commit[:12]}"
-        self.docker(["build", "--file", str(ROOT / "scripts/qa/Dockerfile"), "--tag", image, str(source)],
+    def project_settings(self):
+        return {}
+
+    def deploy_token(self):
+        return credential(self.config["fake_deploy_token_file"], self.state)
+
+    def variable(self, project_path, key, value, *, masked=False):
+        self.gitlab.call("POST", project_path + "/variables", {"key": key, "value": value,
+                         "masked": masked, "protected": False, "raw": True}, 201)
+
+    def build(self, source, commit, directory, *, dockerfile=ROOT / "scripts/qa/Dockerfile"):
+        image = f"husky-{self.suite.lower()}-qa:{commit[:12]}"
+        self.docker(["build", "--file", str(dockerfile), "--tag", image, str(source)],
                     "建置產品 API 與 worker", timeout=900, log=directory / "build.log")
         return image
 
@@ -184,7 +205,7 @@ class Lab:
     def start_api(self, image):
         if self.edge is None:
             self.edge = self.docker(["network", "create", self.name + "-edge"], "建立本次 QA 回環網路")
-        self.launch(image, "api", ["--network", f"name={self.network},alias=husky-api",
+        self.launch(image, "api", ["--network", f"name={self.network},alias={self.api_alias}",
                                    "--network", f"name={self.edge},gw-priority=1", "--publish", "127.0.0.1::8080"])
         address = self.docker(["port", self.containers["api"], "8080/tcp"], "取得 QA API 專用連接埠")
         url = "http://" + address
@@ -227,37 +248,42 @@ class Lab:
         del self.containers[service]
 
     def stop(self, source):
+        cleaned = True
         for service in reversed(tuple(self.containers)):
             try:
                 self.stop_service(service)
             except CheckFailed:
+                cleaned = False
                 self.evidence.record("本次 QA 容器停止未確認", container_id=self.containers[service])
         if self.edge:
             try:
                 self.docker(["network", "rm", self.edge], "移除本次 QA 回環網路")
             except CheckFailed:
+                cleaned = False
                 self.evidence.record("本次 QA 回環網路移除未確認", network_id=self.edge)
         for project_id in reversed(self.runner_projects):
             try:
-                command([sys.executable, "lab/lab.py", "qa-runner-down", project_id], "停止本次專案 Runner",
+                command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command + "-down", project_id], "停止本次專案 Runner",
                         cwd=source, env=self.docker_env)
             except CheckFailed:
+                cleaned = False
                 self.evidence.record("本次專案 Runner 停止未確認", project_id=project_id)
+        return cleaned
 
 
-def walkthrough(source, directory, lab, view):
+def walkthrough(source, directory, lab, view, *, filename="walkthrough.mjs", checks=("AC-01", "AC-05", "AC-07", "AC-10", "AC-11")):
     web = source / "web"
     require((web / "package-lock.json").is_file(), "產品提交缺少 Web 入口")
     command(["npm", "ci", "--no-audit", "--no-fund"], "安裝固定版本的 Web 相依套件", cwd=web, timeout=300,
             log=directory / "npm-ci.log")
     command(["npm", "run", "build"], "建置同一產品提交的 Web", cwd=web, timeout=300, log=directory / "web-build.log")
     script = web / ".t11-walkthrough.mjs"
-    shutil.copyfile(ROOT / "scripts/qa/walkthrough.mjs", script)
+    shutil.copyfile(source / "scripts/qa" / filename, script)
     config = {**view, "apiURL": lab.api_url, "evidenceDir": str(directory), "token": lab.app_env["HUSKY_DEV_ADMIN_TOKEN"]}
     command(["node", str(script)], "瀏覽器走查入口", cwd=web, timeout=120, data=json.dumps(config).encode())
     report = json.loads((directory / "walkthrough.json").read_text(encoding="utf-8"))
     require(report["status"] == "passed", f"瀏覽器走查未完成（{report['stage']}）")
-    lab.evidence.record("瀏覽器走查完成", ac=["AC-01", "AC-05", "AC-07", "AC-10", "AC-11"], report="walkthrough.json")
+    lab.evidence.record("瀏覽器走查完成", ac=checks, report="walkthrough.json")
 
 
 def execute(args, evidence, directory, run_id, source):
