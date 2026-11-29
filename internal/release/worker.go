@@ -217,6 +217,7 @@ func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID,
 		if !matchesEvidence(attempt.Evidence, j.productionEvidenceEnvironment(), j.MainSHA, j.ArtifactID) ||
 			(attempt.Pipeline != nil && attempt.Pipeline.ID != attempt.Evidence.Pipeline.ID) ||
 			(attempt.DeploymentID != "" && attempt.DeploymentID != attempt.Evidence.DeploymentID) {
+			last.Status, last.Evidence = domain.DeploymentFailed, nil
 			return w.failDeployment(ctx, j, attempt.OperationID, "production_evidence_mismatch", "正式部署的候選或產物不符，請核對後再重試。")
 		}
 		last.Pipeline, last.DeploymentID = &attempt.Evidence.Pipeline, attempt.Evidence.DeploymentID

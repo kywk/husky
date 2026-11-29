@@ -27,7 +27,8 @@ import (
 func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	db := releaseDatabase(t)
 	g := newReleaseGit(t)
-	fixture := seedRelease(t, db, g, "production")
+	const production = "production"
+	fixture := seedRelease(t, db, g, production)
 	ledger := orchestration.NewStore(db.Pool())
 	state := NewStore(db, ledger)
 	api := releaseAPI(t, db, state)
@@ -76,11 +77,30 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	}
 	runReleaseStep(t, resumed) // Pin the SHA and persist the dispatch operation.
 	runReleaseStep(t, resumed) // The pipeline starts, but the worker loses its response.
+	if len(ci.requests) != 1 {
+		t.Fatalf("expected one dispatched production operation, got %d", len(ci.requests))
+	}
+	competing := ci.requests[0]
+	competing.OperationID += "-competing"
+	competing.TargetEnvironment = production
+	err := pgx.BeginFunc(t.Context(), db.Pool(), func(tx pgx.Tx) error {
+		return ledger.RegisterDispatch(t.Context(), tx, fixture.boardID, competing)
+	})
+	if !errors.Is(err, orchestration.ErrTargetBusy) {
+		t.Fatalf("production target was not reserved during reconciliation: %v", err)
+	}
 	makePublishDue(t, db, started.ID)
 	runReleaseStep(t, resumed) // Reconcile the same operation. A mismatched artifact pauses the job.
 	retryable := callRelease[Publish](t, api, http.MethodGet, "/api/v1/publishes/"+started.ID, nil, http.StatusOK)
 	if retryable.Status != Retryable || retryable.MainSHA != g.candidate || retryable.Code != "production_evidence_mismatch" || len(ci.requests) != 1 {
 		t.Fatalf("expected preserved main and retryable deployment, got %+v with %d starts", retryable, len(ci.requests))
+	}
+	var closed, recorded bool
+	err = db.Pool().QueryRow(t.Context(), `SELECT closed_at IS NOT NULL,
+		EXISTS (SELECT 1 FROM orchestration_deployments WHERE operation_id=d.operation_id)
+		FROM orchestration_dispatches d WHERE operation_id=$1`, ci.requests[0].OperationID).Scan(&closed, &recorded)
+	if err != nil || !closed || recorded {
+		t.Fatalf("rejected production operation: closed=%v recorded=%v err=%v", closed, recorded, err)
 	}
 	if locked := callRelease[map[string]any](t, api, http.MethodPatch, "/api/v1/boards/"+fixture.boardID+"/settings",
 		map[string]string{"productionEnvironment": "another-environment"}, http.StatusConflict); locked["code"] != "release_publishing" {
@@ -105,6 +125,12 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	}
 	if len(ci.requests) != 2 || ci.requests[0].OperationID == ci.requests[1].OperationID {
 		t.Fatalf("dispatch attempt identities: %+v", ci.requests)
+	}
+	var currentOperation string
+	err = db.Pool().QueryRow(t.Context(), `SELECT operation_id FROM orchestration_physical_versions
+		WHERE board_id=$1 AND target_environment=$2`, fixture.boardID, production).Scan(&currentOperation)
+	if err != nil || currentOperation != ci.requests[1].OperationID {
+		t.Fatalf("production target version is %q, %v", currentOperation, err)
 	}
 	for _, req := range ci.requests {
 		if req.CandidateRef != "refs/heads/preview/production/"+started.ID || req.CandidateSHA != g.candidate ||
@@ -143,7 +169,7 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	}
 	var newerList domain.ListKind
 	var stillActive bool
-	err := db.Pool().QueryRow(t.Context(), `SELECT l.kind, c.archived_at IS NULL FROM cards c JOIN board_lists l ON l.id=c.list_id WHERE c.id=$1`,
+	err = db.Pool().QueryRow(t.Context(), `SELECT l.kind, c.archived_at IS NULL FROM cards c JOIN board_lists l ON l.id=c.list_id WHERE c.id=$1`,
 		fixture.cards[1].CardID).Scan(&newerList, &stillActive)
 	if err != nil || newerList != domain.ListLocal || !stillActive {
 		t.Fatalf("newer commit is no longer available: %s, %v, %v", newerList, stillActive, err)
