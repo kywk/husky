@@ -15,6 +15,17 @@ import (
 
 func configureTestLines(f *fixture) {
 	f.t.Helper()
+	extendTestLines(f, `[{"id":"shared","name":"Shared","stages":[{"id":"test","name":"Test","kind":"deploy","targetId":"uat"}]},
+		{"id":"internal","name":"Internal","stages":[{"id":"test","name":"Test","kind":"deploy","targetId":"qa"},
+		{"id":"publish","name":"Publish","kind":"release","targetId":"live"}]}]`, `[
+		{"id":"qa","name":"QA","environment":"qa/internal"},
+		{"id":"east","name":"East","environment":"slot/east"},
+		{"id":"west","name":"West","environment":"slot/west"},
+		{"id":"live","name":"Live","environment":"live/internal"}]`)
+}
+
+func extendTestLines(f *fixture, lines, targets string) {
+	f.t.Helper()
 	check(f.t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
 		if err := lockBoard(f.ctx, tx, f.board.ID); err != nil {
 			return err
@@ -24,13 +35,7 @@ func configureTestLines(f *fixture) {
 			SELECT board_id, 2, jsonb_build_object('lines', (topology->'lines') || $2::jsonb,
 			                                     'targets', (topology->'targets') || $3::jsonb)
 			  FROM deployment_line_configs WHERE board_id = $1 AND revision = 1
-		`, f.board.ID, `[{"id":"shared","name":"Shared","stages":[{"id":"test","name":"Test","kind":"deploy","targetId":"uat"}]},
-			{"id":"internal","name":"Internal","stages":[{"id":"test","name":"Test","kind":"deploy","targetId":"qa"},
-			{"id":"publish","name":"Publish","kind":"release","targetId":"live"}]}]`, `[
-			{"id":"qa","name":"QA","environment":"qa/internal"},
-			{"id":"east","name":"East","environment":"slot/east"},
-			{"id":"west","name":"West","environment":"slot/west"},
-			{"id":"live","name":"Live","environment":"live/internal"}]`)
+		`, f.board.ID, lines, targets)
 		if err != nil {
 			return err
 		}

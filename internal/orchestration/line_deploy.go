@@ -57,6 +57,14 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 				return stopRun(ctx, tx, run, domain.RunSuperseded, "組版內容、基底或上游已變更", nil)
 			}
 		}
+		wait, _, err := runDispatchUpstream(ctx, tx, run.id)
+		if err != nil {
+			return err
+		}
+		if wait != "" {
+			next := now.Add(w.retry)
+			return setRunStatus(ctx, tx, run.id, run.status, wait, &next)
+		}
 		var operationID string
 		if err := tx.QueryRow(ctx, `SELECT gen_random_uuid()::text`).Scan(&operationID); err != nil {
 			return err
@@ -83,34 +91,6 @@ func isReleaseTarget(ctx context.Context, tx pgx.Tx, boardID, target string) (bo
 	return release, err
 }
 
-func (s *Store) checkLineDispatchTarget(ctx context.Context, run runLease, a attempt, now time.Time) (bool, error) {
-	var blocked bool
-	err := s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
-		var err error
-		blocked, err = isReleaseTarget(ctx, tx, run.boardID, a.target)
-		if err != nil || !blocked {
-			return err
-		}
-		var dispatched bool
-		if err := tx.QueryRow(ctx, `SELECT dispatch_started_at IS NOT NULL FROM orchestration_dispatches WHERE operation_id = $1`,
-			a.request.OperationID).Scan(&dispatched); err != nil {
-			return err
-		}
-		if dispatched {
-			return setRunStatus(ctx, tx, run.id, domain.RunAwaitingReconciliation, "等待核對已領取的部署", &now)
-		}
-		const reason = "正式部署目標須經發版核准"
-		if err := closeDispatch(ctx, tx, run.boardID, a.request.OperationID, now); err != nil {
-			return err
-		}
-		if err := writeAttempt(ctx, tx, a.request.OperationID, domain.DeploymentCIFailed, a.pipeline, "", nil, reason, &now); err != nil {
-			return err
-		}
-		return stopRun(ctx, tx, run, domain.RunBlocked, reason, nil)
-	})
-	return blocked, err
-}
-
 func lineRunStale(ctx context.Context, tx pgx.Tx, run runLease, baseSHA string) (bool, error) {
 	var stale bool
 	var upstream string
@@ -126,7 +106,7 @@ func lineRunStale(ctx context.Context, tx pgx.Tx, run runLease, baseSHA string) 
 		  LEFT JOIN orchestration_line_target_names target ON (target.board_id, target.config_revision, target.target_id)
 		                         = (s.board_id, s.config_revision, s.target_id)
 		  LEFT JOIN orchestration_line_target_names up ON (up.board_id, up.config_revision, up.target_id)
-		                         = (s.board_id, s.config_revision, s.upstream_target_id)
+		                         = (s.board_id, s.config_revision, s.upstream_target_id) AND $5 = ''
 		  LEFT JOIN board_lists l ON l.id = NULLIF($5, '')::uuid AND l.board_id = b.id
 		 WHERE b.id = $1
 	`, run.boardID, run.lineID, run.stageID, run.baseRef, run.listID, run.target, run.snapshot.ListRevision).Scan(&stale, &upstream)
@@ -179,6 +159,9 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 		if err := observeLegacyAliases(ctx, tx, run.boardID, run.target, now); err != nil {
 			return err
 		}
+	}
+	if err := blockPhysicalTarget(ctx, tx, run); err != nil {
+		return err
 	}
 	return stopRun(ctx, tx, run, runStatus, reason, nil)
 }

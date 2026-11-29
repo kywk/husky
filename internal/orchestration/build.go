@@ -202,6 +202,11 @@ func matchesStep(expected, reported domain.MergeStep) bool {
 
 func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, status domain.RunStatus, reason string) error {
 	return s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
+		if run.lineID != "" {
+			if err := blockPhysicalTarget(ctx, tx, run); err != nil {
+				return err
+			}
+		}
 		return stopRun(ctx, tx, run, status, reason, nil)
 	})
 }
@@ -259,7 +264,8 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 		var upstream *domain.UpstreamSnapshot
 		err := tx.QueryRow(ctx, `
 			SELECT l.revision, 'refs/heads/' || b.base_branch, t.target_environment,
-			       t.upstream_wait <> '' OR t.observation_at IS NOT NULL OR t.state NOT IN ('empty', 'confirmed'),
+			       t.upstream_wait <> '' OR t.observation_at IS NOT NULL OR t.state NOT IN ('empty', 'confirmed')
+			       OR orchestration_physical_upstream_wait(t.board_id, upstream.target_environment) <> '',
 			       l.archived_at IS NOT NULL,
 			       EXISTS (SELECT 1 FROM orchestration_legacy_bindings legacy WHERE legacy.list_id = l.id),
 			       ((b.dev_environment = t.target_environment)::int + (b.sit_environment = t.target_environment)::int +
@@ -269,6 +275,7 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 			  FROM board_lists l
 			  JOIN boards b ON b.id = l.board_id
 			  JOIN orchestration_targets t ON t.board_id = b.id AND t.environment = $3
+			  LEFT JOIN orchestration_targets upstream ON upstream.board_id = t.board_id AND upstream.environment = t.upstream
 			  LEFT JOIN orchestration_versions v ON v.operation_id = t.upstream_operation_id
 			 WHERE b.id = $1 AND l.id = $2 AND t.active_run_id = $4
 		`, run.boardID, run.listID, run.env, run.id).Scan(&revision, &baseRef, &target, &waiting, &archived, &legacy, &shared, &queued, &upstream)

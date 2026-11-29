@@ -8,6 +8,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/provider"
+	"husky/internal/store"
 )
 
 type attempt struct {
@@ -62,11 +63,10 @@ func (w *Worker) deploy(ctx context.Context, run runLease) error {
 		if a.dispatched {
 			return w.saveUnknown(ctx, run, a, "等待查得已領取的部署")
 		}
-		if run.lineID != "" {
-			blocked, err := w.store.checkLineDispatchTarget(ctx, run, a, w.now())
-			if err != nil || blocked {
-				return err
-			}
+		now := w.now()
+		handled, err := w.store.checkRunDispatch(ctx, run, a, now, now.Add(w.retry))
+		if err != nil || handled {
+			return err
 		}
 		pipeline, startErr := w.ci.StartDeployment(call, run.repo, a.request)
 		if ctx.Err() != nil {
@@ -75,7 +75,7 @@ func (w *Worker) deploy(ctx context.Context, run runLease) error {
 		if startErr != nil || pipeline.ID == "" {
 			return w.saveUnknown(ctx, run, a, "等待核對 CI 啟動結果")
 		}
-		now := w.now()
+		now = w.now()
 		return w.store.saveAttempt(ctx, run, a, domain.DeploymentDeploying, pipeline, "", nil, "", now, now.Add(w.retry))
 	}
 
@@ -111,6 +111,84 @@ func (w *Worker) deploy(ctx context.Context, run runLease) error {
 		return w.store.saveAttempt(ctx, run, a, domain.DeploymentUnknown, pipeline, deploymentID, nil,
 			"等待核對部署結果", now, next)
 	}
+}
+
+func (s *Store) checkRunDispatch(ctx context.Context, run runLease, a attempt, now, retry time.Time) (bool, error) {
+	handled := true
+	err := s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
+		var claimed bool
+		if err := tx.QueryRow(ctx, `
+			SELECT dispatch_started_at IS NOT NULL FROM orchestration_dispatches
+			WHERE board_id = $1 AND operation_id = $2 AND NOT publication
+		`, run.boardID, a.request.OperationID).Scan(&claimed); err != nil {
+			return err
+		}
+		if claimed || a.pipeline.ID != "" || a.deploymentID != "" {
+			return setRunStatus(ctx, tx, run.id, domain.RunAwaitingReconciliation, "等待核對已領取的部署", &retry)
+		}
+		production, err := isReleaseTarget(ctx, tx, run.boardID, a.target)
+		if err != nil {
+			return err
+		}
+		if production {
+			return closeUnstartedRun(ctx, tx, run, a, now, domain.RunBlocked, "正式部署目標須經發版核准")
+		}
+		reason, stale, err := runDispatchUpstream(ctx, tx, run.id)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			return setRunStatus(ctx, tx, run.id, run.status, reason, &retry)
+		}
+		if stale {
+			if err := requeueAfterUpstreamChange(ctx, tx, run, now); err != nil {
+				return err
+			}
+			return closeUnstartedRun(ctx, tx, run, a, now, domain.RunSuperseded, "組版的上游已變更")
+		}
+		handled = false
+		return nil
+	})
+	return handled, err
+}
+
+func requeueAfterUpstreamChange(ctx context.Context, tx pgx.Tx, run runLease, now time.Time) error {
+	if run.lineID != "" {
+		return requeueLine(ctx, tx, run, now)
+	}
+	var legacy bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM orchestration_legacy_bindings WHERE board_id = $1 AND list_id = $2)`,
+		run.boardID, run.listID).Scan(&legacy); err != nil || !legacy {
+		return err
+	}
+	return store.QueueRebuild(ctx, tx, run.boardID, run.listID, now)
+}
+
+func closeUnstartedRun(ctx context.Context, tx pgx.Tx, run runLease, a attempt, now time.Time, status domain.RunStatus, reason string) error {
+	if err := closeDispatch(ctx, tx, run.boardID, a.request.OperationID, now); err != nil {
+		return err
+	}
+	if err := writeAttempt(ctx, tx, a.request.OperationID, domain.DeploymentCIFailed, a.pipeline, "", nil, reason, &now); err != nil {
+		return err
+	}
+	var next *time.Time
+	if run.lineID == "" {
+		// Registration put the logical environment into deploying. No CI
+		// request was issued, so its last confirmed observation still applies.
+		if _, err := tx.Exec(ctx, `
+			UPDATE orchestration_environments
+			   SET state = CASE WHEN observed_target <> $4 THEN 'unknown'
+			                    WHEN current_operation_id IS NULL THEN 'empty' ELSE 'confirmed' END,
+			       observation_reason = ''
+			 WHERE board_id = $1 AND environment = $2 AND active_run_id = $3
+		`, run.boardID, run.env, run.id, a.target); err != nil {
+			return err
+		}
+		if status == domain.RunSuperseded {
+			next = &now
+		}
+	}
+	return stopRun(ctx, tx, run, status, reason, next)
 }
 
 func mergePipeline(current domain.Pipeline, report *domain.Pipeline) (domain.Pipeline, bool) {

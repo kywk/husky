@@ -79,18 +79,25 @@ func closeDispatch(ctx context.Context, tx pgx.Tx, boardID, operationID string, 
 func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, request provider.DeploymentRequest) (bool, error) {
 	var claimed bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var boardID string
+		var boardID, runID string
+		var publication bool
 		err := tx.QueryRow(ctx, `
-			SELECT b.id::text FROM boards b `+repositoryJoins+`
+			SELECT b.id::text, d.run_id::text, d.publication FROM boards b `+repositoryJoins+`
 			  JOIN orchestration_dispatches d ON d.board_id = b.id
 			 WHERE d.operation_id = $1 AND instance.provider = $2 AND instance.id::text = $3 AND repo.project_id = $4
 			 FOR UPDATE OF b
-		`, request.OperationID, repo.Provider, repo.Instance, repo.ProjectID).Scan(&boardID)
+		`, request.OperationID, repo.Provider, repo.Instance, repo.ProjectID).Scan(&boardID, &runID, &publication)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		if !publication {
+			wait, stale, err := runDispatchUpstream(ctx, tx, runID)
+			if err != nil || wait != "" || stale {
+				return err
+			}
 		}
 		const env = "d.environment"
 		target := fmt.Sprintf(environmentTarget, env, env)
