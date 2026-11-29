@@ -42,7 +42,15 @@ export interface Pipeline {
   url: string
 }
 
+export interface RoutingObservation {
+  controller: string
+  receiptId: string
+  weightBps: number
+  observedAt: string
+}
+
 export interface DeploymentEvidence {
+  routing?: RoutingObservation
   environment: Environment
   sha: string
   artifactId: string

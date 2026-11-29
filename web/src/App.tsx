@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, Plus, Search, Settings } from 'lucide-react'
+import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, Plus, Search, Settings, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
@@ -8,6 +8,7 @@ import { ArchivePage } from './ArchivePage'
 import { BoardPage } from './BoardPage'
 import { BoardSettingsPage, ConnectBoardPage } from './BoardSettings'
 import type { Workspace } from './contracts'
+import { DeploymentLineSettingsPage } from './DeploymentLineSettings'
 import { queries } from './queries'
 import { ReleasePage } from './ReleasePage'
 import { boardUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
@@ -31,6 +32,7 @@ export function App({ signOut }: { signOut: () => void }) {
           <Route path="releases/:releaseId" element={<ReleasePage />} />
           <Route path="archives" element={<ArchivePage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
+          <Route path="lines/settings" element={<DeploymentLineSettingsPage />} />
         </Route>
       </Route>
     </Route>
@@ -189,6 +191,7 @@ function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; bo
       <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
       <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
       <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
+      <NavLink to={`${base}/lines/settings`}><Workflow size={17} aria-hidden="true" />部署線設定</NavLink>
       <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}

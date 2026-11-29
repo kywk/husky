@@ -34,3 +34,22 @@
 - 工單摘要依可讀的 repo 與分支分列。每列包含 `boardId`、`repository`、`branchRef` 及 `archives`（`id`、`releaseKey`）。有活動卡時包含 `cardId`、`listKind`，release 卡片另含 `releaseKey`。最近一次包含該卡的 run 可提供 `runId`、`runStatus`、`stepStatus`、`failedStep`、`deploymentStatus`、`pipeline` 與 `reason`。只出現在封存中的分支也會列出。
 - 封存陣列回傳當次發版的不可變快照，包含 `id`、`releaseKey`、`runId`、依序排列的 `cards`、`baseSha`、`candidateSha`、`mainSha`、`artifactId`、`approval`、`publishedBy`、`publishedAt` 和可查得的部署證據。
 - 可讀範圍內沒有符合項目時回傳 `[]`。摘要與直接查詢皆以服務端解析的 workspace 與 repo 權限為準。
+
+### A/B 路由觀測
+
+部署 job 若能從流量控制器讀回套用後的路由設定，可在已驗證的 `husky-deployment.json` 加入選填的 `routing`。以下範例表示部署時控制器回報此槽的設定權重為 12.5%。保留控制器回條或設定版本以供追查。
+
+```json
+{
+  "routing": {
+    "environment": "experiment/a",
+    "candidate_sha": "0123456789abcdef0123456789abcdef01234567",
+    "controller": "gateway",
+    "receipt_id": "route-payments-generation-42",
+    "observed_at": "2026-11-29T10:00:00Z",
+    "weight_bps": 1250
+  }
+}
+```
+
+Husky 比對部署目標、候選 SHA、pipeline 時間範圍與權重（0 至 10000 基點）。符合條件時，部署證據附帶 `routing.controller`、`receiptId`、`observedAt`、`weightBps`。來源為該 GitLab job 的產物；CI 整合負責向控制器讀回資料。這筆數值描述觀測時間點的路由設定。部署之後的調整及實際請求量須向控制器或監控系統查詢。

@@ -16,14 +16,23 @@ type Pipeline struct {
 	URL string `json:"url"`
 }
 
+// RoutingObservation records a controller reading taken by the deployment job.
+type RoutingObservation struct {
+	Controller string    `json:"controller"`
+	ReceiptID  string    `json:"receiptId"`
+	WeightBPS  int       `json:"weightBps"`
+	ObservedAt time.Time `json:"observedAt"`
+}
+
 // DeploymentEvidence 保存從外部核實的部署事實，包括實際 SHA、環境及不可變產物。
 type DeploymentEvidence struct {
-	Environment  Environment `json:"environment"`
-	SHA          string      `json:"sha"`
-	ArtifactID   string      `json:"artifactId"`
-	Pipeline     Pipeline    `json:"pipeline"`
-	DeploymentID string      `json:"deploymentId"`
-	DeployedAt   time.Time   `json:"deployedAt"`
+	Environment  Environment         `json:"environment"`
+	SHA          string              `json:"sha"`
+	ArtifactID   string              `json:"artifactId"`
+	Pipeline     Pipeline            `json:"pipeline"`
+	DeploymentID string              `json:"deploymentId"`
+	DeployedAt   time.Time           `json:"deployedAt"`
+	Routing      *RoutingObservation `json:"routing,omitempty"`
 }
 
 type DeploymentStatus string

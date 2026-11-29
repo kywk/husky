@@ -284,11 +284,14 @@ func archiveList(ctx context.Context, tx pgx.Tx, j job, snapshot Archive) error 
 		WHERE board_id=$1 AND list_id=$2 AND archived_at IS NULL AND EXISTS (
 			SELECT 1 FROM jsonb_to_recordset($4::jsonb) AS item("cardId" uuid, "branchRef" text, sha text)
 			WHERE item."cardId"=c.id AND item."branchRef"=c.branch_ref AND item.sha=c.sha
+		) AND NOT EXISTS (
+			SELECT 1 FROM deployment_line_assignments a WHERE a.board_id=c.board_id AND a.card_id=c.id
+			  AND a.release_list_id IS DISTINCT FROM c.list_id
 		)`, j.BoardID, j.ReleaseListID, snapshot.PublishedAt, snapshot.Cards)
 	if err != nil {
 		return err
 	}
-	// A newer commit received after the fast-forward stays active for the next release.
+	// New commits and cards assigned to other stages stay active after publication.
 	_, err = tx.Exec(ctx, `WITH local AS (
 		SELECT l.id, COALESCE(MAX(c.position)+1,0) AS first_position FROM board_lists l
 		LEFT JOIN cards c ON c.list_id=l.id AND c.archived_at IS NULL

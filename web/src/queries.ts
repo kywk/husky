@@ -1,5 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { api, isUnavailable } from './api'
+import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
 
@@ -20,6 +22,24 @@ export const queries = {
   settings: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
     queryFn: ({ signal }) => api.boardSettings(boardId, signal),
+  }),
+  lines: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'lines'],
+    queryFn: async ({ signal }) => {
+      const data = await api.deploymentLines(boardId, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的部署線與目前看板不符。')
+      return data
+    },
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+  target: (workspaceId: string, boardId: string, targetId: string) => queryOptions({
+    queryKey: [...queries.lines(workspaceId, boardId).queryKey, 'targets', targetId],
+    queryFn: async ({ signal }) => {
+      const data = await api.targetRuntime(boardId, targetId, signal)
+      if (data.targetId !== targetId) throw new Error('API 回應的部署狀態與目前目標不符。')
+      return data
+    },
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   runs: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'runs'],
@@ -54,4 +74,22 @@ export const queries = {
       return status === 'queued' || status === 'publishing' ? pollMs : false
     },
   }),
+  releaseCandidates: (workspaceId: string, boardId: string, id: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', id, 'candidates'],
+    queryFn: async ({ signal }) => {
+      const data = await api.releaseCandidates(id, signal)
+      if (data.boardId !== boardId || data.releaseListId !== id) throw new Error('API 回應的候選版本與目前批次不符。')
+      return data
+    },
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+}
+
+export async function cacheDeploymentLines(client: QueryClient, workspaceId: string, boardId: string, data: DeploymentLines) {
+  if (data.boardId !== boardId) throw new Error('API 回應的部署線與目前看板不符。')
+  const { queryKey } = queries.lines(workspaceId, boardId)
+  await client.cancelQueries({ queryKey, exact: true })
+  client.setQueryData<DeploymentLines>(queryKey, (current) =>
+    current && current.revision > data.revision ? current : data,
+  )
 }

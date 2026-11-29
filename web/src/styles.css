@@ -220,6 +220,31 @@ svg { flex: none; }
 .tabs a:hover, .tabs a[aria-current="page"] { color: var(--accent); }
 .tabs a[aria-current="page"] { border-block-end-color: var(--accent); font-weight: 700; }
 .tabs a:focus-visible, .kanban:focus-visible, .table-wrap:focus-visible { outline-offset: -2px; }
+.line-tabs {
+  display: flex;
+  gap: .35rem;
+  padding: .2rem;
+  margin: .6rem 0;
+  overflow-x: auto;
+}
+.line-tabs button {
+  flex: none;
+  min-block-size: 2.35rem;
+  padding: .35rem .8rem;
+  border: 1px solid var(--border);
+  border-radius: .42rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: .875rem;
+}
+.line-tabs button:hover { border-color: var(--accent); }
+.line-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  font-weight: 700;
+}
+.line-tabs button:focus-visible { outline-offset: -3px; }
 .page-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.3rem; min-inline-size: 0; }
 .section-stack { display: grid; justify-items: start; gap: .75rem; min-inline-size: 0; }
 .section-stack > * { max-inline-size: 100%; }
@@ -379,7 +404,9 @@ svg { flex: none; }
 .queue p, .queue ol, .waiting-reason { font-size: .8125rem; }
 .queue ol { margin: 0; padding-inline-start: 1.15rem; }
 .queue li > span { display: inline-block; margin-inline-end: .6rem; }
+.queue li + li { margin-block-start: .45rem; }
 .waiting-reason { color: #744815; }
+.target-environment { margin-block-end: .75rem; overflow-wrap: anywhere; font-size: .875rem; }
 
 .kanban {
   display: grid;
@@ -406,6 +433,25 @@ svg { flex: none; }
 .column-title h3 { font-size: .895rem; min-inline-size: 0; }
 .column-title .count { flex: none; }
 .column-title .icon-button { min-inline-size: 1.5rem; margin-inline-start: auto; padding-inline: .15rem; }
+.target-button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: .35rem;
+  min-block-size: 1.65rem;
+  max-inline-size: 100%;
+  padding: .1rem .35rem;
+  border: 1px solid transparent;
+  border-radius: .35rem;
+  background: transparent;
+  color: var(--accent-dark);
+  overflow-wrap: anywhere;
+  text-align: start;
+  font-size: .8rem;
+}
+.target-button svg { flex: none; }
+.target-button:hover { border-color: #c2b7e6; background: var(--accent-light); }
+.release-batch-links { display: grid; gap: .35rem; margin: 0; padding-inline-start: 1.25rem; font-size: .825rem; }
 .list-dot { inline-size: .52rem; block-size: .52rem; border-radius: 50%; background: #7a7f93; flex: none; }
 [data-kind="dev"] .list-dot { background: #4274b4; }
 [data-kind="sit"] .list-dot { background: #a16922; }
@@ -432,7 +478,6 @@ svg { flex: none; }
   padding: .5rem .6rem .65rem;
   background: var(--surface);
 }
-.work-card[draggable="true"] { cursor: grab; }
 .work-card[data-focused="true"] { outline: 2px solid #8068c4; outline-offset: -2px; }
 .work-card[data-dragging="true"] { opacity: .5; }
 .work-card[data-before="true"]::before, .drop-end {
@@ -443,11 +488,19 @@ svg { flex: none; }
 .drop-end { margin-block-start: .25rem; }
 .card-top, .card-key, .card-meta, .card-status { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
 .card-top { justify-content: space-between; gap: .15rem; }
+.card-actions { display: flex; margin-inline-start: auto; }
 .card-key { font-size: .9rem; font-weight: 700; overflow-wrap: anywhere; }
 .card-key svg { color: var(--accent); }
 .card-meta { font-size: .725rem; color: var(--muted); gap: .27rem .46rem; }
 .card-meta code { font-size: .73rem; }
-.drag-handle { margin-inline-start: auto; color: #7e8197; }
+.drag-handle { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; margin-inline-start: auto; color: #7e8197; }
+.drag-handle[draggable="true"] { cursor: grab; -webkit-user-select: none; user-select: none; }
+.drag-handle[draggable="true"] svg { pointer-events: none; }
+
+@media (forced-colors: active) {
+  .line-tabs button[aria-selected="true"], .kanban-column[data-target="true"],
+  .work-card[data-before="true"]::before, .drop-end { border-color: Highlight; }
+}
 
 .facts {
   display: flex;
@@ -566,6 +619,33 @@ dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: #15112780; }
 .dialog-header { display: flex; gap: .7rem; justify-content: space-between; align-items: center; margin-block-end: 1rem; }
 .dialog-header h1 { font-size: 1.2rem; }
+.assignment-choices { display: grid; gap: .15rem; }
+.form .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: 2.35rem;
+  overflow-wrap: anywhere;
+}
+.checkbox-label input { inline-size: 1rem; min-block-size: 1rem; margin: 0; flex: none; accent-color: var(--accent); }
+.checkbox-label small { margin-inline-start: .55rem; font-weight: 450; }
+.line-settings { inline-size: min(100%, 64rem); gap: 1.3rem; }
+.line-settings-feedback { display: grid; gap: .45rem; }
+.line-settings-feedback:empty { display: none; }
+.settings-group-heading, .settings-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.settings-group-heading { justify-content: space-between; }
+.settings-group-heading p { margin-block-start: .2rem; font-size: .85rem; }
+.settings-row-actions { justify-content: end; margin-block-start: .35rem; font-size: .8rem; }
+.settings-row-actions .icon-button { padding: .25rem; }
+.line-settings input[readonly] { color: var(--muted); background: #f5f5fa; }
+.line-settings legend { overflow-wrap: anywhere; max-inline-size: 100%; }
+.line-settings-group { padding: .95rem; }
+.stage-settings-list { display: grid; gap: .6rem; list-style: none; margin: .55rem 0 .65rem; padding: 0; }
+.stage-settings { background: #faf9fe; }
+
+@media (pointer: coarse) {
+  .form .checkbox-label { min-block-size: 2.75rem; }
+}
 
 @media (max-width: 65rem) {
   .shell { grid-template-columns: 12.5rem minmax(0, 1fr); }
@@ -597,9 +677,11 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: #
   .version-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kanban { grid-auto-columns: minmax(13rem, 78%); }
   .tabs { gap: .75rem; }
+  .line-settings .field-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 28rem) {
   .version-details, .field-grid { grid-template-columns: 1fr; }
+  .line-settings .field-grid.three { grid-template-columns: 1fr; }
   .search-form { grid-template-columns: 1fr; }
   .search-form .button { justify-self: start; }
   .step-row { grid-template-columns: 1.5rem minmax(0, 1fr); }

@@ -2,6 +2,7 @@ package gitlab
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -33,12 +34,13 @@ type deployment struct {
 }
 
 type deploymentArtifact struct {
-	OperationID    string `json:"operation_id"`
-	RunID          string `json:"run_id"`
-	CandidateSHA   string `json:"candidate_sha"`
-	Environment    string `json:"environment"`
-	ArtifactID     string `json:"artifact_id"`
-	ArtifactSHA256 string `json:"artifact_sha256"`
+	OperationID    string          `json:"operation_id"`
+	RunID          string          `json:"run_id"`
+	CandidateSHA   string          `json:"candidate_sha"`
+	Environment    string          `json:"environment"`
+	ArtifactID     string          `json:"artifact_id"`
+	ArtifactSHA256 string          `json:"artifact_sha256"`
+	Routing        json.RawMessage `json:"routing"`
 }
 
 func (p project) checkDeployment(ctx context.Context, op operation, attempt *domain.DeploymentAttempt) error {
@@ -161,6 +163,7 @@ func (p project) readEvidence(ctx context.Context, op operation, item deployment
 	}
 	return &domain.DeploymentEvidence{
 		Environment: op.request.Environment, SHA: strings.ToLower(item.SHA), ArtifactID: artifact.ArtifactID,
+		Routing:  artifact.routingObservation(op.pipeline.CreatedAt, item.Deployable.FinishedAt),
 		Pipeline: op.pipeline.link(), DeploymentID: strconv.FormatInt(item.ID, 10), DeployedAt: item.Deployable.FinishedAt,
 	}, nil
 }
