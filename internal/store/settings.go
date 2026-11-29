@@ -56,43 +56,52 @@ func defaultSettings() Settings {
 }
 
 func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch SettingsPatch) (Binding, error) {
+	var binding Binding
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		binding, err = UpdateBoardSettingsTx(ctx, tx, boardID, patch)
+		return err
+	})
+	return binding, err
+}
+
+// UpdateBoardSettingsTx lets a deployment configuration change commit repository settings atomically.
+func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch SettingsPatch) (Binding, error) {
 	if !uuidPattern.MatchString(boardID) {
 		return Binding{}, ErrNotFound
 	}
-	var binding Binding
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		current, err := scanBinding(tx.QueryRow(ctx, bindingSelect+` WHERE b.id = $1 FOR UPDATE OF b`, boardID))
-		if err != nil {
-			return notFound(err)
-		}
-		updated := patch.apply(current.Settings)
-		if err := updated.validate(); err != nil {
-			return err
-		}
-		if updated.BaseBranch != current.Settings.BaseBranch || updated.ProductionEnvironment != current.Settings.ProductionEnvironment {
-			var locked bool
-			err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
+	current, err := scanBinding(tx.QueryRow(ctx, bindingSelect+` WHERE b.id = $1 FOR UPDATE OF b`, boardID))
+	if err != nil {
+		return Binding{}, notFound(err)
+	}
+	updated := patch.apply(current.Settings)
+	if err := updated.validate(); err != nil {
+		return Binding{}, err
+	}
+	if updated.BaseBranch != current.Settings.BaseBranch || updated.ProductionEnvironment != current.Settings.ProductionEnvironment {
+		var locked bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
 				WHERE board_id=$1 AND phase IN ('applying_main','main_applied','deploying','archiving')
 				AND (candidate->>'baseRef' <> ('refs/heads/' || $2::text) OR candidate->>'productionEnvironment' <> $3))`,
-				boardID, updated.BaseBranch, updated.ProductionEnvironment).Scan(&locked)
-			if err != nil {
-				return err
-			}
-			if locked {
-				return ErrReleasePublishing
-			}
+			boardID, updated.BaseBranch, updated.ProductionEnvironment).Scan(&locked)
+		if err != nil {
+			return Binding{}, err
 		}
-		current.Settings = updated
-		args := append(current.Settings.values(), boardID)
-		_, err = tx.Exec(ctx, `UPDATE boards SET
+		if locked {
+			return Binding{}, ErrReleasePublishing
+		}
+	}
+	if updated == current.Settings {
+		return current, nil
+	}
+	current.Settings = updated
+	args := append(current.Settings.values(), boardID)
+	_, err = tx.Exec(ctx, `UPDATE boards SET
 			base_branch = $1, ticket_branch_pattern = $2, ticket_key_pattern = $3,
 			scan_interval_seconds = $4, debounce_seconds = $5, debounce_max_seconds = $6,
 			dev_environment = $7, sit_environment = $8, uat_environment = $9, production_environment = $10
 			WHERE id = $11`, args...)
-		binding = current
-		return err
-	})
-	return binding, err
+	return current, err
 }
 
 func (patch SettingsPatch) apply(settings Settings) Settings {
@@ -117,11 +126,8 @@ func valueOr[T any](current T, replacement *T) T {
 }
 
 func (settings Settings) validate() error {
-	if !validBranchName(settings.BaseBranch) {
-		return fmt.Errorf("%w: baseBranch must be a Git branch name", ErrInvalid)
-	}
-	if _, err := path.Match(settings.TicketBranchPattern, ""); err != nil || !nonblank(settings.TicketBranchPattern) {
-		return fmt.Errorf("%w: ticketBranchPattern must be a glob", ErrInvalid)
+	if err := ValidateRepositoryBranches(settings.BaseBranch, settings.TicketBranchPattern); err != nil {
+		return err
 	}
 	if _, err := regexp.Compile(settings.TicketKeyPattern); err != nil || !nonblank(settings.TicketKeyPattern) {
 		return fmt.Errorf("%w: ticketKeyPattern must be a regular expression", ErrInvalid)
@@ -152,6 +158,16 @@ func (settings Settings) validate() error {
 	return nil
 }
 
+func ValidateRepositoryBranches(baseBranch, ticketBranchPattern string) error {
+	if !ValidBranchName(baseBranch) {
+		return fmt.Errorf("%w: baseBranch must be a Git branch name", ErrInvalid)
+	}
+	if _, err := path.Match(ticketBranchPattern, ""); err != nil || !nonblank(ticketBranchPattern) {
+		return fmt.Errorf("%w: ticketBranchPattern must be a glob", ErrInvalid)
+	}
+	return nil
+}
+
 func (settings Settings) values() []any {
 	return []any{
 		settings.BaseBranch, settings.TicketBranchPattern, settings.TicketKeyPattern,
@@ -164,7 +180,7 @@ func nonblank(value string) bool {
 	return strings.TrimSpace(value) != "" && !strings.ContainsRune(value, 0)
 }
 
-func validBranchName(branch string) bool {
+func ValidBranchName(branch string) bool {
 	if branch == "" || branch == "@" || strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "refs/heads/") ||
 		strings.HasSuffix(branch, ".") || strings.Contains(branch, "..") || strings.Contains(branch, "@{") ||
 		strings.ContainsAny(branch, ` ~^:?*[\`) {

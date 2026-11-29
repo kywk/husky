@@ -96,11 +96,28 @@ func (s *Store) ListBindings(ctx context.Context) ([]Binding, error) {
 }
 
 func (s *Store) CreateBoard(ctx context.Context, workspaceID, name string, gitlab GitLabBinding, patch SettingsPatch) (Board, error) {
-	workspace, err := s.WorkspaceByID(ctx, workspaceID)
+	var board Board
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		board, err = CreateBoardTx(ctx, tx, workspaceID, name, gitlab, patch)
+		return err
+	})
 	if err != nil {
 		return Board{}, err
 	}
-	name, err = normalizeName(name)
+	return board, nil
+}
+
+// CreateBoardTx registers a board in the caller's transaction so its initial configuration can be committed with it.
+func CreateBoardTx(ctx context.Context, tx pgx.Tx, workspaceID, name string, gitlab GitLabBinding, patch SettingsPatch) (Board, error) {
+	if !uuidPattern.MatchString(workspaceID) {
+		return Board{}, ErrNotFound
+	}
+	var canonicalID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM workspaces WHERE id = $1`, workspaceID).Scan(&canonicalID); err != nil {
+		return Board{}, notFound(err)
+	}
+	name, err := normalizeName(name)
 	if err != nil {
 		return Board{}, err
 	}
@@ -113,16 +130,14 @@ func (s *Store) CreateBoard(ctx context.Context, workspaceID, name string, gitla
 		return Board{}, err
 	}
 	board := Board{
-		WorkspaceID: workspace.ID,
+		WorkspaceID: canonicalID,
 		Name:        name,
 		Repository: domain.Repository{
 			RepositoryID: domain.RepositoryID{Provider: "gitlab", ProjectID: gitlab.ProjectID},
 			Path:         gitlab.ProjectPath,
 		},
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return createBoard(ctx, tx, &board, gitlab, settings)
-	})
+	err = createBoard(ctx, tx, &board, gitlab, settings)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.ConstraintName == "repositories_platform_project_unique" {

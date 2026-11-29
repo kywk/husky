@@ -90,6 +90,30 @@ func (s *Server) Workspace(ctx context.Context, id string) (store.Workspace, err
 	return workspace, nil
 }
 
+// RequireWorkspaceAdmin checks membership visibility before allowing workspace management.
+func (s *Server) RequireWorkspaceAdmin(ctx context.Context, id string) (store.Workspace, error) {
+	workspace, err := s.Workspace(ctx, id)
+	if err != nil {
+		return store.Workspace{}, err
+	}
+	subject, _ := SubjectFromContext(ctx)
+	allowed, err := s.canManageWorkspace(ctx, subject, workspace.ID)
+	if err != nil {
+		return store.Workspace{}, err
+	}
+	if !allowed {
+		return store.Workspace{}, ErrForbidden
+	}
+	return workspace, nil
+}
+
+func (s *Server) canManageWorkspace(ctx context.Context, subject domain.Subject, workspaceID string) (bool, error) {
+	if subject.DevelopmentAdmin {
+		return true, nil
+	}
+	return s.db.IsWorkspaceAdmin(ctx, subject.ID, workspaceID)
+}
+
 // Board 以看板的 workspace 和 repo 驗證請求主體，可用於直接網址及從其他資源回查。
 func (s *Server) Board(ctx context.Context, id string) (store.Board, error) {
 	subject, ok := SubjectFromContext(ctx)
