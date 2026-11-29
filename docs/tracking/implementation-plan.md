@@ -13,7 +13,7 @@
 | Worker | 巡檢、合併事件、執行 Git 組版、啟動與核對 pipeline、更新成功指標及封存。每次外部呼叫前保存操作識別碼。 |
 | Git 執行器 | 在隔離的暫存 checkout，以固定 SHA 依序合併。只在指定 repo 與受控 ref 上寫入，執行完成後清理工作目錄。 |
 | Provider 介面 | Repository 介面負責 repo 身分、分支清單與 ref 查詢；CI 介面負責觸發、查詢、部署結果與產物證據。簽章／token 與 webhook payload 的正規化由 GitLab adapter 處理。 |
-| 身分與授權 | 身分介面回傳使用者主體，初版提供開發用管理員。授權介面分別處理 workspace 成員資格、以成員身分判定 repo 可讀、移卡策略。LDAP 與角色限定移卡可替換實作。 |
+| 身分與授權 | 身分介面回傳使用者主體，既有開發模式使用開發管理員。具名登入版本以 OIDC 建立個人主體，共用全域管理政策；限制型策略保留為可替換的授權契約。 |
 
 ## 資料與交易邊界
 
@@ -35,7 +35,7 @@ Git 與 CI 的網路呼叫在資料庫交易外執行。worker 短交易領取�
 | 方法與資源 | 請求與主要回應 |
 | --- | --- |
 | GET /workspaces、GET /workspaces/{id}/boards | 只列出可見範圍。 |
-| POST /workspaces、POST /workspaces/{id}/boards、PATCH /boards/{id}/settings | 開發管理員建立工作區、綁定 GitLab project 與憑證參照、設定分支規則及環境映射。拒絕同 repo 重複接管。 |
+| POST /workspaces、POST /workspaces/{id}/boards、PATCH /boards/{id}/settings | 具管理權的使用者建立工作區、綁定 GitLab project 與憑證參照、設定分支規則及環境映射。拒絕同 repo 重複接管。 |
 | POST /boards/{id}/environments/{env}/reconcile | 管理員要求重新核對目標，依 GitLab deployment 與實際產物證據更新環境狀態；無法證實則保持等待。 |
 | GET /boards/{id} | 列表與有序卡片、修訂版、UAT 最近成功與目前實況、各環境等待原因。 |
 | POST /boards/{id}/releases、PATCH /boards/{id}/cards/{card} | 建立 release 列表；以 expectedRevision、目的列表、相鄰卡片位置執行移卡或同欄重排。過期版本回傳 409，前端重新讀取。 |
@@ -82,3 +82,19 @@ M1 先凍結 API 欄位與事件範例，讓 React、GitLab adapter 與領域模
 | 3 | 正式與內測雙線、多部署槽、升級與操作指南 | 同一整合版本執行 PostgreSQL、瀏覽器及隔離 GitLab/Runner 驗證，合回 develop |
 
 DL-09 與 Wave 1 平行準備樣板及分支契約。Wave 2 串入 repo 接入、設定、排程快照、固定分支更新及 React 設定頁；Wave 3 核對兩個 repo 的差異與實際 Git ref。
+
+## 具名登入與全域管理
+
+依[產品規格 §1.1 與 AUTH-01 至 AUTH-05](../requirements/spec.md) 交付；工作包與相依見[分工任務](tasks.md)。先用本機帳號打通完整流程，再接企業來源。
+
+| 邊界 | 實作契約 |
+| --- | --- |
+| 平台與身分提供者 | lab-masa 建立專用 `husky-lab` realm 與 confidential client，設定允許登入的對象、精確 callback 與登出網址。部署設定含 public base URL、issuer、client ID、secret 參照及信任 CA。Keycloak 管理本機密碼、重設及 MFA；LDAP 使用唯讀 federation 並驗證 LDAPS／StartTLS 憑證；上游 OIDC／SAML 由 broker 驗證。直接 OIDC 部署沿用同一契約。 |
+| Go API 與瀏覽器 | 在部署前綴提供 `GET auth/login`、`GET auth/callback`、`GET api/v1/session`、`POST auth/logout`。回呼由後端交換授權碼，使用 PKCE S256、一次性 state、nonce，驗證簽章、issuer、audience 及效期。只接受本部署內的返回路徑。React 以 session API 還原使用者，顯示姓名與登出入口。 |
+| 身分與工作階段 | PostgreSQL 保存使用者、具唯一約束的（issuer, subject）綁定，以及可撤銷、有絕對到期時間的 session。首次登入或併發回呼以交易建立同一使用者。瀏覽器僅持有隨機 session ID，資料庫保存其摘要；Cookie 設 Secure、HttpOnly、SameSite=Lax 與部署路徑。寫入請求驗證 CSRF。於 lab 切換前記錄停權時限，將上游撤銷／重新驗證及本地 session 最大效期納入計算與實測。 |
+| 授權與稽核 | 沿用 Identity 與 Authorization 邊界，將「已驗證的人員有全域管理權」集中為可替換政策。盤點 server、board、orchestration、release 直接判斷 DevelopmentAdmin 的分支，以及列表、摘要的 SQL 過濾與前端能力欄位。各入口依同一政策決定能否操作，操作紀錄使用本人的 subject ID。保留可注入的限制策略測試；本期不建立角色矩陣、群組同步或個人 GitLab 綁定。 |
+| 機器入口 | GitLab webhook、Runner callback 與 worker 維持各自驗證／服務憑證；人員 session 僅適用人員 API。 |
+
+**lab 切換。** 先在隔離環境驗證兩位具名帳號及資料遷移。備份現行部署與資料庫，設定 Nginx 將 `/husky/auth/` 導向 API，確認瀏覽器與 API 信任對應 TLS 憑證。以 OIDC 模式啟動並關閉開發 Token；兩位帳號從指定網址完成 AUTH 驗收後交接。設定缺失或 issuer 無法驗證時拒絕登入；切換失敗由維運人員明確回切已驗證版本，保存切換後資料與操作紀錄。
+
+**企業來源交接。** 平台方提供測試目錄或 IdP、Husky 准入範圍、企業 CA、測試帳號與停權操作窗口。登入來源無法實測時分列模擬證據、已驗證來源與待驗項目；本機帳號驗收可先獨立完成。
