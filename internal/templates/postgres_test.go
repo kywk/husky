@@ -1,0 +1,320 @@
+package templates
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"husky/internal/domain"
+	"husky/internal/lines"
+	"husky/internal/server"
+	"husky/internal/store"
+)
+
+func TestPostgresWorkspaceTemplates(t *testing.T) {
+	ctx, db := testStore(t)
+	workspace, err := db.CreateWorkspace(ctx, "Platform")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outlier, err := db.CreateWorkspace(ctx, "Other workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Pool().Exec(ctx, `INSERT INTO workspace_memberships (workspace_id, subject_id, role)
+		VALUES ($1,'alice','admin'), ($1,'reader','member'), ($1,'hidden-admin','admin'), ($2,'bob','admin')`, workspace.ID, outlier.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := server.New(db, server.Options{
+		Identity: testIdentity{}, DevelopmentAdminEnabled: true, DevelopmentAdminToken: "test-admin",
+		Authorization: server.MembershipAuthorization{
+			Store: db,
+			ReadRepo: func(_ context.Context, subject domain.Subject, _ string, _ domain.RepositoryID) (bool, error) {
+				return subject.ID != "hidden-admin", nil
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	RegisterRoutes(srv, db)
+	lines.RegisterRoutes(srv, db)
+	const base = "/api/v1"
+	workspacePath := base + "/workspaces/" + workspace.ID
+	otherPath := base + "/workspaces/" + outlier.ID
+	templatesPath := workspacePath + "/deployment-templates"
+	oldBase, oldPattern, scanInterval := "legacy/base", "legacy/*", 45
+	first, err := db.CreateBoard(ctx, workspace.ID, "Existing service", gitlabBinding("1"), store.SettingsPatch{
+		BaseBranch: &oldBase, TicketBranchPattern: &oldPattern, ScanIntervalSeconds: &scanInterval,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstPath := base + "/boards/" + first.ID
+	firstStatePath := firstPath + "/deployment-template"
+	initial := apiCall[boardState](t, srv, http.MethodGet, firstStatePath, "alice", nil, 200)
+	if initial.Source != nil {
+		t.Fatalf("existing repo already has a template: %+v", initial)
+	}
+	apiCall[errorCode](t, srv, http.MethodGet, templatesPath, "", nil, 401)
+	apiCall[errorCode](t, srv, http.MethodGet, templatesPath, "reader", nil, 403)
+	apiCall[errorCode](t, srv, http.MethodGet, templatesPath, "bob", nil, 404)
+	apiCall[errorCode](t, srv, http.MethodGet, firstStatePath, "hidden-admin", nil, 404)
+	visible := apiCall[[]struct {
+		CanManageDeploymentTemplates bool `json:"canManageDeploymentTemplates"`
+	}](t, srv, http.MethodGet, base+"/workspaces", "alice", nil, 200)
+	if len(visible) != 1 || !visible[0].CanManageDeploymentTemplates {
+		t.Fatalf("workspace management capability: %+v", visible)
+	}
+	if empty := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200); empty.DefaultTemplateID != nil || empty.Templates == nil || len(empty.Templates) != 0 {
+		t.Fatalf("empty catalog: %+v", empty)
+	}
+	invalid := sampleDraft("Invalid", "integration", "qa", "staging", "main")
+	apiCall[errorCode](t, srv, http.MethodPost, templatesPath, "alice", invalid, 400)
+	v1Draft := sampleDraft("Internal", "integration", "qa", "staging", "deploy/staging")
+	v1 := apiCall[Version](t, srv, http.MethodPost, templatesPath, "alice", v1Draft, 201)
+	if v1.Version != 1 || v1.CreatedBy != "alice" || v1.Targets[0].SuccessBranch != "deploy/staging" {
+		t.Fatalf("unexpected first version: %+v", v1)
+	}
+	listed := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200)
+	if listed.DefaultTemplateID == nil || *listed.DefaultTemplateID != v1.TemplateID || len(listed.Templates) != 1 {
+		t.Fatalf("catalog after creation: %+v", listed)
+	}
+	assertBranches(t, ctx, db, first.ID, oldBase, oldPattern)
+	firstApplied := apiCall[boardState](t, srv, http.MethodPost, firstStatePath, "alice", applyRequest{v1.TemplateID, 1, initial.Revision}, 200)
+	if firstApplied.Source == nil || firstApplied.Source.TemplateID != v1.TemplateID || firstApplied.Source.AppliedBy != "alice" {
+		t.Fatalf("missing applied source: %+v", firstApplied)
+	}
+	assertBranches(t, ctx, db, first.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	if binding, err := db.BindingByBoard(ctx, first.ID); err != nil || binding.Settings.ScanIntervalSeconds != scanInterval {
+		t.Fatalf("template overwrote a repo-specific setting: %+v, %v", binding.Settings, err)
+	}
+
+	second := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
+		"name": "Default service", "gitlab": gitlabBinding("2"),
+	}, 201)
+	secondPath := base + "/boards/" + second.ID
+	secondStatePath := secondPath + "/deployment-template"
+	secondApplied := apiCall[boardState](t, srv, http.MethodGet, secondStatePath, "alice", nil, 200)
+	if secondApplied.Source == nil || secondApplied.Source.TemplateID != v1.TemplateID || secondApplied.Source.Version != 1 {
+		t.Fatalf("new repo did not adopt the default: %+v", secondApplied)
+	}
+	assertBranches(t, ctx, db, second.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	secondView := apiCall[lines.View](t, srv, http.MethodGet, secondPath+"/lines", "alice", nil, 200)
+	if secondView.Targets[0].Environment != "staging" || secondView.Targets[0].SuccessBranch != "deploy/staging" {
+		t.Fatalf("default topology: %+v", secondView)
+	}
+	apiCall[errorCode](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
+		"name": "Collision", "gitlab": gitlabBinding("3"), "settings": map[string]string{"baseBranch": "deploy/staging"},
+	}, 400)
+	custom := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
+		"name": "Opted out", "gitlab": gitlabBinding("3"), "skipWorkspaceTemplate": true,
+		"settings": map[string]string{"baseBranch": "custom/main"},
+	}, 201)
+	assertBranches(t, ctx, db, custom.ID, "custom/main", "ticket/*")
+	if optedOut := apiCall[boardState](t, srv, http.MethodGet, base+"/boards/"+custom.ID+"/deployment-template", "alice", nil, 200); optedOut.Source != nil {
+		t.Fatalf("explicit opt out recorded a template: %+v", optedOut)
+	}
+
+	templatePath := templatesPath + "/" + v1.TemplateID
+	v2Draft := sampleDraft("Internal v2", "trunk", "smoke", "stage-green", "deploy/green")
+	v2Draft.TicketBranchPattern = "change/*"
+	v2 := apiCall[Version](t, srv, http.MethodPut, templatePath, "alice", updateRequest{1, v2Draft}, 200)
+	if v2.Version != 2 {
+		t.Fatalf("expected v2, got %+v", v2)
+	}
+	staleTemplate := apiCall[errorCode](t, srv, http.MethodPut, templatePath, "alice", updateRequest{1, v1Draft}, 409)
+	if staleTemplate.Code != "version_conflict" || staleTemplate.CurrentVersion != 2 {
+		t.Fatalf("template CAS returned %+v", staleTemplate)
+	}
+	history := apiCall[[]Version](t, srv, http.MethodGet, templatePath+"/versions", "alice", nil, 200)
+	if len(history) != 2 || history[0].Version != 2 || history[1].Name != v1.Name || history[1].Targets[0].SuccessBranch != "deploy/staging" {
+		t.Fatalf("immutable history: %+v", history)
+	}
+	assertBranches(t, ctx, db, first.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	assertBranches(t, ctx, db, second.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	firstView := apiCall[lines.View](t, srv, http.MethodGet, firstPath+"/lines", "alice", nil, 200)
+	var oldRun string
+	err = db.Pool().QueryRow(ctx, `INSERT INTO orchestration_runs
+		(board_id, environment, target_environment, created_at, snapshot, base_ref, preview_ref,
+		status, line_id, stage_id, target_id, config_revision, source_revision)
+		VALUES ($1,'staging','staging',now(),'{}','refs/heads/integration','refs/heads/preview/template-test',
+		'succeeded','internal','qa','qa',$2,$3) RETURNING id`, first.ID, firstView.ConfigRevision, firstView.Revision).Scan(&oldRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstView.Targets[0].Environment = "staging-repo-one"
+	firstView.Targets[0].SuccessBranch = "deploy/repo-one"
+	apiCall[lines.View](t, srv, http.MethodPut, firstPath+"/lines", "test-admin", struct {
+		ExpectedRevision domain.Revision `json:"expectedRevision"`
+		lines.Topology
+	}{firstView.Revision, firstView.Topology}, 200)
+	var pinned string
+	if err := db.Pool().QueryRow(ctx, `SELECT success_ref FROM orchestration_runs WHERE id = $1`, oldRun).Scan(&pinned); err != nil || pinned != "refs/heads/deploy/staging" {
+		t.Fatalf("old run destination changed: %q, %v", pinned, err)
+	}
+	otherView := apiCall[lines.View](t, srv, http.MethodGet, secondPath+"/lines", "alice", nil, 200)
+	if otherView.Targets[0].Environment != "staging" || otherView.Targets[0].SuccessBranch != "deploy/staging" {
+		t.Fatalf("editing the first repo changed the second repo: %+v", otherView.Targets)
+	}
+	firstBeforeBranchEdit := apiCall[boardState](t, srv, http.MethodGet, firstStatePath, "alice", nil, 200)
+	apiCall[store.Settings](t, srv, http.MethodPatch, firstPath+"/settings", "test-admin", map[string]string{"baseBranch": "repo-one/main"}, 200)
+	stale := apiCall[errorCode](t, srv, http.MethodPost, firstStatePath, "alice", applyRequest{v1.TemplateID, 2, firstBeforeBranchEdit.Revision}, 409)
+	if stale.Code != "revision_conflict" || stale.CurrentRevision <= firstBeforeBranchEdit.Revision {
+		t.Fatalf("branch override did not invalidate apply CAS: %+v", stale)
+	}
+	var card string
+	if err := db.Pool().QueryRow(ctx, `INSERT INTO cards (board_id, list_id, branch_ref, sha, position)
+		VALUES ($1, $2, 'refs/heads/work/TEST-1', 'abc', 0) RETURNING id`, first.ID, firstView.LocalListID).Scan(&card); err != nil {
+		t.Fatal(err)
+	}
+	state := apiCall[boardState](t, srv, http.MethodGet, firstStatePath, "alice", nil, 200)
+	assigned := apiCall[lines.View](t, srv, http.MethodPatch, firstPath+"/lines/assignments", "test-admin", map[string]any{
+		"expectedRevision": state.Revision, "operation": "add", "cardId": card,
+		"destinations": []lines.Destination{{LineID: "internal", StageID: "qa"}},
+	}, 200)
+	blocked := apiCall[errorCode](t, srv, http.MethodPost, firstStatePath, "alice", applyRequest{v1.TemplateID, 2, assigned.Revision}, 409)
+	if blocked.Code != "stage_in_use" {
+		t.Fatalf("apply with an active assignment: %+v", blocked)
+	}
+	assertBranches(t, ctx, db, first.ID, "repo-one/main", v1.TicketBranchPattern)
+	state = apiCall[boardState](t, srv, http.MethodGet, firstStatePath, "alice", nil, 200)
+	if state.Revision != assigned.Revision || state.Source == nil || state.Source.Version != 1 || state.Source.ConfigRevision != firstApplied.ConfigRevision {
+		t.Fatalf("failed apply changed revision or provenance: %+v", state)
+	}
+	updated := apiCall[boardState](t, srv, http.MethodPost, secondStatePath, "alice", applyRequest{v1.TemplateID, 2, secondApplied.Revision}, 200)
+	if updated.Source == nil || updated.Source.Version != 2 || updated.ConfigRevision <= secondApplied.ConfigRevision {
+		t.Fatalf("explicit v2 apply: %+v", updated)
+	}
+	assertBranches(t, ctx, db, second.ID, v2.BaseBranch, v2.TicketBranchPattern)
+
+	apiCall[errorCode](t, srv, http.MethodGet, otherPath+"/deployment-templates/"+v1.TemplateID+"/versions", "bob", nil, 404)
+	apiCall[errorCode](t, srv, http.MethodPut, otherPath+"/deployment-templates/default", "bob", map[string]string{"templateId": v1.TemplateID}, 404)
+	otherBoard := apiCall[store.Board](t, srv, http.MethodPost, otherPath+"/boards", "test-admin", map[string]any{
+		"name": "Other repo", "gitlab": gitlabBinding("4"),
+	}, 201)
+	otherStatePath := base + "/boards/" + otherBoard.ID + "/deployment-template"
+	apiCall[errorCode](t, srv, http.MethodPost, otherStatePath, "bob", applyRequest{v1.TemplateID, 1, 1}, 404)
+	assertBranches(t, ctx, db, otherBoard.ID, "main", "ticket/*")
+	apiCall[errorCode](t, srv, http.MethodPut, templatesPath+"/default", "alice", map[string]any{"templateId": nil}, 204)
+	if cleared := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200); cleared.DefaultTemplateID != nil || len(cleared.Templates) != 1 {
+		t.Fatalf("clearing the default changed template versions: %+v", cleared)
+	}
+}
+
+func sampleDraft(name, base, stage, environment, branch string) Draft {
+	return Draft{Name: name, Configuration: Configuration{
+		BaseBranch: base, TicketBranchPattern: "work/*", Topology: lines.Topology{
+			Lines: []lines.Line{{ID: "internal", Name: "Internal", Stages: []lines.Stage{
+				{ID: stage, Kind: "deploy", Name: stage, TargetID: "qa"},
+			}}},
+			Targets: []lines.Target{{ID: "qa", Name: "QA", Environment: environment, SuccessBranch: branch}},
+		},
+	}}
+}
+
+func assertBranches(t *testing.T, ctx context.Context, db *store.Store, boardID, base, pattern string) {
+	t.Helper()
+	binding, err := db.BindingByBoard(ctx, boardID)
+	if err != nil || binding.Settings.BaseBranch != base || binding.Settings.TicketBranchPattern != pattern {
+		t.Fatalf("%s settings %+v, err %v, want %s and %s", boardID, binding.Settings, err, base, pattern)
+	}
+}
+
+type errorCode struct {
+	Code            string          `json:"code"`
+	CurrentVersion  int64           `json:"currentVersion"`
+	CurrentRevision domain.Revision `json:"currentRevision"`
+}
+
+func apiCall[T any](t *testing.T, srv http.Handler, method, path, token string, body any, status int) T {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequestWithContext(t.Context(), method, path, bytes.NewReader(data))
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	response := httptest.NewRecorder()
+	srv.ServeHTTP(response, request)
+	if response.Code != status {
+		t.Fatalf("%s %s got %d, want %d: %s", method, path, response.Code, status, response.Body)
+	}
+	var result T
+	if status != http.StatusNoContent {
+		if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return result
+}
+
+type testIdentity struct{}
+
+func (testIdentity) Authenticate(request *http.Request) (domain.Subject, error) {
+	token, ok := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		return domain.Subject{}, errors.New("missing token")
+	}
+	return domain.Subject{ID: token}, nil
+}
+
+func gitlabBinding(projectID string) store.GitLabBinding {
+	return store.GitLabBinding{BaseURL: "https://example.test", ProjectID: projectID, CredentialRef: "env:GL_TOKEN"}
+}
+
+func testStore(t *testing.T) (context.Context, *store.Store) {
+	t.Helper()
+	dsn := os.Getenv("HUSKY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set HUSKY_TEST_DATABASE_URL to run PostgreSQL integration tests")
+	}
+	ctx := t.Context()
+	admin, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	schema := fmt.Sprintf("templates_test_%d", time.Now().UnixNano())
+	identifier := pgx.Identifier{schema}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(cleanup, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	parsed, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := parsed.Query()
+	query.Set("search_path", schema+",public")
+	parsed.RawQuery = query.Encode()
+	db, err := store.Open(ctx, parsed.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return ctx, db
+}
