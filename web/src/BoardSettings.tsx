@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RotateCw } from 'lucide-react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api } from './api'
@@ -74,6 +75,10 @@ export function ConnectBoardPage() {
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
   const client = useQueryClient()
+  const [skipTemplate, setSkipTemplate] = useState(false)
+  const templates = useQuery({ ...queries.templates(workspace.id), enabled: Boolean(workspace.canManageDeploymentTemplates) })
+  const defaultTemplate = templates.data?.templates.find(({ templateId }) => templateId === templates.data.defaultTemplateId)
+  const showSettings = skipTemplate || !workspace.canManageDeploymentTemplates || (templates.isSuccess && !defaultTemplate)
   const connect = useMutation({
     mutationFn: (data: FormData) => api.connectBoard(workspace.id, {
       name: field(data, 'name'),
@@ -84,7 +89,8 @@ export function ConnectBoardPage() {
         credentialRef: field(data, 'credentialRef'),
         webhookSecretRef: field(data, 'webhookSecretRef') || undefined,
       },
-      settings: settingsFrom(data),
+      settings: showSettings ? settingsFrom(data) : undefined,
+      skipWorkspaceTemplate: skipTemplate || undefined,
     }),
     onSuccess: (board) => {
       if (board.workspaceId !== workspace.id) throw new Error('API 回應的看板與目前工作區不符。')
@@ -123,7 +129,20 @@ export function ConnectBoardPage() {
         </div>
         <p id="credential-hint" className="muted">使用伺服器已配置的 `env:名稱` 參照。</p>
       </fieldset>
-      <SettingsFields disabled={connect.isPending} />
+      {workspace.canManageDeploymentTemplates ? <fieldset disabled={connect.isPending}>
+        <legend>部署設定來源</legend>
+        <label>接入預設<select name="deploymentDefaults" value={skipTemplate ? 'custom' : 'workspace'}
+          onChange={(event) => setSkipTemplate(event.target.value === 'custom')}>
+          <option value="workspace">{defaultTemplate ? `工作區樣板 · ${defaultTemplate.name}` : '工作區預設'}</option>
+          <option value="custom">自訂接入設定</option>
+        </select></label>
+        {defaultTemplate && !skipTemplate ? <p className="muted">接入時使用樣板的最新版。建立後可個別調整此服務。</p> : null}
+        {templates.isPending ? <Loading label="讀取接入預設…" /> : null}
+        {templates.isError ? <LoadError error={templates.error} retry={() => void templates.refetch()} /> : null}
+      </fieldset> : null}
+      <div className={showSettings ? 'form' : undefined} hidden={!showSettings}>
+        <SettingsFields disabled={connect.isPending || !showSettings} />
+      </div>
       {connect.error ? <Notice tone="danger">{connect.error.message}</Notice> : null}
       <div className="form-actions"><button className="button primary" disabled={connect.isPending}>
         {connect.isPending ? '接入中…' : '接入並建立看板'}
