@@ -52,6 +52,8 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
       <tbody>{rows.map((row) => {
         const board = boardUrl(workspaceId, row.boardId)
         const card = row.cardId ? `${board}?card=${encodeURIComponent(row.cardId)}` : board
+        const failure = row.failedStep
+        const failedHere = failure?.kind === 'card' && failure.cardId === row.cardId
         return <tr key={`${row.boardId}:${row.branchRef}`}>
           <th scope="row">
             <Link className="inline-link" to={card}>{row.repository.path}<ArrowUpRight size={14} aria-hidden="true" /></Link>
@@ -61,14 +63,24 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
           <td><div className="cell-stack">
             {row.runId ? <Link to={runUrl(workspaceId, row.boardId, row.runId)}>組版 #{row.runId}</Link> : null}
             {row.runStatus ? <StatusBadge value={runStatuses[row.runStatus]} /> : null}
-            {row.stepStatus ? <StatusBadge value={stepStatuses[row.stepStatus]} /> : null}
+            {row.stepStatus && (!failedHere || failure.status !== row.stepStatus)
+              ? <StatusBadge value={stepStatuses[row.stepStatus]} /> : null}
+            {failure ? <div>
+              <div className="heading-with-state">
+                <span>{failure.kind === 'upstream' ? '上游步驟' : failedHere ? '此卡片' : '其他卡片'}</span>
+                <StatusBadge value={stepStatuses[failure.status]} />
+              </div>
+              {failure.conflictFiles?.length ? <ul className="conflict-files">
+                {failure.conflictFiles.map((file) => <li key={file}><code>{file}</code></li>)}
+              </ul> : null}
+            </div> : null}
             {row.deploymentStatus ? <StatusBadge value={deploymentStatuses[row.deploymentStatus]} /> : null}
             {row.reason ? <p>{row.reason}</p> : null}
             {row.pipeline ? <PipelineLink pipeline={row.pipeline} /> : null}
-            {!row.runId && !row.runStatus && !row.stepStatus && !row.deploymentStatus && !row.reason && !row.pipeline
+            {!row.runId && !row.runStatus && !row.stepStatus && !failure && !row.deploymentStatus && !row.reason && !row.pipeline
               ? <span className="muted">尚無組版紀錄</span> : null}
           </div></td>
-          <td>{row.archives?.length ? <ul className="link-list">
+          <td>{row.archives.length ? <ul className="link-list">
             {row.archives.map((archive) => <li key={archive.id}>
               <Link to={`${board}/archives?archive=${encodeURIComponent(archive.id)}`}>release/{archive.releaseKey}</Link>
             </li>)}

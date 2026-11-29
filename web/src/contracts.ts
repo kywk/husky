@@ -198,10 +198,11 @@ export interface TicketEntry {
   runId?: string
   runStatus?: RunStatus
   stepStatus?: MergeStepStatus
+  failedStep?: MergeStep
   deploymentStatus?: DeploymentStatus
   pipeline?: Pipeline
   reason?: string
-  archives?: { id: string; releaseKey: string }[]
+  archives: { id: string; releaseKey: string }[]
 }
 
 export interface Candidate {
