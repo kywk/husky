@@ -1,13 +1,13 @@
 # T11 整合驗收
 
-由 t124 的 [lab](../../lab/README.md) 啟動 GitLab、Runner 與 PostgreSQL。先執行 `lab/lab.py smoke` 和 `lab/lab.py qa-config`，讓 `~/.local/state/husky/t11/qa/` 有 `smoke.json` 與 `qa.json`。驗收腳本使用 Python 3.12 以上和本機 Docker Engine 28 以上。
+依 [lab 維運手冊](../../lab/README.md) 啟動 GitLab、Runner 與 PostgreSQL。先執行 `lab/lab.py smoke` 和 `lab/lab.py qa-config`，讓 `~/.local/state/husky/t11/qa/` 有 `smoke.json` 與 `qa.json`。驗收腳本使用 Python 3.12 以上和本機 Docker Engine 28 以上。
 
 ```sh
 python3 -B scripts/qa/t11.py --check
 python3 -B scripts/qa/t11.py --revision feature/husky-v1
 ```
 
-`--check` 核對 lab PAT 的身分、專屬 Docker 網路、PostgreSQL 連線及 t124 的 Runner smoke 紀錄。完整情境在 feature 合入後執行。腳本將 `--revision` 解析成固定 commit，再從該提交建置 API 與 worker、取用 Runner CI 樣板。每個非同步驗收點預設等待 240 秒，可用 `--timeout` 調整。
+`--check` 核對 lab PAT 的身分、專屬 Docker 網路、PostgreSQL 連線及專案 Runner 的 smoke 紀錄。完整情境在 feature 合入後執行。腳本將 `--revision` 解析成固定 commit，再從該提交建置 API 與 worker、取用 Runner CI 樣板。每個非同步驗收點預設等待 240 秒，可用 `--timeout` 調整。
 
 每次建立三個全新的 `husky-qa/husky-t11-*` 私有專案、各自的 Runner，以及一個 `t11_*` PostgreSQL schema。API 使用本次專用的回環埠，GitLab 與 Runner 經 lab 內網的 `husky-api:8080` 呼叫它。程序以 lab 憑證參照取得所需密值，新專案的憑證也只在程序及專用容器內使用。腳本結束時停止本次的 API、worker、專案 Runner 與回環網路。專案、schema 和 Runner 的註冊設定保留供追查。
 
