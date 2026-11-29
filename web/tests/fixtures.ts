@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
-import type { Board, MoveCard, Run } from '../src/contracts'
+import type { Board, Run } from '../src/contracts'
+import type { DeploymentLines } from '../src/deploymentLineContracts'
 
 function fixture<T>(name: string): T {
   return JSON.parse(readFileSync(new URL(`../../docs/api/${name}.json`, import.meta.url), 'utf8')) as T
@@ -9,9 +10,27 @@ function fixture<T>(name: string): T {
 export const deploying = fixture<Board>('board-uat-deploying')
 export const unknown = fixture<Board>('board-uat-unknown')
 export const conflictRun = fixture<Run>('run-conflict')
-export const conflictedMove = fixture<MoveCard>('move-card')
 export const revisionConflict = fixture<{ code: string; currentRevision: number }>('revision-conflict')
 export const base = '/workspaces/commerce/boards/payments'
+
+export function lineView(board = deploying, revision = 4): DeploymentLines {
+  return {
+    boardId: board.id, revision, configRevision: 1, localListId: 'local',
+    lines: [{ id: 'default', name: '預設', stages: [
+      { id: 'dev', name: 'DEV', kind: 'deploy', targetId: 'dev', upstreamTargetId: 'sit' },
+      { id: 'sit', name: 'SIT', kind: 'deploy', targetId: 'sit', upstreamTargetId: 'uat' },
+      { id: 'uat', name: 'UAT', kind: 'deploy', targetId: 'uat' },
+      { id: 'release', name: '正式發版', kind: 'release' },
+    ] }],
+    targets: ['dev', 'sit', 'uat'].map((id) => ({ id, name: id.toUpperCase(), environment: id.toUpperCase() })),
+    releaseBatches: board.lists.flatMap((list, position) => list.releaseKey
+      ? [{ id: list.id, releaseKey: list.releaseKey, position }] : []),
+    assignments: board.lists.filter(({ kind }) => kind !== 'local').flatMap((list) => list.cards.map((card, position) => ({
+      id: `assignment-${card.id}`, cardId: card.id, lineId: 'default',
+      stageId: list.kind === 'release' ? 'uat' : list.kind, releaseListId: list.releaseKey ? list.id : undefined, position,
+    }))),
+  }
+}
 
 type Endpoint = (route: Route) => Promise<void>
 
@@ -35,6 +54,7 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
       }],
       '/workspaces/ops/boards': [],
       '/boards/payments': deploying,
+      '/boards/payments/lines': lineView(),
       '/boards/payments/runs': [conflictRun],
       '/runs/2': conflictRun,
       '/boards/payments/archives': [],

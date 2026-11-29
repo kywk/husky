@@ -1,0 +1,107 @@
+import type { Board, BoardList, Card, Environment } from './contracts'
+import type {
+  AssignmentLocation, DeploymentAssignment, DeploymentLines, DeploymentStage, ReleaseBatch, ReleaseBatchScope,
+} from './deploymentLineContracts'
+
+export interface BoardEntry {
+  card: Card
+  assignment?: DeploymentAssignment
+}
+
+export interface BoardColumn {
+  id: string
+  name: string
+  entries: BoardEntry[]
+  stage?: DeploymentStage
+  location?: AssignmentLocation
+  batch?: ReleaseBatch
+  releaseBatches?: ReleaseBatch[]
+  legacyList?: BoardList
+  legacyEnvironment?: Environment
+}
+
+export interface CardSelection {
+  entry: BoardEntry
+  columnId: string
+  nextId?: string
+  revision: number
+  boardRevision: number
+}
+
+export function entryId(entry: BoardEntry) {
+  return entry.assignment?.id ?? entry.card.id
+}
+
+const columnId = ({ lineId, stageId, releaseListId }: AssignmentLocation) =>
+  `${lineId}/${stageId}${releaseListId ? `/${releaseListId}` : ''}`
+
+export function isReleaseBatchStage(lineId: string, stage: DeploymentStage) {
+  return lineId === 'default' && stage.id === 'uat'
+}
+
+export function batchScope(batch: ReleaseBatch): ReleaseBatchScope {
+  return {
+    lineId: batch.lineId || 'default',
+    stageId: batch.stageId || 'uat',
+    releaseStageId: batch.releaseStageId || 'release',
+  }
+}
+
+export function legacyEnvironment(targetId?: string): Environment | undefined {
+  switch (targetId) {
+    case 'dev': return 'DEV'
+    case 'sit': return 'SIT'
+    case 'uat': return 'UAT'
+  }
+}
+
+export function buildBoardColumns(board: Board, data: DeploymentLines) {
+  const sourceCards = new Map(board.lists.flatMap((list) => list.cards.map((card) => [card.id, card] as const)))
+  const assigned = new Set(data.assignments.map(({ cardId }) => cardId))
+  const entries = new Map<string, { card: Card; assignment: DeploymentAssignment }[]>()
+  for (const assignment of data.assignments) {
+    const card = sourceCards.get(assignment.cardId)
+    if (!card) continue
+    const key = columnId(assignment)
+    const entry = { card, assignment }
+    const column = entries.get(key)
+    if (column) column.push(entry)
+    else entries.set(key, [entry])
+  }
+  const lists = new Map(board.lists.map((list) => [list.id, list]))
+  const localList = lists.get(data.localListId)
+  const local: BoardColumn = {
+    id: data.localListId, name: 'local', legacyList: localList,
+    entries: (localList?.cards ?? []).filter(({ id }) => !assigned.has(id)).map((card) => ({ card })),
+  }
+  const batches = [...data.releaseBatches].sort((a, b) => a.position - b.position)
+  const byLine = new Map(data.lines.map((line) => [line.id, line.stages.flatMap((stage): BoardColumn[] => {
+    const location = { lineId: line.id, stageId: stage.id }
+    const batchStage = isReleaseBatchStage(line.id, stage)
+    const kind = line.id === 'default' && stage.kind === 'deploy' && stage.id === stage.targetId
+      ? legacyEnvironment(stage.targetId) : undefined
+    function column(batch?: ReleaseBatch): BoardColumn {
+      const destination = batch ? { ...location, releaseListId: batch.id } : location
+      const id = columnId(destination)
+      return {
+        id, stage, batch,
+        name: batch ? `release/${batch.releaseKey}` : stage.name,
+        location: stage.kind !== 'release' && (!batchStage || batch) ? destination : undefined,
+        entries: (entries.get(id) ?? []).sort((a, b) => a.assignment.position - b.assignment.position),
+        releaseBatches: stage.kind === 'release' ? batches.filter((item) => {
+          const scope = batchScope(item)
+          return scope.lineId === line.id && scope.releaseStageId === stage.id
+        }) : undefined,
+        legacyEnvironment: kind,
+        legacyList: batch ? lists.get(batch.id) : kind && !batchStage
+          ? board.lists.find((list) => list.kind === stage.id) : undefined,
+      }
+    }
+    const stageBatches = batches.filter((item) => {
+      const scope = batchScope(item)
+      return scope.lineId === line.id && scope.stageId === stage.id
+    })
+    return batchStage && stageBatches.length ? stageBatches.map(column) : [column(), ...stageBatches.map(column)]
+  })]))
+  return { local, byLine, sourceCards }
+}

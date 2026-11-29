@@ -1,0 +1,153 @@
+import { expect, test } from '@playwright/test'
+import type { Card } from '../src/contracts'
+import type { AssignmentChange, DeploymentLineSettings, TargetRuntime } from '../src/deploymentLineContracts'
+import { base, deploying, lineView, mockApi, signIn } from './fixtures'
+
+const card: Card = { ...deploying.lists[3].cards[0], id: 'card-100', ticketKey: 'PAY-100', branchRef: 'refs/heads/ticket/PAY-100' }
+const source = { ...deploying, lists: deploying.lists.map((list) => list.kind === 'local' ? { ...list, cards: [card] } : list) }
+
+test('部署線共用 local，批次指派與拖曳各自生效，目標可觀察跨線來源', async ({ page }) => {
+  let data = lineView(source)
+  data.lines.push({ id: 'internal', name: '內測', stages: [
+    { id: 'qa', name: 'QA', kind: 'deploy', targetId: 'uat' },
+    { id: 'staging', name: 'Staging', kind: 'deploy', targetId: 'staging' },
+    { id: 'send', name: '內測發版', kind: 'release' },
+  ] })
+  data.targets.push({ id: 'staging', name: '獨立 Staging', environment: 'staging' })
+  const runtime: TargetRuntime = {
+    targetId: 'uat', targetEnvironment: 'UAT', state: 'deploying',
+    current: { ...deploying.environments.UAT!.current!, lineId: 'default', stageId: 'uat' },
+    active: { id: '10', lineId: 'internal', stageId: 'qa', status: 'deploying', createdAt: card.updatedAt },
+    queue: [{ id: '11', lineId: 'default', stageId: 'uat', status: 'queued', createdAt: card.updatedAt }],
+  }
+  const requests: AssignmentChange[] = []
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: source }),
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'GET /boards/payments/deployment-lines/targets/uat/runtime': (route) => route.fulfill({ json: runtime }),
+    'PATCH /boards/payments/lines/assignments': async (route) => {
+      const update = route.request().postDataJSON() as AssignmentChange
+      requests.push(update)
+      const assignments = data.assignments.filter((item) => update.operation !== 'move' || item.id !== update.assignmentId)
+      data = { ...data, revision: data.revision + 1, assignments: [
+        ...assignments,
+        ...update.destinations.map((destination, index) => ({
+          ...destination, cardId: update.cardId, position: 1,
+          id: update.operation === 'add' ? `placement-${index}` : update.assignmentId,
+        })),
+      ] }
+      await route.fulfill({ json: data })
+    },
+    'POST /boards/payments/releases': async (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        releaseKey: 'internal-20261230', lineId: 'internal', stageId: 'qa', releaseStageId: 'send', expectedRevision: 6,
+      })
+      data = { ...data, revision: data.revision + 1, releaseBatches: [...data.releaseBatches, {
+        id: 'release-internal', releaseKey: 'internal-20261230', lineId: 'internal', stageId: 'qa', releaseStageId: 'send', position: 5,
+      }] }
+      await route.fulfill({ status: 201, json: source })
+    },
+  })
+  await signIn(page)
+  const local = page.getByRole('region', { name: 'local', exact: true })
+  const internal = page.getByRole('tab', { name: '內測' })
+  await page.getByRole('tab', { name: '預設' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(internal).toBeFocused()
+  await expect(internal).toHaveAttribute('aria-selected', 'true')
+  await expect(local.getByText('PAY-100', { exact: true })).toBeVisible()
+  await local.getByRole('button', { name: '同時發佈 PAY-100 到多個欄位' }).click()
+  const add = page.getByRole('dialog', { name: '同時發佈到…' })
+  await add.getByRole('checkbox', { name: 'release/20261205' }).check()
+  await add.getByRole('checkbox', { name: 'QA', exact: true }).check()
+  await add.getByRole('button', { name: '新增 2 筆指派' }).click()
+  const qa = page.getByRole('region', { name: 'QA', exact: true })
+  const staging = page.getByRole('region', { name: 'Staging', exact: true })
+  await expect(qa.getByText('PAY-100', { exact: true })).toBeVisible()
+  await expect(local.getByText('PAY-100', { exact: true })).toHaveCount(0)
+  expect(requests[0]).toEqual({ expectedRevision: 4, operation: 'add', cardId: card.id, destinations: [
+    { lineId: 'default', stageId: 'uat', releaseListId: 'release-a' }, { lineId: 'internal', stageId: 'qa' },
+  ] })
+
+  await qa.getByRole('button', { name: '查看 QA 的部署目標 UAT' }).click()
+  const target = page.getByRole('dialog', { name: 'UAT 部署資訊' })
+  await expect(target.getByText('payments-build-802')).toBeVisible()
+  await expect(target.getByText('內測 / QA')).toBeVisible()
+  await expect(target.getByRole('link', { name: '組版 #11' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await qa.getByTitle('拖曳卡片').dragTo(staging)
+  await expect(staging.getByText('PAY-100', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: '預設' }).click()
+  await expect(page.getByRole('region', { name: 'release/20261205', exact: true }).getByText('PAY-100', { exact: true })).toBeVisible()
+  expect(requests[1]).toEqual({ expectedRevision: 5, operation: 'move', assignmentId: 'placement-1', cardId: card.id,
+    destinations: [{ lineId: 'internal', stageId: 'staging' }] })
+
+  await internal.click()
+  await page.getByRole('button', { name: '新增 release' }).click()
+  const create = page.getByRole('dialog', { name: '新增 release' })
+  await create.getByLabel('Release 識別碼').fill('internal-20261230')
+  await create.getByLabel('驗收階段').selectOption('qa')
+  await create.getByRole('button', { name: '建立 release' }).click()
+  const batch = page.getByRole('region', { name: 'release/internal-20261230', exact: true })
+  await expect(batch.getByRole('link', { name: '管理 release/internal-20261230' })).toHaveAttribute('href', `${base}/releases/release-internal`)
+  await page.getByRole('tab', { name: '預設' }).click()
+  await expect(batch).toHaveCount(0)
+})
+
+test('部署線設定保留草稿直到重讀，可新增線、實體目標與組版來源', async ({ page }) => {
+  let data = lineView()
+  const requests: DeploymentLineSettings[] = []
+  await mockApi(page, {
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'PUT /boards/payments/lines': async (route) => {
+      const request = route.request().postDataJSON() as DeploymentLineSettings
+      requests.push(request)
+      if (requests.length === 1) {
+        data = { ...data, revision: 5, configRevision: 2, lines: [{ ...data.lines[0], name: '正式' }] }
+        await route.fulfill({ status: 409, json: { code: 'revision_conflict', currentRevision: 5 } })
+        return
+      }
+      data = { ...data, revision: 6, configRevision: 3, lines: request.lines, targets: request.targets }
+      await route.fulfill({ json: data })
+    },
+  })
+  await signIn(page, `${base}/lines/settings`)
+  await expect(page.getByRole('button', { name: '移除階段 UAT' })).toBeDisabled()
+  await page.getByLabel('部署線名稱').fill('我的草稿')
+  const save = page.getByRole('button', { name: '儲存部署線設定' })
+  await save.click()
+  await expect(page.getByText('看板上的部署線或指派已有更新。草稿仍在，請載入最新設定後重新編輯。')).toBeVisible()
+  await expect(page.getByLabel('部署線名稱')).toHaveValue('我的草稿')
+  await expect(save).toBeDisabled()
+  expect(requests[0].expectedRevision).toBe(4)
+  await page.getByRole('button', { name: '載入最新設定並捨棄草稿' }).click()
+  await expect(page.getByLabel('部署線名稱')).toHaveValue('正式')
+
+  await page.getByRole('button', { name: '新增目標' }).click()
+  const newTarget = page.getByRole('group', { name: '新部署目標' })
+  await newTarget.getByLabel('目標識別碼').fill('staging')
+  await newTarget.getByLabel('GitLab 環境').fill('staging/internal')
+  await newTarget.getByLabel('目標名稱').fill('Internal Staging')
+  await page.getByRole('button', { name: '新增部署線' }).click()
+  const newLine = page.getByRole('group', { name: '新部署線', exact: true })
+  await newLine.getByLabel('部署線名稱').fill('內測')
+  const line = page.getByRole('group', { name: '內測', exact: true })
+  await line.getByLabel('部署線識別碼').fill('internal')
+  await line.getByLabel('階段識別碼').fill('staging')
+  await line.getByLabel('階段名稱').fill('Staging')
+  await line.getByLabel('階段用途').selectOption('deploy')
+  await line.getByLabel('部署目標').selectOption('staging')
+  await line.getByLabel('組版來源').selectOption('staging')
+  await save.click()
+  await expect(page.getByText('組版來源形成循環。')).toBeVisible()
+  expect(requests).toHaveLength(1)
+  await line.getByLabel('組版來源').selectOption('uat')
+  await save.click()
+  await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
+  expect(requests[1].expectedRevision).toBe(5)
+  expect(requests[1].lines[1]).toEqual({ id: 'internal', name: '內測', stages: [
+    { id: 'staging', name: 'Staging', kind: 'deploy', targetId: 'staging', upstreamTargetId: 'uat' },
+  ] })
+  expect(requests[1].targets.at(-1)).toEqual({ id: 'staging', name: 'Internal Staging', environment: 'staging/internal' })
+})

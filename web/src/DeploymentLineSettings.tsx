@@ -1,0 +1,383 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError, api, isUnavailable } from './api'
+import type {
+  DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, StageKind,
+} from './deploymentLineContracts'
+import { cacheDeploymentLines, queries } from './queries'
+import { useBoard } from './routes'
+import { LoadError, Loading, Notice } from './ui'
+
+interface DraftRow { key: string; isNew?: true }
+type StageDraft = DeploymentStage & DraftRow
+type TargetDraft = DeploymentTarget & DraftRow
+type LineDraft = { id: string; name: string; stages: StageDraft[] } & DraftRow
+interface Draft { expectedRevision: number; lines: LineDraft[]; targets: TargetDraft[] }
+
+const stageKinds: Record<StageKind, string> = { tracking: '追蹤', deploy: '部署', release: '正式發版' }
+const defaultKinds = new Map<string, StageKind>([['dev', 'deploy'], ['sit', 'deploy'], ['uat', 'deploy'], ['release', 'release']])
+const idPattern = '[a-z0-9][a-z0-9_\\-]{0,63}'
+
+function snapshot(data: DeploymentLines): Draft {
+  return {
+    expectedRevision: data.revision,
+    lines: data.lines.map((line) => ({
+      ...line, key: `line-${line.id}`, stages: line.stages.map((stage) => ({ ...stage, key: `stage-${stage.id}` })),
+    })),
+    targets: data.targets.map((target) => ({ ...target, key: `target-${target.id}` })),
+  }
+}
+
+function requestFrom(draft: Draft): DeploymentLineSettings {
+  return {
+    expectedRevision: draft.expectedRevision,
+    lines: draft.lines.map((line) => ({
+      id: line.id, name: line.name.trim(), stages: line.stages.map(({ id, name, kind, targetId, upstreamTargetId }) => ({
+        id, name: name.trim(), kind,
+        targetId: kind === 'tracking' ? undefined : targetId || undefined,
+        upstreamTargetId: kind === 'deploy' ? upstreamTargetId || undefined : undefined,
+      })),
+    })),
+    targets: draft.targets.map(({ id, name, environment, successBranch }) => ({
+      id, name: name.trim(), environment: environment.trim(), successBranch,
+    })),
+  }
+}
+
+function duplicate(values: string[]) {
+  return values.find((value, index) => values.indexOf(value) !== index)
+}
+
+function validate({ lines, targets }: DeploymentLineSettings) {
+  const lineId = duplicate(lines.map(({ id }) => id))
+  if (lineId) return `部署線識別碼重複：${lineId}。`
+  const targetId = duplicate(targets.map(({ id }) => id))
+  if (targetId) return `目標識別碼重複：${targetId}。`
+  const environment = duplicate(targets.map((target) => target.environment))
+  if (environment) return `GitLab 環境名稱重複：${environment}。請讓共用環境的階段綁定同一個目標。`
+  if (targets.some((target) => !target.name || !target.environment)) return '請填寫每個部署目標的名稱與 GitLab 環境。'
+
+  const edges = new Map(targets.map(({ id }) => [id, new Set<string>()]))
+  for (const line of lines) {
+    if (!line.name) return '請填寫每條部署線的名稱。'
+    const stageId = duplicate(line.stages.map(({ id }) => id))
+    if (stageId) return `${line.name} 的階段識別碼重複：${stageId}。`
+    for (const stage of line.stages) {
+      if (!stage.name) return `請填寫 ${line.name} 的各階段名稱。`
+      const fixedKind = line.id === 'default' ? defaultKinds.get(stage.id) : undefined
+      if (fixedKind && stage.kind !== fixedKind) return `${stage.id} 在預設線的用途須為「${stageKinds[fixedKind]}」。`
+      if ((stage.kind === 'deploy' && !stage.targetId) || (stage.targetId && !edges.has(stage.targetId))) {
+        return `請為 ${line.name} / ${stage.name} 選擇有效的部署目標。`
+      }
+      if (stage.targetId && stage.upstreamTargetId) {
+        if (!edges.has(stage.upstreamTargetId)) return `請為 ${line.name} / ${stage.name} 選擇有效的組版來源。`
+        edges.get(stage.targetId)?.add(stage.upstreamTargetId)
+      }
+    }
+  }
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  function hasCycle(id: string): boolean {
+    if (visiting.has(id)) return true
+    if (visited.has(id)) return false
+    visiting.add(id)
+    if ([...(edges.get(id) ?? [])].some(hasCycle)) return true
+    visiting.delete(id)
+    visited.add(id)
+    return false
+  }
+  if (targets.some(({ id }) => hasCycle(id))) return '組版來源形成循環。請調整目標之間的組版來源。'
+}
+
+function reorder<T>(items: T[], index: number, offset: number) {
+  const next = index + offset
+  if (next < 0 || next >= items.length) return items
+  const ordered = [...items]
+  ordered[index] = items[next]
+  ordered[next] = items[index]
+  return ordered
+}
+
+export function DeploymentLineSettingsPage() {
+  const { board, stale } = useBoard()
+  const client = useQueryClient()
+  const config = useQuery(queries.lines(board.workspaceId, board.id))
+  const [draft, setDraft] = useState<Draft>()
+  const sequence = useRef(0)
+  const errorSummary = useRef<HTMLDivElement>(null)
+  const [validationError, setValidationError] = useState('')
+  const [revisionConflict, setRevisionConflict] = useState(false)
+  const [reloading, setReloading] = useState(false)
+  const save = useMutation({
+    mutationFn: async (input: DeploymentLineSettings) => {
+      const updated = await api.updateDeploymentLines(board.id, input)
+      await cacheDeploymentLines(client, board.workspaceId, board.id, updated)
+      void client.invalidateQueries({ queryKey: queries.board(board.workspaceId, board.id).queryKey, exact: true })
+    },
+    onSuccess: () => {
+      setDraft(undefined)
+      setRevisionConflict(false)
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'revision_conflict') {
+        setRevisionConflict(true)
+        await config.refetch()
+      }
+    },
+  })
+  const data = config.data
+  if (config.isPending) return <Loading label="讀取部署線設定…" />
+  if (!data || (config.isError && isUnavailable(config.error))) {
+    if (!config.error) return <Loading label="讀取部署線設定…" />
+    return <LoadError error={config.error} retry={() => void config.refetch()} />
+  }
+  const current = draft ?? snapshot(data)
+  const outdated = revisionConflict || current.expectedRevision !== data.revision
+  const busy = save.isPending || reloading
+  const locked = busy || config.isError || stale
+  const usage = new Map<string, number>()
+  for (const { lineId, stageId } of data.assignments) {
+    const key = `${lineId}/${stageId}`
+    usage.set(key, (usage.get(key) ?? 0) + 1)
+  }
+  const targetIds = current.targets.filter(({ id }) => id !== '')
+
+  function newRow(): DraftRow { return { key: `new-${++sequence.current}`, isNew: true } }
+
+  function newStage(): StageDraft { return { ...newRow(), id: '', name: '', kind: 'tracking' } }
+
+  function edit(change: (value: Draft) => Draft) {
+    if (locked) return
+    setDraft((previous) => change(previous ?? current))
+    setValidationError('')
+    if (!revisionConflict) save.reset()
+  }
+
+  function updateLine(key: string, change: (line: LineDraft) => LineDraft) {
+    edit((value) => ({ ...value, lines: value.lines.map((line) => line.key === key ? change(line) : line) }))
+  }
+
+  function updateTarget(target: TargetDraft, change: Partial<TargetDraft>) {
+    edit((value) => ({
+      ...value,
+      targets: value.targets.map((item) => item.key === target.key ? { ...item, ...change } : item),
+      lines: target.id && change.id !== undefined ? value.lines.map((line) => ({
+        ...line, stages: line.stages.map((stage) => ({
+          ...stage,
+          targetId: stage.targetId === target.id ? change.id : stage.targetId,
+          upstreamTargetId: stage.upstreamTargetId === target.id ? change.id : stage.upstreamTargetId,
+        })),
+      })) : value.lines,
+    }))
+  }
+
+  function clearDraft() {
+    setDraft(undefined)
+    setValidationError('')
+    setRevisionConflict(false)
+    save.reset()
+  }
+
+  async function reload() {
+    setReloading(true)
+    try {
+      const result = await config.refetch()
+      if (result.isSuccess) clearDraft()
+    } finally {
+      setReloading(false)
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!draft || locked || outdated) return
+    const input = requestFrom(draft)
+    const error = validate(input)
+    if (error) {
+      setValidationError(error)
+      errorSummary.current?.focus()
+      return
+    }
+    save.mutate(input)
+  }
+
+  return <section className="page-stack" aria-labelledby="line-settings-title">
+    <div className="section-heading">
+      <div><h2 id="line-settings-title">部署線設定</h2>
+        <p>設定階段的晉級順序、部署目標與組版來源。</p></div>
+      <p className="muted">設定版本 {data.configRevision}</p>
+    </div>
+    {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
+    <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
+      <div ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
+        {outdated ? <Notice tone="warning">
+          看板上的部署線或指派已有更新。草稿仍在，請載入最新設定後重新編輯。
+        </Notice> : null}
+        {validationError ? <Notice tone="danger">{validationError}</Notice> : null}
+        {save.error && !outdated ? <Notice tone="danger">{save.error instanceof ApiError && save.error.code === 'stage_in_use'
+          ? '仍有活動指派使用這個階段。請先將指派移走，再調整設定。' : save.error.message}</Notice> : null}
+        {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
+      </div>
+      <section className="form" aria-labelledby="targets-heading">
+        <div className="settings-group-heading">
+          <div><h3 id="targets-heading">實體部署目標</h3><p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p></div>
+          <button className="button" type="button" disabled={locked} onClick={() => {
+            const next = { ...newRow(), id: '', name: '', environment: '' }
+            edit((value) => ({ ...value, targets: [...value.targets, next] }))
+          }}><Plus size={16} aria-hidden="true" />新增目標</button>
+        </div>
+        {current.targets.map((target) => {
+          const inUse = Boolean(target.id) && current.lines.some((line) => line.stages.some((stage) =>
+            stage.targetId === target.id || stage.upstreamTargetId === target.id))
+          return <fieldset disabled={locked} key={target.key}>
+            <legend>{target.name || '新部署目標'}</legend>
+            <div className="field-grid three">
+              <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target, { id })} />
+              <label>目標名稱<input required name="target-name" value={target.name}
+                onChange={(event) => updateTarget(target, { name: event.target.value })} /></label>
+              <label>GitLab 環境<input required readOnly={!target.isNew} name="target-environment" value={target.environment}
+                autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                onChange={(event) => updateTarget(target, { environment: event.target.value })} /></label>
+            </div>
+            <div className="settings-row-actions">
+              {inUse ? <span className="muted">已有階段使用</span> : null}
+              <RemoveButton label={`移除目標 ${target.name || target.id || '新部署目標'}`} disabled={inUse}
+                onClick={() => edit((value) => ({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) }))} />
+            </div>
+          </fieldset>
+        })}
+      </section>
+      <section className="form" aria-labelledby="lines-heading">
+        <div className="settings-group-heading">
+          <div><h3 id="lines-heading">部署線與階段</h3><p className="muted">組版來源選擇要繼承的目標成功版本。</p></div>
+          <button className="button" type="button" disabled={locked} onClick={() => {
+            const next = { ...newRow(), id: '', name: '', stages: [newStage()] }
+            edit((value) => ({ ...value, lines: [...value.lines, next] }))
+          }}><Plus size={16} aria-hidden="true" />新增部署線</button>
+        </div>
+        {current.lines.map((line, index) => {
+          const usesLine = line.stages.some((stage) => usage.has(`${line.id}/${stage.id}`))
+          const changeLine = (patch: Partial<LineDraft>) => updateLine(line.key, (row) => ({ ...row, ...patch }))
+          const name = line.name || line.id || '新部署線'
+          return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
+            <legend>{name}</legend>
+            <div className="field-grid">
+              <Identifier label="部署線識別碼" row={line} onChange={(id) => changeLine({ id })} />
+              <label>部署線名稱<input required name="line-name" value={line.name}
+                onChange={(event) => changeLine({ name: event.target.value })} /></label>
+            </div>
+            <div className="settings-row-actions">
+              {usesLine ? <span className="muted">有活動指派</span> : null}
+              <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
+                edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
+              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || current.lines.length === 1}
+                onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
+            </div>
+            <ol className="stage-settings-list" role="list">
+              {line.stages.map((stage, stageIndex) => <li key={stage.key}>
+                <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}
+                  fixedKind={!stage.isNew && line.id === 'default' ? defaultKinds.get(stage.id) : undefined}
+                  targets={targetIds} index={stageIndex} length={line.stages.length}
+                  onChange={(change) => updateLine(line.key, (row) => ({
+                    ...row, stages: row.stages.map((item) => item.key === stage.key ? { ...item, ...change } : item),
+                  }))}
+                  onMove={(offset) => updateLine(line.key, (row) => ({ ...row, stages: reorder(row.stages, stageIndex, offset) }))}
+                  onRemove={() => updateLine(line.key, (row) => ({
+                    ...row, stages: row.stages.filter(({ key }) => key !== stage.key),
+                  }))} />
+              </li>)}
+            </ol>
+            <button className="button" type="button" onClick={() => {
+              const stage = newStage()
+              updateLine(line.key, (row) => ({ ...row, stages: [...row.stages, stage] }))
+            }}><Plus size={16} aria-hidden="true" />新增階段</button>
+          </fieldset>
+        })}
+      </section>
+      <div className="form-actions">
+        {outdated ? <button className="button" type="button" disabled={busy}
+          onClick={() => void reload()}>{reloading ? '載入中…' : '載入最新設定並捨棄草稿'}</button>
+          : draft ? <button className="button" type="button" disabled={busy} onClick={clearDraft}>捨棄草稿</button> : null}
+        <button className="button primary" type="submit" disabled={locked || !draft || outdated}>
+          {save.isPending ? '儲存中…' : '儲存部署線設定'}
+        </button>
+      </div>
+    </form>
+  </section>
+}
+
+function Identifier({ label, row, onChange }: {
+  label: string
+  row: DraftRow & { id: string }
+  onChange: (id: string) => void
+}) {
+  return <label>{label}<input required readOnly={!row.isNew} name="identifier" value={row.id}
+    pattern={idPattern} maxLength={64} autoCorrect="off" autoCapitalize="none" spellCheck={false}
+    onChange={(event) => onChange(event.target.value)} /></label>
+}
+
+function StageFields({ stage, fixedKind, count, targets, index, length, onChange, onMove, onRemove }: {
+  stage: StageDraft
+  fixedKind?: StageKind
+  count: number
+  targets: TargetDraft[]
+  index: number
+  length: number
+  onChange: (change: Partial<StageDraft>) => void
+  onMove: (offset: number) => void
+  onRemove: () => void
+}) {
+  const name = stage.name || stage.id || '新階段'
+  const choices = (selected?: string) => <>
+    {selected && !targets.some(({ id }) => id === selected) ? <option value={selected}>{selected}（未設定）</option> : null}
+    {targets.map((target) => <option key={target.key} value={target.id}>{target.name || target.id}</option>)}
+  </>
+  return <fieldset className="stage-settings">
+    <legend>{index + 1}. {name}</legend>
+    <div className="field-grid three">
+      <Identifier label="階段識別碼" row={stage} onChange={(id) => onChange({ id })} />
+      <label>階段名稱<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
+      <label>階段用途<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0}
+        onChange={(event) => onChange({ kind: event.target.value as StageKind, targetId: undefined, upstreamTargetId: undefined })}>
+        {Object.entries(stageKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+      {stage.kind !== 'tracking' ? <label>部署目標<select name="stage-target" required={stage.kind === 'deploy'}
+        value={stage.targetId ?? ''} onChange={(event) => onChange({ targetId: event.target.value })}>
+        <option value="">{stage.kind === 'deploy' ? '請選擇目標' : '無部署目標'}</option>
+        {choices(stage.targetId)}
+      </select></label> : null}
+      {stage.kind === 'deploy' ? <label>組版來源<select name="stage-upstream" value={stage.upstreamTargetId ?? ''}
+        onChange={(event) => onChange({ upstreamTargetId: event.target.value })}>
+        <option value="">基底分支</option>
+        {choices(stage.upstreamTargetId)}
+      </select></label> : null}
+    </div>
+    <div className="settings-row-actions">
+      {count ? <span className="muted">{count} 筆活動指派</span> : null}
+      <OrderButtons name={name} index={index} length={length} onMove={onMove} />
+      <RemoveButton label={`移除階段 ${name}`} disabled={count > 0 || length === 1} onClick={onRemove} />
+    </div>
+  </fieldset>
+}
+
+function OrderButtons({ name, index, length, onMove }: {
+  name: string
+  index: number
+  length: number
+  onMove: (offset: number) => void
+}) {
+  return <>
+    <button className="icon-button" type="button" aria-label={`上移 ${name}`} title="上移" disabled={index === 0}
+      onClick={() => onMove(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
+    <button className="icon-button" type="button" aria-label={`下移 ${name}`} title="下移" disabled={index === length - 1}
+      onClick={() => onMove(1)}><ArrowDown size={16} aria-hidden="true" /></button>
+  </>
+}
+
+function RemoveButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
+  return <button className="icon-button" type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <Trash2 size={16} aria-hidden="true" />
+  </button>
+}

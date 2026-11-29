@@ -1,32 +1,33 @@
 import { expect, test } from '@playwright/test'
-import type { Board, MoveCard, Run, TicketEntry } from '../src/contracts'
+import type { Board, Run, TicketEntry } from '../src/contracts'
+import type { AssignmentChange } from '../src/deploymentLineContracts'
 import {
-  base, conflictRun, conflictedMove, deploying, mockApi, revisionConflict, signIn, unknown,
+  base, conflictRun, deploying, lineView, mockApi, revisionConflict, signIn, unknown,
 } from './fixtures'
 
-test('看板拖曳使用 T01 修訂版，衝突後載入最新順序並可重新移動', async ({ page }) => {
-  let board = { ...deploying, revision: 13 }
-  const requests: MoveCard[] = []
+test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重新移動', async ({ page }) => {
+  let data = lineView(deploying, 13)
+  const requests: AssignmentChange[] = []
+  const cardId = 'card-pay-124'
+  const assignmentId = 'assignment-card-pay-124'
+  const destination = { lineId: 'default', stageId: 'uat', releaseListId: 'release-b' }
+  const beforeAssignmentId = 'assignment-card-pay-456'
   await mockApi(page, {
-    'GET /boards/payments': (route) => route.fulfill({ json: board }),
-    'PATCH /boards/payments/cards/card-pay-124': async (route) => {
-      const move = route.request().postDataJSON() as MoveCard
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'PATCH /boards/payments/lines/assignments': async (route) => {
+      const move = route.request().postDataJSON() as AssignmentChange
       requests.push(move)
       if (requests.length === 1) {
-        board = deploying
+        data = lineView(deploying, 14)
         await route.fulfill({ status: 409, json: revisionConflict })
         return
       }
-      const card = deploying.lists[3].cards[0]
-      const lists = board.lists.map((list) => ({
-        ...list,
-        cards: list.cards.filter(({ id }) => id !== card.id),
-      }))
-      const destination = lists.find(({ id }) => id === move.destinationListId)!
-      const before = move.beforeCardId ? destination.cards.findIndex(({ id }) => id === move.beforeCardId) : -1
-      destination.cards.splice(before < 0 ? destination.cards.length : before, 0, card)
-      board = { ...board, revision: board.revision + 1, lists }
-      await route.fulfill({ json: board })
+      const first = move.destinations[0]?.beforeAssignmentId
+      data = { ...data, revision: data.revision + 1, assignments: [
+        { id: assignmentId, cardId, ...destination, position: first ? 0 : 1 },
+        { id: beforeAssignmentId, cardId: 'card-pay-456', ...destination, position: first ? 1 : 0 },
+      ] }
+      await route.fulfill({ json: data })
     },
   })
   await signIn(page)
@@ -35,25 +36,26 @@ test('看板拖曳使用 T01 修訂版，衝突後載入最新順序並可重新
   const aCard = a.locator('.work-card')
   const bCard = b.locator('.work-card')
   await expect(aCard).toContainText('PAY-124')
-  await aCard.dragTo(bCard, { sourcePosition: { x: 12, y: 12 }, targetPosition: { x: 12, y: 8 } })
-  await expect(page.getByText('看板順序已有更新，已載入最新順序。請重新移動卡片。')).toBeVisible()
-  expect(requests[0]).toEqual(conflictedMove)
+  await aCard.getByTitle('拖曳卡片').dragTo(bCard, { targetPosition: { x: 12, y: 8 } })
+  await expect(page.getByText('看板順序已有更新，已載入最新順序。請重新移動卡片或新增指派。')).toBeVisible()
+  const expected = { operation: 'move', assignmentId, cardId, destinations: [{ ...destination, beforeAssignmentId }] }
+  expect(requests[0]).toEqual({ ...expected, expectedRevision: 13 })
   await expect(aCard).toContainText('PAY-124')
 
   await a.getByRole('button', { name: '移動 PAY-124' }).click()
   const dialog = page.getByRole('dialog', { name: '移動卡片' })
-  await dialog.getByLabel('目的欄位').selectOption('release-b')
-  await dialog.getByLabel('放置位置').selectOption('card-pay-456')
+  await dialog.getByLabel('目的欄位').selectOption('default/uat/release-b')
+  await dialog.getByLabel('放置位置').selectOption(beforeAssignmentId)
   await dialog.getByRole('button', { name: '儲存位置' }).click()
   await expect(b.getByRole('listitem')).toHaveCount(2)
   await expect(b.getByRole('listitem').first()).toContainText('PAY-124')
-  expect(requests[1]).toEqual({ ...conflictedMove, expectedRevision: 14 })
+  expect(requests[1]).toEqual({ ...expected, expectedRevision: 14 })
 
   await b.getByRole('button', { name: '移動 PAY-124' }).click()
   await dialog.getByLabel('放置位置').selectOption('')
   await dialog.getByRole('button', { name: '儲存位置' }).click()
   await expect(b.getByRole('listitem').last()).toContainText('PAY-124')
-  expect(requests[2]).toEqual({ expectedRevision: 15, destinationListId: 'release-b' })
+  expect(requests[2]).toEqual({ ...expected, expectedRevision: 15, destinations: [destination] })
 })
 
 test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停止輪詢', async ({ page }) => {
