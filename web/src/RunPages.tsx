@@ -1,3 +1,4 @@
+import { CandidateDispatch } from './CandidateDispatch'
 import { RoutingReading } from './RoutingReading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RotateCw } from 'lucide-react'
@@ -111,6 +112,7 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
         </div> : null}
       </dl>
     </section>
+    {run.id === run.candidateId && run.artifactId && <CandidateDispatch board={board} run={run} />}
     <section className="section-stack" aria-labelledby="merge-heading">
       <h3 id="merge-heading">合併順序</h3>
       {run.snapshot.cards.length === 0 && !upstream && !run.snapshot.upstream
