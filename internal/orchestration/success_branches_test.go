@@ -1,22 +1,18 @@
 package orchestration
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"husky/internal/domain"
 	"husky/internal/gitexec"
-	"husky/internal/lines"
 	"husky/internal/provider"
-	"husky/internal/server"
 	"husky/internal/store"
 )
 
@@ -27,7 +23,7 @@ func TestPostgresPinnedSuccessBranchesUseRealGit(t *testing.T) {
 	const nextRef = "refs/heads/deploy/uat-next"
 	const qaRef = "refs/heads/deploy/qa"
 	const eastRef = "refs/heads/deploy/east"
-	changeSuccessBranches(t, f, map[string]string{"uat": "deploy/uat", "qa": "deploy/qa", "east": "deploy/east"}, http.StatusOK)
+	check(t, changeSuccessBranches(f, map[string]string{"uat": "deploy/uat", "qa": "deploy/qa", "east": "deploy/east"}))
 
 	root := t.TempDir()
 	bare, source := filepath.Join(root, "remote.git"), filepath.Join(root, "source")
@@ -78,8 +74,10 @@ func TestPostgresPinnedSuccessBranchesUseRealGit(t *testing.T) {
 		t.Fatalf("successful deployment did not survive a rejected Git update: %+v", loaded)
 	}
 	assertRef(legacyRef, base)
-	changeSuccessBranches(t, f, map[string]string{"uat": "deploy/uat-next"}, http.StatusOK)
-	changeSuccessBranches(t, f, map[string]string{"east": "deploy/uat/child"}, http.StatusBadRequest)
+	check(t, changeSuccessBranches(f, map[string]string{"uat": "deploy/uat-next"}))
+	if err := changeSuccessBranches(f, map[string]string{"east": "deploy/uat/child"}); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("accepted a branch colliding with an in-flight run: %v", err)
+	}
 	baseCollision := "deploy/uat-next"
 	_, err := f.db.UpdateBoardSettings(f.ctx, f.board.ID, store.SettingsPatch{BaseBranch: &baseCollision})
 	if !errors.Is(err, store.ErrInvalid) {
@@ -110,7 +108,12 @@ func TestPostgresPinnedSuccessBranchesUseRealGit(t *testing.T) {
 	f.now = f.now.Add(10 * time.Second)
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(3)
-	configured := f.runs()[0]
+	runtime, err := f.store.TargetRuntime(f.ctx, f.board.ID, "qa")
+	check(t, err)
+	if runtime.Active == nil {
+		t.Fatal("configured target has no active run")
+	}
+	configured := f.run(runtime.Active.RunID)
 	if configured.SuccessRef != qaRef || legacyPath(t, f, configured.ID) {
 		t.Fatalf("configured schedule did not pin the configured ref: %+v", configured)
 	}
@@ -131,7 +134,16 @@ func TestPostgresPinnedSuccessBranchesUseRealGit(t *testing.T) {
 	f.phase(2)
 	f.now = f.now.Add(5 * time.Second)
 	recordLineEvidence(f, ci, promotion.ID, evidence.ArtifactID)
-	f.phase(2)
+	f.phase(1)
+	check(t, os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0700))
+	f.phase(1)
+	assertRef(eastRef, "")
+	if f.run(promotion.ID).Status != domain.RunRefSyncPending {
+		t.Fatal("fan-out did not retain its successful deployment for ref retry")
+	}
+	check(t, os.Remove(hook))
+	check(t, f.store.RetryRun(f.ctx, f.board.ID, promotion.ID, f.now))
+	f.phase(1)
 	assertRef(eastRef, configured.CandidateSHA)
 	assertRef("refs/heads/main", base)
 	assertRef("refs/heads/ticket/PAY-1", ticket)
@@ -164,34 +176,26 @@ func legacyPath(t *testing.T, f *fixture, runID string) bool {
 	return legacy
 }
 
-func changeSuccessBranches(t *testing.T, f *fixture, names map[string]string, status int) {
-	t.Helper()
-	api, err := server.New(f.db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: "dl7-test"})
-	check(t, err)
-	lines.RegisterRoutes(api, f.db)
-	path := "/api/v1/boards/" + f.board.ID + "/lines"
-	call := func(method string, body []byte, want int) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequest(method, path, bytes.NewReader(body))
-		req.Header.Set("Authorization", "Bearer dl7-test")
-		res := httptest.NewRecorder()
-		api.ServeHTTP(res, req)
-		if res.Code != want {
-			t.Fatalf("%s %s returned %d, want %d: %s", method, path, res.Code, want, res.Body.String())
+func changeSuccessBranches(f *fixture, names map[string]string) error {
+	return pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
+		if err := lockBoard(f.ctx, tx, f.board.ID); err != nil {
+			return err
 		}
-		return res
-	}
-	var view lines.View
-	check(t, json.Unmarshal(call(http.MethodGet, nil, http.StatusOK).Body.Bytes(), &view))
-	for i, target := range view.Targets {
-		if name, found := names[target.ID]; found {
-			view.Targets[i].SuccessBranch = name
+		var targets []store.TargetSuccessBranch
+		if err := tx.QueryRow(f.ctx, `INSERT INTO deployment_line_configs (board_id, revision, topology)
+			SELECT b.id, c.revision + 1, jsonb_set(c.topology, '{targets}', (
+				SELECT jsonb_agg(CASE WHEN $2::jsonb ? (target->>'id')
+				    THEN target || jsonb_build_object('successBranch', $2::jsonb->>(target->>'id')) ELSE target END ORDER BY n)
+				FROM jsonb_array_elements(c.topology->'targets') WITH ORDINALITY AS targets(target, n)))
+			FROM boards b JOIN deployment_line_configs c ON (c.board_id, c.revision) = (b.id, b.lines_config_revision)
+			WHERE b.id = $1 RETURNING topology->'targets'`, f.board.ID, names).Scan(&targets); err != nil {
+			return err
 		}
-	}
-	body, err := json.Marshal(struct {
-		ExpectedRevision domain.Revision `json:"expectedRevision"`
-		lines.Topology
-	}{view.Revision, view.Topology})
-	check(t, err)
-	call(http.MethodPut, body, status)
+		if err := store.ValidateBoardSuccessBranches(f.ctx, tx, f.board.ID, targets); err != nil {
+			return err
+		}
+		_, err := tx.Exec(f.ctx, `UPDATE boards SET lines_config_revision = lines_config_revision + 1,
+			lines_revision = lines_revision + 1 WHERE id = $1`, f.board.ID)
+		return err
+	})
 }
