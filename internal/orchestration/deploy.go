@@ -24,12 +24,14 @@ func (s *Store) activeAttempt(ctx context.Context, run runLease) (attempt, error
 	err := s.pool.QueryRow(ctx, `
 		SELECT request.operation_id, request.run_id::text, request.candidate_ref, request.candidate_sha,
 		       request.environment, request.artifact_id, request.target_environment, d.status, d.pipeline_id,
-		       d.pipeline_url, d.deployment_id, request.dispatch_started_at IS NOT NULL
+		       d.pipeline_url, d.deployment_id, request.dispatch_started_at IS NOT NULL,
+		       CASE WHEN request.explicit_target THEN request.target_environment ELSE '' END
 		  FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
-		 WHERE request.board_id = $1 AND request.run_id = $2 AND request.environment = $3
+		 WHERE request.board_id = $1 AND request.run_id = $2 AND request.environment = $3 AND NOT request.publication
+		 ORDER BY d.attempt_order DESC LIMIT 1
 	`, run.boardID, run.id, run.env).Scan(&a.request.OperationID, &a.request.RunID, &a.request.CandidateRef,
 		&a.request.CandidateSHA, &a.request.Environment, &a.request.ArtifactID, &a.target,
-		&a.status, &a.pipeline.ID, &a.pipeline.URL, &a.deploymentID, &a.dispatched)
+		&a.status, &a.pipeline.ID, &a.pipeline.URL, &a.deploymentID, &a.dispatched, &a.request.TargetEnvironment)
 	return a, err
 }
 
@@ -135,6 +137,9 @@ func (w *Worker) saveUnknown(ctx context.Context, run runLease, a attempt, reaso
 func (s *Store) saveAttempt(ctx context.Context, run runLease, a attempt, status domain.DeploymentStatus,
 	pipeline domain.Pipeline, deploymentID string, evidence *domain.DeploymentEvidence, reason string, now, next time.Time) error {
 	return s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
+		if run.lineID != "" {
+			return saveLineAttempt(ctx, tx, run, a, status, pipeline, deploymentID, evidence, reason, now, next)
+		}
 		var target string
 		if err := tx.QueryRow(ctx, `
 			SELECT target_environment FROM orchestration_targets WHERE board_id = $1 AND environment = $2 AND active_run_id = $3
@@ -161,15 +166,10 @@ func (s *Store) saveAttempt(ctx context.Context, run runLease, a attempt, status
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `
-			UPDATE orchestration_deployments SET status = $2, pipeline_id = $3, pipeline_url = $4,
-			       deployment_id = $5, evidence = $6, reason = $7, finished_at = $8
-			 WHERE operation_id = $1
-		`, a.request.OperationID, status, pipeline.ID, pipeline.URL, deploymentID, evidence, reason, finished)
-		if err != nil {
+		if err := writeAttempt(ctx, tx, a.request.OperationID, status, pipeline, deploymentID, evidence, reason, finished); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
+		_, err := tx.Exec(ctx, `
 			UPDATE orchestration_environments
 			   SET state = CASE WHEN state = 'unknown' AND $3 = 'deploying' THEN 'unknown' ELSE $3 END,
 			       current_operation_id = CASE WHEN $3 = 'confirmed' THEN $4 ELSE current_operation_id END,
@@ -180,11 +180,17 @@ func (s *Store) saveAttempt(ctx context.Context, run runLease, a attempt, status
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `
-			UPDATE orchestration_runs SET status = $2, reason = $3, next_action_at = $4, lease_until = NULL WHERE id = $1
-		`, run.id, runStatus, reason, next)
-		return err
+		return setRunStatus(ctx, tx, run.id, runStatus, reason, &next)
 	})
+}
+
+func writeAttempt(ctx context.Context, tx pgx.Tx, operationID string, status domain.DeploymentStatus,
+	pipeline domain.Pipeline, deploymentID string, evidence *domain.DeploymentEvidence, reason string, finished *time.Time) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE orchestration_deployments SET status = $2, pipeline_id = $3, pipeline_url = $4,
+		       deployment_id = $5, evidence = $6, reason = $7, finished_at = $8 WHERE operation_id = $1
+	`, operationID, status, pipeline.ID, pipeline.URL, deploymentID, evidence, reason, finished)
+	return err
 }
 
 func (s *Store) reconcileFailure(ctx context.Context, run runLease, a attempt, evidence *domain.DeploymentEvidence,

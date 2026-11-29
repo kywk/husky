@@ -20,6 +20,7 @@ const (
 	runVariable       = "HUSKY_RUN_ID"
 	shaVariable       = "HUSKY_CANDIDATE_SHA"
 	environmentVar    = "HUSKY_ENVIRONMENT"
+	logicalVariable   = "HUSKY_LOGICAL_ENVIRONMENT"
 	artifactVariable  = "HUSKY_ARTIFACT_ID"
 	pipelineNameStart = "husky:"
 )
@@ -89,7 +90,14 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	if err != nil {
 		return domain.Pipeline{}, err
 	}
-	environment, err := p.environmentName(request.Environment)
+	environment := request.TargetEnvironment
+	if environment == "" {
+		environment, err = p.environmentName(request.Environment)
+		if err != nil {
+			return domain.Pipeline{}, err
+		}
+	}
+	wanted, claimed, err := c.guard.ClaimedRequest(ctx, repo, request.OperationID)
 	if err != nil {
 		return domain.Pipeline{}, err
 	}
@@ -98,18 +106,13 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 		return domain.Pipeline{}, err
 	}
 	if existing != nil {
-		if !sameRequest(existing.request, request) || !existing.matchesCandidate() {
+		if !claimed || !sameRequest(wanted, request) || !sameRequest(existing.request, request) ||
+			existing.environment != environment || !existing.matchesCandidate() {
 			return domain.Pipeline{}, errors.New("existing GitLab pipeline conflicts with the deployment request")
-		}
-		// Bind the request even when reusing an operation first found on GitLab.
-		if _, err := c.guard.ClaimDispatch(ctx, repo, request); err != nil {
-			return domain.Pipeline{}, err
 		}
 		return existing.pipeline.link(), nil
 	}
-	if _, claimed, err := c.guard.ClaimedRequest(ctx, repo, request.OperationID); err != nil {
-		return domain.Pipeline{}, err
-	} else if claimed {
+	if claimed {
 		return domain.Pipeline{}, ErrDispatchUncertain
 	}
 	sha, found, err := p.lookupRef(ctx, request.CandidateRef)
@@ -119,7 +122,7 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	if !found || !strings.EqualFold(sha, request.CandidateSHA) {
 		return domain.Pipeline{}, errors.New("GitLab candidate branch does not point to the expected SHA")
 	}
-	claimed, err := c.guard.ClaimDispatch(ctx, repo, request)
+	claimed, err = c.guard.ClaimDispatch(ctx, repo, request)
 	if err != nil {
 		return domain.Pipeline{}, err
 	}
@@ -130,6 +133,9 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	variables := []variable{
 		{opVariable, request.OperationID}, {runVariable, request.RunID},
 		{shaVariable, strings.ToLower(request.CandidateSHA)}, {environmentVar, environment},
+	}
+	if request.TargetEnvironment != "" {
+		variables = append(variables, variable{logicalVariable, string(request.Environment)})
 	}
 	if request.ArtifactID != "" {
 		variables = append(variables, variable{artifactVariable, request.ArtifactID})
@@ -179,7 +185,7 @@ func (c *CI) LookupDeployment(ctx context.Context, repo domain.RepositoryID, ope
 	}
 	link := ops.pipeline.link()
 	attempt.Pipeline, attempt.StartedAt = &link, ops.pipeline.CreatedAt
-	if !ops.matchesCandidate() || (claimed && !sameRequest(ops.request, wanted)) {
+	if !claimed || !ops.matchesCandidate() || !sameRequest(ops.request, wanted) {
 		attempt.Reason = "GitLab pipeline does not match the deployment request"
 		return attempt, true, nil
 	}
@@ -227,23 +233,34 @@ func (p project) operationForPipeline(ctx context.Context, item pipeline) (opera
 	if _, err := p.request(ctx, http.MethodGet, endpoint, nil, nil, &list); err != nil {
 		return operation{}, fmt.Errorf("read GitLab operation variables: %w", err)
 	}
-	values := make(map[string]string, 5)
+	values := make(map[string]string, 6)
 	for _, entry := range list {
 		switch entry.Key {
-		case opVariable, runVariable, shaVariable, environmentVar, artifactVariable:
+		case opVariable, runVariable, shaVariable, environmentVar, logicalVariable, artifactVariable:
 			if _, duplicate := values[entry.Key]; duplicate {
 				return operation{}, errors.New("duplicate GitLab operation variable")
 			}
 			values[entry.Key] = entry.Value
 		}
 	}
-	environment, err := p.environmentFor(values[environmentVar])
-	if err != nil {
-		return operation{}, err
+	logical, explicit := values[logicalVariable]
+	environment := domain.Environment(logical)
+	var target string
+	if explicit {
+		target = values[environmentVar]
+		if strings.TrimSpace(logical) == "" || strings.TrimSpace(target) == "" {
+			return operation{}, errors.New("GitLab pipeline target or logical environment is missing")
+		}
+	} else {
+		var err error
+		environment, err = p.environmentFor(values[environmentVar])
+		if err != nil {
+			return operation{}, err
+		}
 	}
 	request := provider.DeploymentRequest{
 		OperationID: values[opVariable], RunID: values[runVariable], CandidateSHA: values[shaVariable],
-		CandidateRef: fullBranch(item.Ref), Environment: environment, ArtifactID: values[artifactVariable],
+		CandidateRef: fullBranch(item.Ref), Environment: environment, TargetEnvironment: target, ArtifactID: values[artifactVariable],
 	}
 	if !validDeploymentRequest(request) || item.Name != pipelineNameStart+request.OperationID || item.Source != "api" {
 		return operation{}, errors.New("GitLab pipeline operation variables are incomplete or inconsistent")
@@ -276,7 +293,9 @@ func validOperationID(value string) bool {
 func validDeploymentRequest(request provider.DeploymentRequest) bool {
 	branch, ok := strings.CutPrefix(request.CandidateRef, branchPrefix)
 	return ok && validRefName(branch) && validOperationID(request.OperationID) && validOperationID(request.RunID) &&
-		validSHA(request.CandidateSHA) && (request.ArtifactID == "" || validArtifactID(request.ArtifactID))
+		validSHA(request.CandidateSHA) && (request.ArtifactID == "" || validArtifactID(request.ArtifactID)) &&
+		(request.TargetEnvironment == "" || (strings.TrimSpace(request.TargetEnvironment) != "" &&
+			strings.TrimSpace(string(request.Environment)) != ""))
 }
 
 func validArtifactID(id string) bool {
@@ -316,8 +335,7 @@ func (p project) configuredEnvironment(environment domain.Environment) string {
 func (p project) environmentFor(target string) (domain.Environment, error) {
 	for _, environment := range environments {
 		if p.configuredEnvironment(environment) == target {
-			_, err := p.environmentName(environment)
-			return environment, err
+			return environment, nil
 		}
 	}
 	return "", errors.New("GitLab deployment target is not mapped to a Husky environment")
