@@ -26,18 +26,17 @@ type workspaceResponse struct {
 
 func (s *Server) registerManagement() {
 	s.Handle("GET /api/v1/workspaces", s.listWorkspaces)
-	s.handleAdmin("POST /api/v1/workspaces", s.createWorkspace)
+	s.handleGlobalAdmin("POST /api/v1/workspaces", s.createWorkspace)
 	s.Handle("GET /api/v1/workspaces/{id}/boards", s.listBoards)
-	s.handleAdmin("POST /api/v1/workspaces/{id}/boards", s.createBoard)
+	s.handleGlobalAdmin("POST /api/v1/workspaces/{id}/boards", s.createBoard)
 	s.Handle("GET /api/v1/boards/{id}/settings", s.getBoardSettings)
 	s.Handle("PATCH /api/v1/boards/{id}/settings", s.updateBoardSettings)
 }
 
-func (s *Server) handleAdmin(pattern string, handler http.HandlerFunc) {
+func (s *Server) handleGlobalAdmin(pattern string, handler http.HandlerFunc) {
 	s.Handle(pattern, func(w http.ResponseWriter, r *http.Request) {
-		subject, _ := SubjectFromContext(r.Context())
-		if !subject.DevelopmentAdmin {
-			WriteError(w, ErrForbidden)
+		if err := s.RequireGlobalAdmin(r.Context()); err != nil {
+			WriteError(w, err)
 			return
 		}
 		handler(w, r)
