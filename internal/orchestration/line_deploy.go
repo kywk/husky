@@ -126,7 +126,7 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 	runStatus := domain.RunAwaitingReconciliation
 	switch status {
 	case domain.DeploymentSucceeded:
-		finished, runStatus = &now, domain.RunSucceeded
+		finished, runStatus = &now, domain.RunRefSyncPending
 	case domain.DeploymentCIFailed, domain.DeploymentFailed:
 		finished, runStatus = &now, domain.RunFailed
 	case domain.DeploymentDeploying:
@@ -145,9 +145,7 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 		if _, err := tx.Exec(ctx, `UPDATE orchestration_runs SET artifact_id = $2 WHERE id = $1`, run.id, evidence.ArtifactID); err != nil {
 			return err
 		}
-		if err := confirmPhysicalVersion(ctx, tx, run.boardID, run.target, a.request.OperationID, "", now); err != nil {
-			return err
-		}
+		return setRunStatus(ctx, tx, run.id, runStatus, "", &now)
 	}
 	return stopRun(ctx, tx, run, runStatus, reason, nil)
 }

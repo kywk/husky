@@ -20,6 +20,10 @@
 
 DL3 重用 `orchestration_runs`、merge steps、dispatch guard 與部署證據。DL4 可在同一個看板交易使用 `orchestration.NewQueries(tx).TargetRuntime(ctx, boardID, targetID)`、`GetRun` 與 `ListLineRuns(ctx, boardID, orchestration.LineRunFilter{…})`。`domain.Run` 含上述欄位。`run.ListID` 在自訂驗收批次保存批次 UUID，`run.ReleaseKey` 沿用批次識別。工作樹在 `/private/tmp/husky-lines-engine`。
 
+## 固定分支（DL7 介面）
+
+新式 run 與候選派送核對部署成功後進入 `ref_sync_pending`，共用 `syncRef` 的 Git CAS。`completeLineRefSync` 完成後釋放實體目標、喚醒下游，並保留候選 preview ref 供日後派送。預設 dev／sit 及帶批次的 uat 沿用舊 ref，其餘使用 `refs/heads/husky/targets/<targetId>`。配置成功分支時可在 `fixedRunRef` 優先使用已保存的完整 ref。固定分支待同步時，retry 只喚醒同一次同步。
+
 ## 整合驗證
 
 目前工作樹的管理沙箱阻擋 `hc send t121`、Docker socket、localhost TCP 與 Unix socket。工作樹交由 root 整合 PostgreSQL 實機測試，測試使用 `HUSKY_TEST_DATABASE_URL`。

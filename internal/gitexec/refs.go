@@ -36,8 +36,8 @@ func isFixedRef(ref string) bool {
 	if name == "dev" || name == "sit" || name == "qas" {
 		return true
 	}
-	key, ok := strings.CutPrefix(name, "release/")
-	return ok && key != "" && !strings.Contains(key, "/")
+	group, key, ok := strings.Cut(name, "/")
+	return ok && (group == "release" || group == "targets") && key != "" && !strings.Contains(key, "/")
 }
 
 func isProductionPreviewRef(ref string) bool {

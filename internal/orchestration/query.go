@@ -60,7 +60,7 @@ const runProjection = `
 	                   jsonb_build_object('id', d.pipeline_id, 'url', d.pipeline_url) END,
 	               'deploymentId', d.deployment_id, 'startedAt', d.started_at,
 	               'finishedAt', d.finished_at, 'evidence', d.evidence, 'reason', d.reason
-	           ) ORDER BY d.started_at, d.operation_id)
+	           ) ORDER BY d.attempt_order)
 	             FROM orchestration_dispatches request
 	             JOIN orchestration_deployments d USING (operation_id)
 	            WHERE request.run_id = r.id AND NOT request.publication
@@ -74,7 +74,7 @@ const runProjection = `
 	       COALESCE(NULLIF(r.artifact_id, ''), (
 	          SELECT d.evidence->>'artifactId' FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
 	           WHERE request.run_id = r.id AND NOT request.publication AND d.status = 'succeeded'
-	           ORDER BY d.finished_at DESC, d.operation_id DESC LIMIT 1
+	           ORDER BY d.attempt_order DESC LIMIT 1
 	       ), '')
 	  FROM orchestration_runs r
 `
@@ -146,8 +146,9 @@ const environmentsProjection = `
 	SELECT t.environment, jsonb_build_object(
 	    'state', CASE WHEN p.board_id IS NOT NULL AND p.run_id IS DISTINCT FROM t.active_run_id THEN 'deploying'
 	                  WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE t.state END,
-	    'current', CASE WHEN t.state <> 'unknown' THEN jsonb_set(current_version.version, '{environment}', to_jsonb(t.environment)) END,
-	    'lastSuccessful', jsonb_set(last_success.version, '{environment}', to_jsonb(t.environment)),
+	    'current', CASE WHEN t.state <> 'unknown' THEN
+	        jsonb_set(COALESCE(physical.version, current_version.version), '{environment}', to_jsonb(t.environment)) END,
+	    'lastSuccessful', jsonb_set(COALESCE(physical.version, last_success.version), '{environment}', to_jsonb(t.environment)),
 	    'active', CASE WHEN d.operation_id IS NOT NULL THEN jsonb_build_object(
 	        'runId', r.id, 'listId', r.list_id, 'releaseKey', r.release_key,
 	        'candidateSha', r.candidate_sha, 'startedAt', d.started_at,
@@ -164,6 +165,7 @@ const environmentsProjection = `
 	    END
 	)
 	  FROM orchestration_targets t
+	  LEFT JOIN orchestration_physical_versions physical ON physical.board_id = t.board_id AND physical.target_environment = t.target_environment
 	  LEFT JOIN orchestration_target_reservations p ON p.board_id = t.board_id AND p.target_environment = t.target_environment
 	  LEFT JOIN orchestration_versions current_version ON current_version.operation_id = t.current_operation_id
 	  LEFT JOIN orchestration_versions last_success ON last_success.operation_id = t.last_success_operation_id

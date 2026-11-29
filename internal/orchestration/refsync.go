@@ -19,12 +19,7 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	}
 	defer conn.Release()
 
-	target := targetPath(run.env, run.releaseKey)
-	lockEnv := string(run.env)
-	// Resume a migrated sync with the original ref, expected SHA and lock key.
-	if run.env == domain.EnvSIT && strings.HasPrefix(run.previewRef, "refs/heads/preview/qas/") {
-		target, lockEnv = "qas", "QAS"
-	}
+	ref, lockEnv := fixedRunRef(run)
 	// Keep a session lock across the Git comparison and write. A new worker can
 	// claim an expired DB lease but must wait for this write before updating the ref.
 	lockKey := "husky/fixed-ref/" + run.boardID + "/" + lockEnv
@@ -43,7 +38,6 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 		return err
 	}
 
-	ref := "refs/heads/husky/" + target
 	call, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
 	head, found, readErr := w.repository.LookupRef(call, run.repo, ref)
@@ -88,6 +82,28 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	return completeRefSync(ctx, conn, run, w.now())
 }
 
+func fixedRunRef(run runLease) (ref, lock string) {
+	if run.lineID != "" {
+		if run.lineID == "default" && !run.fromCandidate {
+			switch run.stageID {
+			case "dev", "sit":
+				return "refs/heads/husky/" + run.stageID, strings.ToUpper(run.stageID)
+			case "uat":
+				if run.releaseKey != "" {
+					return "refs/heads/husky/release/" + run.releaseKey, "UAT"
+				}
+			}
+		}
+		ref := "refs/heads/husky/targets/" + run.targetID
+		return ref, ref
+	}
+	// Resume migrated sync with the original ref, expected SHA and lock key.
+	if run.env == domain.EnvSIT && strings.HasPrefix(run.previewRef, "refs/heads/preview/qas/") {
+		return "refs/heads/husky/qas", "QAS"
+	}
+	return "refs/heads/husky/" + targetPath(run.env, run.releaseKey), string(run.env)
+}
+
 func unlockRef(conn *pgxpool.Conn, key string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -109,10 +125,29 @@ func deferRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now, ne
 	})
 }
 
+func completeLineRefSync(ctx context.Context, tx pgx.Tx, run runLease, now time.Time) error {
+	var operationID string
+	err := tx.QueryRow(ctx, `SELECT a.operation_id FROM orchestration_dispatches a
+		JOIN orchestration_deployments d USING (operation_id)
+		WHERE a.run_id = $1 AND a.target_environment = $2 AND NOT a.publication AND d.status = 'succeeded'
+		ORDER BY d.finished_at DESC, a.operation_id DESC LIMIT 1`, run.id, run.target).Scan(&operationID)
+	if err != nil {
+		return err
+	}
+	if err := confirmPhysicalVersion(ctx, tx, run.boardID, run.target, operationID, "", now); err != nil {
+		return err
+	}
+	// Retain the preview as the Git pin for future fan-out of this exact candidate.
+	return stopRun(ctx, tx, run, domain.RunSucceeded, "", nil)
+}
+
 func completeRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now time.Time) error {
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		if err := updateLeased(ctx, tx, run, now); err != nil {
 			return err
+		}
+		if run.lineID != "" {
+			return completeLineRefSync(ctx, tx, run, now)
 		}
 		var operationID string
 		err := tx.QueryRow(ctx, `

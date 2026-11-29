@@ -31,7 +31,7 @@ func (s *Store) claimIntent(ctx context.Context, now, leaseUntil time.Time) (int
 			  JOIN orchestration_targets t USING (board_id, environment)
 			  JOIN orchestration_physical_queue p ON p.board_id = i.board_id AND p.kind = 'legacy' AND p.list_id = i.list_id
 			  JOIN boards b ON b.id = i.board_id `+repositoryJoins+`
-			 WHERE p.queue_position = 1 AND i.ready_at <= $1 AND i.scheduler_next_at <= $1
+			 WHERE p.queue_position = 1 AND p.eligible AND i.ready_at <= $1 AND i.scheduler_next_at <= $1
 			   AND t.active_run_id IS NULL AND t.state IN ('empty', 'confirmed')
 			   AND t.observation_at IS NULL AND t.upstream_wait = ''
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
@@ -91,7 +91,7 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 			  LEFT JOIN orchestration_versions v ON v.operation_id = t.upstream_operation_id
 			 WHERE t.board_id = $1 AND i.list_id = $2 AND i.scheduler_generation = $3
 			   AND i.last_changed_at = $4 AND i.target_revision = $5 AND l.revision = i.target_revision
-			   AND i.ready_at <= $6 AND i.scheduler_next_at > $6 AND p.queue_position = 1
+			   AND i.ready_at <= $6 AND i.scheduler_next_at > $6 AND p.queue_position = 1 AND p.eligible
 			   AND 'refs/heads/' || b.base_branch = $7
 			   AND t.active_run_id IS NULL AND t.state IN ('empty', 'confirmed')
 			   AND t.observation_at IS NULL AND t.upstream_wait = ''

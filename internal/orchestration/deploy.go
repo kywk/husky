@@ -28,7 +28,7 @@ func (s *Store) activeAttempt(ctx context.Context, run runLease) (attempt, error
 		       CASE WHEN request.explicit_target THEN request.target_environment ELSE '' END
 		  FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
 		 WHERE request.board_id = $1 AND request.run_id = $2 AND request.environment = $3 AND NOT request.publication
-		 ORDER BY d.started_at DESC, d.operation_id DESC LIMIT 1
+		 ORDER BY d.attempt_order DESC LIMIT 1
 	`, run.boardID, run.id, run.env).Scan(&a.request.OperationID, &a.request.RunID, &a.request.CandidateRef,
 		&a.request.CandidateSHA, &a.request.Environment, &a.request.ArtifactID, &a.target,
 		&a.status, &a.pipeline.ID, &a.pipeline.URL, &a.deploymentID, &a.dispatched, &a.request.TargetEnvironment)

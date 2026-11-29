@@ -150,6 +150,10 @@ func retryLineRun(ctx context.Context, tx pgx.Tx, boardID, runID string, now tim
 		return err
 	}
 	switch status {
+	case domain.RunRefSyncPending:
+		_, err := tx.Exec(ctx, `UPDATE orchestration_runs SET next_action_at = LEAST(next_action_at, $2),
+			fixed_ref_expected_sha = CASE WHEN lease_until > $2 THEN fixed_ref_expected_sha END WHERE id = $1`, runID, now)
+		return err
 	case domain.RunDeploying, domain.RunAwaitingReconciliation:
 		_, err := tx.Exec(ctx, `UPDATE orchestration_runs SET next_action_at = LEAST(next_action_at, $2) WHERE id = $1`, runID, now)
 		return err

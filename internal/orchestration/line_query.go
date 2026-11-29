@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"husky/internal/domain"
 )
 
@@ -94,7 +92,7 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a
 		            JOIN orchestration_deployments d USING (operation_id)
 		            WHERE a.run_id = r.id AND a.closed_at IS NULL AND a.target_environment = t.target_environment
-		            ORDER BY d.started_at DESC, a.operation_id DESC LIMIT 1) attempt ON true
+	            ORDER BY d.attempt_order DESC LIMIT 1) attempt ON true
 		       WHERE r.id = COALESCE(p.run_id, publish.run_id)
 		  ) active ON true
 		  LEFT JOIN LATERAL (
@@ -115,9 +113,6 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		&target.Current, &target.Active, &target.Latest, &target.Queue)
 	if err == nil && target.Queue == nil {
 		target.Queue = []TargetRun{}
-	}
-	if err == pgx.ErrNoRows {
-		return TargetRuntime{}, err
 	}
 	return target, err
 }

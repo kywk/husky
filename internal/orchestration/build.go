@@ -22,6 +22,7 @@ type runLease struct {
 	status        domain.RunStatus
 	env           domain.Environment
 	target        string
+	targetID      string
 	releaseKey    string
 	previewRef    string
 	candidate     string
@@ -62,11 +63,11 @@ func (s *Store) claimRun(ctx context.Context, now, until time.Time) (runLease, e
 			   AND (lease_until IS NULL OR lease_until <= $3)
 			 RETURNING lease_generation, COALESCE(list_id::text, ''), status, environment, release_key, preview_ref,
 			           candidate_sha, snapshot, fixed_ref_expected_sha, COALESCE(line_id, ''), COALESCE(stage_id, ''),
-			           COALESCE(config_revision, 0), artifact_id, candidate_run_id IS NOT NULL,
+			           COALESCE(config_revision, 0), COALESCE(target_id, ''), artifact_id, candidate_run_id IS NOT NULL,
 			           EXISTS (SELECT 1 FROM orchestration_dispatches d WHERE d.run_id = orchestration_runs.id AND NOT d.publication)
 		`, run.id, until, now).Scan(&run.generation, &run.listID, &run.status, &run.env, &run.releaseKey,
 			&run.previewRef, &run.candidate, &run.snapshot, &run.fixedExpected, &run.lineID, &run.stageID,
-			&run.configVersion, &run.artifact, &run.fromCandidate, &run.priorAttempt)
+			&run.configVersion, &run.targetID, &run.artifact, &run.fromCandidate, &run.priorAttempt)
 		if err != nil {
 			return err
 		}

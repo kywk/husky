@@ -67,7 +67,7 @@ func (s *Store) claimLineWork(ctx context.Context, now, until time.Time) (lineIn
 		err := tx.QueryRow(ctx, `
 			SELECT b.id::text, `+repositoryColumns+`, 'refs/heads/' || b.base_branch, q.kind, q.work_id, q.target_environment
 			  FROM orchestration_physical_queue q JOIN boards b ON b.id = q.board_id `+repositoryJoins+`
-			 WHERE q.kind IN ('line','run') AND q.queue_position = 1 AND q.ready_at <= $1 AND q.scheduler_next_at <= $1
+			 WHERE q.kind IN ('line','run') AND q.queue_position = 1 AND q.eligible AND q.ready_at <= $1 AND q.scheduler_next_at <= $1
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                    WHERE p.board_id = b.id AND p.target_environment = q.target_environment)
 			 ORDER BY q.ready_at, q.first_changed_at, b.id, q.work_id LIMIT 1 FOR UPDATE OF b SKIP LOCKED
@@ -149,7 +149,7 @@ func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string,
 			SELECT COALESCE(l.release_key, ''), COALESCE(l.revision, i.source_revision), i.release_target
 			  FROM orchestration_line_intents i JOIN boards b ON b.id = i.board_id
 			  JOIN orchestration_physical_queue q ON q.board_id = i.board_id AND q.kind = 'line'
-			       AND q.work_id = `+lineIntentKey+` AND q.queue_position = 1
+			       AND q.work_id = `+lineIntentKey+` AND q.queue_position = 1 AND q.eligible
 			  LEFT JOIN board_lists l ON l.id = i.release_list_id AND l.board_id = i.board_id
 			 WHERE i.board_id = $1 AND i.scheduler_generation = $2 AND i.last_changed_at = $3
 			   AND i.config_revision = $4 AND i.source_revision = $5 AND 'refs/heads/' || b.base_branch = $6

@@ -28,6 +28,8 @@ CREATE INDEX orchestration_runs_line_history ON orchestration_runs (board_id, li
 CREATE INDEX orchestration_runs_target_queue ON orchestration_runs (queued_at, board_id, target_environment)
  WHERE status = 'queued';
 
+ALTER TABLE orchestration_deployments ADD COLUMN attempt_order bigint GENERATED ALWAYS AS IDENTITY;
+
 ALTER TABLE deployment_line_rebuild_intents
     ADD COLUMN scheduler_generation bigint NOT NULL DEFAULT 0,
     ADD COLUMN scheduler_next_at timestamptz NOT NULL DEFAULT '-infinity';
@@ -127,7 +129,7 @@ CREATE VIEW orchestration_line_intents AS
       CROSS JOIN LATERAL jsonb_array_elements(config.topology->'lines') AS line
       CROSS JOIN LATERAL jsonb_array_elements(line->'stages') AS stage
       LEFT JOIN orchestration_line_target_names upstream ON (upstream.board_id, upstream.config_revision, upstream.target_id) =
-           (i.board_id, i.config_revision, stage->>'upstreamTargetId')
+           (i.board_id, i.config_revision, stage->>'upstreamTargetId') AND i.release_list_id IS NULL
      WHERE (line->>'id', stage->>'id', stage->>'kind', stage->>'targetId') = (i.line_id, i.stage_id, 'deploy', i.target_id)
        AND NOT EXISTS (SELECT 1 FROM orchestration_legacy_bindings legacy
                         WHERE (legacy.board_id, legacy.line_id, legacy.stage_id) = (i.board_id, i.line_id, i.stage_id)
@@ -137,15 +139,14 @@ CREATE VIEW orchestration_physical_queue AS
     WITH work AS (
         SELECT q.board_id, t.target_environment, 'legacy'::text AS kind, q.list_id::text AS work_id,
                q.ready_at, q.first_changed_at, q.scheduler_next_at, q.list_id,
-               'default'::text AS line_id, lower(q.environment) AS stage_id
+               'default'::text AS line_id, lower(q.environment) AS stage_id,
+               q.queue_position = 1 AND t.active_run_id IS NULL AND t.state IN ('empty','confirmed')
+                   AND t.observation_at IS NULL AND t.upstream_wait = '' AS eligible
           FROM orchestration_queue q JOIN orchestration_targets t USING (board_id, environment)
-         WHERE q.queue_position = 1 AND t.active_run_id IS NULL AND t.state IN ('empty', 'confirmed')
-           AND t.observation_at IS NULL AND t.upstream_wait = ''
         UNION ALL
         SELECT i.board_id, i.target_environment, 'line', i.line_id || ':' || i.stage_id || ':' || COALESCE(i.release_list_id::text, ''),
-               i.ready_at, i.first_changed_at, i.scheduler_next_at, i.release_list_id, i.line_id, i.stage_id
-          FROM orchestration_line_intents i
-         WHERE NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
+               i.ready_at, i.first_changed_at, i.scheduler_next_at, i.release_list_id, i.line_id, i.stage_id,
+           NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
                             WHERE p.board_id = i.board_id AND p.target_environment = i.upstream_environment)
            AND NOT EXISTS (SELECT 1 FROM orchestration_line_intents upstream
                             WHERE upstream.board_id = i.board_id AND upstream.target_environment = i.upstream_environment)
@@ -155,13 +156,14 @@ CREATE VIEW orchestration_physical_queue AS
            AND NOT EXISTS (SELECT 1 FROM orchestration_runs upstream
                             WHERE upstream.board_id = i.board_id AND upstream.target_environment = i.upstream_environment
                               AND upstream.status = 'queued')
+          FROM orchestration_line_intents i
         UNION ALL
         SELECT r.board_id, r.target_environment, 'run', r.id::text, r.queued_at, r.queued_at,
-               '-infinity'::timestamptz, r.list_id, r.line_id, r.stage_id
+               '-infinity'::timestamptz, r.list_id, r.line_id, r.stage_id, true
           FROM orchestration_runs r WHERE r.status = 'queued'
     )
     SELECT work.*, row_number() OVER (PARTITION BY board_id, target_environment
-               ORDER BY ready_at, first_changed_at, kind, work_id) AS queue_position
+               ORDER BY eligible DESC, ready_at, first_changed_at, kind, work_id) AS queue_position
       FROM work;
 
 CREATE OR REPLACE VIEW orchestration_versions AS
