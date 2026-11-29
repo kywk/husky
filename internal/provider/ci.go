@@ -32,3 +32,9 @@ type CI interface {
 	// 無法證實現行版本時回傳錯誤。
 	ObserveEnvironment(ctx context.Context, repo domain.RepositoryID, environment domain.Environment) (*domain.DeploymentEvidence, error)
 }
+
+// TargetObserver resolves the actual configured GitLab environment without a
+// legacy DEV/SIT/UAT/PROD mapping. A missing result confirms an empty target.
+type TargetObserver interface {
+	ObserveTarget(ctx context.Context, repo domain.RepositoryID, target string) (*domain.DeploymentEvidence, error)
+}

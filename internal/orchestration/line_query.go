@@ -96,35 +96,38 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		  LEFT JOIN LATERAL (
 		      SELECT CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE r.status END AS status,
 		             jsonb_build_object('runId', r.id, 'listId', r.list_id, 'lineId', COALESCE(r.line_id, 'default'),
-		                 'stageId', CASE WHEN p.operation_id IS NOT NULL THEN 'release' ELSE COALESCE(r.stage_id, lower(r.environment)) END,
+		                 'stageId', CASE WHEN p.operation_id IS NOT NULL THEN COALESCE(batch.release_stage_id, 'release')
+		                                 ELSE COALESCE(r.stage_id, lower(r.environment)) END,
 		                 'status', CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE r.status END,
 		                 'candidateSha', r.candidate_sha, 'reason', r.reason,
 		                 'pipeline', CASE WHEN attempt.pipeline_id <> '' THEN
 		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) AS run
 		        FROM orchestration_runs r
-		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a
+		        LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (r.board_id, r.list_id)
+		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url, d.started_at FROM orchestration_dispatches a
 		            JOIN orchestration_deployments d USING (operation_id)
 		            WHERE a.run_id = r.id AND a.closed_at IS NULL AND a.target_environment = t.target_environment
 	            ORDER BY d.attempt_order DESC LIMIT 1) attempt ON true
 		       WHERE r.id = COALESCE(p.run_id, publish.run_id)
 		  ) active ON true
 		  LEFT JOIN LATERAL (
-		      SELECT jsonb_build_object('runId', r.id, 'lineId', COALESCE(r.line_id, 'default'),
+	      SELECT jsonb_build_object('runId', r.id, 'lineId', COALESCE(r.line_id, 'default'),
 		                 'stageId', COALESCE(r.stage_id, lower(r.environment)), 'listId', r.list_id,
 		                 'status', r.status, 'candidateSha', r.candidate_sha, 'reason', r.reason,
 		                 'pipeline', CASE WHEN attempt.pipeline_id <> '' THEN
 		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) AS run
 		        FROM orchestration_runs r
-		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a
+		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url, d.started_at FROM orchestration_dispatches a
 		            JOIN orchestration_deployments d USING (operation_id)
 		            WHERE a.board_id=r.board_id AND a.run_id=r.id AND NOT a.publication AND a.target_environment=t.target_environment
 		            ORDER BY d.attempt_order DESC LIMIT 1) attempt ON true
 		       WHERE r.board_id = b.id AND r.target_environment = t.target_environment
-		       ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+		       ORDER BY GREATEST(attempt.started_at, r.queued_at, r.created_at) DESC, r.id DESC LIMIT 1
 		  ) latest ON true
 		  LEFT JOIN LATERAL (
 		      SELECT jsonb_agg(jsonb_build_object('runId', CASE WHEN w.kind = 'run' THEN w.work_id END,
-		          'lineId', w.line_id, 'stageId', w.stage_id, 'listId', w.list_id, 'status', 'queued', 'readyAt', w.ready_at)
+		          'lineId', w.line_id, 'stageId', w.stage_id, 'listId', w.list_id, 'status', 'queued', 'readyAt', w.ready_at,
+		          'reason', w.reason)
 		          ORDER BY w.queue_position) AS items
 		        FROM orchestration_physical_queue w WHERE w.board_id = b.id AND w.target_environment = t.target_environment
 		  ) queue ON true

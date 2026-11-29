@@ -111,18 +111,20 @@ func writeCommandError(w http.ResponseWriter, err error) {
 	var conflict lineRevisionConflict
 	if errors.As(err, &conflict) {
 		server.WriteJSON(w, http.StatusConflict, struct {
-			Code string `json:"code"`
+			Code            string          `json:"code"`
 			CurrentRevision domain.Revision `json:"currentRevision"`
 		}{"revision_conflict", conflict.current})
 		return
 	}
 	for code, conflictErr := range map[string]error{
-		"candidate_unconfirmed": errCandidateUnconfirmed,
+		"candidate_unconfirmed":   errCandidateUnconfirmed,
 		"target_requires_release": errReleaseTarget,
-		"run_not_retryable": errRunNotRetryable,
+		"run_not_retryable":       errRunNotRetryable,
 	} {
 		if errors.Is(err, conflictErr) {
-			server.WriteJSON(w, http.StatusConflict, struct { Code string `json:"code"` }{code})
+			server.WriteJSON(w, http.StatusConflict, struct {
+				Code string `json:"code"`
+			}{code})
 			return
 		}
 	}

@@ -57,9 +57,9 @@ func queueTestLine(f *fixture, line, cardID string) {
 
 type heldBuild struct {
 	provider.GitExecutor
-	cardID string
+	cardID  string
 	started chan struct{}
-	resume chan struct{}
+	resume  chan struct{}
 }
 
 func (h heldBuild) Build(ctx context.Context, repo domain.RepositoryID, ref string, snapshot domain.RunSnapshot,
@@ -87,7 +87,7 @@ func TestPostgresDeploymentLinesShareLegacyTargetAndProgressIndependently(t *tes
 	f.now = f.now.Add(time.Second)
 	queueTestLine(f, "shared", sharedCard)
 	queueTestLine(f, "internal", isolatedCard)
-	f.now = f.now.Add(10*time.Second)
+	f.now = f.now.Add(10 * time.Second)
 
 	build := heldBuild{GitExecutor: git, cardID: legacyCard, started: make(chan struct{}), resume: make(chan struct{})}
 	f.work = f.withProviders(f.repo, build, ci)
@@ -132,7 +132,7 @@ func TestPostgresDeploymentLinesShareLegacyTargetAndProgressIndependently(t *tes
 	finished = true
 	f.phase(2)
 	legacy = f.run(legacy.ID)
-	f.now = f.now.Add(5*time.Second)
+	f.now = f.now.Add(5 * time.Second)
 	f.success(ci, legacy)
 	f.phase(5)
 	check(t, f.work.ScheduleLine(f.ctx))
@@ -148,7 +148,7 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	configureTestLines(f)
 	cardID := f.card(f.list(domain.ListLocal), "PAY-14", sha("e"), 0)
 	queueTestLine(f, "internal", cardID)
-	f.now = f.now.Add(10*time.Second)
+	f.now = f.now.Add(10 * time.Second)
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(3)
 	view, err := f.store.TargetRuntime(f.ctx, f.board.ID, "qa")
@@ -157,7 +157,7 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 		t.Fatal("configured target was not dispatched")
 	}
 	sourceID := view.Active.RunID
-	f.now = f.now.Add(5*time.Second)
+	f.now = f.now.Add(5 * time.Second)
 	artifact := "sha256:" + strings.Repeat("a", 64)
 	recordLineEvidence(f, ci, sourceID, artifact)
 	f.phase(2)
@@ -186,7 +186,7 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	check(t, f.work.ScheduleLine(f.ctx))
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(4)
-	f.now = f.now.Add(5*time.Second)
+	f.now = f.now.Add(5 * time.Second)
 	recordLineEvidence(f, ci, east, artifact)
 	failed := f.run(west).Deployments[0]
 	ci.reports[failed.OperationID] = domain.DeploymentAttempt{OperationID: failed.OperationID, Status: domain.DeploymentCIFailed}
@@ -197,7 +197,7 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	check(t, f.store.RetryRun(f.ctx, f.board.ID, west, f.now))
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(2)
-	f.now = f.now.Add(5*time.Second)
+	f.now = f.now.Add(5 * time.Second)
 	wrongArtifact := "sha256:" + strings.Repeat("b", 64)
 	recordLineEvidence(f, ci, west, wrongArtifact)
 	f.phase(1)
@@ -210,7 +210,7 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	if ci.starts != 4 {
 		t.Fatalf("worker recovery resent an uncertain operation: %d starts", ci.starts)
 	}
-	f.now = f.now.Add(5*time.Second)
+	f.now = f.now.Add(5 * time.Second)
 	recordLineEvidence(f, ci, west, artifact)
 	f.phase(2)
 	for _, targetID := range []string{"east", "west"} {

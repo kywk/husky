@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/provider"
 )
 
 const evidencePath = "husky-deployment.json"
+
+var _ provider.TargetObserver = (*CI)(nil)
 
 type deployment struct {
 	ID          int64
@@ -178,7 +181,25 @@ func (c *CI) ObserveEnvironment(ctx context.Context, repo domain.RepositoryID, e
 	default:
 		return nil, errors.New("unsupported Husky deployment environment")
 	}
-	target := p.configuredEnvironment(environment)
+	evidence, err := p.observeTarget(ctx, p.configuredEnvironment(environment))
+	if err == nil && evidence != nil {
+		evidence.Environment = environment
+	}
+	return evidence, err
+}
+
+func (c *CI) ObserveTarget(ctx context.Context, repo domain.RepositoryID, target string) (*domain.DeploymentEvidence, error) {
+	if strings.TrimSpace(target) == "" {
+		return nil, errors.New("GitLab deployment target is required")
+	}
+	p, err := c.client.project(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	return p.observeTarget(ctx, target)
+}
+
+func (p project) observeTarget(ctx context.Context, target string) (*domain.DeploymentEvidence, error) {
 	type targetState struct {
 		ID    int64
 		Name  string
@@ -222,10 +243,5 @@ func (c *CI) ObserveEnvironment(ctx context.Context, repo domain.RepositoryID, e
 	if op.environment != target || !op.matchesCandidate() {
 		return nil, errors.New("GitLab pipeline does not match the environment candidate")
 	}
-	evidence, err := p.readEvidence(ctx, op, item)
-	if err != nil {
-		return nil, err
-	}
-	evidence.Environment = environment
-	return evidence, nil
+	return p.readEvidence(ctx, op, item)
 }

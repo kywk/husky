@@ -10,7 +10,7 @@ import (
 
 type lineRoutes struct {
 	server *server.Server
-	store *Store
+	store  *Store
 }
 
 func registerLineRoutes(srv *server.Server, operations *Store) {
@@ -90,7 +90,9 @@ func (h lineRoutes) deployCandidate(w http.ResponseWriter, r *http.Request) {
 		writeCommandError(w, err)
 		return
 	}
-	server.WriteJSON(w, http.StatusAccepted, struct { Runs []domain.Run `json:"runs"` }{runs})
+	server.WriteJSON(w, http.StatusAccepted, struct {
+		Runs []domain.Run `json:"runs"`
+	}{runs})
 }
 
 func (h lineRoutes) retry(w http.ResponseWriter, r *http.Request) {

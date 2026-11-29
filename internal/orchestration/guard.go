@@ -40,6 +40,9 @@ func (s *Store) CloseDispatch(ctx context.Context, tx pgx.Tx, boardID, operation
 // The release worker calls this in the same board transaction that closes the dispatch.
 func (s *Store) RecordPublicationEvidence(ctx context.Context, tx pgx.Tx, boardID string, attempt domain.DeploymentAttempt) error {
 	evidence := attempt.Evidence
+	if attempt.Status != domain.DeploymentSucceeded || evidence == nil {
+		return errors.New("publication has no verified deployment evidence")
+	}
 	var target string
 	err := tx.QueryRow(ctx, `SELECT target_environment FROM orchestration_dispatches
 		WHERE board_id = $1 AND operation_id = $2 AND publication AND closed_at IS NOT NULL
@@ -101,6 +104,10 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 			   AND d.dispatch_started_at IS NULL AND d.closed_at IS NULL
 			   AND ((d.explicit_target AND d.target_environment = $8 AND (r.line_id IS NOT NULL OR d.publication OR d.target_environment = `+target+`))
 			     OR (NOT d.explicit_target AND $8 = '' AND d.target_environment = `+target+`))
+			   AND (d.publication OR (d.target_environment <> b.production_environment AND NOT EXISTS (
+			       SELECT 1 FROM orchestration_line_target_names t WHERE t.board_id = d.board_id
+			        AND t.config_revision = b.lines_config_revision AND t.target_environment = d.target_environment AND t.release_target
+			   )))
 			   AND EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                WHERE p.board_id = d.board_id AND p.target_environment = d.target_environment
 			                  AND (p.operation_id = d.operation_id OR (NOT d.publication AND p.run_id = d.run_id)))`,

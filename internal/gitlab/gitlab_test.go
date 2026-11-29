@@ -180,6 +180,62 @@ func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
 	}
 }
 
+func TestConfiguredTargetUsesPinnedGitLabEnvironment(t *testing.T) {
+	const target = "slot/uat-internal"
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	request := provider.DeploymentRequest{OperationID: "op-line", RunID: "run-line", CandidateRef: "refs/heads/preview/lines/run-line",
+		CandidateSHA: sha, Environment: domain.Environment(target), TargetEnvironment: target, ArtifactID: digest}
+	var sent []variable
+	const pipeline = `{"id":12,"project_id":17,"name":"husky:op-line","source":"api","ref":"preview/lines/run-line",` +
+		`"sha":"` + sha + `","status":"running","web_url":"https://gitlab.example/pipelines/12","created_at":"2026-11-29T01:30:00Z"}`
+	client := testClient(t, func(r *http.Request) (int, http.Header, string) {
+		switch strings.TrimPrefix(r.URL.EscapedPath(), "/gitlab/api/v4/projects/17") {
+		case "/pipelines":
+			if sent == nil {
+				return 200, nil, `[]`
+			}
+			return 200, nil, `[` + pipeline + `]`
+		case "/repository/branches/preview%2Flines%2Frun-line":
+			return 200, nil, fmt.Sprintf(`{"name":"preview/lines/run-line","commit":{"id":%q}}`, sha)
+		case "/pipeline":
+			var body struct{ Variables []variable }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			sent = body.Variables
+			return 201, nil, pipeline
+		case "/pipelines/12/variables":
+			wire, err := json.Marshal(sent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return 200, nil, string(wire)
+		case "/deployments":
+			if got := r.URL.Query().Get("environment"); got != target {
+				t.Fatalf("queried target %q, want %q", got, target)
+			}
+			return 200, nil, `[]`
+		}
+		t.Fatalf("unexpected GitLab request %s", r.URL)
+		return 500, nil, ""
+	})
+	ledger := &guard{}
+	ci := NewCI(client, ledger)
+	link, err := ci.StartDeployment(t.Context(), repo, request)
+	if err != nil || link.ID != "12" || len(sent) != 6 || sent[3] != (variable{environmentVar, target}) ||
+		sent[4] != (variable{logicalVariable, target}) || sent[5] != (variable{artifactVariable, digest}) {
+		t.Fatalf("configured dispatch: link=%+v variables=%+v error=%v", link, sent, err)
+	}
+	attempt, found, err := ci.LookupDeployment(t.Context(), repo, request.OperationID)
+	if err != nil || !found || attempt.Status != domain.DeploymentPending {
+		t.Fatalf("configured lookup: %+v found=%v error=%v", attempt, found, err)
+	}
+	unknown, found, err := NewCI(client, &guard{}).LookupDeployment(t.Context(), repo, request.OperationID)
+	if err != nil || !found || unknown.Status != domain.DeploymentUnknown {
+		t.Fatalf("unclaimed lookup: %+v found=%v error=%v", unknown, found, err)
+	}
+}
+
 func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	for _, tt := range []struct {

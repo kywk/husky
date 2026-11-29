@@ -10,9 +10,9 @@
 | POST | `/candidates/{candidateID}/deployments` | `202` 與 `{"runs":[…]}`。送出 `{"expectedRevision":4,"targetIds":["uat-internal","qa-internal"]}` |
 | POST | `/runs/{runID}/retry` | `202`。重試指定 run 的目標 |
 
-`Run` 使用[既有執行欄位](README.md)，另提供 `lineId`、`stageId`、`targetId`、`targetEnvironment`、`configurationRevision`、`candidateId`、`artifactId`。一筆 run 對應一個實體目標，`deployments` 依嘗試順序記錄各次操作。`snapshot.upstream` 固定組版當時所採用的成功版本。`candidateId` 是原始組版 run 的 ID，派送到不同目標時沿用同一 ID。`artifactId` 於核對成功後提供，重試和派送都沿用固定的產物識別碼。`lineId`、`stageId` 識別候選來源，`targetId` 識別此次派送的目的地。目標派送可看到 `queued`、`merging`、`deploying`、`awaiting_reconciliation`、`succeeded`、`blocked`、`failed`、`superseded`。
+`Run` 沿用既有執行欄位，另提供 `lineId`、`stageId`、`targetId`、`targetEnvironment`、`configurationRevision`、`candidateId`、`artifactId`。一筆 run 對應一個實體目標，`deployments` 依嘗試順序記錄各次操作。`snapshot.upstream` 固定組版當時所採用的成功版本。`candidateId` 是原始組版 run 的 ID，派送到不同目標時沿用同一 ID。`artifactId` 於核對成功後提供，重試和派送都沿用固定的產物識別碼。`lineId`、`stageId` 識別候選來源，`targetId` 識別此次派送的目的地。目標派送可看到 `queued`、`merging`、`deploying`、`awaiting_reconciliation`、`ref_sync_pending`、`succeeded`、`blocked`、`failed`、`superseded`。 [既有執行欄位](README.md)
 
-`TargetRuntime` 提供 `targetId`、`targetEnvironment`、`state`、`current`、`active`、`queue`。`current` 可省略，存在時含 `runId`、`candidateId`、`sha`、`artifactId`、`pipeline`、`deploymentId`、`deployedAt` 及來源 `lineId`、`stageId`。`active` 為目前操作所在的 run 摘要，`queue` 依排程優先順序提供待執行摘要。成功回報核對後才替換 `current`。
+`TargetRuntime` 提供 `targetId`、`targetEnvironment`、`state`、`current`、`active`、`latest`、`queue`。`current` 可省略，存在時含 `runId`、`candidateId`、`sha`、`artifactId`、`pipeline`、`deploymentId`、`deployedAt` 及來源 `lineId`、`stageId`。`active` 為目前操作所在的 run 摘要，`latest` 為最近執行摘要，`queue` 依排程優先順序提供待執行摘要。成功回報核對後才替換 `current`。
 
 多目標派送會在同一筆交易檢查設定修訂、目標及候選是否已有成功的部署證據。每個候選與目標組合只建立一筆派送 run，重送相同目標會回傳既有 run。已確認失敗的派送用自己的 run ID 重試，會在既有候選與產物下新增一次嘗試。尚無確定結果的派送重試會喚醒核對。正式發版目標由既有核准、main 快轉與封存流程處理。
 

@@ -62,6 +62,12 @@ func (w *Worker) deploy(ctx context.Context, run runLease) error {
 		if a.dispatched {
 			return w.saveUnknown(ctx, run, a, "等待查得已領取的部署")
 		}
+		if run.lineID != "" {
+			blocked, err := w.store.checkLineDispatchTarget(ctx, run, a, w.now())
+			if err != nil || blocked {
+				return err
+			}
+		}
 		pipeline, startErr := w.ci.StartDeployment(call, run.repo, a.request)
 		if ctx.Err() != nil {
 			return ctx.Err()

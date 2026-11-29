@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/provider"
 )
 
 type lineIntent struct {
@@ -26,6 +27,8 @@ type lineIntent struct {
 }
 
 const lineIntentKey = `i.line_id || ':' || i.stage_id || ':' || COALESCE(i.release_list_id::text, '')`
+
+var errUpstreamUnconfirmed = errors.New("upstream physical deployment is unconfirmed")
 
 // feedLegacyIntent promotes a DL1 event to the pre-existing list queue when
 // the destination has exactly the same inputs as its legacy list.
@@ -105,9 +108,13 @@ func activateQueuedLineRun(ctx context.Context, tx pgx.Tx, boardID, runID, targe
 	return reservePhysicalTarget(ctx, tx, boardID, target, &id, nil)
 }
 
-func (s *Store) deferLineIntent(ctx context.Context, i lineIntent, next time.Time) error {
+func (s *Store) deferLineIntent(ctx context.Context, i lineIntent, next time.Time, reason string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE deployment_line_rebuild_intents
-		SET scheduler_next_at = $3 WHERE board_id = $1 AND scheduler_generation = $2`, i.boardID, i.generation, next)
+		SET scheduler_next_at = CASE WHEN source_revision = $4 AND config_revision = $5 AND last_changed_at = $6
+		    THEN $3 ELSE '-infinity'::timestamptz END,
+		    scheduler_reason = CASE WHEN source_revision = $4 AND config_revision = $5 AND last_changed_at = $6
+		    THEN $7 ELSE '' END WHERE board_id = $1 AND scheduler_generation = $2`,
+		i.boardID, i.generation, next, i.sourceRevision, i.configRevision, i.changedAt, reason)
 	return err
 }
 
@@ -121,23 +128,43 @@ func (w *Worker) ScheduleLine(ctx context.Context) error {
 		return noWork(err)
 	}
 	call, cancel := context.WithTimeout(ctx, w.timeout)
+	defer cancel()
 	sha, found, readErr := w.repository.LookupRef(call, i.repo, i.baseRef)
-	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	now = w.now()
 	if readErr != nil || !found || sha == "" {
-		return w.store.deferLineIntent(ctx, i, now.Add(w.retry))
+		return w.store.deferLineIntent(ctx, i, now.Add(w.retry), "等待讀取基底分支")
 	}
-	err = w.store.createLineRun(ctx, i, sha, now)
+	var upstream *domain.DeploymentEvidence
+	if i.upstream != "" {
+		upstream, err = observeLineUpstream(call, w.ci, i.repo, i.upstream)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), "等待核對上游部署")
+		}
+	}
+	err = w.store.createLineRun(ctx, i, sha, upstream, w.now())
+	if errors.Is(err, errUpstreamUnconfirmed) {
+		return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), "等待核對上游部署")
+	}
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrTargetBusy) {
-		return w.store.deferLineIntent(ctx, i, now)
+		return w.store.deferLineIntent(ctx, i, w.now(), "")
 	}
 	return err
 }
 
-func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string, now time.Time) error {
+func observeLineUpstream(ctx context.Context, ci provider.CI, repo domain.RepositoryID, target string) (*domain.DeploymentEvidence, error) {
+	if observer, ok := ci.(provider.TargetObserver); ok {
+		return observer.ObserveTarget(ctx, repo, target)
+	}
+	return ci.ObserveEnvironment(ctx, repo, domain.Environment(target))
+}
+
+func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string, upstream *domain.DeploymentEvidence, now time.Time) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockBoard(ctx, tx, i.boardID); err != nil {
 			return err
@@ -159,7 +186,7 @@ func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string,
 		if err != nil {
 			return err
 		}
-		snapshot.Upstream, err = currentLineUpstream(ctx, tx, i.boardID, i.upstream)
+		snapshot.Upstream, err = verifiedLineUpstream(ctx, tx, i.boardID, i.upstream, upstream)
 		if err != nil {
 			return err
 		}
@@ -194,10 +221,38 @@ func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string,
 				return err
 			}
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM rebuild_intents pending USING deployment_line_legacy_destinations d
+			WHERE pending.board_id = $1 AND pending.list_id = d.list_id AND d.board_id = $1 AND d.line_id = $2
+			  AND d.stage_id = $3 AND d.release_list_id IS NOT DISTINCT FROM NULLIF($4, '')::uuid`,
+			i.boardID, i.lineID, i.stageID, i.listID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `DELETE FROM deployment_line_rebuild_intents WHERE board_id = $1 AND scheduler_generation = $2`,
 			i.boardID, i.generation)
 		return err
 	})
+}
+
+func verifiedLineUpstream(ctx context.Context, tx pgx.Tx, boardID, target string, evidence *domain.DeploymentEvidence) (*domain.UpstreamSnapshot, error) {
+	if target == "" || evidence == nil {
+		snapshot, err := currentLineUpstream(ctx, tx, boardID, target)
+		if err == nil && snapshot != nil {
+			return nil, errUpstreamUnconfirmed
+		}
+		return nil, err
+	}
+	var snapshot domain.UpstreamSnapshot
+	err := tx.QueryRow(ctx, `
+		SELECT version->>'runId', deployment_id, version->>'sha'
+		  FROM orchestration_physical_versions WHERE board_id = $1 AND target_environment = $2 AND deployment_id = $3
+		   AND version->>'sha' = $4 AND version->>'artifactId' = $5 AND version->'pipeline'->>'id' = $6
+		   AND (version->>'deployedAt')::timestamptz = $7
+	`, boardID, target, evidence.DeploymentID, evidence.SHA, evidence.ArtifactID, evidence.Pipeline.ID,
+		dbTime(evidence.DeployedAt)).Scan(&snapshot.RunID, &snapshot.DeploymentID, &snapshot.SHA)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errUpstreamUnconfirmed
+	}
+	return &snapshot, err
 }
 
 func lineCards(ctx context.Context, tx pgx.Tx, i lineIntent) ([]domain.CardSnapshot, error) {

@@ -83,6 +83,34 @@ func isReleaseTarget(ctx context.Context, tx pgx.Tx, boardID, target string) (bo
 	return release, err
 }
 
+func (s *Store) checkLineDispatchTarget(ctx context.Context, run runLease, a attempt, now time.Time) (bool, error) {
+	var blocked bool
+	err := s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
+		var err error
+		blocked, err = isReleaseTarget(ctx, tx, run.boardID, a.target)
+		if err != nil || !blocked {
+			return err
+		}
+		var dispatched bool
+		if err := tx.QueryRow(ctx, `SELECT dispatch_started_at IS NOT NULL FROM orchestration_dispatches WHERE operation_id = $1`,
+			a.request.OperationID).Scan(&dispatched); err != nil {
+			return err
+		}
+		if dispatched {
+			return setRunStatus(ctx, tx, run.id, domain.RunAwaitingReconciliation, "等待核對已領取的部署", &now)
+		}
+		const reason = "正式部署目標須經發版核准"
+		if err := closeDispatch(ctx, tx, run.boardID, a.request.OperationID, now); err != nil {
+			return err
+		}
+		if err := writeAttempt(ctx, tx, a.request.OperationID, domain.DeploymentCIFailed, a.pipeline, "", nil, reason, &now); err != nil {
+			return err
+		}
+		return stopRun(ctx, tx, run, domain.RunBlocked, reason, nil)
+	})
+	return blocked, err
+}
+
 func lineRunStale(ctx context.Context, tx pgx.Tx, run runLease, baseSHA string) (bool, error) {
 	var stale bool
 	var upstream string
@@ -147,5 +175,20 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 		}
 		return setRunStatus(ctx, tx, run.id, runStatus, "", &now)
 	}
+	if status == domain.DeploymentFailed {
+		if err := observeLegacyAliases(ctx, tx, run.boardID, run.target, now); err != nil {
+			return err
+		}
+	}
 	return stopRun(ctx, tx, run, runStatus, reason, nil)
+}
+
+func observeLegacyAliases(ctx context.Context, tx pgx.Tx, boardID, target string, now time.Time) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE orchestration_environments e SET state = 'unknown', observation_at = $3,
+		       observation_reason = '等待核對環境部署與產物'
+		  FROM orchestration_targets t WHERE e.board_id = $1 AND t.board_id = e.board_id
+		   AND e.environment = t.environment AND t.target_environment = $2 AND e.active_run_id IS NULL
+	`, boardID, target, now)
+	return err
 }
