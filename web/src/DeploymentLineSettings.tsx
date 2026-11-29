@@ -14,7 +14,10 @@ import { LoadError, Loading, Notice } from './ui'
 import './deployment-flow.css'
 
 interface DraftRow { key: string; isNew?: true }
-type StageDraft = DeploymentStage & DraftRow
+type StageDraft = Omit<DeploymentStage, 'targetId' | 'upstreamTargetId'> & DraftRow & {
+  targetKey?: string
+  upstreamKey?: string
+}
 type TargetDraft = DeploymentTarget & DraftRow
 type LineDraft = { id: string; name: string; stages: StageDraft[] } & DraftRow
 interface Draft { expectedRevision: number; lines: LineDraft[]; targets: TargetDraft[] }
@@ -22,25 +25,44 @@ interface Draft { expectedRevision: number; lines: LineDraft[]; targets: TargetD
 const stageKinds: Record<StageKind, string> = { tracking: '追蹤', deploy: '部署', release: '正式發版' }
 const defaultKinds = new Map<string, StageKind>([['dev', 'deploy'], ['sit', 'deploy'], ['uat', 'deploy'], ['release', 'release']])
 const idPattern = '[a-z0-9][a-z0-9_\\-]{0,63}'
+const savedTargetPrefix = 'target-'
+
+function savedTargetKey(id: string) {
+  return `${savedTargetPrefix}${id}`
+}
+
+function savedTargetId(key: string) {
+  return key.startsWith(savedTargetPrefix) ? key.slice(savedTargetPrefix.length) : undefined
+}
 
 function snapshot(data: DeploymentLines): Draft {
   return {
     expectedRevision: data.revision,
     lines: data.lines.map((line) => ({
-      ...line, key: `line-${line.id}`, stages: line.stages.map((stage) => ({ ...stage, key: `stage-${stage.id}` })),
+      ...line, key: `line-${line.id}`, stages: line.stages.map(({ targetId, upstreamTargetId, ...stage }) => ({
+        ...stage, key: `stage-${stage.id}`,
+        targetKey: targetId ? savedTargetKey(targetId) : undefined,
+        upstreamKey: upstreamTargetId ? savedTargetKey(upstreamTargetId) : undefined,
+      })),
     })),
-    targets: data.targets.map((target) => ({ ...target, key: `target-${target.id}` })),
+    targets: data.targets.map((target) => ({ ...target, key: savedTargetKey(target.id) })),
   }
 }
 
 function requestFrom(draft: Draft): DeploymentLineSettings {
+  const ids = new Map(draft.targets.map(({ key, id }) => [key, id]))
+  // Keep unresolved references from saved settings visible to validation.
+  function targetId(key?: string) {
+    if (!key) return undefined
+    return ids.get(key) ?? savedTargetId(key)
+  }
   return {
     expectedRevision: draft.expectedRevision,
     lines: draft.lines.map((line) => ({
-      id: line.id, name: line.name.trim(), stages: line.stages.map(({ id, name, kind, targetId, upstreamTargetId }) => ({
+      id: line.id, name: line.name.trim(), stages: line.stages.map(({ id, name, kind, targetKey, upstreamKey }) => ({
         id, name: name.trim(), kind,
-        targetId: kind === 'tracking' ? undefined : targetId || undefined,
-        upstreamTargetId: kind === 'deploy' ? upstreamTargetId || undefined : undefined,
+        targetId: kind === 'tracking' ? undefined : targetId(targetKey),
+        upstreamTargetId: kind === 'deploy' ? targetId(upstreamKey) : undefined,
       })),
     })),
     targets: draft.targets.map(({ id, name, environment, successBranch }) => ({
@@ -169,8 +191,6 @@ export function DeploymentLineSettingsPage() {
     const { lineId, stageId, releaseStageId } = batchScope(batch)
     return lineId === 'default' ? [] : [`${lineId}/${stageId}`, `${lineId}/${releaseStageId}`]
   }))
-  const targetIds = current.targets.filter(({ id }) => id !== '')
-
   function newRow(): DraftRow { return { key: `new-${++sequence.current}`, isNew: true } }
 
   function newStage(): StageDraft { return { ...newRow(), id: '', name: '', kind: 'tracking' } }
@@ -186,17 +206,10 @@ export function DeploymentLineSettingsPage() {
     edit((value) => ({ ...value, lines: value.lines.map((line) => line.key === key ? change(line) : line) }))
   }
 
-  function updateTarget(target: TargetDraft, change: Partial<TargetDraft>) {
+  function updateTarget(key: string, change: Partial<DeploymentTarget>) {
     edit((value) => ({
       ...value,
-      targets: value.targets.map((item) => item.key === target.key ? { ...item, ...change } : item),
-      lines: target.id && change.id !== undefined ? value.lines.map((line) => ({
-        ...line, stages: line.stages.map((stage) => ({
-          ...stage,
-          targetId: stage.targetId === target.id ? change.id : stage.targetId,
-          upstreamTargetId: stage.upstreamTargetId === target.id ? change.id : stage.upstreamTargetId,
-        })),
-      })) : value.lines,
+      targets: value.targets.map((item) => item.key === key ? { ...item, ...change } : item),
     }))
   }
 
@@ -230,7 +243,7 @@ export function DeploymentLineSettingsPage() {
     save.mutate(input, { onSuccess: () => {
       setLineKey(`line-${activeLine?.id}`)
       setStageKey(`stage-${activeStage?.id}`)
-      setTargetKey(`target-${activeTarget?.id}`)
+      setTargetKey(activeTarget ? savedTargetKey(activeTarget.id) : '')
     } })
   }
 
@@ -287,14 +300,14 @@ export function DeploymentLineSettingsPage() {
               </div>
               <ol className="pipeline-track" aria-label="階段晉級順序">
                 {line.stages.map((stage, i) => {
-                  const target = current.targets.find(t => t.id && t.id === stage.targetId)
+                  const target = current.targets.find(t => t.key === stage.targetKey)
                   const Icon = stage.kind === 'release' ? Flag : stage.kind === 'tracking' ? ListChecks : Box
                   return <li key={stage.key}>
                     {i > 0 && <ArrowRight className="flow-arrow" size={19} aria-hidden="true" />}
                     <button type="button" className="pipeline-node" aria-pressed={stage.key === activeStage?.key}
                       aria-label={`編輯階段 ${stage.name || '新階段'}`} onClick={() => setStageKey(stage.key)}>
                       <span><Icon size={16} aria-hidden="true" />{stage.name || '新階段'}</span>
-                      <small>{target ? `部署至 ${target.name || target.id}` : stageKinds[stage.kind]}</small>
+                      <small>{target ? `部署至 ${target.name || target.id || '新部署目標'}` : stageKinds[stage.kind]}</small>
                     </button>
                   </li>
                 })}
@@ -322,7 +335,7 @@ export function DeploymentLineSettingsPage() {
                 <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}
                   hasBatch={batchStages.has(`${line.id}/${stage.id}`)}
                   fixedKind={!stage.isNew && line.id === 'default' ? defaultKinds.get(stage.id) : undefined}
-                  targets={targetIds} index={stageIndex} length={line.stages.length}
+                  targets={current.targets} index={stageIndex} length={line.stages.length}
                   onChange={(change) => updateLine(line.key, (row) => ({
                     ...row, stages: row.stages.map((item) => item.key === stage.key ? { ...item, ...change } : item),
                   }))}
@@ -332,8 +345,8 @@ export function DeploymentLineSettingsPage() {
                   }))} />
               </div>)}
             </div>
-            {activeStage?.targetId && <button type="button" className="button" onClick={() => {
-              setTargetKey(current.targets.find(t => t.id === activeStage.targetId)?.key ?? '')
+            {activeStage?.targetKey && <button type="button" className="button" onClick={() => {
+              setTargetKey(activeStage.targetKey ?? '')
               setSection('targets')
             }}><Layers size={15} aria-hidden="true" />編輯此部署目標</button>}
           </fieldset>
@@ -356,23 +369,23 @@ export function DeploymentLineSettingsPage() {
             onClick={() => setTargetKey(t.key)}>{t.name || t.id || '新部署目標'}</button>)}
         </div>
         {current.targets.filter(t => t.key === activeTarget?.key).map((target) => {
-          const inUse = Boolean(target.id) && current.lines.some((line) => line.stages.some((stage) =>
-            stage.targetId === target.id || stage.upstreamTargetId === target.id))
+          const inUse = current.lines.some((line) => line.stages.some((stage) =>
+            stage.targetKey === target.key || stage.upstreamKey === target.key))
           return <fieldset disabled={locked} key={target.key}>
             <legend>{target.name || '新部署目標'}</legend>
             <div className="field-grid three">
-              <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target, { id })} />
+              <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target.key, { id })} />
               <label>目標名稱<input required name="target-name" value={target.name}
-                onChange={(event) => updateTarget(target, { name: event.target.value })} /></label>
+                onChange={(event) => updateTarget(target.key, { name: event.target.value })} /></label>
               <label>GitLab 環境<input required name="target-environment" value={target.environment}
                 autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                onChange={(event) => updateTarget(target, { environment: event.target.value })} /></label>
+                onChange={(event) => updateTarget(target.key, { environment: event.target.value })} /></label>
               <div className="full-field">
                 <label>成功部署分支（選填）
                   <input name="target-success-branch" value={target.successBranch ?? ''} placeholder="deploy/staging"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
                     aria-describedby={`success-branch-help-${target.key}`}
-                    onChange={(event) => updateTarget(target, { successBranch: event.target.value })} />
+                    onChange={(event) => updateTarget(target.key, { successBranch: event.target.value })} />
                 </label>
                 <small className="muted" id={`success-branch-help-${target.key}`}>填寫 Git 短分支名。留空會沿用預設分支。</small>
               </div>
@@ -422,8 +435,10 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
 }) {
   const name = stage.name || stage.id || '新階段'
   const choices = (selected?: string) => <>
-    {selected && !targets.some(({ id }) => id === selected) ? <option value={selected}>{selected}（未設定）</option> : null}
-    {targets.map((target) => <option key={target.key} value={target.id}>{target.name || target.id}</option>)}
+    {selected && !targets.some(({ key }) => key === selected)
+      ? <option value={selected}>{savedTargetId(selected) ?? selected}（未設定）</option> : null}
+    {targets.filter(({ id, key }) => id || key === selected).map((target) =>
+      <option key={target.key} value={target.key}>{target.name || target.id || '新部署目標'}</option>)}
   </>
   return <fieldset className="stage-settings">
     <legend>{name} 階段設定</legend>
@@ -431,18 +446,18 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
       <Identifier label="階段識別碼" row={stage} onChange={(id) => onChange({ id })} />
       <label>階段名稱<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
       <label>階段用途<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0 || hasBatch}
-        onChange={(event) => onChange({ kind: event.target.value as StageKind, targetId: undefined, upstreamTargetId: undefined })}>
+        onChange={(event) => onChange({ kind: event.target.value as StageKind, targetKey: undefined, upstreamKey: undefined })}>
         {Object.entries(stageKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       {stage.kind !== 'tracking' ? <label>部署目標<select name="stage-target" required={stage.kind === 'deploy'}
-        value={stage.targetId ?? ''} onChange={(event) => onChange({ targetId: event.target.value })}>
+        value={stage.targetKey ?? ''} onChange={(event) => onChange({ targetKey: event.target.value })}>
         <option value="">{stage.kind === 'deploy' ? '請選擇目標' : '無部署目標'}</option>
-        {choices(stage.targetId)}
+        {choices(stage.targetKey)}
       </select></label> : null}
-      {stage.kind === 'deploy' ? <label><span id="stage-upstream-label">組版來源</span><select aria-labelledby="stage-upstream-label" aria-describedby="stage-upstream-help" name="stage-upstream" value={stage.upstreamTargetId ?? ''}
-        onChange={(event) => onChange({ upstreamTargetId: event.target.value })}>
+      {stage.kind === 'deploy' ? <label><span id="stage-upstream-label">組版來源</span><select aria-labelledby="stage-upstream-label" aria-describedby="stage-upstream-help" name="stage-upstream" value={stage.upstreamKey ?? ''}
+        onChange={(event) => onChange({ upstreamKey: event.target.value })}>
         <option value="">基底分支</option>
-        {choices(stage.upstreamTargetId)}
+        {choices(stage.upstreamKey)}
       </select><small id="stage-upstream-help" className="muted">組版時納入所選目標最近成功的版本。</small></label> : null}
     </div>
     <div className="settings-row-actions">

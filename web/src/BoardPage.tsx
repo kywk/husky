@@ -217,12 +217,24 @@ export function BoardPage() {
 
   function beforeEntry(event: DragEvent<HTMLElement>, selected: CardSelection, column: BoardColumn) {
     if (column.id === local.id && selected.entry.assignment) return undefined
-    // Use the same insertion boundaries on cards, gaps and column padding.
-    const cards = event.currentTarget.querySelectorAll<HTMLElement>('[data-entry-id]')
-    for (const card of cards) {
-      if (card.dataset.cardId === selected.entry.card.id) continue
-      const bounds = card.getBoundingClientRect()
-      if (event.clientY < bounds.top + bounds.height / 2) return card.dataset.entryId
+    const list = Array.from(event.currentTarget.children).find((child) => child.classList.contains('cards'))
+    if (!list) return undefined
+    const cards = list.children
+    const count = cards.length
+    // Cards are in vertical order. Fresh midpoint reads account for scrolling.
+    let start = 0
+    let end = count
+    while (start < end) {
+      const index = Math.floor((start + end) / 2)
+      const bounds = cards[index].getBoundingClientRect()
+      if (event.clientY < bounds.top + bounds.height / 2) end = index
+      else start = index + 1
+    }
+    for (let index = start; index < count; index++) {
+      const card = cards[index]
+      if (card.getAttribute('data-card-id') !== selected.entry.card.id) {
+        return card.getAttribute('data-entry-id') ?? undefined
+      }
     }
     return undefined
   }
