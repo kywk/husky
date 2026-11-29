@@ -1,0 +1,6 @@
+include:
+  - local: /ci/husky-fake-deploy.yml
+
+deploy_fake:
+  before_script:
+    - bash ci/husky-validate-deployment.sh
