@@ -84,6 +84,16 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"legacy default mapping", `SELECT state || ':' || target_environment FROM orchestration_targets WHERE environment = 'UAT'`, "confirmed:REG"},
 		{"new database defaults", `SELECT column_default FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = 'boards' AND column_name = 'uat_environment'`, "'UAT'::text"},
+		{"deployment line mapping", `SELECT concat_ws(':', b.lines_config_revision, config.topology#>>'{lines,0,id}', t->>'environment')
+			FROM boards b JOIN deployment_line_configs config ON (config.board_id, config.revision) = (b.id, b.lines_config_revision)
+			CROSS JOIN LATERAL jsonb_array_elements(config.topology->'targets') t WHERE t->>'id' = 'sit'`, "1:default:stage/qa"},
+		{"legacy assignment identity", `SELECT concat_ws(':', a.line_id, a.stage_id, a.position, c.branch_ref)
+			FROM deployment_line_assignments a JOIN cards c ON (c.board_id, c.id, c.list_id) = (a.board_id, a.card_id, a.legacy_list_id)`,
+			"default:sit:0:refs/heads/ticket/REG-42"},
+		{"legacy batch scope", `SELECT concat_ws(':', l.release_key, batch.line_id, batch.stage_id, batch.release_stage_id)
+			FROM deployment_line_release_batches batch JOIN board_lists l ON (l.board_id, l.id) = (batch.board_id, batch.list_id)`,
+			"v1:default:uat:release"},
+		{"historical run provenance", `SELECT count(*)::text FROM orchestration_runs WHERE config_revision IS NULL`, "2"},
 		{"open ref sync", `SELECT concat_ws(':', environment, preview_ref, success_ref, fixed_ref_expected_sha)
 			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:refs/heads/husky/qas:previous-sha"},
 		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches

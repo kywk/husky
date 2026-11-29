@@ -27,6 +27,8 @@ func (s *Store) claimObservation(ctx context.Context, now, until time.Time) (obs
 			  JOIN boards b ON b.id = t.board_id `+repositoryJoins+`
 			 WHERE t.active_run_id IS NULL AND t.observation_at <= $1
 			   AND (t.observation_lease_until IS NULL OR t.observation_lease_until <= $1)
+			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
+			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
 			 ORDER BY t.observation_at, b.id, t.environment
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(append(obs.fields(), &obs.env, &obs.target)...)
@@ -84,8 +86,8 @@ func resolveObservation(ctx context.Context, tx pgx.Tx, boardID string, env doma
 		var previouslyDeployed bool
 		err := tx.QueryRow(ctx, `
 			SELECT EXISTS (SELECT 1 FROM orchestration_versions
-			                WHERE board_id = $1 AND environment = $2 AND target_environment = $3)
-		`, boardID, env, target).Scan(&previouslyDeployed)
+			                WHERE board_id = $1 AND target_environment = $2)
+		`, boardID, target).Scan(&previouslyDeployed)
 		if err == nil && !previouslyDeployed {
 			return observedEnvironment{state: domain.EnvironmentEmpty}, nil
 		}
@@ -98,12 +100,12 @@ func resolveObservation(ctx context.Context, tx pgx.Tx, boardID string, env doma
 
 	var operationID string
 	err := tx.QueryRow(ctx, `
-		SELECT v.operation_id FROM orchestration_versions v
-		 WHERE v.board_id = $1 AND v.environment = $2 AND v.deployment_id = $3
-		   AND v.version->>'sha' = $4 AND v.version->>'artifactId' = $5
-		   AND v.version->'pipeline'->>'id' = $6 AND (v.version->>'deployedAt')::timestamptz = $7 AND v.target_environment = $8
+		SELECT v.operation_id FROM orchestration_physical_versions v
+		 WHERE v.board_id = $1 AND v.deployment_id = $2
+		   AND v.version->>'sha' = $3 AND v.version->>'artifactId' = $4
+		   AND v.version->'pipeline'->>'id' = $5 AND (v.version->>'deployedAt')::timestamptz = $6 AND v.target_environment = $7
 		 LIMIT 1
-	`, boardID, env, evidence.DeploymentID, evidence.SHA, evidence.ArtifactID, evidence.Pipeline.ID,
+	`, boardID, evidence.DeploymentID, evidence.SHA, evidence.ArtifactID, evidence.Pipeline.ID,
 		dbTime(evidence.DeployedAt), target).Scan(&operationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		result.reason = "實際部署尚未對應至 Husky 組版"
@@ -127,6 +129,8 @@ func (s *Store) finishObservation(ctx context.Context, obs observation, evidence
 			  FROM orchestration_targets t JOIN orchestration_environments e USING (board_id, environment)
 			 WHERE t.board_id = $1 AND t.environment = $2 AND t.active_run_id IS NULL
 			   AND e.observation_generation = $3 AND e.observation_lease_until > $4 AND t.target_environment = $5
+			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
+			                    WHERE p.board_id = t.board_id AND p.target_environment = t.target_environment)
 		`, obs.boardID, obs.env, obs.generation, now, obs.target).Scan(&previous)
 		if err != nil {
 			return err
@@ -167,8 +171,10 @@ func rebuildDownstream(ctx context.Context, tx pgx.Tx, boardID string, upstream 
 	}
 	var listID string
 	err := tx.QueryRow(ctx, `
-		SELECT id::text FROM board_lists WHERE board_id = $1 AND kind = $2 AND archived_at IS NULL
-	`, boardID, kind).Scan(&listID)
+		SELECT l.id::text FROM board_lists l JOIN orchestration_legacy_bindings binding ON binding.list_id = l.id
+		JOIN orchestration_targets t ON t.board_id = l.board_id AND t.environment = upper(l.kind)
+		WHERE l.board_id = $1 AND l.kind = $2 AND l.archived_at IS NULL AND t.upstream = $3
+	`, boardID, kind, upstream).Scan(&listID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

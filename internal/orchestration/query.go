@@ -44,7 +44,7 @@ func (q *Queries) RunBoardID(ctx context.Context, runID string) (string, error) 
 }
 
 const runProjection = `
-	SELECT r.id::text, r.board_id::text, r.list_id::text, r.release_key, r.environment,
+	SELECT r.id::text, r.board_id::text, COALESCE(r.list_id::text, ''), r.release_key, r.environment,
 	       r.created_at, r.snapshot, r.preview_ref, r.candidate_sha, r.status, r.reason,
 	       COALESCE((
 	           SELECT jsonb_agg(jsonb_build_object(
@@ -60,11 +60,22 @@ const runProjection = `
 	                   jsonb_build_object('id', d.pipeline_id, 'url', d.pipeline_url) END,
 	               'deploymentId', d.deployment_id, 'startedAt', d.started_at,
 	               'finishedAt', d.finished_at, 'evidence', d.evidence, 'reason', d.reason
-	           ) ORDER BY d.started_at, d.operation_id)
+	           ) ORDER BY d.attempt_order)
 	             FROM orchestration_dispatches request
 	             JOIN orchestration_deployments d USING (operation_id)
-	            WHERE request.run_id = r.id
-	       ), '[]'::jsonb)
+	            WHERE request.run_id = r.id AND NOT request.publication
+	       ), '[]'::jsonb),
+	       COALESCE(r.line_id, 'default'), COALESCE(r.stage_id, lower(r.environment)),
+	       COALESCE(r.target_id, (SELECT t.target_id FROM orchestration_line_target_names t
+	                WHERE t.board_id = r.board_id AND t.config_revision = COALESCE(r.config_revision, 1)
+	                  AND t.target_environment = r.target_environment LIMIT 1), lower(r.environment)),
+	       r.target_environment, COALESCE(r.config_revision, 0),
+	       CASE WHEN r.candidate_sha <> '' THEN COALESCE(r.candidate_run_id, r.id)::text ELSE '' END,
+	       COALESCE(NULLIF(r.artifact_id, ''), (
+	          SELECT d.evidence->>'artifactId' FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
+	           WHERE request.run_id = r.id AND NOT request.publication AND d.status = 'succeeded'
+	           ORDER BY d.attempt_order DESC LIMIT 1
+	       ), '')
 	  FROM orchestration_runs r
 `
 
@@ -72,7 +83,8 @@ func scanRun(row pgx.Row) (domain.Run, error) {
 	var run domain.Run
 	err := row.Scan(&run.ID, &run.BoardID, &run.ListID, &run.ReleaseKey, &run.Environment,
 		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.CandidateSHA, &run.Status, &run.Reason,
-		&run.Steps, &run.Deployments)
+		&run.Steps, &run.Deployments, &run.LineID, &run.StageID, &run.TargetID,
+		&run.TargetEnvironment, &run.ConfigurationRevision, &run.CandidateID, &run.ArtifactID)
 	return run, err
 }
 
@@ -93,7 +105,11 @@ func (q *Queries) ListRuns(ctx context.Context, boardID string) ([]domain.Run, e
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.db.Query(ctx, runProjection+` WHERE r.board_id = $1 ORDER BY r.created_at DESC, r.id DESC`, board)
+	return q.collectRuns(ctx, runProjection+` WHERE r.board_id = $1 AND r.line_id IS NULL ORDER BY r.created_at DESC, r.id DESC`, board)
+}
+
+func (q *Queries) collectRuns(ctx context.Context, query string, args ...any) ([]domain.Run, error) {
+	rows, err := q.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -119,8 +135,8 @@ func (q *Queries) LatestCardRun(ctx context.Context, boardID, cardID string) (do
 		return domain.Run{}, err
 	}
 	return scanRun(q.db.QueryRow(ctx, runProjection+`
-		WHERE r.board_id = $1 AND r.id = (
-		    SELECT c.run_id FROM orchestration_card_runs c
+		WHERE r.board_id = $1 AND r.line_id IS NULL AND r.id = (
+		    SELECT c.run_id FROM orchestration_card_runs c JOIN orchestration_runs legacy ON legacy.id = c.run_id AND legacy.line_id IS NULL
 		     WHERE c.board_id = $1 AND c.card_id = $2 ORDER BY c.created_at DESC, c.run_id DESC LIMIT 1
 		)
 	`, board, card))
@@ -128,9 +144,11 @@ func (q *Queries) LatestCardRun(ctx context.Context, boardID, cardID string) (do
 
 const environmentsProjection = `
 	SELECT t.environment, jsonb_build_object(
-	    'state', t.state,
-	    'current', CASE WHEN t.state <> 'unknown' THEN current_version.version END,
-	    'lastSuccessful', last_success.version,
+	    'state', CASE WHEN p.board_id IS NOT NULL AND p.run_id IS DISTINCT FROM t.active_run_id THEN 'deploying'
+	                  WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE t.state END,
+	    'current', CASE WHEN t.state <> 'unknown' THEN
+	        jsonb_set(COALESCE(physical.version, current_version.version), '{environment}', to_jsonb(t.environment)) END,
+	    'lastSuccessful', jsonb_set(COALESCE(physical.version, last_success.version), '{environment}', to_jsonb(t.environment)),
 	    'active', CASE WHEN d.operation_id IS NOT NULL THEN jsonb_build_object(
 	        'runId', r.id, 'listId', r.list_id, 'releaseKey', r.release_key,
 	        'candidateSha', r.candidate_sha, 'startedAt', d.started_at,
@@ -147,10 +165,12 @@ const environmentsProjection = `
 	    END
 	)
 	  FROM orchestration_targets t
+	  LEFT JOIN orchestration_physical_versions physical ON physical.board_id = t.board_id AND physical.target_environment = t.target_environment
+	  LEFT JOIN orchestration_target_reservations p ON p.board_id = t.board_id AND p.target_environment = t.target_environment
 	  LEFT JOIN orchestration_versions current_version ON current_version.operation_id = t.current_operation_id
 	  LEFT JOIN orchestration_versions last_success ON last_success.operation_id = t.last_success_operation_id
 	  LEFT JOIN orchestration_runs r ON r.id = t.active_run_id
-	  LEFT JOIN orchestration_dispatches request ON request.run_id = r.id AND request.environment = t.environment
+	  LEFT JOIN orchestration_dispatches request ON request.run_id = r.id AND request.environment = t.environment AND NOT request.publication
 	       AND r.status IN ('deploying', 'awaiting_reconciliation')
 	  LEFT JOIN orchestration_deployments d ON d.operation_id = request.operation_id
 	  LEFT JOIN LATERAL (

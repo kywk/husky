@@ -37,9 +37,21 @@ func (s *Store) RequestReconcile(ctx context.Context, boardID string, env domain
 }
 
 func (s *Store) RetryRun(ctx context.Context, boardID, runID string, now time.Time) error {
+	if _, err := uuid(runID); err != nil {
+		return err
+	}
+	now = dbTime(now)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockBoard(ctx, tx, boardID); err != nil {
 			return err
+		}
+		var configured bool
+		if err := tx.QueryRow(ctx, `SELECT line_id IS NOT NULL FROM orchestration_runs WHERE board_id = $1 AND id = $2`, boardID, runID).
+			Scan(&configured); err != nil {
+			return err
+		}
+		if configured {
+			return retryLineRun(ctx, tx, boardID, runID, now)
 		}
 		var listID string
 		var status domain.RunStatus

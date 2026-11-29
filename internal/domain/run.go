@@ -82,4 +82,11 @@ type Run struct {
 	Steps        []MergeStep         `json:"steps"`
 	Deployments  []DeploymentAttempt `json:"deployments"`
 	Reason       string              `json:"reason,omitempty"`
+	LineID       string              `json:"lineId,omitempty"`
+	StageID      string              `json:"stageId,omitempty"`
+	TargetID     string              `json:"targetId,omitempty"`
+	TargetEnvironment string         `json:"targetEnvironment,omitempty"`
+	ConfigurationRevision int64     `json:"configurationRevision,omitempty"`
+	CandidateID  string              `json:"candidateId,omitempty"`
+	ArtifactID   string              `json:"artifactId,omitempty"`
 }
