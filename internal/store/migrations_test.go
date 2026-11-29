@@ -12,10 +12,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
+func openPostgresSchema(t *testing.T) *Store {
+	t.Helper()
 	dsn := os.Getenv("HUSKY_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("set HUSKY_TEST_DATABASE_URL to verify an upgrade from populated PostgreSQL")
+		t.Skip("set HUSKY_TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
 	ctx := t.Context()
 	admin, err := Open(ctx, dsn)
@@ -23,7 +24,7 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(admin.Close)
-	schema := fmt.Sprintf("husky_environment_migration_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("husky_store_test_%d", time.Now().UnixNano())
 	quoted := pgx.Identifier{schema}.Sanitize()
 	if _, err := admin.Pool().Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
 		t.Fatal(err)
@@ -43,7 +44,13 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 	}
 	db := &Store{pool: pool}
 	t.Cleanup(db.Close)
+	return db
+}
 
+func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
+	ctx := t.Context()
+	db := openPostgresSchema(t)
+	pool := db.Pool()
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +110,11 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},
 		{"UAT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-reg'`, "UAT"},
 		{"approval proof", `SELECT uat_deployment->>'environment' FROM release_approvals`, "UAT"},
+		{"historical card move actor", `SELECT actor_id FROM card_moves`, "development-admin"},
+		{"historical approval actor", `SELECT actor_id FROM release_approvals`, "qa"},
+		{"historical publish requester", `SELECT requested_by FROM release_publish_jobs`, "development-admin"},
+		{"historical archive actors", `SELECT concat_ws(':', snapshot#>>'{approval,actorId}', snapshot->>'publishedBy')
+			FROM release_archives`, "qa:development-admin"},
 		{"publish candidate", `SELECT candidate#>>'{uatDeployment,environment}' FROM release_publish_jobs
 			WHERE NOT (candidate ? 'regDeployment')`, "UAT"},
 		{"archive evidence", `SELECT concat_ws(':', snapshot#>>'{uatDeployment,environment}', snapshot#>>'{uatDeployment,artifactId}',
@@ -143,6 +155,9 @@ CROSS JOIN (VALUES ('local', 0, NULL), ('dev', 1, NULL), ('qas', 2, NULL), ('rel
 
 INSERT INTO cards (board_id, list_id, branch_ref, sha, position)
 SELECT board_id, id, 'refs/heads/ticket/REG-42', 'card-sha', 0 FROM board_lists WHERE kind = 'qas';
+INSERT INTO card_moves (board_id, board_revision, card_id, actor_id, from_list_id, to_list_id, from_position, to_position, moved_at)
+SELECT c.board_id, 1, c.id, 'development-admin', l.id, c.list_id, 0, c.position, now()
+FROM cards c JOIN board_lists l ON l.board_id = c.board_id AND l.kind = 'local';
 INSERT INTO rebuild_intents (board_id, list_id, target_revision, first_changed_at, last_changed_at, ready_at)
 SELECT board_id, id, revision, now(), now(), now() FROM board_lists WHERE kind = 'qas';
 
@@ -180,11 +195,13 @@ FROM orchestration_runs r JOIN orchestration_dispatches op ON r.id = op.run_id
 JOIN orchestration_deployments d USING (operation_id) WHERE r.environment = 'REG';
 
 INSERT INTO release_publish_jobs (board_id, list_id, approval_id, run_id, artifact_id, requested_by, candidate, phase, main_sha)
-SELECT board_id, list_id, id, run_id, artifact_id, actor_id, jsonb_build_object('regDeployment', reg_deployment),
+SELECT board_id, list_id, id, run_id, artifact_id, 'development-admin', jsonb_build_object('regDeployment', reg_deployment),
        'complete', candidate_sha FROM release_approvals;
 
 INSERT INTO release_archives (id, board_id, list_id, published_at, snapshot)
-SELECT id, board_id, list_id, now(), candidate || '{
+SELECT j.id, j.board_id, j.list_id, now(), j.candidate || jsonb_build_object(
+    'publishedBy', j.requested_by, 'approval', jsonb_build_object('actorId', a.actor_id)
+) || '{
     "releaseKey":"v1", "productionDeployment":{"environment":"PROD"},
     "cards":[
         {"ticketKey":"REG-42","branchRef":"refs/heads/ticket/REG-42-web","sha":"archived-web"},
@@ -192,5 +209,5 @@ SELECT id, board_id, list_id, now(), candidate || '{
         {"ticketKey":"REG-42","branchRef":"refs/heads/ticket/REG-42-worker","sha":"archived-worker"}
     ]
 }'
-FROM release_publish_jobs;
+FROM release_publish_jobs j JOIN release_approvals a ON a.id = j.approval_id;
 `

@@ -6,6 +6,7 @@
 
 | 請求 | HTTP | JSON 範例 |
 | --- | --- | --- |
+| `GET /api/v1/session` | 200 / 401 | [具名工作階段契約](session.md) · [登入回應](session.json) |
 | `GET /api/v1/boards/payments` | 200 | [UAT 部署中](board-uat-deploying.json) · [UAT 狀態待確認](board-uat-unknown.json) |
 | `POST /api/v1/boards/payments/releases` | 201 | 請求 `{"releaseKey":"20261219"}`，回傳更新後的 Board |
 | `GET /api/v1/boards/payments/runs/summary` | 200 | 每個活動傳統列表的最近組版與相符卡片步驟。 |
