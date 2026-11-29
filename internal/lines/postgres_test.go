@@ -177,7 +177,11 @@ func TestDeploymentLinesPostgres(t *testing.T) {
 	if got := call[conflict](t, api, http.MethodPut, path, admin, put(view.Revision, withoutQA), http.StatusConflict); got.Code != "stage_in_use" {
 		t.Fatalf("unexpected occupied-stage response: %+v", got)
 	}
-	internal := view.Assignments[slices.IndexFunc(view.Assignments, func(a lines.Assignment) bool { return a.Destination == qa })]
+	position := slices.IndexFunc(view.Assignments, func(a lines.Assignment) bool { return a.Destination == qa })
+	if position < 0 {
+		t.Fatalf("missing internal batch assignment: %+v", view.Assignments)
+	}
+	internal := view.Assignments[position]
 	view = call[lines.View](t, api, http.MethodPatch, patch, admin, change{
 		ExpectedRevision: view.Revision, Operation: "move", CardID: cardID, AssignmentID: internal.ID,
 		Destinations: []lines.Destination{},

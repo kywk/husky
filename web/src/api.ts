@@ -129,6 +129,9 @@ export const api = {
     write<DeploymentLines>(linesPath(boardId), 'PUT', input),
   changeAssignments: (boardId: string, input: AssignmentChange) =>
     write<DeploymentLines>(`${linesPath(boardId)}/assignments`, 'PATCH', input),
+  deployCandidate: (boardId: string, candidateId: string, expectedRevision: number, targetIds: string[]) =>
+    write<{ runs: Run[] }>(`${boardPath(boardId)}/deployment-lines/candidates/${segment(candidateId)}/deployments`,
+      'POST', { expectedRevision, targetIds }),
   retryRun: (id: string) => submitCommand(`${runPath(id)}/retry`),
   approve: (releaseId: string, candidate: Candidate) =>
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
