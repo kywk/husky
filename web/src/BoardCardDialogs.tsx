@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CreateRelease, DeploymentLine } from './deploymentLineContracts'
-import { entryId } from './lineBoard'
+import { entryId, verificationStages } from './lineBoard'
 import type { BoardColumn, CardSelection } from './lineBoard'
 import { Dialog, Notice } from './ui'
 
@@ -114,10 +114,11 @@ export function ReleaseDialog({ busy, error, locked, scope, onClose, onCreate }:
   const [key, setKey] = useState('')
   const [stage, setStage] = useState('')
   const [releaseStage, setReleaseStage] = useState('')
-  const deploymentStages = scope?.line.stages.filter(({ kind }) => kind === 'deploy') ?? []
-  const releaseStages = scope?.line.stages.filter(({ kind }) => kind === 'release') ?? []
+  const deploymentStages = scope ? verificationStages(scope.line) : []
   const stageId = stage || deploymentStages[0]?.id || ''
-  const releaseStageId = releaseStage || releaseStages[0]?.id || ''
+  const sourceIndex = scope?.line.stages.findIndex(({ id }) => id === stageId) ?? -1
+  const releaseStages = scope?.line.stages.slice(sourceIndex + 1).filter(({ kind }) => kind === 'release') ?? []
+  const releaseStageId = releaseStages.some(({ id }) => id === releaseStage) ? releaseStage : releaseStages[0]?.id ?? ''
   const releaseKey = key.trim()
   return <Dialog title="新增 release" busy={busy} onClose={onClose}>
     <form className="form" onSubmit={(event) => {

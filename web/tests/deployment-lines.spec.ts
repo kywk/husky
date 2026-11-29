@@ -7,6 +7,7 @@ const card: Card = { ...deploying.lists[3].cards[0], id: 'card-100', ticketKey: 
 const source = { ...deploying, lists: deploying.lists.map((list) => list.kind === 'local' ? { ...list, cards: [card] } : list) }
 
 test('部署線共用 local，批次指派與拖曳各自生效，目標可觀察跨線來源', async ({ page }) => {
+  let board = source
   let data = lineView(source)
   data.lines.push({ id: 'internal', name: '內測', stages: [
     { id: 'qa', name: 'QA', kind: 'deploy', targetId: 'uat' },
@@ -16,13 +17,17 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
   data.targets.push({ id: 'staging', name: '獨立 Staging', environment: 'staging' })
   const runtime: TargetRuntime = {
     targetId: 'uat', targetEnvironment: 'UAT', state: 'deploying',
-    current: { ...deploying.environments.UAT!.current!, lineId: 'default', stageId: 'uat' },
-    active: { id: '10', lineId: 'internal', stageId: 'qa', status: 'deploying', createdAt: card.updatedAt },
-    queue: [{ id: '11', lineId: 'default', stageId: 'uat', status: 'queued', createdAt: card.updatedAt }],
+    current: { ...deploying.environments.UAT!.current!, lineId: 'default', stageId: 'uat', routing: {
+      controller: 'gateway', receiptId: 'route-proof', observedAt: card.updatedAt, weightBps: 1250,
+    } },
+    active: { runId: '10', lineId: 'internal', stageId: 'qa', status: 'deploying' },
+    latest: { runId: '12', lineId: 'internal', stageId: 'qa', status: 'failed', reason: '部署腳本失敗' },
+    queue: [{ lineId: 'default', stageId: 'uat', status: 'queued', readyAt: card.updatedAt }],
   }
+  const candidate = { runId: '15', artifactId: 'internal-qa-15', sha: '9'.repeat(40) }
   const requests: AssignmentChange[] = []
   await mockApi(page, {
-    'GET /boards/payments': (route) => route.fulfill({ json: source }),
+    'GET /boards/payments': (route) => route.fulfill({ json: board }),
     'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
     'GET /boards/payments/deployment-lines/targets/uat/runtime': (route) => route.fulfill({ json: runtime }),
     'PATCH /boards/payments/lines/assignments': async (route) => {
@@ -45,7 +50,18 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
       data = { ...data, revision: data.revision + 1, releaseBatches: [...data.releaseBatches, {
         id: 'release-internal', releaseKey: 'internal-20261230', lineId: 'internal', stageId: 'qa', releaseStageId: 'send', position: 5,
       }] }
-      await route.fulfill({ status: 201, json: source })
+      board = { ...board, revision: board.revision + 1, lists: [...board.lists, {
+        id: 'release-internal', kind: 'release', releaseKey: 'internal-20261230', revision: 1, cards: [],
+      }] }
+      await route.fulfill({ status: 201, json: board })
+    },
+    'GET /releases/release-internal/candidates': (route) => route.fulfill({ json: {
+      boardId: board.id, releaseListId: 'release-internal', current: candidate, candidates: [candidate],
+      batch: { lineId: 'internal', stageId: 'qa', releaseStageId: 'send', configRevision: 1, targetId: 'uat', verificationEnvironment: 'UAT' },
+    } }),
+    'POST /releases/release-internal/approvals': async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ runId: candidate.runId, artifactId: candidate.artifactId })
+      await route.fulfill({ status: 201, json: { ...candidate, id: 'approval-15', actorId: 'tester', approvedAt: card.updatedAt } })
     },
   })
   await signIn(page)
@@ -72,8 +88,10 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
   await qa.getByRole('button', { name: '查看 QA 的部署目標 UAT' }).click()
   const target = page.getByRole('dialog', { name: 'UAT 部署資訊' })
   await expect(target.getByText('payments-build-802')).toBeVisible()
-  await expect(target.getByText('內測 / QA')).toBeVisible()
-  await expect(target.getByRole('link', { name: '組版 #11' })).toBeVisible()
+  await expect(target.getByText('內測 / QA').first()).toBeVisible()
+  await expect(target.getByText('部署腳本失敗')).toBeVisible()
+  await expect(target.getByText('12.5%', { exact: true })).toBeVisible()
+  await expect(target.getByText('等待執行')).toBeVisible()
   await page.keyboard.press('Escape')
 
   await qa.getByTitle('拖曳卡片').dragTo(staging)
@@ -93,6 +111,11 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
   await expect(batch.getByRole('link', { name: '管理 release/internal-20261230' })).toHaveAttribute('href', `${base}/releases/release-internal`)
   await page.getByRole('tab', { name: '預設' }).click()
   await expect(batch).toHaveCount(0)
+  await internal.click()
+  await batch.getByRole('link', { name: '管理 release/internal-20261230' }).click()
+  await page.getByRole('button', { name: '核准驗收環境現行候選' }).click()
+  await page.getByRole('dialog', { name: '核准驗收' }).getByRole('button', { name: '核准驗收' }).click()
+  await expect(page.getByText('已記錄組版 #15 的驗收核准。')).toBeVisible()
 })
 
 test('部署線設定保留草稿直到重讀，可新增線、實體目標與組版來源', async ({ page }) => {
