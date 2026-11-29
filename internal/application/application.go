@@ -6,6 +6,7 @@ import (
 	"husky/internal/board"
 	"husky/internal/gitlab"
 	"husky/internal/gitlabsync"
+	"husky/internal/lines"
 	"husky/internal/orchestration"
 	"husky/internal/release"
 	"husky/internal/server"
@@ -19,6 +20,7 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	gitlabsync.RegisterRoutes(srv, db, client)
 	board.Register(srv, db)
 	templates.RegisterRoutes(srv, db)
+	lines.RegisterRoutes(srv, db)
 	release.RegisterRoutes(srv, release.NewStore(db, runs))
 	source, err := orchestration.RunnerTokenRefs(os.Getenv("HUSKY_RUNNER_TOKEN_REFS"))
 	if err != nil {
