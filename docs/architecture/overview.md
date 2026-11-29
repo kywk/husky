@@ -7,6 +7,9 @@
 ```mermaid
 flowchart LR
     UI["React 看板與工單摘要"] --> API["Go API"]
+    UI -->|瀏覽器登入| IdP["OIDC 身分服務"]
+    API -->|換碼與驗章| IdP
+    IdP -. Keycloak 可整合 .-> Enterprise["企業 LDAP 或 OIDC／SAML"]
     LAB["自架 GitLab"] -->|Webhook| API
     API --> Policy["身分與授權"]
     API -->|交易寫入看板與待辦| DB[("PostgreSQL")]
@@ -20,7 +23,7 @@ flowchart LR
     Runner --> Env["DEV / SIT / UAT"]
 ```
 
-API 負責 workspace 與 repo 的查詢範圍，worker 依已保存的工作執行。Git 平台與 CI 的外部操作集中於整合邊界，日後可替換 adapter；一般成員的 repo 可見性由身分與授權介面判定。
+API 負責 workspace 與 repo 的查詢範圍，worker 依已保存的工作執行。Git 平台與 CI 的外部操作集中於整合邊界，日後可替換 adapter；具名登入以 issuer 與 subject 綁定 Husky 使用者，由 Go API 管理可撤銷的瀏覽器工作階段。現行授權政策讓每位獲准成員管理全部 workspace 與 repo，使用者操作保留個人署名。授權介面可替換為限制型政策。[工作階段契約](../api/session.md)
 
 ## 從異動到部署結果
 

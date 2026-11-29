@@ -35,6 +35,6 @@
 
 ## 授權與署名
 
-ID3 以有效工作階段的 `Session.Subject()` 回傳 `provider.Identity` 所需的 `domain.Subject`。ID4 依 `NamedUser` 辨識具名主體，並沿用 `Subject.ID` 寫入操作者欄位。
+ID3 以有效工作階段的 `Session.Subject()` 回傳 `provider.Identity` 所需的 `domain.Subject`。OIDC 模式將登入主體交給全域管理政策，沿用 `Subject.ID` 寫入操作者欄位。
 
 `NamedUserByID(ctx, userID)` 可查詢具名操作者的目前個人資料，包含已停用的使用者。查無個人資料時可直接顯示原署名。Migration 0017 新增使用者、身分綁定與工作階段資料表，保留既有的文字操作者 ID 與封存署名。

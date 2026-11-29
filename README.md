@@ -12,6 +12,10 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 | 串接前後端 | [API 契約與 JSON 範例](docs/api/README.md) |
 | 參與開發 | [專案協作規範](AGENTS.md)、[分工計畫](docs/tracking/tasks.md) |
 
+## 具名登入
+
+Husky 以 OIDC 接受具名登入。Keycloak 可配置本機帳密、LDAP／AD 與企業 SSO；每位獲准成員均可管理全部工作區及看板。使用者登入、操作與維運設定見[操作指南](docs/guides/user-guide.md#具名登入)，身分來源與准入設定見[Keycloak 佈建手冊](lab/keycloak/README.md)。
+
 ## 本機開發
 
 後端需要 Go 1.25 以上、Git 與 PostgreSQL。前端使用 Node.js 22.12 以上及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](lab/README.md) 啟動服務。Husky API 與 worker 使用同一份資料庫，各自啟動時會套用 migration。
