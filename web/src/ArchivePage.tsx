@@ -36,7 +36,13 @@ function ArchiveRecord({ archive, expanded }: { archive: Archive; expanded: bool
         <div><dt>候選 SHA</dt><dd><Sha value={archive.candidateSha} full /></dd></div>
         <div><dt>發版 main SHA</dt><dd><Sha value={archive.mainSha} full /></dd></div>
         <div><dt>產物</dt><dd><code>{archive.artifactId}</code></dd></div>
-        <div><dt>UAT 核准者</dt><dd>{archive.approval.actorId} · <Time value={archive.approval.approvedAt} /></dd></div>
+        {archive.approval.batch ? <>
+          <div><dt>部署線</dt><dd>{archive.approval.batch.lineId}</dd></div>
+          <div><dt>發版階段</dt><dd>{archive.approval.batch.releaseStageId}</dd></div>
+          <div><dt>驗收環境</dt><dd>{archive.approval.batch.verificationEnvironment}</dd></div>
+          <div><dt>設定修訂版</dt><dd>{archive.approval.batch.configRevision}</dd></div>
+        </> : null}
+        <div><dt>{archive.approval.batch ? '驗收核准者' : 'UAT 核准者'}</dt><dd>{archive.approval.actorId} · <Time value={archive.approval.approvedAt} /></dd></div>
         <div><dt>發版操作者</dt><dd>{archive.publishedBy} · <Time value={archive.publishedAt} /></dd></div>
         <div><dt>部署 ID</dt><dd>{archive.deploymentId ?? '—'}</dd></div>
         <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>

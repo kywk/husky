@@ -16,6 +16,7 @@ import (
 
 var (
 	errReleaseExists   = errors.New("release key already exists")
+	errReleaseScope    = errors.New("invalid release scope")
 	errInvalidPosition = errors.New("beforeCardId must identify another card in the destination list")
 )
 
@@ -33,23 +34,75 @@ func lockRevision(ctx context.Context, tx pgx.Tx, board store.Board) (domain.Rev
 	return revision, err
 }
 
-func insertRelease(ctx context.Context, tx pgx.Tx, board store.Board, releaseKey string) error {
+type createReleaseRequest struct {
+	ReleaseKey       string          `json:"releaseKey"`
+	LineID           string          `json:"lineId"`
+	StageID          string          `json:"stageId"`
+	ReleaseStageID   string          `json:"releaseStageId"`
+	ExpectedRevision domain.Revision `json:"expectedRevision"`
+}
+
+func (r createReleaseRequest) configured() bool {
+	return r.LineID != "" || r.StageID != "" || r.ReleaseStageID != "" || r.ExpectedRevision != 0
+}
+
+func insertRelease(ctx context.Context, tx pgx.Tx, board store.Board, request createReleaseRequest) error {
 	if _, err := lockRevision(ctx, tx, board); err != nil {
 		return err
 	}
-	result, err := tx.Exec(ctx, `
+	if request.configured() {
+		if err := validateReleaseScope(ctx, tx, board.ID, request); err != nil {
+			return err
+		}
+	}
+	var listID string
+	err := tx.QueryRow(ctx, `
 		INSERT INTO board_lists (board_id, kind, position, release_key)
 		SELECT $1, 'release', COALESCE(MAX(position) + 1, 0), $2 FROM board_lists WHERE board_id = $1
 		ON CONFLICT (board_id, release_key) DO NOTHING
-	`, board.ID, releaseKey)
+		RETURNING id
+	`, board.ID, request.ReleaseKey).Scan(&listID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errReleaseExists
+	}
 	if err != nil {
 		return err
 	}
-	if result.RowsAffected() == 0 {
-		return errReleaseExists
+	if request.configured() {
+		_, err := tx.Exec(ctx, `UPDATE deployment_line_release_batches
+			SET line_id=$3, stage_id=$4, release_stage_id=$5 WHERE board_id=$1 AND list_id=$2`,
+			board.ID, listID, request.LineID, request.StageID, request.ReleaseStageID)
+		if err != nil {
+			return err
+		}
 	}
 	_, err = tx.Exec(ctx, `UPDATE boards SET revision = revision + 1 WHERE id = $1`, board.ID)
 	return err
+}
+
+func validateReleaseScope(ctx context.Context, tx pgx.Tx, boardID string, request createReleaseRequest) error {
+	var revision domain.Revision
+	var valid bool
+	err := tx.QueryRow(ctx, `
+		SELECT b.lines_revision, EXISTS (
+			SELECT 1 FROM jsonb_array_elements(c.topology->'lines') AS line(data)
+			CROSS JOIN LATERAL jsonb_array_elements(line.data->'stages') WITH ORDINALITY AS source(data, step)
+			CROSS JOIN LATERAL jsonb_array_elements(line.data->'stages') WITH ORDINALITY AS formal(data, step)
+			WHERE line.data->>'id' = $2 AND source.data->>'id' = $3 AND formal.data->>'id' = $4
+			  AND source.data->>'kind' = 'deploy' AND formal.data->>'kind' = 'release' AND source.step < formal.step
+		) FROM boards b JOIN deployment_line_configs c
+		  ON (c.board_id,c.revision) = (b.id,b.lines_config_revision) WHERE b.id=$1
+	`, boardID, request.LineID, request.StageID, request.ReleaseStageID).Scan(&revision, &valid)
+	if err != nil {
+		return err
+	}
+	if request.ExpectedRevision != revision {
+		return revisionConflict{revision}
+	}
+	if !valid || request.LineID == "default" {
+		return errReleaseScope
+	}
+	return nil
 }
 
 func applyMove(ctx context.Context, tx pgx.Tx, board store.Board, scope provider.CardMoveScope, actorID string, request domain.MoveCard) error {

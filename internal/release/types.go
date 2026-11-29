@@ -27,6 +27,7 @@ type Approval struct {
 	ArtifactID    string    `json:"artifactId"`
 	ActorID       string    `json:"actorId"`
 	ApprovedAt    time.Time `json:"approvedAt"`
+	Batch         *BatchBinding `json:"batch,omitempty"`
 }
 
 type PublishStatus string

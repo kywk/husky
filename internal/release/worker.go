@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/orchestration"
 	"husky/internal/provider"
 )
 
@@ -82,12 +83,12 @@ func (w *Worker) advance(ctx context.Context, j job) error {
 		if j.candidate.ProductionEnvironment == "" {
 			return w.state.finishArchive(ctx, j, nil)
 		}
-		if target.productionEnvironment != j.candidate.ProductionEnvironment {
+		if !j.productionTargetPinned() && target.productionEnvironment != j.candidate.ProductionEnvironment {
 			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
 		}
 		return w.prepareProduction(ctx, target.repo, j)
 	case phaseDeploying:
-		if target.productionEnvironment != j.candidate.ProductionEnvironment {
+		if !j.productionTargetPinned() && target.productionEnvironment != j.candidate.ProductionEnvironment {
 			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
 		}
 		return w.deployProduction(ctx, target.repo, j)
@@ -158,14 +159,33 @@ func (w *Worker) prepareProduction(ctx context.Context, repo domain.RepositoryID
 		}
 	}
 	operationID := fmt.Sprintf("publish-%s-%d", j.ID, len(j.deployments)+1)
-	return w.state.registerDeployment(ctx, j, j.deploymentRequest(operationID))
+	err = w.state.registerDeployment(ctx, j, j.deploymentRequest(operationID))
+	if errors.Is(err, orchestration.ErrTargetBusy) {
+		return w.wait(ctx, j, "production_target_busy", "等待正式部署目標釋出。")
+	}
+	return err
 }
 
 func (j job) deploymentRequest(operationID string) provider.DeploymentRequest {
-	return provider.DeploymentRequest{
+	request := provider.DeploymentRequest{
 		OperationID: operationID, RunID: j.RunID, CandidateRef: j.pinRef(),
-		CandidateSHA: j.MainSHA, Environment: domain.EnvPROD, ArtifactID: j.ArtifactID,
+		CandidateSHA: j.MainSHA, Environment: j.productionEvidenceEnvironment(), ArtifactID: j.ArtifactID,
 	}
+	if j.productionTargetPinned() {
+		request.TargetEnvironment = j.candidate.ProductionEnvironment
+	}
+	return request
+}
+
+func (j job) productionTargetPinned() bool {
+	return j.candidate.Approval.Batch != nil && j.candidate.Approval.Batch.ProductionTargetID != ""
+}
+
+func (j job) productionEvidenceEnvironment() domain.Environment {
+	if j.productionTargetPinned() {
+		return domain.Environment(j.candidate.ProductionEnvironment)
+	}
+	return domain.EnvPROD
 }
 
 func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID, j job) error {
@@ -194,7 +214,7 @@ func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID,
 	*last = attempt
 	switch attempt.Status {
 	case domain.DeploymentSucceeded:
-		if !matchesEvidence(attempt.Evidence, domain.EnvPROD, j.MainSHA, j.ArtifactID) ||
+		if !matchesEvidence(attempt.Evidence, j.productionEvidenceEnvironment(), j.MainSHA, j.ArtifactID) ||
 			(attempt.Pipeline != nil && attempt.Pipeline.ID != attempt.Evidence.Pipeline.ID) ||
 			(attempt.DeploymentID != "" && attempt.DeploymentID != attempt.Evidence.DeploymentID) {
 			return w.failDeployment(ctx, j, attempt.OperationID, "production_evidence_mismatch", "正式部署的候選或產物不符，請核對後再重試。")

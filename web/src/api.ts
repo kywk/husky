@@ -1,4 +1,4 @@
-import type {
+import type { ConfiguredReleaseCandidates,
   Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
   Environment, MoveCard, PublishInput, PublishJob, Run, TicketEntry, Workspace,
 } from './contracts'
@@ -84,6 +84,8 @@ export const api = {
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
+  releaseCandidates: (releaseId: string, signal: AbortSignal) =>
+    request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),
 
   createWorkspace: (name: string) => write<Workspace>('/workspaces', 'POST', { name }),
   connectBoard: (workspaceId: string, input: ConnectBoard) =>

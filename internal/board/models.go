@@ -13,28 +13,58 @@ type archiveReference struct {
 }
 
 type ticketEntry struct {
-	BoardID          string                  `json:"boardId"`
-	Repository       domain.Repository       `json:"repository"`
-	BranchRef        string                  `json:"branchRef"`
-	CardID           string                  `json:"cardId,omitempty"`
-	ListKind         domain.ListKind         `json:"listKind,omitempty"`
-	ReleaseKey       string                  `json:"releaseKey,omitempty"`
+	BoardID     string            `json:"boardId"`
+	Repository  domain.Repository `json:"repository"`
+	BranchRef   string            `json:"branchRef"`
+	CardID      string            `json:"cardId,omitempty"`
+	ListKind    domain.ListKind   `json:"listKind,omitempty"`
+	ReleaseKey  string            `json:"releaseKey,omitempty"`
+	Assignments []ticketAssignment `json:"assignments"`
+	Archives    []archiveReference `json:"archives"`
+	ticketRunProgress
+}
+
+type ticketAssignment struct {
+	ID            string                  `json:"id"`
+	LineID        string                  `json:"lineId"`
+	LineName      string                  `json:"lineName"`
+	StageID       string                  `json:"stageId"`
+	StageName     string                  `json:"stageName"`
+	TargetID      string                  `json:"targetId,omitempty"`
+	TargetName    string                  `json:"targetName,omitempty"`
+	ReleaseListID string                  `json:"releaseListId,omitempty"`
+	ReleaseKey    string                  `json:"releaseKey,omitempty"`
+	TargetState   domain.EnvironmentState `json:"targetState,omitempty"`
+	Pending       bool                    `json:"pending,omitempty"`
+	LatestRun     *ticketRunProgress      `json:"latestRun,omitempty"`
+	Current       *ticketCandidateProof   `json:"current,omitempty"`
+	LastConfirmed *ticketCandidateProof   `json:"lastConfirmed,omitempty"`
+}
+
+type ticketCandidateProof struct {
+	RunID       string `json:"runId"`
+	CardSHA     string `json:"cardSha"`
+	domain.DeploymentEvidence
+}
+
+type ticketRunProgress struct {
 	RunID            string                  `json:"runId,omitempty"`
 	RunStatus        domain.RunStatus        `json:"runStatus,omitempty"`
+	CandidateSHA     string                  `json:"candidateSha,omitempty"`
 	StepStatus       domain.MergeStepStatus  `json:"stepStatus,omitempty"`
 	FailedStep       *domain.MergeStep       `json:"failedStep,omitempty"`
 	DeploymentStatus domain.DeploymentStatus `json:"deploymentStatus,omitempty"`
 	Pipeline         *domain.Pipeline        `json:"pipeline,omitempty"`
 	Reason           string                  `json:"reason,omitempty"`
-	Archives         []archiveReference      `json:"archives"`
 }
 
-func (entry *ticketEntry) setRun(run domain.Run) {
+func (entry *ticketRunProgress) setRun(cardID string, run domain.Run) {
 	entry.RunID = run.ID
 	entry.RunStatus = run.Status
+	entry.CandidateSHA = run.CandidateSHA
 	entry.Reason = run.Reason
 	for index, step := range run.Steps {
-		if step.Kind == domain.StepCard && step.CardID == entry.CardID {
+		if step.Kind == domain.StepCard && step.CardID == cardID {
 			entry.StepStatus = step.Status
 		}
 		switch step.Status {

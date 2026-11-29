@@ -31,15 +31,15 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 		if archived {
 			return errArchived
 		}
-		run, err := readCandidateRun(ctx, tx, boardID, list, selection.RunID)
+		run, binding, err := readCandidateRun(ctx, tx, boardID, list, selection.RunID)
 		if err != nil {
 			return err
 		}
-		environments, err := orchestration.NewQueries(tx).Environments(ctx, boardID)
+		environment, err := verificationTarget(ctx, tx, boardID, list)
 		if err != nil {
 			return err
 		}
-		evidence, err := uatEvidence(run, selection.ArtifactID, environments[domain.EnvUAT])
+		evidence, err := currentEvidence(run, selection.ArtifactID, list.verificationEnvironment(), environment)
 		if err != nil {
 			return err
 		}
@@ -53,6 +53,7 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 				WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND actor_id=$5`,
 				boardID, list.ID, run.ID, selection.ArtifactID, actor))
 		}
+		approval.Batch = binding
 		return err
 	})
 	return approval, err
@@ -115,33 +116,44 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	if err != nil {
 		return job{}, err
 	}
-	run, err := readCandidateRun(ctx, tx, boardID, list, request.RunID)
+	run, binding, err := readCandidateRun(ctx, tx, boardID, list, request.RunID)
 	if err != nil {
 		return job{}, err
 	}
-	if run.CandidateSHA != approval.SHA || !matchesEvidence(&evidence, domain.EnvUAT, approval.SHA, approval.ArtifactID) ||
+	if run.CandidateSHA != approval.SHA || !matchesEvidence(&evidence, list.verificationEnvironment(), approval.SHA, approval.ArtifactID) ||
 		successfulEvidence(run, evidence) == nil {
 		return job{}, errCandidateChanged
 	}
-	baseRef, production, err := readPublishTarget(ctx, tx, boardID)
+	baseRef, production, err := readPublishTarget(ctx, tx, boardID, binding)
 	if err != nil {
 		return job{}, err
 	}
+	approval.Batch = binding
 	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}
 	return scanJob(tx.QueryRow(ctx, `INSERT INTO release_publish_jobs (board_id,list_id,approval_id,run_id,artifact_id,requested_by,candidate)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+jobFields, boardID, list.ID, approval.ID, run.ID, request.ArtifactID, actor, frozen))
 }
 
-func readCandidateRun(ctx context.Context, tx pgx.Tx, boardID string, list domain.List, runID string) (domain.Run, error) {
+func readCandidateRun(ctx context.Context, tx pgx.Tx, boardID string, list releaseList, runID string) (domain.Run, *BatchBinding, error) {
 	run, err := orchestration.NewQueries(tx).GetRun(ctx, boardID, runID)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, store.ErrNotFound) {
-		return domain.Run{}, errCandidateChanged
+		return domain.Run{}, nil, errCandidateChanged
 	}
 	if err != nil {
-		return domain.Run{}, err
+		return domain.Run{}, nil, err
 	}
-	if run.ID != runID || !matchesList(boardID, list, run) {
-		return domain.Run{}, errCandidateChanged
+	if run.ID != runID {
+		return domain.Run{}, nil, errCandidateChanged
 	}
-	return run, nil
+	if list.binding != nil {
+		if !matchesConfiguredList(boardID, list, run) {
+			return domain.Run{}, nil, errCandidateChanged
+		}
+		binding, err := configuredRunBinding(ctx, tx, boardID, list, run)
+		return run, binding, err
+	}
+	if !matchesList(boardID, list.List, run) {
+		return domain.Run{}, nil, errCandidateChanged
+	}
+	return run, nil, nil
 }

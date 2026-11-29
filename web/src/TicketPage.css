@@ -1,0 +1,20 @@
+.ticket-results tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  min-inline-size: 7.5rem;
+  max-inline-size: 15rem;
+  overflow-wrap: anywhere;
+  z-index: 1;
+}
+
+.ticket-assignments {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+}
+
+.ticket-assignments > li + li {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.75rem;
+}
