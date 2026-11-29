@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GripVertical, Info, Plus, RefreshCw } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, GitBranch, Info, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -215,21 +215,25 @@ export function BoardPage() {
     setDropTarget(null)
   }
 
-  function beforeEntry(event: DragEvent, selected: CardSelection, column: BoardColumn, index?: number) {
-    if (index === undefined || (column.id === local.id && selected.entry.assignment)) return undefined
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const after = event.clientY > bounds.top + bounds.height / 2
-    const before = column.entries.slice(index + Number(after)).find(({ card }) => card.id !== selected.entry.card.id)
-    return before && entryId(before)
+  function beforeEntry(event: DragEvent<HTMLElement>, selected: CardSelection, column: BoardColumn) {
+    if (column.id === local.id && selected.entry.assignment) return undefined
+    // Use the same insertion boundaries on cards, gaps and column padding.
+    const cards = event.currentTarget.querySelectorAll<HTMLElement>('[data-entry-id]')
+    for (const card of cards) {
+      if (card.dataset.cardId === selected.entry.card.id) continue
+      const bounds = card.getBoundingClientRect()
+      if (event.clientY < bounds.top + bounds.height / 2) return card.dataset.entryId
+    }
+    return undefined
   }
 
-  function dragOver(event: DragEvent, column: BoardColumn, index?: number) {
+  function dragOver(event: DragEvent<HTMLElement>, column: BoardColumn) {
     const selected = drag.current
     if (locked || !selected || (!column.location && column.id !== local.id)) return
     event.preventDefault()
     event.stopPropagation()
     event.dataTransfer.dropEffect = 'move'
-    const beforeId = beforeEntry(event, selected, column, index)
+    const beforeId = beforeEntry(event, selected, column)
     if (isNoOp(selected, column, beforeId)) {
       setDropTarget(null)
       return
@@ -238,12 +242,12 @@ export function BoardPage() {
       ? current : { columnId: column.id, beforeId })
   }
 
-  function drop(event: DragEvent, column: BoardColumn, index?: number) {
+  function drop(event: DragEvent<HTMLElement>, column: BoardColumn) {
     const selected = drag.current
     if (locked || !selected || (!column.location && column.id !== local.id)) return
     event.preventDefault()
     event.stopPropagation()
-    const beforeId = beforeEntry(event, selected, column, index)
+    const beforeId = beforeEntry(event, selected, column)
     endDrag()
     moveCard(selected, column, beforeId)
   }
@@ -357,7 +361,6 @@ export function BoardPage() {
                     onMove={() => openCardAction('move', selected)}
                     onAdd={hasDestinations ? () => openCardAction('add', selected) : undefined}
                     onDragStart={(event) => beginDrag(event, selected)} onDragEnd={endDrag}
-                    onDragOver={(event) => dragOver(event, column, cardIndex)} onDrop={(event) => drop(event, column, cardIndex)}
                   />
                 })}
               </ol> : !releaseStage ? <p className="column-empty">
@@ -386,8 +389,8 @@ function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 
-function BoardCard({ entry: { card }, focused, disabled, dragging, before, status, onMove, onAdd,
-  onDragStart, onDragEnd, onDragOver, onDrop }: {
+function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd,
+  onDragStart, onDragEnd }: {
   entry: BoardEntry
   focused: boolean
   disabled: boolean
@@ -398,15 +401,27 @@ function BoardCard({ entry: { card }, focused, disabled, dragging, before, statu
   onAdd?: () => void
   onDragStart: (event: DragEvent) => void
   onDragEnd: () => void
-  onDragOver: (event: DragEvent) => void
-  onDrop: (event: DragEvent) => void
 }) {
+  const { card } = entry
   const ref = useRef<HTMLLIElement>(null)
+  const pressedControl = useRef(false)
   const name = card.ticketKey ?? card.branchRef
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [focused])
-  return <li ref={ref} className="work-card" onDragOver={onDragOver} onDrop={onDrop}
+  return <li ref={ref} className="work-card" draggable={!disabled}
+    data-entry-id={entryId(entry)} data-card-id={card.id}
+    onPointerDownCapture={event => {
+      pressedControl.current = event.target instanceof Element && Boolean(event.target.closest('button, a'))
+    }}
+    onDragStart={event => {
+      if (pressedControl.current || event.target !== event.currentTarget) {
+        event.preventDefault()
+        return
+      }
+      onDragStart(event)
+    }}
+    onDragEnd={onDragEnd}
     data-focused={focused} data-dragging={dragging} data-before={before}>
     <div className="card-top">
       <span className="card-key"><GitBranch size={15} aria-hidden="true" />{card.ticketKey ?? '待辨識'}</span>
@@ -423,8 +438,6 @@ function BoardCard({ entry: { card }, focused, disabled, dragging, before, statu
     </div>
     <p className="branch">{card.branchRef}</p>
     <div className="card-meta"><Sha value={card.sha} /><Time value={card.updatedAt} />
-      <span className="drag-handle" draggable={!disabled} aria-hidden="true" title="拖曳卡片"
-        onDragStart={onDragStart} onDragEnd={onDragEnd}><GripVertical size={16} /></span>
     </div>
     {!card.branchPresent || status ? <div className="card-status">
       {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}

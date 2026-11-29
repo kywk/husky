@@ -36,7 +36,7 @@ test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重�
   const aCard = a.locator('.work-card')
   const bCard = b.locator('.work-card')
   await expect(aCard).toContainText('PAY-124')
-  await aCard.getByTitle('拖曳卡片').dragTo(bCard, { targetPosition: { x: 12, y: 8 } })
+  await aCard.locator('.branch').dragTo(bCard, { targetPosition: { x: 12, y: 8 } })
   await expect(page.getByText('看板順序已有更新，已載入最新順序。請重新移動卡片或新增指派。')).toBeVisible()
   const expected = { operation: 'move', assignmentId, cardId, destinations: [{ ...destination, beforeAssignmentId }] }
   expect(requests[0]).toEqual({ ...expected, expectedRevision: 13 })
@@ -51,9 +51,11 @@ test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重�
   await expect(b.getByRole('listitem').first()).toContainText('PAY-124')
   expect(requests[1]).toEqual({ ...expected, expectedRevision: 14 })
 
-  await b.getByRole('button', { name: '移動 PAY-124' }).click()
-  await dialog.getByLabel('放置位置').selectOption('')
-  await dialog.getByRole('button', { name: '儲存位置' }).click()
+  const last = b.getByRole('listitem').last()
+  const height = await last.evaluate(node => node.getBoundingClientRect().height)
+  await b.getByRole('listitem').first().locator('.card-meta').dragTo(last, {
+    targetPosition: { x: 12, y: height - 4 },
+  })
   await expect(b.getByRole('listitem').last()).toContainText('PAY-124')
   expect(requests[2]).toEqual({ ...expected, expectedRevision: 15, destinations: [destination] })
 })

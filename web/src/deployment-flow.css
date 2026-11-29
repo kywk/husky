@@ -1,0 +1,36 @@
+.line-settings:has(.flow-switch) { inline-size: 100%; padding: 0; gap: 0; overflow: clip; }
+.line-settings-feedback:not(:empty) { margin: 1rem 1.25rem; }
+.flow-switch, .flow-choices { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.flow-switch { padding: .5rem 1.25rem 0; border-bottom: 1px solid var(--border); }
+.flow-switch button, .flow-choices button { font: inherit; font-weight: 600; font-size: .875rem; background: transparent; color: var(--muted); cursor: pointer; }
+.flow-switch button { display: inline-flex; align-items: center; gap: .45rem; padding: .8rem .6rem; border: 0; border-bottom: 3px solid transparent; }
+.flow-switch button[aria-pressed=true] { color: var(--accent); border-bottom-color: var(--accent); }
+.line-settings .flow-pane { inline-size: 100%; padding: 1rem 1.25rem; }
+.flow-pane .settings-group-heading label { display: flex; align-items: center; gap: .7rem; }
+.flow-pane .settings-group-heading select { inline-size: min(12rem, 50vw); }
+.flow-pane .line-settings-group { padding: 0; border: 0; }
+.flow-sr { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.pipeline-canvas { background: #f8f8fc; border: 1px solid var(--border); border-radius: .55rem; padding: 1rem; }
+.pipeline-caption { display: flex; align-items: center; gap: .45rem; font-size: .82rem; font-weight: 650; color: var(--muted); }
+.pipeline-track { display: flex; align-items: stretch; overflow-x: auto; padding: .85rem .18rem; margin: 0; list-style: none; }
+.pipeline-track li { display: flex; align-items: center; flex: none; }
+.flow-arrow { color: #8b8da4; margin-inline: .35rem; }
+.pipeline-node { display: grid; gap: .25rem; text-align: start; min-width: 8rem; max-width: 16rem; overflow-wrap: anywhere; background: white; border: 1px solid #b9bdcf; border-radius: .5rem; padding: .65rem .8rem; font: inherit; color: var(--ink); cursor: pointer; }
+.pipeline-node span { display: flex; align-items: center; gap: .4rem; font-weight: 700; }
+.pipeline-node small { color: var(--muted); }
+.pipeline-node[aria-pressed=true], .flow-choices button[aria-pressed=true] { color: var(--accent-dark); background: var(--accent-light); border-color: var(--accent); }
+.pipeline-node:hover, .flow-choices button:hover { border-color: var(--accent); }
+.flow-add-stage { border-style: dashed; }
+.flow-line-options { margin-block: .75rem; }
+.flow-line-options summary { cursor: pointer; color: var(--accent-dark); font-size: .875rem; font-weight: 600; padding: .4rem 0; }
+.flow-line-options[open] summary { margin-bottom: .5rem; }
+.flow-choices button { border: 1px solid var(--border); padding: .5rem .75rem; border-radius: .45rem; }
+.flow-pane .stage-settings { background: white; }
+.line-settings:has(.flow-switch) > .form-actions { margin: 0; padding: .8rem 1.25rem; border-top: 1px solid var(--border); }
+@media (max-width: 40rem) {
+  .line-settings .flow-pane { padding: .8rem; }
+  .pipeline-track { flex-direction: column; }
+  .pipeline-track li { flex-direction: column; align-items: stretch; }
+  .pipeline-node { max-width: none; }
+  .flow-arrow { align-self: center; transform: rotate(90deg); }
+}

@@ -493,9 +493,10 @@ svg { flex: none; }
 .card-key svg { color: var(--accent); }
 .card-meta { font-size: .725rem; color: var(--muted); gap: .27rem .46rem; }
 .card-meta code { font-size: .73rem; }
-.drag-handle { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; margin-inline-start: auto; color: #7e8197; }
-.drag-handle[draggable="true"] { cursor: grab; -webkit-user-select: none; user-select: none; }
-.drag-handle[draggable="true"] svg { pointer-events: none; }
+.work-card[draggable="true"] { cursor: grab; -webkit-user-select: none; user-select: none; }
+.work-card[draggable="true"]:active { cursor: grabbing; }
+.work-card[draggable="true"] :is(a, button:not(:disabled)) { cursor: pointer; }
+
 
 @media (forced-colors: active) {
   .line-tabs button[aria-selected="true"], .kanban-column[data-target="true"],

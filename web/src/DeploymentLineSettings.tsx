@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api, isUnavailable } from './api'
@@ -10,6 +10,8 @@ import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { useBoard } from './routes'
 import { LoadError, Loading, Notice } from './ui'
+
+import './deployment-flow.css'
 
 interface DraftRow { key: string; isNew?: true }
 type StageDraft = DeploymentStage & DraftRow
@@ -52,6 +54,10 @@ function duplicate(values: string[]) {
 }
 
 function validate({ lines, targets }: DeploymentLineSettings, batches: ReleaseBatch[]) {
+  const validId = /^[a-z0-9][a-z0-9_-]{0,63}$/
+  for (const item of [...targets, ...lines, ...lines.flatMap(line => line.stages)]) {
+    if (!validId.test(item.id)) return `請為「${item.name || '新增項目'}」填寫有效識別碼（小寫英數、底線或連字號）。`
+  }
   const lineId = duplicate(lines.map(({ id }) => id))
   if (lineId) return `部署線識別碼重複：${lineId}。`
   const targetId = duplicate(targets.map(({ id }) => id))
@@ -114,6 +120,10 @@ export function DeploymentLineSettingsPage() {
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   const [draft, setDraft] = useState<Draft>()
+  const [section, setSection] = useState<'flow' | 'targets'>('flow')
+  const [lineKey, setLineKey] = useState('')
+  const [stageKey, setStageKey] = useState('')
+  const [targetKey, setTargetKey] = useState('')
   const sequence = useRef(0)
   const errorSummary = useRef<HTMLDivElement>(null)
   const [validationError, setValidationError] = useState('')
@@ -143,6 +153,9 @@ export function DeploymentLineSettingsPage() {
     return <LoadError error={config.error} retry={() => void config.refetch()} />
   }
   const current = draft ?? snapshot(data)
+  const activeLine = current.lines.find(line => line.key === lineKey) ?? current.lines[0]
+  const activeStage = activeLine?.stages.find(stage => stage.key === stageKey) ?? activeLine?.stages[0]
+  const activeTarget = current.targets.find(target => target.key === targetKey) ?? current.targets[0]
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const busy = save.isPending || reloading
@@ -214,13 +227,17 @@ export function DeploymentLineSettingsPage() {
       requestAnimationFrame(() => errorSummary.current?.focus())
       return
     }
-    save.mutate(input)
+    save.mutate(input, { onSuccess: () => {
+      setLineKey(`line-${activeLine?.id}`)
+      setStageKey(`stage-${activeStage?.id}`)
+      setTargetKey(`target-${activeTarget?.id}`)
+    } })
   }
 
   return <section className="page-stack" aria-labelledby="line-settings-title">
     <div className="section-heading">
       <div><h2 id="line-settings-title">部署線設定</h2>
-        <p>設定階段的晉級順序、部署目標與組版來源。</p></div>
+        <p>選取流程中的階段，調整晉級順序、部署目標與組版來源。</p></div>
       <p className="muted">設定版本 {data.configRevision}</p>
     </div>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
@@ -234,17 +251,111 @@ export function DeploymentLineSettingsPage() {
           ? '仍有活動指派或發版批次使用這個階段。請先處理後再調整設定。' : save.error.message}</Notice> : null}
         {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
       </div>
-      <section className="form" aria-labelledby="targets-heading">
+      <div className="flow-switch" role="group" aria-label="設定項目">
+        <button type="button" aria-pressed={section === 'flow'} onClick={() => setSection('flow')}><GitBranch size={16} />部署流程</button>
+        <button type="button" aria-pressed={section === 'targets'} onClick={() => setSection('targets')}><Layers size={16} />部署目標</button>
+      </div>
+      {section === 'flow' ? (
+      <section className="form flow-pane" aria-labelledby="lines-heading">
+        <div className="settings-group-heading">
+          <label><span id="lines-heading">部署線</span><select aria-labelledby="lines-heading" value={activeLine?.key ?? ''} onChange={e => { setLineKey(e.target.value); setStageKey('') }}>
+            {current.lines.map(l => <option key={l.key} value={l.key}>{l.name || '新部署線'}</option>)}
+          </select></label>
+          <button className="button" type="button" disabled={locked} onClick={() => {
+            const next = { ...newRow(), id: '', name: '', stages: [newStage()] }
+            setLineKey(next.key)
+            setStageKey(next.stages[0].key)
+            edit((value) => ({ ...value, lines: [...value.lines, next] }))
+          }}><Plus size={16} aria-hidden="true" />新增部署線</button>
+        </div>
+        {current.lines.map((line, index) => {
+          if (line.key !== activeLine?.key) return null
+          const usesLine = line.stages.some((stage) => usage.has(`${line.id}/${stage.id}`))
+          const hasBatch = line.stages.some((stage) => batchStages.has(`${line.id}/${stage.id}`))
+          const changeLine = (patch: Partial<LineDraft>) => updateLine(line.key, (row) => ({ ...row, ...patch }))
+          const name = line.name || line.id || '新部署線'
+          return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
+            <legend className="flow-sr">{name}</legend>
+            <div className="pipeline-canvas">
+              <div className="settings-group-heading">
+              <div className="pipeline-caption"><GitBranch size={16} aria-hidden="true" />晉級順序</div>
+              <button className="button flow-add-stage" type="button" onClick={() => {
+                const stage = newStage()
+                setStageKey(stage.key)
+                updateLine(line.key, row => ({ ...row, stages: [...row.stages, stage] }))
+              }}><Plus size={15} aria-hidden="true" />新增階段</button>
+              </div>
+              <ol className="pipeline-track" aria-label="階段晉級順序">
+                {line.stages.map((stage, i) => {
+                  const target = current.targets.find(t => t.id && t.id === stage.targetId)
+                  const Icon = stage.kind === 'release' ? Flag : stage.kind === 'tracking' ? ListChecks : Box
+                  return <li key={stage.key}>
+                    {i > 0 && <ArrowRight className="flow-arrow" size={19} aria-hidden="true" />}
+                    <button type="button" className="pipeline-node" aria-pressed={stage.key === activeStage?.key}
+                      aria-label={`編輯階段 ${stage.name || '新階段'}`} onClick={() => setStageKey(stage.key)}>
+                      <span><Icon size={16} aria-hidden="true" />{stage.name || '新階段'}</span>
+                      <small>{target ? `部署至 ${target.name || target.id}` : stageKinds[stage.kind]}</small>
+                    </button>
+                  </li>
+                })}
+              </ol>
+
+            </div>
+            <details className="flow-line-options" key={line.key} open={line.isNew || undefined}>
+              <summary>部署線名稱與排序</summary>
+            <div className="field-grid">
+              <Identifier label="部署線識別碼" row={line} onChange={(id) => changeLine({ id })} />
+              <label>部署線名稱<input required name="line-name" value={line.name}
+                onChange={(event) => changeLine({ name: event.target.value })} /></label>
+            </div>
+            <div className="settings-row-actions">
+              {usesLine ? <span className="muted">有活動指派</span> : null}
+              {hasBatch ? <span className="muted">有發版批次</span> : null}
+              <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
+                edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
+              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || hasBatch || current.lines.length === 1}
+                onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
+            </div>
+            </details>
+            <div className="stage-settings-list">
+              {line.stages.map((stage, stageIndex) => stage.key === activeStage?.key && <div key={stage.key}>
+                <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}
+                  hasBatch={batchStages.has(`${line.id}/${stage.id}`)}
+                  fixedKind={!stage.isNew && line.id === 'default' ? defaultKinds.get(stage.id) : undefined}
+                  targets={targetIds} index={stageIndex} length={line.stages.length}
+                  onChange={(change) => updateLine(line.key, (row) => ({
+                    ...row, stages: row.stages.map((item) => item.key === stage.key ? { ...item, ...change } : item),
+                  }))}
+                  onMove={(offset) => updateLine(line.key, (row) => ({ ...row, stages: reorder(row.stages, stageIndex, offset) }))}
+                  onRemove={() => updateLine(line.key, (row) => ({
+                    ...row, stages: row.stages.filter(({ key }) => key !== stage.key),
+                  }))} />
+              </div>)}
+            </div>
+            {activeStage?.targetId && <button type="button" className="button" onClick={() => {
+              setTargetKey(current.targets.find(t => t.id === activeStage.targetId)?.key ?? '')
+              setSection('targets')
+            }}><Layers size={15} aria-hidden="true" />編輯此部署目標</button>}
+          </fieldset>
+        })}
+      </section>
+      ) : (
+      <section className="form flow-pane" aria-labelledby="targets-heading">
         <div className="settings-group-heading">
           <div><h3 id="targets-heading">實體部署目標</h3>
             <p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p>
           </div>
           <button className="button" type="button" disabled={locked} onClick={() => {
             const next = { ...newRow(), id: '', name: '', environment: '' }
+            setTargetKey(next.key)
             edit((value) => ({ ...value, targets: [...value.targets, next] }))
           }}><Plus size={16} aria-hidden="true" />新增目標</button>
         </div>
-        {current.targets.map((target) => {
+        <div className="flow-choices" role="group" aria-label="選擇部署目標">
+          {current.targets.map(t => <button type="button" key={t.key} aria-pressed={activeTarget?.key === t.key}
+            onClick={() => setTargetKey(t.key)}>{t.name || t.id || '新部署目標'}</button>)}
+        </div>
+        {current.targets.filter(t => t.key === activeTarget?.key).map((target) => {
           const inUse = Boolean(target.id) && current.lines.some((line) => line.stages.some((stage) =>
             stage.targetId === target.id || stage.upstreamTargetId === target.id))
           return <fieldset disabled={locked} key={target.key}>
@@ -274,56 +385,7 @@ export function DeploymentLineSettingsPage() {
           </fieldset>
         })}
       </section>
-      <section className="form" aria-labelledby="lines-heading">
-        <div className="settings-group-heading">
-          <div><h3 id="lines-heading">部署線與階段</h3><p className="muted">組版來源選擇要繼承的目標成功版本。</p></div>
-          <button className="button" type="button" disabled={locked} onClick={() => {
-            const next = { ...newRow(), id: '', name: '', stages: [newStage()] }
-            edit((value) => ({ ...value, lines: [...value.lines, next] }))
-          }}><Plus size={16} aria-hidden="true" />新增部署線</button>
-        </div>
-        {current.lines.map((line, index) => {
-          const usesLine = line.stages.some((stage) => usage.has(`${line.id}/${stage.id}`))
-          const hasBatch = line.stages.some((stage) => batchStages.has(`${line.id}/${stage.id}`))
-          const changeLine = (patch: Partial<LineDraft>) => updateLine(line.key, (row) => ({ ...row, ...patch }))
-          const name = line.name || line.id || '新部署線'
-          return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
-            <legend>{name}</legend>
-            <div className="field-grid">
-              <Identifier label="部署線識別碼" row={line} onChange={(id) => changeLine({ id })} />
-              <label>部署線名稱<input required name="line-name" value={line.name}
-                onChange={(event) => changeLine({ name: event.target.value })} /></label>
-            </div>
-            <div className="settings-row-actions">
-              {usesLine ? <span className="muted">有活動指派</span> : null}
-              {hasBatch ? <span className="muted">有發版批次</span> : null}
-              <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
-                edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
-              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || hasBatch || current.lines.length === 1}
-                onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
-            </div>
-            <ol className="stage-settings-list" role="list">
-              {line.stages.map((stage, stageIndex) => <li key={stage.key}>
-                <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}
-                  hasBatch={batchStages.has(`${line.id}/${stage.id}`)}
-                  fixedKind={!stage.isNew && line.id === 'default' ? defaultKinds.get(stage.id) : undefined}
-                  targets={targetIds} index={stageIndex} length={line.stages.length}
-                  onChange={(change) => updateLine(line.key, (row) => ({
-                    ...row, stages: row.stages.map((item) => item.key === stage.key ? { ...item, ...change } : item),
-                  }))}
-                  onMove={(offset) => updateLine(line.key, (row) => ({ ...row, stages: reorder(row.stages, stageIndex, offset) }))}
-                  onRemove={() => updateLine(line.key, (row) => ({
-                    ...row, stages: row.stages.filter(({ key }) => key !== stage.key),
-                  }))} />
-              </li>)}
-            </ol>
-            <button className="button" type="button" onClick={() => {
-              const stage = newStage()
-              updateLine(line.key, (row) => ({ ...row, stages: [...row.stages, stage] }))
-            }}><Plus size={16} aria-hidden="true" />新增階段</button>
-          </fieldset>
-        })}
-      </section>
+      )}
       <div className="form-actions">
         {outdated ? <button className="button" type="button" disabled={busy}
           onClick={() => void reload()}>{reloading ? '載入中…' : '載入最新設定並捨棄草稿'}</button>
@@ -364,7 +426,7 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
     {targets.map((target) => <option key={target.key} value={target.id}>{target.name || target.id}</option>)}
   </>
   return <fieldset className="stage-settings">
-    <legend>{index + 1}. {name}</legend>
+    <legend>{name} 階段設定</legend>
     <div className="field-grid three">
       <Identifier label="階段識別碼" row={stage} onChange={(id) => onChange({ id })} />
       <label>階段名稱<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
@@ -377,16 +439,20 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
         <option value="">{stage.kind === 'deploy' ? '請選擇目標' : '無部署目標'}</option>
         {choices(stage.targetId)}
       </select></label> : null}
-      {stage.kind === 'deploy' ? <label>組版來源<select name="stage-upstream" value={stage.upstreamTargetId ?? ''}
+      {stage.kind === 'deploy' ? <label><span id="stage-upstream-label">組版來源</span><select aria-labelledby="stage-upstream-label" aria-describedby="stage-upstream-help" name="stage-upstream" value={stage.upstreamTargetId ?? ''}
         onChange={(event) => onChange({ upstreamTargetId: event.target.value })}>
         <option value="">基底分支</option>
         {choices(stage.upstreamTargetId)}
-      </select></label> : null}
+      </select><small id="stage-upstream-help" className="muted">組版時納入所選目標最近成功的版本。</small></label> : null}
     </div>
     <div className="settings-row-actions">
       {count ? <span className="muted">{count} 筆活動指派</span> : null}
       {hasBatch ? <span className="muted">有發版批次</span> : null}
-      <OrderButtons name={name} index={index} length={length} onMove={onMove} />
+      <span className="muted">順序 {index + 1} / {length}</span>
+      <button className="button flow-order" type="button" disabled={index === 0} onClick={() => onMove(-1)}>
+        <ArrowLeft size={15} aria-hidden="true" />提前</button>
+      <button className="button flow-order" type="button" disabled={index === length - 1} onClick={() => onMove(1)}>
+        延後<ArrowRight size={15} aria-hidden="true" /></button>
       <RemoveButton label={`移除階段 ${name}`} disabled={count > 0 || hasBatch || length === 1} onClick={onRemove} />
     </div>
   </fieldset>
