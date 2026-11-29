@@ -14,10 +14,11 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("resource not found")
-	ErrInvalid        = errors.New("invalid input")
-	ErrRepoRegistered = errors.New("repository already registered")
-	uuidPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+	ErrNotFound          = errors.New("resource not found")
+	ErrInvalid           = errors.New("invalid input")
+	ErrRepoRegistered    = errors.New("repository already registered")
+	ErrReleasePublishing = errors.New("release publishing")
+	uuidPattern          = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 )
 
 //go:embed migrations/*.sql

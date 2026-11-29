@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"husky/internal/domain"
@@ -20,28 +21,36 @@ type Git interface {
 	CompareAndSwapRef(context.Context, domain.RepositoryID, provider.RefUpdate) error
 }
 
+type RefLookup interface {
+	LookupRef(context.Context, domain.RepositoryID, string) (string, bool, error)
+}
+
 type target struct {
 	repo                  domain.RepositoryID
-	baseRef               string
 	productionEnvironment string
 }
 
-type workflowStore interface {
-	claim(context.Context) (*job, error)
-	target(context.Context, string) (target, error)
-	prepareMain(context.Context, job) error
-	markMainApplied(context.Context, job) error
-	revalidate(context.Context, job, *problem) error
-	registerDeployment(context.Context, job, provider.DeploymentRequest) error
-	saveProgress(context.Context, job, string) error
-	finishArchive(context.Context, job, *domain.DeploymentEvidence) error
-}
-
 type Worker struct {
-	state workflowStore
-	refs  provider.Repository
+	state *Store
+	refs  RefLookup
 	git   Git
 	ci    provider.CI
+}
+
+func (w *Worker) Run(ctx context.Context) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := w.RunOnce(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("advance release work", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+	return nil
 }
 
 func (w *Worker) RunOnce(ctx context.Context) error {
@@ -155,7 +164,7 @@ func (w *Worker) prepareProduction(ctx context.Context, repo domain.RepositoryID
 func (j job) deploymentRequest(operationID string) provider.DeploymentRequest {
 	return provider.DeploymentRequest{
 		OperationID: operationID, RunID: j.RunID, CandidateRef: j.pinRef(),
-		CandidateSHA: j.MainSHA, Environment: production, ArtifactID: j.ArtifactID,
+		CandidateSHA: j.MainSHA, Environment: domain.EnvPROD, ArtifactID: j.ArtifactID,
 	}
 }
 
@@ -185,11 +194,12 @@ func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID,
 	*last = attempt
 	switch attempt.Status {
 	case domain.DeploymentSucceeded:
-		if !matchesEvidence(attempt.Evidence, production, j.MainSHA, j.ArtifactID) ||
+		if !matchesEvidence(attempt.Evidence, domain.EnvPROD, j.MainSHA, j.ArtifactID) ||
 			(attempt.Pipeline != nil && attempt.Pipeline.ID != attempt.Evidence.Pipeline.ID) ||
 			(attempt.DeploymentID != "" && attempt.DeploymentID != attempt.Evidence.DeploymentID) {
 			return w.failDeployment(ctx, j, attempt.OperationID, "production_evidence_mismatch", "正式部署的候選或產物不符，請核對後再重試。")
 		}
+		last.Pipeline, last.DeploymentID = &attempt.Evidence.Pipeline, attempt.Evidence.DeploymentID
 		j.phase, j.Code, j.Reason = phaseArchiving, "", ""
 		now := time.Now()
 		j.nextAttempt = &now

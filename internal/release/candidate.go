@@ -34,13 +34,19 @@ func regEvidence(run domain.Run, artifactID string, env domain.EnvironmentStatus
 		!matchesEvidence(&current.DeploymentEvidence, domain.EnvREG, run.CandidateSHA, artifactID) {
 		return domain.DeploymentEvidence{}, errREGNotCurrent
 	}
-	for _, attempt := range run.Deployments {
-		if attempt.Status == domain.DeploymentSucceeded && attempt.Evidence != nil &&
-			sameEvidence(*attempt.Evidence, current.DeploymentEvidence) {
-			return *attempt.Evidence, nil
-		}
+	if proof := successfulEvidence(run, current.DeploymentEvidence); proof != nil {
+		return *proof, nil
 	}
 	return domain.DeploymentEvidence{}, errREGNotCurrent
+}
+
+func successfulEvidence(run domain.Run, evidence domain.DeploymentEvidence) *domain.DeploymentEvidence {
+	for _, attempt := range run.Deployments {
+		if attempt.Status == domain.DeploymentSucceeded && attempt.Evidence != nil && sameEvidence(*attempt.Evidence, evidence) {
+			return attempt.Evidence
+		}
+	}
+	return nil
 }
 
 func matchesEvidence(evidence *domain.DeploymentEvidence, env domain.Environment, sha, artifactID string) bool {

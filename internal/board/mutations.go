@@ -95,6 +95,15 @@ func applyMove(ctx context.Context, tx pgx.Tx, board store.Board, scope provider
 	if sameList && fromPosition == toPosition {
 		return nil
 	}
+	var publishing bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
+		WHERE board_id=$1 AND list_id IN ($2,$3) AND phase IN ('applying_main','main_applied','deploying','archiving'))`,
+		scope.BoardID, scope.FromListID, scope.ToListID).Scan(&publishing); err != nil {
+		return err
+	}
+	if publishing {
+		return store.ErrReleasePublishing
+	}
 	changedAt := time.Now().UTC()
 	if !sameList {
 		if err := writeCardOrder(ctx, tx, scope, scope.FromListID, source, changedAt); err != nil {

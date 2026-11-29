@@ -5,9 +5,10 @@ import "time"
 type Environment string
 
 const (
-	EnvDEV Environment = "DEV"
-	EnvQAS Environment = "QAS"
-	EnvREG Environment = "REG"
+	EnvDEV  Environment = "DEV"
+	EnvQAS  Environment = "QAS"
+	EnvREG  Environment = "REG"
+	EnvPROD Environment = "PROD"
 )
 
 type Pipeline struct {

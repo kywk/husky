@@ -53,7 +53,7 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
-	request, err := readJSON[struct {
+	request, err := ReadJSON[struct {
 		Name string `json:"name"`
 	}](w, r)
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
-	request, err := readJSON[struct {
+	request, err := ReadJSON[struct {
 		Name     string              `json:"name"`
 		GitLab   store.GitLabBinding `json:"gitlab"`
 		Settings store.SettingsPatch `json:"settings"`
@@ -105,7 +105,7 @@ func (s *Server) getBoardSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
-	patch, err := readJSON[store.SettingsPatch](w, r)
+	patch, err := ReadJSON[store.SettingsPatch](w, r)
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -139,7 +139,7 @@ func writeSettings(w http.ResponseWriter, binding store.Binding) {
 	})
 }
 
-func readJSON[T any](w http.ResponseWriter, r *http.Request) (T, error) {
+func ReadJSON[T any](w http.ResponseWriter, r *http.Request) (T, error) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	dec.DisallowUnknownFields()
 	var data *T

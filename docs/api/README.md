@@ -2,6 +2,8 @@
 
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
 
+[UAT、正式發版與封存 API](releases.md)
+
 | 請求 | HTTP | JSON 範例 |
 | --- | --- | --- |
 | `GET /api/v1/boards/payments` | 200 | [REG 部署中](board-reg-deploying.json) · [REG 狀態待確認](board-reg-unknown.json) |

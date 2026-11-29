@@ -1,0 +1,147 @@
+package release
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+
+	"husky/internal/domain"
+	"husky/internal/orchestration"
+	"husky/internal/store"
+)
+
+const approvalFields = `id, board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, approved_at, reg_deployment`
+
+func scanApproval(row pgx.Row) (Approval, domain.DeploymentEvidence, error) {
+	var approval Approval
+	var evidence domain.DeploymentEvidence
+	err := row.Scan(&approval.ID, &approval.BoardID, &approval.ReleaseListID, &approval.ReleaseKey, &approval.RunID,
+		&approval.SHA, &approval.ArtifactID, &approval.ActorID, &approval.ApprovedAt, &evidence)
+	return approval, evidence, err
+}
+
+func (s *Store) approve(ctx context.Context, boardID, listID, actor string, selection Selection) (Approval, error) {
+	var approval Approval
+	err := s.withBoard(ctx, boardID, func(tx pgx.Tx) error {
+		list, archived, err := readList(ctx, tx, boardID, listID)
+		if err != nil {
+			return err
+		}
+		if archived {
+			return errArchived
+		}
+		run, err := readCandidateRun(ctx, tx, boardID, list, selection.RunID)
+		if err != nil {
+			return err
+		}
+		environments, err := orchestration.NewQueries(tx).Environments(ctx, boardID)
+		if err != nil {
+			return err
+		}
+		evidence, err := regEvidence(run, selection.ArtifactID, environments[domain.EnvREG])
+		if err != nil {
+			return err
+		}
+		approval, _, err = scanApproval(tx.QueryRow(ctx, `INSERT INTO release_approvals (
+			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,reg_deployment
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO NOTHING
+		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence))
+		if errors.Is(err, pgx.ErrNoRows) {
+			approval, _, err = scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
+				WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND actor_id=$5`,
+				boardID, list.ID, run.ID, selection.ArtifactID, actor))
+		}
+		return err
+	})
+	return approval, err
+}
+
+func (s *Store) publish(ctx context.Context, boardID, listID, actor string, request PublishRequest) (Publish, error) {
+	var published job
+	err := s.withBoard(ctx, boardID, func(tx pgx.Tx) error {
+		existing, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobFields+` FROM release_publish_jobs
+			WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4`, boardID, listID, request.RunID, request.ArtifactID))
+		if err == nil {
+			published, err = resumePublish(ctx, tx, existing, request.ApprovalID)
+			return err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		published, err = newPublish(ctx, tx, boardID, listID, actor, request)
+		return err
+	})
+	return published.view(), err
+}
+
+func resumePublish(ctx context.Context, tx pgx.Tx, existing job, approvalID string) (job, error) {
+	if approvalID != "" && approvalID != existing.ApprovalID {
+		return job{}, errApprovalRequired
+	}
+	if existing.view().Status != Retryable {
+		return existing, nil
+	}
+	err := tx.QueryRow(ctx, `UPDATE release_publish_jobs SET next_attempt_at=clock_timestamp(),code='',reason=''
+		WHERE id=$1 RETURNING next_attempt_at`, existing.ID).Scan(&existing.nextAttempt)
+	existing.Code, existing.Reason = "", ""
+	return existing, err
+}
+
+func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, request PublishRequest) (job, error) {
+	list, archived, err := readList(ctx, tx, boardID, listID)
+	if err != nil {
+		return job{}, err
+	}
+	if archived {
+		return job{}, errArchived
+	}
+	var open bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
+		WHERE board_id=$1 AND phase NOT IN ('complete','revalidation_required'))`, boardID).Scan(&open)
+	if err != nil {
+		return job{}, err
+	}
+	if open {
+		return job{}, errPublishing
+	}
+	approval, evidence, err := scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
+		WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND (NULLIF($5,'') IS NULL OR id=NULLIF($5,'')::uuid)
+		ORDER BY approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return job{}, errApprovalRequired
+	}
+	if err != nil {
+		return job{}, err
+	}
+	run, err := readCandidateRun(ctx, tx, boardID, list, request.RunID)
+	if err != nil {
+		return job{}, err
+	}
+	if run.CandidateSHA != approval.SHA || !matchesEvidence(&evidence, domain.EnvREG, approval.SHA, approval.ArtifactID) ||
+		successfulEvidence(run, evidence) == nil {
+		return job{}, errCandidateChanged
+	}
+	baseRef, production, err := readPublishTarget(ctx, tx, boardID)
+	if err != nil {
+		return job{}, err
+	}
+	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, REGDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}
+	return scanJob(tx.QueryRow(ctx, `INSERT INTO release_publish_jobs (board_id,list_id,approval_id,run_id,artifact_id,requested_by,candidate)
+		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+jobFields, boardID, list.ID, approval.ID, run.ID, request.ArtifactID, actor, frozen))
+}
+
+func readCandidateRun(ctx context.Context, tx pgx.Tx, boardID string, list domain.List, runID string) (domain.Run, error) {
+	run, err := orchestration.NewQueries(tx).GetRun(ctx, boardID, runID)
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, store.ErrNotFound) {
+		return domain.Run{}, errCandidateChanged
+	}
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if run.ID != runID || !matchesList(boardID, list, run) {
+		return domain.Run{}, errCandidateChanged
+	}
+	return run, nil
+}
