@@ -25,14 +25,17 @@ CREATE UNIQUE INDEX orchestration_runs_active_legacy ON orchestration_runs (boar
 CREATE UNIQUE INDEX orchestration_runs_fanout ON orchestration_runs (board_id, candidate_run_id, target_environment)
  WHERE candidate_run_id IS NOT NULL;
 CREATE INDEX orchestration_runs_line_history ON orchestration_runs (board_id, line_id, stage_id, created_at DESC);
+CREATE INDEX orchestration_runs_target_history ON orchestration_runs (board_id, target_environment, created_at DESC);
 CREATE INDEX orchestration_runs_target_queue ON orchestration_runs (queued_at, board_id, target_environment)
  WHERE status = 'queued';
 
 ALTER TABLE orchestration_deployments ADD COLUMN attempt_order bigint GENERATED ALWAYS AS IDENTITY;
+CREATE INDEX orchestration_dispatches_physical_target ON orchestration_dispatches (board_id, target_environment);
 
 ALTER TABLE deployment_line_rebuild_intents
     ADD COLUMN scheduler_generation bigint NOT NULL DEFAULT 0,
-    ADD COLUMN scheduler_next_at timestamptz NOT NULL DEFAULT '-infinity';
+    ADD COLUMN scheduler_next_at timestamptz NOT NULL DEFAULT '-infinity',
+    ADD COLUMN scheduler_reason text NOT NULL DEFAULT '';
 
 CREATE VIEW orchestration_line_target_names AS
     SELECT c.board_id, c.revision AS config_revision, target->>'id' AS target_id,
@@ -140,12 +143,13 @@ CREATE VIEW orchestration_physical_queue AS
         SELECT q.board_id, t.target_environment, 'legacy'::text AS kind, q.list_id::text AS work_id,
                q.ready_at, q.first_changed_at, q.scheduler_next_at, q.list_id,
                'default'::text AS line_id, lower(q.environment) AS stage_id,
+               COALESCE(NULLIF(t.upstream_wait, ''), q.scheduler_reason) AS reason,
                q.queue_position = 1 AND t.active_run_id IS NULL AND t.state IN ('empty','confirmed')
                    AND t.observation_at IS NULL AND t.upstream_wait = '' AS eligible
           FROM orchestration_queue q JOIN orchestration_targets t USING (board_id, environment)
         UNION ALL
         SELECT i.board_id, i.target_environment, 'line', i.line_id || ':' || i.stage_id || ':' || COALESCE(i.release_list_id::text, ''),
-               i.ready_at, i.first_changed_at, i.scheduler_next_at, i.release_list_id, i.line_id, i.stage_id,
+               i.ready_at, i.first_changed_at, i.scheduler_next_at, i.release_list_id, i.line_id, i.stage_id, i.scheduler_reason,
            NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
                             WHERE p.board_id = i.board_id AND p.target_environment = i.upstream_environment)
            AND NOT EXISTS (SELECT 1 FROM orchestration_line_intents upstream
@@ -159,7 +163,7 @@ CREATE VIEW orchestration_physical_queue AS
           FROM orchestration_line_intents i
         UNION ALL
         SELECT r.board_id, r.target_environment, 'run', r.id::text, r.queued_at, r.queued_at,
-               '-infinity'::timestamptz, r.list_id, r.line_id, r.stage_id, true
+               '-infinity'::timestamptz, r.list_id, r.line_id, r.stage_id, r.reason, true
           FROM orchestration_runs r WHERE r.status = 'queued'
     )
     SELECT work.*, row_number() OVER (PARTITION BY board_id, target_environment
@@ -171,6 +175,9 @@ CREATE OR REPLACE VIEW orchestration_versions AS
            d.evidence || jsonb_build_object('runId', r.id, 'listId', r.list_id, 'releaseKey', r.release_key,
                'candidateId', COALESCE(r.candidate_run_id, r.id),
                'lineId', COALESCE(r.line_id, 'default'),
-               'stageId', CASE WHEN request.publication THEN 'release' ELSE COALESCE(r.stage_id, lower(r.environment)) END) AS version
+               'stageId', CASE WHEN request.publication THEN COALESCE(batch.release_stage_id, 'release')
+                               ELSE COALESCE(r.stage_id, lower(r.environment)) END) AS version
       FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
-      JOIN orchestration_runs r ON r.id = request.run_id WHERE d.status = 'succeeded';
+      JOIN orchestration_runs r ON r.id = request.run_id
+      LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (r.board_id, r.list_id)
+     WHERE d.status = 'succeeded';
