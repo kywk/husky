@@ -45,7 +45,7 @@ func lockBoard(ctx context.Context, tx pgx.Tx, boardID string) error {
 var errLeaseLost = errors.New("orchestration lease lost")
 
 func noWork(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errLeaseLost) {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errLeaseLost) || errors.Is(err, ErrTargetBusy) {
 		return nil
 	}
 	return err

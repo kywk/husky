@@ -243,8 +243,8 @@ func (s *Store) saveProgress(ctx context.Context, j job, operationToClose string
 		if err := s.ledger.CloseDispatch(ctx, tx, j.BoardID, operationToClose); err != nil {
 			return err
 		}
-		if j.phase == phaseArchiving {
-			if err := s.ledger.RecordPublicationEvidence(ctx, tx, j.BoardID, j.deployments[len(j.deployments)-1]); err != nil {
+		if last := j.deployments[len(j.deployments)-1]; last.Status == domain.DeploymentSucceeded && last.Evidence != nil {
+			if err := s.ledger.RecordPublicationEvidence(ctx, tx, j.BoardID, last); err != nil {
 				return err
 			}
 		}

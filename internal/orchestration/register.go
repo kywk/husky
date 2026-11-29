@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,26 +20,21 @@ func RegisterJobs(runtime *server.Worker, worker *Worker, poll time.Duration) er
 		poll = time.Second
 	}
 	for _, job := range []struct {
-		name string
-		step func(context.Context) error
+		name        string
+		step        func(context.Context) error
+		parallelism int
 	}{
-		{"orchestration-schedule", worker.Schedule},
-		{"orchestration-runs", worker.Step},
-		{"orchestration-observe", worker.Observe},
+		{"orchestration-schedule", worker.Schedule, 2},
+		{"deployment-line-schedule", worker.ScheduleLine, 4},
+		{"orchestration-runs", worker.Step, 4},
+		{"orchestration-observe", worker.Observe, 1},
 	} {
 		if err := runtime.RegisterJob(job.name, func(ctx context.Context) error {
-			ticker := time.NewTicker(poll)
-			defer ticker.Stop()
-			for ctx.Err() == nil {
-				if err := job.step(ctx); err != nil && ctx.Err() == nil {
-					slog.Error("orchestration job failed", "job", job.name, "error", err)
-				}
-				select {
-				case <-ctx.Done():
-					return nil
-				case <-ticker.C:
-				}
+			var group sync.WaitGroup
+			for range job.parallelism {
+				group.Go(func() { pollJob(ctx, job.name, job.step, poll) })
 			}
+			group.Wait()
 			return nil
 		}); err != nil {
 			return err
@@ -47,8 +43,24 @@ func RegisterJobs(runtime *server.Worker, worker *Worker, poll time.Duration) er
 	return nil
 }
 
+func pollJob(ctx context.Context, name string, step func(context.Context) error, poll time.Duration) {
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		if err := step(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("orchestration job failed", "job", name, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // RegisterRoutes mounts deployment commands. T04 owns authorized run and board reads.
 func RegisterRoutes(srv *server.Server, operations *Store, tokens RunnerTokenSource) {
+	registerLineRoutes(srv, operations)
 	srv.Handle("POST /api/v1/runs/{runID}/retry", func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		runID := r.PathValue("runID")
@@ -96,6 +108,24 @@ func authorizeOperation(ctx context.Context, srv *server.Server, boardID string)
 }
 
 func writeCommandError(w http.ResponseWriter, err error) {
+	var conflict lineRevisionConflict
+	if errors.As(err, &conflict) {
+		server.WriteJSON(w, http.StatusConflict, struct {
+			Code string `json:"code"`
+			CurrentRevision domain.Revision `json:"currentRevision"`
+		}{"revision_conflict", conflict.current})
+		return
+	}
+	for code, conflictErr := range map[string]error{
+		"candidate_unconfirmed": errCandidateUnconfirmed,
+		"target_requires_release": errReleaseTarget,
+		"run_not_retryable": errRunNotRetryable,
+	} {
+		if errors.Is(err, conflictErr) {
+			server.WriteJSON(w, http.StatusConflict, struct { Code string `json:"code"` }{code})
+			return
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = store.ErrNotFound
 	}

@@ -66,6 +66,9 @@ func (w *Worker) step(ctx context.Context, run runLease) error {
 		if run.candidate == "" {
 			return w.build(ctx, run)
 		}
+		if run.lineID != "" {
+			return w.prepareLineDeployment(ctx, run)
+		}
 		return w.prepareDeployment(ctx, run)
 	case domain.RunDeploying, domain.RunAwaitingReconciliation:
 		return w.deploy(ctx, run)

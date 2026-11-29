@@ -161,7 +161,7 @@ func (w *Worker) prepareProduction(ctx context.Context, repo domain.RepositoryID
 	operationID := fmt.Sprintf("publish-%s-%d", j.ID, len(j.deployments)+1)
 	err = w.state.registerDeployment(ctx, j, j.deploymentRequest(operationID))
 	if errors.Is(err, orchestration.ErrTargetBusy) {
-		return w.wait(ctx, j, "production_target_busy", "等待正式部署目標釋出。")
+		return w.wait(ctx, j, "production_target_busy", "等待正式部署目標上的工作完成。")
 	}
 	return err
 }

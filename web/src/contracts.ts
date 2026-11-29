@@ -157,6 +157,13 @@ export interface DeploymentAttempt {
 }
 
 export interface Run {
+  lineId?: string
+  stageId?: string
+  targetId?: string
+  targetEnvironment?: string
+  configurationRevision?: number
+  candidateId?: string
+  artifactId?: string
   id: string
   boardId: string
   listId: string
