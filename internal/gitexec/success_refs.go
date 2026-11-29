@@ -15,7 +15,8 @@ func (repo Repository) checkSuccessUpdate(ctx context.Context, update provider.R
 		return fmt.Errorf("Git success ref update is not allowed for %q", update.Ref)
 	}
 	target, targetRef := strings.CutPrefix(name, "husky/targets/")
-	if !targetRef || target == "" || strings.Contains(target, "/") {
+	isTargetRef := targetRef && target != "" && !strings.Contains(target, "/")
+	if !isFixedRef(update.Ref) && !isTargetRef {
 		base := strings.TrimPrefix(repo.BaseRef, branchref.Heads)
 		if err := branchref.ValidateSuccessBranch(name, base, repo.TicketBranchPattern); err != nil {
 			return err

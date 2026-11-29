@@ -54,20 +54,25 @@ func ValidateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string
 // validateCurrentSuccessBranches protects against changes made through the
 // repo settings endpoint, which does not replace the deployment topology.
 func validateCurrentSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, settings Settings) error {
-	var targets []TargetSuccessBranch
-	if err := tx.QueryRow(ctx, `SELECT c.topology->'targets' FROM boards b
-		JOIN deployment_line_configs c ON (c.board_id, c.revision) = (b.id, b.lines_config_revision)
-		WHERE b.id = $1`, boardID).Scan(&targets); err != nil {
+	targets, err := currentSuccessBranches(ctx, tx, boardID)
+	if err != nil {
 		return err
 	}
 	return validateBoardSuccessBranches(ctx, tx, boardID, targets, settings)
+}
+
+func currentSuccessBranches(ctx context.Context, q rowQueryer, boardID string) ([]TargetSuccessBranch, error) {
+	var targets []TargetSuccessBranch
+	err := q.QueryRow(ctx, `SELECT c.topology->'targets' FROM boards b
+		JOIN deployment_line_configs c ON (c.board_id, c.revision) = (b.id, b.lines_config_revision)
+		WHERE b.id = $1`, boardID).Scan(&targets)
+	return targets, err
 }
 
 func validateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, targets []TargetSuccessBranch, settings Settings) error {
 	if err := ValidateSuccessBranches(targets, settings.BaseBranch, settings.TicketBranchPattern); err != nil {
 		return err
 	}
-	branches := make(map[string]string, len(targets))
 	refs := make([]string, 0, len(targets))
 	for _, target := range targets {
 		if target.SuccessBranch == "" {
@@ -76,11 +81,9 @@ func validateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string
 		if settings.ProductionEnvironment != "" && target.Environment == settings.ProductionEnvironment {
 			return fmt.Errorf("%w: target %q successBranch requires a deployment outside the formal release workflow", ErrInvalid, target.ID)
 		}
-		ref := branchref.Heads + target.SuccessBranch
-		branches[ref] = target.ID
-		refs = append(refs, ref)
+		refs = append(refs, branchref.Heads+target.SuccessBranch)
 	}
-	if err := validatePinnedSuccessBranches(ctx, tx, boardID, branches, settings); err != nil {
+	if err := validatePinnedSuccessBranches(ctx, tx, boardID, targets, settings); err != nil {
 		return err
 	}
 	if len(refs) == 0 {
@@ -96,8 +99,8 @@ func validateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string
 	return nil
 }
 
-func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, branches map[string]string, settings Settings) error {
-	rows, err := tx.Query(ctx, `SELECT r.success_ref, r.base_ref, COALESCE(t.target_id, '')
+func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, branches []TargetSuccessBranch, settings Settings) error {
+	rows, err := tx.Query(ctx, `SELECT r.success_ref, r.base_ref, COALESCE(t.target_id, ''), r.target_environment
 		FROM orchestration_runs r LEFT JOIN LATERAL
 		    orchestration_success_target(r.board_id, r.config_revision, r.target_id, r.environment) t ON true
 		WHERE r.board_id = $1 AND r.status IN ('queued', 'merging', 'deploying', 'awaiting_reconciliation', 'ref_sync_pending')`, boardID)
@@ -106,8 +109,8 @@ func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID strin
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var pinned, base, owner string
-		if err := rows.Scan(&pinned, &base, &owner); err != nil {
+		var pinned, base, owner, environment string
+		if err := rows.Scan(&pinned, &base, &owner, &environment); err != nil {
 			return err
 		}
 		if !strings.HasPrefix(pinned, branchref.Heads+"husky/") {
@@ -116,16 +119,53 @@ func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID strin
 				return fmt.Errorf("%w: in-flight run: %v", ErrInvalid, err)
 			}
 		}
-		for ref, id := range branches {
-			if branchref.Overlap(ref, base) {
-				return fmt.Errorf("%w: target %q successBranch overlaps the base of an in-flight run", ErrInvalid, id)
+		for _, target := range branches {
+			if target.SuccessBranch == "" {
+				continue
 			}
-			if branchref.Overlap(ref, pinned) && (ref != pinned || id != owner) {
-				return fmt.Errorf("%w: target %q successBranch overlaps an in-flight run's branch %q", ErrInvalid, id, strings.TrimPrefix(pinned, branchref.Heads))
+			if branchref.Overlap(branchref.Heads+target.SuccessBranch, base) {
+				return fmt.Errorf("%w: target %q successBranch overlaps the base of an in-flight run", ErrInvalid, target.ID)
+			}
+			if target.conflictsWith(pinned, owner, environment) {
+				return fmt.Errorf("%w: target %q successBranch overlaps an in-flight run's branch %q", ErrInvalid, target.ID, strings.TrimPrefix(pinned, branchref.Heads))
 			}
 		}
 	}
 	return rows.Err()
+}
+
+func (t TargetSuccessBranch) conflictsWith(ref, id, environment string) bool {
+	if t.SuccessBranch == "" {
+		return false
+	}
+	configured := branchref.Heads + t.SuccessBranch
+	return branchref.Overlap(configured, ref) && (configured != ref || t.ID != id || t.Environment != environment)
+}
+
+func checkCurrentSuccessBranchOwner(ctx context.Context, q rowQueryer, boardID, ref, id, environment string) error {
+	targets, err := currentSuccessBranches(ctx, q, boardID)
+	if err != nil {
+		return err
+	}
+	for _, target := range targets {
+		if target.conflictsWith(ref, id, environment) {
+			return fmt.Errorf("%w: pinned success ref overlaps target %q branch %q", ErrInvalid, target.ID, target.SuccessBranch)
+		}
+	}
+	return nil
+}
+
+// ValidateSuccessBranchRetry rechecks a failed configured run before it can
+// reserve a target again. A settings change may have reused the ref meanwhile.
+func ValidateSuccessBranchRetry(ctx context.Context, tx pgx.Tx, boardID, ref, id, environment string) error {
+	if strings.HasPrefix(ref, branchref.Heads+"husky/") {
+		return nil
+	}
+	branch := TargetSuccessBranch{ID: id, Environment: environment, SuccessBranch: strings.TrimPrefix(ref, branchref.Heads)}
+	if err := ValidateBoardSuccessBranches(ctx, tx, boardID, []TargetSuccessBranch{branch}); err != nil {
+		return err
+	}
+	return checkCurrentSuccessBranchOwner(ctx, tx, boardID, ref, id, environment)
 }
 
 type rowQueryer interface {
@@ -169,8 +209,10 @@ func conflictingTicketRef(ctx context.Context, q rowQueryer, boardID string, ref
 // AuthorizeSuccessRef grants a Git write only for the exact ref, already
 // deployed SHA and CAS expectation recorded for this repo and run.
 func (s *Store) AuthorizeSuccessRef(ctx context.Context, boardID string, update provider.RefUpdate) error {
-	var base string
-	err := s.pool.QueryRow(ctx, `SELECT r.base_ref FROM orchestration_runs r
+	var base, targetID, environment string
+	err := s.pool.QueryRow(ctx, `SELECT r.base_ref, COALESCE(t.target_id, ''), r.target_environment
+		FROM orchestration_runs r LEFT JOIN LATERAL
+		    orchestration_success_target(r.board_id, r.config_revision, r.target_id, r.environment) t ON true
 		WHERE r.board_id = $1 AND r.id = $2 AND r.success_ref = $3 AND r.candidate_sha = $4
 		  AND r.fixed_ref_expected_sha = $5 AND r.status = 'ref_sync_pending'
 		  AND EXISTS (SELECT 1 FROM orchestration_dispatches request
@@ -178,12 +220,18 @@ func (s *Store) AuthorizeSuccessRef(ctx context.Context, boardID string, update 
 		      WHERE request.board_id = r.board_id AND request.run_id = r.id AND NOT request.publication
 		        AND request.candidate_sha = r.candidate_sha AND d.status = 'succeeded'
 		        AND d.evidence->>'sha' = r.candidate_sha)`,
-		boardID, update.SuccessRunID, update.Ref, update.NewSHA, update.ExpectedSHA).Scan(&base)
+		boardID, update.SuccessRunID, update.Ref, update.NewSHA, update.ExpectedSHA).Scan(&base, &targetID, &environment)
 	if err != nil {
 		return fmt.Errorf("verify recorded deployment and success ref: %w", notFound(err))
 	}
 	if branchref.Overlap(update.Ref, base) {
 		return errors.New("success ref overlaps the run's base ref")
+	}
+	if strings.HasPrefix(update.Ref, branchref.Heads+"husky/") {
+		return nil
+	}
+	if err := checkCurrentSuccessBranchOwner(ctx, s.pool, boardID, update.Ref, targetID, environment); err != nil {
+		return err
 	}
 	ref, err := conflictingTicketRef(ctx, s.pool, boardID, []string{update.Ref})
 	if err != nil {
