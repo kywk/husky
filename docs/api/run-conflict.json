@@ -1,0 +1,60 @@
+{
+  "id": "2",
+  "boardId": "payments",
+  "listId": "release-b",
+  "releaseKey": "20261212",
+  "environment": "REG",
+  "createdAt": "2026-11-29T13:45:00+08:00",
+  "snapshot": {
+    "listRevision": 4,
+    "baseSha": "dddddddddddddddddddddddddddddddddddddddd",
+    "cards": [
+      {
+        "cardId": "card-pay-123",
+        "branchRef": "refs/heads/ticket/PAY-123-api",
+        "ticketKey": "PAY-123",
+        "sha": "1111111111111111111111111111111111111111",
+        "branchPresent": true
+      },
+      {
+        "cardId": "card-pay-456",
+        "branchRef": "refs/heads/ticket/PAY-456-api",
+        "ticketKey": "PAY-456",
+        "sha": "2222222222222222222222222222222222222222",
+        "branchPresent": true
+      },
+      {
+        "cardId": "card-pay-789",
+        "branchRef": "refs/heads/ticket/PAY-789-api",
+        "ticketKey": "PAY-789",
+        "sha": "3333333333333333333333333333333333333333",
+        "branchPresent": true
+      }
+    ]
+  },
+  "previewRef": "refs/heads/preview/release/20261212/2",
+  "status": "blocked",
+  "steps": [
+    {
+      "kind": "card",
+      "cardId": "card-pay-123",
+      "inputSha": "1111111111111111111111111111111111111111",
+      "status": "merged",
+      "resultSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+      "kind": "card",
+      "cardId": "card-pay-456",
+      "inputSha": "2222222222222222222222222222222222222222",
+      "status": "conflict",
+      "conflictFiles": ["internal/payments/service.go"]
+    },
+    {
+      "kind": "card",
+      "cardId": "card-pay-789",
+      "inputSha": "3333333333333333333333333333333333333333",
+      "status": "pending"
+    }
+  ],
+  "deployments": []
+}
