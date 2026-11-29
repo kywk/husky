@@ -1,0 +1,14 @@
+services:
+  runner:
+    extends:
+      file: compose.yaml
+      service: runner
+    depends_on: !reset {}
+
+networks:
+  lab:
+    external: true
+    name: ${LAB_NETWORK:?}
+
+volumes:
+  runner-config:
