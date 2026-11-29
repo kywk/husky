@@ -14,3 +14,6 @@
 
 - Herdr 父終端 `t121`，工作者使用 `gpt-6.2-sol`、reasoning effort `max`。
 - 開發測試以本機隔離的 GitLab、Runner 與 PostgreSQL 為目標。業務測試專案與容器均限 Husky 使用。
+- Wave 1 契約 `5698da3` 已於 `0821846` 整合。五份 JSON 範例已由 T01 核對；整合後確認 Go 套件可列舉且差異格式通過檢查。
+- 隔離環境：GitLab CE 19.6.1、GitLab Runner 19.6.1、PostgreSQL 16；GitLab 回環入口為 19881。Runner #1 已完成 [實驗環境 pipeline #1](http://127.0.0.1:19881/root/husky-t11-smoke/-/pipelines/1)，job #1 對應 commit `8afb5dfef2ef1d7f3b634f8c62d202486cea0215`，測試部署目標回傳的產物與 CI 證據一致。此步驗證實驗環境，產品端到端結果另記。
+- T02 `b64ad53` 與 T07 `1c227fc` 已合入。T02 在 PostgreSQL 16 驗證資料持久化、workspace 隔離與服務啟停，T07 以 Git repo 驗證依序合併、衝突與 ref 更新。整合後 API、worker 與 Git resolver 編譯通過。本機的 GOROOT 指向舊 Go；本次採 Homebrew Go 並取消該環境覆寫。

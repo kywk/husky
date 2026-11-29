@@ -1,0 +1,196 @@
+// Package gitlab implements the Husky provider contracts using the GitLab v4 API.
+package gitlab
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"husky/internal/domain"
+)
+
+const (
+	pageSize       = 100
+	maxResponse    = 8 << 20
+	requestTimeout = 15 * time.Second
+)
+
+type Connection struct {
+	BaseURL      string
+	AccessToken  string
+	Environments map[domain.Environment]string
+}
+
+type ResolveRepository func(context.Context, domain.RepositoryID) (Connection, error)
+
+type Client struct {
+	http       *http.Client
+	repository ResolveRepository
+	webhook    ResolveWebhook
+}
+
+func New(client *http.Client, repository ResolveRepository, webhook ResolveWebhook) *Client {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	transport := *client
+	if transport.Timeout == 0 {
+		transport.Timeout = requestTimeout
+	}
+	// The service token belongs to the configured GitLab instance.
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{http: &transport, repository: repository, webhook: webhook}
+}
+
+type project struct {
+	http       *http.Client
+	api        string
+	id         string
+	connection Connection
+}
+
+func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project, error) {
+	if repo.Provider != "gitlab" || repo.Instance == "" || !positiveID(repo.ProjectID) {
+		return project{}, errors.New("invalid GitLab repository identity")
+	}
+	if c.repository == nil {
+		return project{}, errors.New("GitLab repository resolver is unavailable")
+	}
+	connection, err := c.repository(ctx, repo)
+	if err != nil {
+		return project{}, fmt.Errorf("resolve GitLab repository: %w", err)
+	}
+	base, err := url.Parse(connection.BaseURL)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		return project{}, errors.New("invalid GitLab base URL")
+	}
+	if strings.TrimSpace(connection.AccessToken) == "" {
+		return project{}, errors.New("GitLab service token is unavailable")
+	}
+	return project{c.http, strings.TrimRight(base.String(), "/") + "/api/v4/projects/" + repo.ProjectID, repo.ProjectID, connection}, nil
+}
+
+type apiError struct {
+	status  int
+	message string
+}
+
+func (e *apiError) Error() string {
+	return fmt.Sprintf("GitLab API returned HTTP %d", e.status)
+}
+
+func (p project) request(ctx context.Context, method, path string, query url.Values, input, output any) (http.Header, error) {
+	endpoint := p.api + path
+	if len(query) != 0 {
+		endpoint += "?" + query.Encode()
+	}
+	var body io.Reader
+	if input != nil {
+		encoded, err := json.Marshal(input)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(encoded)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, fmt.Errorf("prepare GitLab request: %w", err)
+	}
+	request.Header.Set("PRIVATE-TOKEN", p.connection.AccessToken)
+	request.Header.Set("Accept", "application/json")
+	if input != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	response, err := p.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		var failure struct{ Message string }
+		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&failure)
+		return nil, &apiError{status: response.StatusCode, message: failure.Message}
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponse+1))
+	if err != nil {
+		return nil, fmt.Errorf("read GitLab response: %w", err)
+	}
+	if len(data) > maxResponse {
+		return nil, errors.New("GitLab response exceeded size limit")
+	}
+	if err := json.Unmarshal(data, output); err != nil {
+		return nil, fmt.Errorf("decode GitLab response: %w", err)
+	}
+	return response.Header, nil
+}
+
+func positiveID(value string) bool {
+	id, err := strconv.ParseInt(value, 10, 64)
+	return err == nil && id > 0 && value == strconv.FormatInt(id, 10)
+}
+
+func getPage[T any](ctx context.Context, p project, path string, query url.Values, number int) ([]T, int, error) {
+	query.Set("per_page", strconv.Itoa(pageSize))
+	query.Set("page", strconv.Itoa(number))
+	var items []T
+	headers, err := p.request(ctx, http.MethodGet, path, query, nil, &items)
+	if err != nil {
+		return nil, 0, err
+	}
+	if items == nil {
+		return nil, 0, errors.New("GitLab page did not contain an array")
+	}
+	next, err := nextPage(headers, number, len(items))
+	return items, next, err
+}
+
+func nextPage(headers http.Header, current, count int) (int, error) {
+	next := headers.Get("X-Next-Page")
+	for _, field := range headers.Values("Link") {
+		for _, link := range strings.Split(field, ",") {
+			if !strings.Contains(link, `rel="next"`) {
+				continue
+			}
+			start, end := strings.IndexByte(link, '<'), strings.IndexByte(link, '>')
+			if start < 0 || end <= start+1 {
+				return 0, errors.New("invalid GitLab pagination link")
+			}
+			url, err := url.Parse(link[start+1 : end])
+			if err != nil || url.Query().Get("page") == "" {
+				return 0, errors.New("invalid GitLab pagination link")
+			}
+			page := url.Query().Get("page")
+			if next != "" && next != page {
+				return 0, errors.New("conflicting GitLab pagination headers")
+			}
+			next = page
+		}
+	}
+	if next != "" {
+		number, err := strconv.Atoi(next)
+		if err != nil || number <= current || number-current != 1 {
+			return 0, errors.New("non-sequential GitLab page")
+		}
+		return number, nil
+	}
+	if total := headers.Get("X-Total-Pages"); total != "" {
+		number, err := strconv.Atoi(total)
+		if err != nil || number > current {
+			return 0, errors.New("GitLab page is missing its continuation")
+		}
+		return 0, nil
+	}
+	if len(headers.Values("X-Next-Page")) == 0 && len(headers.Values("Link")) == 0 && count >= pageSize {
+		return 0, errors.New("full GitLab page without pagination headers")
+	}
+	return 0, nil
+}
