@@ -128,6 +128,7 @@ svg { flex: none; }
 .workspace-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: .7rem;
   min-block-size: 3.5rem;
@@ -137,6 +138,9 @@ svg { flex: none; }
   color: var(--muted);
   font-size: .85rem;
 }
+.session-account { display: grid; gap: .35rem; min-inline-size: 0; }
+.session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.session-name { overflow-wrap: anywhere; }
 .content {
   max-inline-size: 106rem;
   margin-inline: auto;

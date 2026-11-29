@@ -22,26 +22,45 @@ export function isUnavailable(error: unknown) {
 }
 
 const segment = encodeURIComponent
-const prefix = import.meta.env.BASE_URL + 'api/v1'
 let bearerToken = ''
+let browserSession: { csrfToken: string; expire: () => void } | undefined
 
 export function setBearerToken(token: string) {
   bearerToken = token
 }
 
-async function fetchApi(path: string, options: RequestInit = {}): Promise<Response> {
+export function activateBrowserSession(csrfToken: string, expire: () => void) {
+  const session = { csrfToken, expire }
+  browserSession = session
+  return () => {
+    if (browserSession === session) browserSession = undefined
+  }
+}
+
+async function fetchFromHusky(path: string, options: RequestInit = {}): Promise<Response> {
+  const session = browserSession
+  const method = options.method ?? 'GET'
   const headers = new Headers({ Accept: 'application/json' })
-  if (bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`)
+  if (session && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers.set('X-CSRF-Token', session.csrfToken)
+  }
+  if (!session && bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`)
   if (options.body) headers.set('Content-Type', 'application/json')
 
   let response: Response
   try {
-    response = await fetch(prefix + path, { cache: 'no-store', ...options, headers })
+    response = await fetch(import.meta.env.BASE_URL + path, {
+      ...options, cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', headers,
+    })
   } catch (error) {
     if (options.signal?.aborted) throw error
     throw new Error('無法連線至 Husky API。請稍後重試。')
   }
   if (!response.ok) {
+    if (response.status === 401 && session && browserSession === session) {
+      browserSession = undefined
+      session.expire()
+    }
     const body = await response.json().catch(() => null)
     const error = body?.error ?? body
     const code = typeof error?.code === 'string' ? error.code : undefined
@@ -54,12 +73,54 @@ async function fetchApi(path: string, options: RequestInit = {}): Promise<Respon
   return response
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetchApi(path, options)
+function fetchApi(path: string, options?: RequestInit) {
+  return fetchFromHusky('api/v1' + path, options)
+}
+
+async function readJSON<T>(response: Response): Promise<T> {
   if (!(response.headers.get('content-type') ?? '').includes('json')) {
     throw new Error('Husky API 回應格式錯誤。請確認 API 服務可用。')
   }
   return response.json()
+}
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  return readJSON<T>(await fetchApi(path, options))
+}
+
+export interface NamedSession {
+  user: { id: string; displayName: string; email?: string }
+  expiresAt: string
+  csrfToken: string
+}
+
+export type SessionStatus = { mode: 'development' } | { mode: 'oidc'; session?: NamedSession }
+
+export async function loadBrowserSession(signal: AbortSignal): Promise<SessionStatus> {
+  try {
+    const session = await request<NamedSession>('/session', { signal })
+    if (!session?.user?.id || typeof session.user.displayName !== 'string' ||
+      typeof session.csrfToken !== 'string' || !session.csrfToken ||
+      !Number.isFinite(Date.parse(session.expiresAt))) {
+      throw new Error('登入工作階段回應格式錯誤。')
+    }
+    return { mode: 'oidc', session }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 401 && error.code === 'unauthenticated') return { mode: 'oidc' }
+      if (error.status === 404 && error.code === 'oidc_not_enabled') return { mode: 'development' }
+    }
+    throw error
+  }
+}
+
+export async function logoutBrowserSession() {
+  const response = await fetchFromHusky('auth/logout', { method: 'POST' })
+  if (response.status === 204) return
+  const { redirectTo } = await readJSON<{ redirectTo: string }>(response)
+  const url = new URL(redirectTo)
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('登出網址無效。')
+  return url.href
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
