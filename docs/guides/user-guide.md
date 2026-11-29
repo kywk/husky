@@ -109,6 +109,25 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 
 使用獨立於基底、工單及其他部署目標的分支名稱，也要避開 `preview`、`husky` 和 `refs` 命名空間。正式發版目標沿用核准與基底快轉流程。
 
+## 撤銷具名工作階段與停用帳號
+
+在維運終端載入目標部署的 `HUSKY_DATABASE_URL`。資料庫須已套用 migration 0017，連線帳號須能讀寫使用者與工作階段。從 `GET /api/v1/session` 的 `user.id` 或既有操作紀錄取得目標使用者 UUID。下例請替換成實際 UUID。
+
+在專案根目錄執行 `revoke` 可撤銷該使用者的所有工作階段。使用者可以重新登入。
+
+```sh
+husky_user_id='201c15a4-e7b8-4040-8e83-de1c31e7ad08'
+go run ./cmd/husky-session revoke "$husky_user_id"
+```
+
+需要停用該使用者時，執行 `disable`。它會撤銷所有工作階段，並拒絕該身分再次登入。
+
+```sh
+go run ./cmd/husky-session disable "$husky_user_id"
+```
+
+維運主機若已安裝 `husky-session`，可直接執行同樣的子命令與參數。成功時會輸出操作、使用者 UUID 與 `ok`，失敗時會輸出錯誤並以非零狀態結束。被撤銷的工作階段下一次呼叫受保護的 API 時會收到 HTTP 401。
+
 ## 常見狀態與處理
 
 | 畫面狀態 | 建議操作 |
