@@ -1,0 +1,219 @@
+package gitlab
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"husky/internal/domain"
+	"husky/internal/provider"
+)
+
+var repo = domain.RepositoryID{Provider: "gitlab", Instance: "self-managed", ProjectID: "17"}
+
+const sha = "1234567890abcdef1234567890abcdef12345678"
+
+type responder func(*http.Request) (int, http.Header, string)
+
+func (respond responder) RoundTrip(r *http.Request) (*http.Response, error) {
+	status, header, body := respond(r)
+	return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+func testClient(t *testing.T, handle responder) *Client {
+	t.Helper()
+	return New(&http.Client{Transport: responder(func(request *http.Request) (int, http.Header, string) {
+		if request.URL.Host != "gitlab.example" || request.Header.Get("PRIVATE-TOKEN") != "test-token" {
+			t.Fatalf("invalid GitLab target or authorization: %s", request.URL)
+		}
+		return handle(request)
+	})}, func(context.Context, domain.RepositoryID) (Connection, error) {
+		return Connection{BaseURL: "https://gitlab.example/gitlab", AccessToken: "test-token", Environments: map[domain.Environment]string{domain.EnvREG: "stage/reg"}}, nil
+	}, func(_ context.Context, connection, project string) (WebhookBinding, error) {
+		if connection != "test-connection" || project != repo.ProjectID {
+			return WebhookBinding{}, ErrWebhookUnauthorized
+		}
+		return WebhookBinding{Repository: repo, Secret: "test-secret"}, nil
+	})
+}
+
+func TestRepositoryPaginationAndVerifiedAbsence(t *testing.T) {
+	c := testClient(t, func(r *http.Request) (int, http.Header, string) {
+		switch r.URL.EscapedPath() {
+		case "/gitlab/api/v4/projects/17":
+			return 200, nil, `{"id":17,"path_with_namespace":"group/renamed"}`
+		case "/gitlab/api/v4/projects/17/repository/branches":
+			if r.URL.Query().Get("page") == "1" {
+				return 200, http.Header{"Link": {`<https://gitlab.example/gitlab/api/v4/projects/17/repository/branches?page=2>; rel="next"`}},
+					fmt.Sprintf(`[{"name":"ticket/PAY-42","commit":{"id":%q}}]`, sha)
+			}
+			return 503, nil, `{"message":"Unavailable"}`
+		case "/gitlab/api/v4/projects/17/repository/branches/ticket%2Fmissing":
+			return 404, nil, `{"message":"404 Branch Not Found"}`
+		case "/gitlab/api/v4/projects/17/repository/branches/ticket%2Fpermission":
+			return 404, nil, `{"message":"404 Project Not Found"}`
+		}
+		t.Fatalf("unexpected request %s", r.URL)
+		return 500, nil, ""
+	})
+	ctx := context.Background()
+	metadata, err := c.GetRepository(ctx, repo)
+	if err != nil || metadata.RepositoryID != repo || metadata.Path != "group/renamed" {
+		t.Fatalf("metadata: %+v, error: %v", metadata, err)
+	}
+	page, err := c.ListBranches(ctx, repo, "")
+	if err != nil || page.NextCursor != "2" || len(page.Branches) != 1 || page.Branches[0] != (provider.Branch{Ref: "refs/heads/ticket/PAY-42", SHA: sha}) {
+		t.Fatalf("page: %+v, error: %v", page, err)
+	}
+	if _, err := c.ListBranches(ctx, repo, page.NextCursor); err == nil {
+		t.Fatal("partial response was mistaken for a complete branch list")
+	}
+	if _, found, err := c.LookupRef(ctx, repo, "refs/heads/ticket/missing"); found || err != nil {
+		t.Fatalf("verified missing ref: found=%v, error=%v", found, err)
+	}
+	if _, found, err := c.LookupRef(ctx, repo, "refs/heads/ticket/permission"); found || err == nil {
+		t.Fatalf("permission error was treated as missing: found=%v, error=%v", found, err)
+	}
+}
+
+func TestWebhookVerification(t *testing.T) {
+	c := testClient(t, nil)
+	headers := make(http.Header)
+	headers.Set("X-Gitlab-Event", "Push Hook")
+	headers.Set("X-Gitlab-Token", "test-secret")
+	headers.Set("Webhook-Id", "delivery")
+	body := []byte(`{"object_kind":"push","project_id":17,"ref":"refs/heads/ticket/PAY-42","after":"0000000000000000000000000000000000000000"}`)
+	ctx := context.Background()
+	event, err := c.VerifyAndParse(ctx, "test-connection", headers, body)
+	if err != nil || event != (provider.Event{ID: "delivery", Repository: repo, Ref: "refs/heads/ticket/PAY-42", Kind: provider.EventBranchPush}) {
+		t.Fatalf("event: %+v, error: %v", event, err)
+	}
+	cases := []struct {
+		name, body, token string
+		err               error
+	}{
+		{"bad token", string(body), "wrong", ErrWebhookUnauthorized},
+		{"wrong project", strings.Replace(string(body), "17", "18", 1), "test-secret", ErrWebhookUnauthorized},
+		{"project conflict", `{"object_kind":"push","project_id":17,"project":{"id":18}}`, "test-secret", ErrWebhookInvalid},
+		{"managed ref", strings.Replace(string(body), "ticket/PAY-42", "husky/dev", 1), "test-secret", ErrWebhookIgnored},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			headers.Set("X-Gitlab-Token", tt.token)
+			if _, err := c.VerifyAndParse(ctx, "test-connection", headers, []byte(tt.body)); !errors.Is(err, tt.err) {
+				t.Fatalf("got %v, want %v", err, tt.err)
+			}
+		})
+	}
+	headers.Set("X-Gitlab-Event", "Pipeline Hook")
+	event, err = c.VerifyAndParse(ctx, "test-connection", headers, []byte(`{"object_kind":"pipeline","project":{"id":17},"object_attributes":{"id":553}}`))
+	if err != nil || event.Kind != provider.EventCI || event.PipelineID != "553" {
+		t.Fatalf("pipeline event: %+v, error: %v", event, err)
+	}
+}
+
+type guard struct{ request provider.DeploymentRequest }
+
+func (g *guard) ClaimDispatch(_ context.Context, _ domain.RepositoryID, request provider.DeploymentRequest) (bool, error) {
+	if g.request == request {
+		return false, nil
+	}
+	if g.request.OperationID != "" {
+		return false, errors.New("unexpected operation")
+	}
+	g.request = request
+	return true, nil
+}
+
+func (g *guard) ClaimedRequest(_ context.Context, _ domain.RepositoryID, id string) (provider.DeploymentRequest, bool, error) {
+	return g.request, g.request.OperationID == id, nil
+}
+
+func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
+	posts := 0
+	request := provider.DeploymentRequest{OperationID: "op-1", RunID: "run-1", CandidateRef: "refs/heads/preview/dev/1", CandidateSHA: sha, Environment: domain.EnvREG}
+	c := testClient(t, func(r *http.Request) (int, http.Header, string) {
+		switch strings.TrimPrefix(r.URL.EscapedPath(), "/gitlab/api/v4/projects/17") {
+		case "/pipelines":
+			if r.URL.Query().Get("name") != "husky:op-1" || r.URL.Query().Get("source") != "api" {
+				t.Fatalf("pipeline lookup was not limited to the operation")
+			}
+			return 200, nil, `[]`
+		case "/repository/branches/preview%2Fdev%2F1":
+			return 200, nil, fmt.Sprintf(`{"name":"preview/dev/1","commit":{"id":%q}}`, sha)
+		case "/pipeline":
+			posts++
+			var wire struct {
+				Ref       string
+				Variables []variable
+			}
+			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != "preview/dev/1" || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, "stage/reg"}) {
+				t.Fatalf("wire request: %+v, error: %v", wire, err)
+			}
+			return 503, nil, `{"message":"Unavailable"}`
+		}
+		t.Fatalf("unexpected request %s", r.URL)
+		return 500, nil, ""
+	})
+	ctx := context.Background()
+	g := &guard{}
+	for range 2 {
+		if _, err := NewCI(c, g).StartDeployment(ctx, repo, request); !errors.Is(err, ErrDispatchUncertain) {
+			t.Fatalf("expected dispatch uncertainty, got %v", err)
+		}
+	}
+	if posts != 1 {
+		t.Fatalf("external POST count = %d, want 1", posts)
+	}
+	attempt, found, err := NewCI(c, g).LookupDeployment(ctx, repo, request.OperationID)
+	if err != nil || !found || attempt.Status != domain.DeploymentUnknown {
+		t.Fatalf("after uncertain POST: %+v, found=%v, error=%v", attempt, found, err)
+	}
+}
+
+func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	for _, tt := range []struct {
+		name, pipelineStatus, deploymentStatus, artifactEnvironment string
+		want                                                        domain.DeploymentStatus
+	}{
+		{"success", "success", "success", "stage/reg", domain.DeploymentSucceeded},
+		{"wrong evidence", "success", "success", "DEV", domain.DeploymentUnknown},
+		{"deployment failure", "failed", "failed", "", domain.DeploymentFailed},
+		{"build failure", "failed", "", "", domain.DeploymentCIFailed},
+		{"pipeline success alone", "success", "", "", domain.DeploymentUnknown},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			created := time.Date(2026, 11, 29, 1, 30, 0, 0, time.UTC)
+			c := testClient(t, func(r *http.Request) (int, http.Header, string) {
+				switch strings.TrimPrefix(r.URL.Path, "/gitlab/api/v4/projects/17") {
+				case "/pipelines":
+					return 200, nil, fmt.Sprintf(`[{"id":10,"project_id":17,"name":"husky:op-2","source":"api","ref":"preview/reg/2","sha":%q,"status":%q,"web_url":"https://gitlab.example/pipelines/10","created_at":%q}]`, sha, tt.pipelineStatus, created.Format(time.RFC3339))
+				case "/pipelines/10/variables":
+					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"op-2"},{"key":"HUSKY_RUN_ID","value":"run-2"},{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":"stage/reg"},{"key":"HUSKY_ARTIFACT_ID","value":"sha256:%s"}]`, sha, digest)
+				case "/pipelines/10/jobs":
+					return 200, nil, `[{"stage":"build"},{"stage":"deploy","started_at":null}]`
+				case "/deployments":
+					if tt.deploymentStatus == "" {
+						return 200, nil, `[]`
+					}
+					return 200, nil, fmt.Sprintf(`[{"id":7,"ref":"preview/reg/2","sha":%q,"status":%q,"environment":{"name":"stage/reg"},"deployable":{"id":8,"status":%q,"finished_at":%q,"pipeline":{"id":10}}}]`, sha, tt.deploymentStatus, tt.deploymentStatus, created.Add(time.Minute).Format(time.RFC3339))
+				case "/jobs/8/artifacts/husky-deployment.json":
+					return 200, nil, fmt.Sprintf(`{"operation_id":"op-2","run_id":"run-2","candidate_sha":%q,"environment":%q,"artifact_id":"sha256:%s","artifact_sha256":%q}`, sha, tt.artifactEnvironment, digest, digest)
+				}
+				t.Fatalf("unexpected request %s", r.URL)
+				return 500, nil, ""
+			})
+			attempt, found, err := NewCI(c, &guard{}).LookupDeployment(context.Background(), repo, "op-2")
+			if err != nil || !found || attempt.Status != tt.want || (attempt.Evidence != nil) != (tt.want == domain.DeploymentSucceeded) {
+				t.Fatalf("attempt: %+v, found=%v, error=%v", attempt, found, err)
+			}
+		})
+	}
+}
