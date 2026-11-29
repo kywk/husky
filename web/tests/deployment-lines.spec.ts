@@ -176,12 +176,12 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await line.getByLabel('階段識別碼').fill('staging')
   await line.getByLabel('階段名稱').fill('Staging')
   await line.getByLabel('階段用途').selectOption('deploy')
-  await line.getByLabel('部署目標').selectOption('staging')
-  await line.getByLabel('組版來源').selectOption('staging')
+  await line.getByLabel('部署目標').selectOption({ label: 'Internal Staging' })
+  await line.getByLabel('組版來源').selectOption({ label: 'Internal Staging' })
   await save.click()
   await expect(page.getByText('組版來源形成循環。')).toBeVisible()
   expect(requests).toHaveLength(1)
-  await line.getByLabel('組版來源').selectOption('uat')
+  await line.getByLabel('組版來源').selectOption({ label: 'UAT' })
   await save.click()
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
   expect(requests[1].expectedRevision).toBe(5)
@@ -200,4 +200,34 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await save.click()
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
   expect(requests[2].targets.at(-1)).not.toHaveProperty('successBranch')
+})
+
+test('逐字輸入新目標 dev2 會保留既有 dev 的部署及組版來源', async ({ page }) => {
+  let data = lineView()
+  const stages = data.lines[0].stages
+  stages[0] = { ...stages[0], upstreamTargetId: undefined }
+  stages[1] = { ...stages[1], upstreamTargetId: 'dev' }
+  const requests: DeploymentLineSettings[] = []
+  await mockApi(page, {
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'PUT /boards/payments/lines': async (route) => {
+      const input = route.request().postDataJSON() as DeploymentLineSettings
+      requests.push(input)
+      data = { ...data, revision: data.revision + 1, configRevision: data.configRevision + 1,
+        lines: input.lines, targets: input.targets }
+      await route.fulfill({ json: data })
+    },
+  })
+  await signIn(page, `${base}/lines/settings`)
+  await page.getByRole('button', { name: '部署目標', exact: true }).click()
+  await page.getByRole('button', { name: '新增目標' }).click()
+  const target = page.getByRole('group', { name: '新部署目標' })
+  await target.getByLabel('目標識別碼').pressSequentially('dev2')
+  await target.getByLabel('GitLab 環境').fill('dev2')
+  await target.getByLabel('目標名稱').fill('第二套 DEV')
+  await page.getByRole('button', { name: '儲存部署線設定' }).click()
+  await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
+  expect(requests[0].lines[0].stages[0].targetId).toBe('dev')
+  expect(requests[0].lines[0].stages[1].upstreamTargetId).toBe('dev')
+  expect(requests[0].targets.at(-1)).toEqual({ id: 'dev2', name: '第二套 DEV', environment: 'dev2' })
 })

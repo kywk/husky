@@ -1,22 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
-import { ArchivePage } from './ArchivePage'
-import { BoardPage } from './BoardPage'
-import { BoardSettingsPage, ConnectBoardPage } from './BoardSettings'
 import type { Workspace } from './contracts'
-import { DeploymentLineSettingsPage } from './DeploymentLineSettings'
-import { DeploymentTemplatesPage } from './DeploymentTemplatesPage'
 import { queries } from './queries'
-import { ReleasePage } from './ReleasePage'
 import { boardUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
 import type { BoardScope, WorkspaceScope } from './routes'
-import { RunDetailPage, RunHistoryPage } from './RunPages'
-import { TicketPage } from './TicketPage'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
+
+const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
+const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
+const ConnectBoardPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.ConnectBoardPage })))
+const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
+const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
+const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
+const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunDetailPage })))
+const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
+const TicketPage = lazy(() => import('./TicketPage').then((module) => ({ default: module.TicketPage })))
 
 export function App({ signOut }: { signOut: () => void }) {
   return <Routes>
@@ -140,7 +143,9 @@ function WorkspaceShell({ workspace, workspaces, signOut }: {
         {boards.isError ? <LoadError error={boards.error} retry={() => void boards.refetch()} /> : null}
         {boards.isPending ? <Loading label="讀取服務看板…" /> : null}
         {!boards.isPending && !isUnavailable(boards.error) && (!boards.isError || boards.data)
-          ? <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} /> : null}
+          ? <Suspense fallback={<Loading />}>
+            <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} />
+          </Suspense> : null}
       </div>
     </main>
     {creating ? <CreateWorkspaceDialog onClose={() => setCreating(false)} /> : null}
@@ -200,7 +205,9 @@ function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; bo
       <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
-    <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
+    <Suspense fallback={<Loading />}>
+      <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
+    </Suspense>
   </>
 }
 

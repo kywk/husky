@@ -60,6 +60,65 @@ test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重�
   expect(requests[2]).toEqual({ ...expected, expectedRevision: 15, destinations: [destination] })
 })
 
+test('長欄位拖曳以少量幾何讀取定位間隙，捲動到欄尾仍可放置', async ({ page }) => {
+  const count = 128
+  const cards = Array.from({ length: count }, (_, index) => ({
+    ...deploying.lists[3].cards[0], id: `dev-${index}`, branchPresent: index % 2 === 0,
+  }))
+  const board = { ...deploying, lists: deploying.lists.map((list) => list.kind === 'dev' ? { ...list, cards } : list) }
+  let data = lineView(board)
+  const expectedRevision = data.revision
+  const requests: AssignmentChange[] = []
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: board }),
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'PATCH /boards/payments/lines/assignments': (route) => {
+      requests.push(route.request().postDataJSON() as AssignmentChange)
+      data = { ...data, revision: data.revision + 1 }
+      return route.fulfill({ json: data })
+    },
+  })
+  await signIn(page)
+  const column = page.getByRole('region', { name: 'DEV', exact: true })
+  const entries = column.locator('.work-card')
+  await expect(entries).toHaveCount(count)
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+  await entries.first().dispatchEvent('dragstart', { dataTransfer })
+
+  const gapIndex = count - 12
+  const reads = await column.evaluate((node, index) => {
+    const entries = node.querySelectorAll('.work-card')
+    entries[index].scrollIntoView({ block: 'center' })
+    const clientY = (entries[index - 1].getBoundingClientRect().bottom + entries[index].getBoundingClientRect().top) / 2
+    const measure = Element.prototype.getBoundingClientRect
+    let reads = 0
+    Element.prototype.getBoundingClientRect = function () {
+      if (this.matches('.work-card')) reads++
+      return measure.call(this)
+    }
+    try {
+      node.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientY, dataTransfer: new DataTransfer() }))
+    } finally {
+      Element.prototype.getBoundingClientRect = measure
+    }
+    return reads
+  }, gapIndex)
+  await expect(entries.nth(gapIndex)).toHaveAttribute('data-before', 'true')
+  expect(reads).toBeLessThanOrEqual(Math.ceil(Math.log2(count + 1)))
+
+  await column.evaluate((node) => {
+    const last = node.querySelector('.cards')!.lastElementChild!
+    last.scrollIntoView({ block: 'center' })
+    const clientY = last.getBoundingClientRect().bottom + 1
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY }))
+  })
+  await expect(page.getByText('已儲存卡片位置。')).toBeVisible()
+  expect(requests).toEqual([{
+    expectedRevision, operation: 'move', assignmentId: 'assignment-dev-0', cardId: 'dev-0',
+    destinations: [{ lineId: 'default', stageId: 'dev' }],
+  }])
+})
+
 test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停止輪詢', async ({ page }) => {
   let board: Board = deploying
   let reads = 0
