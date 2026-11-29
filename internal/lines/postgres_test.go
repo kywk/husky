@@ -67,13 +67,17 @@ func TestDeploymentLinesPostgres(t *testing.T) {
 		{ID: "review", Name: "待審", Kind: "tracking"},
 		{ID: "publish", Name: "發版", Kind: "release"},
 	}})
-	settings.Targets = append(settings.Targets, lines.Target{ID: "qa", Name: "QA", Environment: "qa/internal"})
+	settings.Targets = append(settings.Targets, lines.Target{ID: "qa", Name: "QA", Environment: "qa/internal", SuccessBranch: "deploy/qa"})
 	put := func(revision domain.Revision, topology lines.Topology) configUpdate {
 		return configUpdate{ExpectedRevision: revision, Topology: topology}
 	}
 	call[any](t, api, http.MethodPut, path, "member", put(withBatch.Revision, settings), http.StatusForbidden)
+	wrongBranch := settings
+	wrongBranch.Targets = slices.Clone(settings.Targets)
+	wrongBranch.Targets[len(wrongBranch.Targets)-1].SuccessBranch = "ticket/LINE-1"
+	call[any](t, api, http.MethodPut, path, admin, put(withBatch.Revision, wrongBranch), http.StatusBadRequest)
 	view := call[lines.View](t, api, http.MethodPut, path, admin, put(withBatch.Revision, settings), http.StatusOK)
-	if view.ConfigRevision != 2 || view.Revision <= withBatch.Revision {
+	if view.ConfigRevision != 2 || view.Revision <= withBatch.Revision || view.Targets[len(view.Targets)-1].SuccessBranch != "deploy/qa" {
 		t.Fatalf("expected a new config snapshot: %+v", view)
 	}
 	var customBatch string
