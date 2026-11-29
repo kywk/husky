@@ -1,0 +1,9 @@
+{
+  "user": {
+    "id": "201c15a4-e7b8-4040-8e83-de1c31e7ad08",
+    "displayName": "王小明",
+    "email": "ming@example.com"
+  },
+  "expiresAt": "2026-11-29T08:00:00Z",
+  "csrfToken": "hrF4z_lM0LO7cBda-RTFX72w-yXf1Qc-Y2P3WaR2KgE"
+}
