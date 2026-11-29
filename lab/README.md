@@ -2,6 +2,8 @@
 
 GitLab CE、專案 Runner、PostgreSQL 16 與假部署服務用於 Husky 整合驗收。GitLab 自帶的資料庫保存 GitLab 資料，另有一個 PostgreSQL 容器供 Husky 使用。
 
+具名登入的 Keycloak、OIDC 環境和隔離測試見 [Husky lab 身分來源](keycloak/README.md)。
+
 ## 啟動與維運
 
 在 macOS 或 Linux 使用本機 Docker Engine 28 以上、支援 `!reset` 的 Docker Compose 與 Python 3。腳本使用 Python 標準函式庫，優先使用本機映像，只下載缺少的映像。本次沿用 `gitlab/gitlab-ce:latest`（19.6.1）和 `postgres:16`，搭配 `gitlab/gitlab-runner:alpine-v19.6.1`。首次啟動最多等候 GitLab 15 分鐘。 [Docker Engine 28](https://docs.docker.com/engine/release-notes/28/) · [Compose merge](https://docs.docker.com/reference/compose-file/merge/)
