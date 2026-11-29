@@ -1,0 +1,70 @@
+# Husky 初版實作計畫
+
+產品行為與驗收情境見 [產品規格](../requirements/spec.md)，可分派工作見 [分工任務](tasks.md)。
+
+## 系統組成
+
+採 Go 模組化單體，共用領域邏輯，提供 API 與 worker 兩個啟動入口。前端採 React 與 TypeScript；背景工作的持久化、租約與排程直接使用 PostgreSQL。
+
+| 邊界 | 輸入、輸出與責任 |
+| --- | --- |
+| Web | 切換工作區與看板、拖放與排序、查詢跨服務工單。先以輪詢取得活動部署、每卡合併進度與佇列，頁面離開即停止輪詢。 |
+| Go API | 驗證身分與 repo 可見性、執行看板命令、接收 GitLab 事件。以同一筆交易寫入看板異動及待辦工作。 |
+| Worker | 巡檢、合併事件、執行 Git 組版、啟動與核對 pipeline、更新成功指標及封存。每次外部呼叫前保存操作識別碼。 |
+| Git 執行器 | 在隔離的暫存 checkout，以固定 SHA 依序合併。只在指定 repo 與受控 ref 上寫入，執行完成後清理工作目錄。 |
+| Provider 介面 | Repository 介面負責 repo 身分、分支清單與 ref 查詢；CI 介面負責觸發、查詢、部署結果與產物證據。簽章／token 與 webhook payload 的正規化由 GitLab adapter 處理。 |
+| 身分與授權 | 身分介面回傳使用者主體，初版提供開發用管理員。授權介面分別處理 workspace 成員資格、以成員身分判定 repo 可讀、移卡策略。LDAP 與角色限定移卡可替換實作。 |
+
+## 資料與交易邊界
+
+| PostgreSQL 資料組 | 重要欄位、約束與用途 |
+| --- | --- |
+| 工作區、連線、repo、看板 | workspace ID、provider 端點與不可變 project ID、主要分支、工單分支比對規則、工單編號擷取規則。每個 repo 只接受一個活動看板控制部署；工作區查詢帶入授權範圍。憑證欄位只保存機密參照。 |
+| 列表、卡片 | 列表保存看板、種類、位置、release key；卡片保存完整 branch ref、工單編號、分支最新 SHA、存在狀態、列表與順序。每個看板的活動分支卡唯一。看板修訂版用於移卡與排序的樂觀鎖。 |
+| 事件與工作佇列 | 來源、project ID、外部事件識別碼組成去重鍵。工作保存目標修訂版、首次與最後異動時間、到期時間、租約、嘗試次數及上次錯誤。依目標合併尚未開始的異動。 |
+| 組版與合併步驟 | 每個 run 保存來源列表、目標環境、基底與繼承 SHA，以及依序排列的卡片 ID、分支、固定 SHA。逐步紀錄結果、衝突檔案及候選 SHA；輸入清單自建立起固定。 |
+| 部署、環境指標 | 每次嘗試保存 run、外部 pipeline/deployment ID、產物 digest 或不可變 ID、環境、時間與結果。每個 repo 的各環境保存最近成功部署、目前觀察狀態與進行中嘗試。 |
+| UAT 與封存 | UAT 保存決議、操作者、時間、候選 SHA 與產物。封存保留當次卡片順序、來源 SHA、產物、UAT、main 結果 SHA 與 pipeline 連結；記錄來源採該次組版快照。 |
+
+Git 與 CI 的網路呼叫在資料庫交易外執行。worker 短交易領取到期工作（row lock 與 SKIP LOCKED），以租約及遞增執行代數避免過期 worker 寫回；另以每個 repo、環境唯一的進行中部署紀錄防止併發。重啟先續查外部工作，再決定是否有可安全重試的步驟。
+
+## 前後端與 CI 合約
+
+所有 API 路徑置於版本化前綴。下表以路徑尾段列出初版契約，board、run 與 release 查詢皆從路徑識別碼回查 workspace 並套用授權。
+
+| 方法與資源 | 請求與主要回應 |
+| --- | --- |
+| GET /workspaces、GET /workspaces/{id}/boards | 只列出可見範圍。 |
+| POST /workspaces、POST /workspaces/{id}/boards、PATCH /boards/{id}/settings | 開發管理員建立工作區、綁定 GitLab project 與憑證參照、設定分支規則及環境映射。拒絕同 repo 重複接管。 |
+| POST /boards/{id}/environments/{env}/reconcile | 管理員要求重新核對目標，依 GitLab deployment 與實際產物證據更新環境狀態；無法證實則保持等待。 |
+| GET /boards/{id} | 列表與有序卡片、修訂版、REG 最近成功與目前實況、各環境等待原因。 |
+| POST /boards/{id}/releases、PATCH /boards/{id}/cards/{card} | 建立 release 列表；以 expectedRevision、目的列表、相鄰卡片位置執行移卡或同欄重排。過期版本回傳 409，前端重新讀取。 |
+| GET /boards/{id}/runs、GET /runs/{id} | 取得活動與歷史組版、每步狀態、部署證據與可追查的 pipeline 連結。 |
+| POST /runs/{id}/retry | 重新核對外部狀態後安排重試；內容已變更時建立新快照與 run。 |
+| POST /releases/{id}/approvals、POST /releases/{id}/publish | 指定候選 run 與產物；回傳核准紀錄或可查詢的發版工作。 |
+| GET /workspaces/{id}/tickets/{key}、GET /boards/{id}/archives | 工單摘要依可讀 repo 列出列表、組版與部署進度；封存可開啟當次快照。 |
+| POST /hooks/gitlab/{connection} | 驗證 secret 與來源 project 綁定，保存事件後快速回應；重送相同事件沿用原紀錄。 |
+
+GitLab 測試 repo 應提供可識別的部署 job 與產物 ID。Husky 將 run ID、候選 SHA、目標環境與操作識別碼傳給 CI；部署前由 runner 核對候選版本與有效部署請求，同一操作識別碼須可重查及防止重複部署。只有 CI 證實預期產物成功部署到預期環境後，才更新成功狀態。忽略 Husky 自有 ref 的 push，CI 規則明定由 Husky 啟動的部署入口，避免更新成功分支時再觸發部署。
+
+## 從事件到可追查版本
+
+1. **接收與巡檢**。收到符合條件的分支 push 或定期巡檢時，以 GitLab 現行 ref 校正事件的新舊順序。初見分支進 local；既有卡更新 SHA。完整且成功的分頁掃描才可確認分支消失；同步錯誤另行記錄。分支消失保留卡與歷史，含遺失分支的活動組版指出阻擋卡。
+2. **合併異動**。每次拖拉先儲存，再將受影響的來源與目的列表標為待處理，local 只更新資訊。到期時間取「最後異動加 10 秒」與「首次異動加 60 秒」的較早者。上游有待辦時，下游等待上游新成果；同一次移卡用交易保存依賴。不同 release 各保留請求，同一 release 的待辦合併。
+3. **建立快照**。release 從 main 開始。QAS 從 main 合入目前確認的 REG 成功候選，再合入本欄卡片；DEV 同理繼承 QAS。首次尚無上游部署可單用 main；上游狀態未知或必要更新失敗時，保留既有下游部署並顯示等待。組版繼承的是固定 SHA，各次執行不追隨變動中的分支。
+4. **依序合併**。預覽分支採 preview/release/{key}/{run-id}、preview/qas/{run-id} 或 preview/dev/{run-id}。逐卡保存結果；已包含的 SHA 視為該步已完成。繼承版本衝突標示上游步驟，工單衝突標示確切卡片；保留其餘步驟的「尚未處理」，整次停止。
+5. **部署與復原**。同一 repo 的 REG 一次只執行一個 release，QAS、DEV 也各自序列化。部署前再次比較目標修訂版與繼承版本，過期 run 記為已被取代。開始部署後等外部結果確定才釋放該環境。逾時、回呼遺失或啟動回應遺失時，以操作識別碼核對；無法確認時停在待核對，保留最近成功紀錄。可證實回滾時才恢復舊版現行標示。
+6. **發布成功分支**。成功後將 husky/release/{key}、husky/qas 或 husky/dev 指到候選 SHA。更新使用預期舊值與執行序號，避免較早工作蓋過新成果。外部部署已成功而 ref 寫入失敗時，保存部署事實與待補寫狀態，復原只重試 ref 寫入。成功後按 REG → QAS → DEV 逐層觸發；固定 ref 與紀錄核對一致再放行依賴。
+7. **UAT、發版與封存**。核准當下確認 REG 上的候選與產物，保存不可變的核准證據。發版鎖定該組候選與產物，要求 release 內容仍對應核准版本。以預期 main SHA 比對並原子更新 main（可 fast-forward 至含該基底的候選）；若 main 已前進，重新組版、部署 REG 與核准。正式發布沿用相同產物。外部更新成功後如遇重啟，依候選與 main 歷程查證已執行步驟，封存命令重送仍只建立一份快照。main 更新後重新計算受影響的環境。
+
+## 里程碑與交付順序
+
+| 階段 | 實作與完成證據 |
+| --- | --- |
+| M1 基礎 | 建立 API、worker、React 與 PostgreSQL migration；交付 provider、身分、授權與 CI 合約。以開發管理員在兩個工作區驗證隔離，可用假 provider 模擬拒絕讀取。 |
+| M2 看板事件 | 完成 webhook、巡檢、去重、看板操作與 summary；用兩個 repo 的同工單演示不同進度、重送、過期拖卡與刪除分支。 |
+| M3 組版部署 | 完成去抖、依賴、合併步驟、pipeline 核對、REG 現行與固定分支；在隔離 GitLab repo 驗證兩個 release 競逐 REG、衝突與重啟。 |
+| M4 UAT 發版 | 交付核准、main 更新與封存；證明 main 前進會要求重驗，已驗產物可由封存追溯，部分成功可續作。 |
+| M5 整合驗收 | 實際走完 local → DEV → QAS → release → 封存，驗證直接 URL、摘要與歷史的可見性，以及失敗狀態與恢復。保存候選 SHA、pipeline、產物和資料庫紀錄供比對。 |
+
+M1 先凍結 API 欄位與事件範例，讓 React、GitLab adapter 與領域模組可並行。M2 之後用同一組測試資料串起 M3、M4。接上真實部署前，先備妥隔離 GitLab 專案、runner、受控分支寫入權、可辨識的部署結果與固定產物 ID；以假 provider 通過的測試另列為模擬驗證。
