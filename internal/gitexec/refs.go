@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"strings"
 
+	"husky/internal/branchref"
 	"husky/internal/domain"
 	"husky/internal/provider"
 )
 
-const headsPrefix = "refs/heads/"
+const headsPrefix = branchref.Heads
 
 func isPreviewRef(ref string) bool {
 	name, ok := strings.CutPrefix(ref, headsPrefix+"preview/")
@@ -135,8 +136,7 @@ func (w checkout) isAncestor(ctx context.Context, ancestor, descendant string) (
 
 func isBaseRef(ref string) bool {
 	name, ok := strings.CutPrefix(ref, headsPrefix)
-	return ok && name != "" && name != "husky" && !strings.HasPrefix(name, "husky/") &&
-		name != "preview" && !strings.HasPrefix(name, "preview/")
+	return ok && branchref.ValidateBaseBranch(name) == nil
 }
 
 func (w checkout) checkRef(ctx context.Context, ref string) error {

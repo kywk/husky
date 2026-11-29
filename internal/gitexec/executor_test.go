@@ -17,6 +17,31 @@ import (
 	"husky/internal/provider"
 )
 
+func TestExecutorRejectsInvalidBaseRef(t *testing.T) {
+	for _, ref := range []string{
+		"main",
+		"refs/tags/release",
+		"refs/heads/",
+		"refs/heads/HEAD",
+		"refs/heads/refs/heads/main",
+		"refs/heads/release//main",
+		"refs/heads/husky",
+		"refs/heads/husky/dev",
+		"refs/heads/preview",
+		"refs/heads/preview/lines/run",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			executor := gitexec.New(func(context.Context, domain.RepositoryID) (gitexec.Repository, error) {
+				return gitexec.Repository{BaseRef: ref}, nil
+			})
+			err := executor.CompareAndSwapRef(t.Context(), domain.RepositoryID{}, provider.RefUpdate{})
+			if err == nil || !strings.Contains(err.Error(), "invalid base branch ref") {
+				t.Fatalf("invalid base ref %q returned %v", ref, err)
+			}
+		})
+	}
+}
+
 func TestExecutorLocalRepository(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()

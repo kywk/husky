@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-const Heads = "refs/heads/"
-
 // Overlap reports whether two names use the same ref or a shared Git ref path.
 func Overlap(a, b string) bool {
 	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
@@ -16,11 +14,10 @@ func Overlap(a, b string) bool {
 // ValidateSuccessBranch checks a custom short name against Git syntax and the
 // namespaces owned by Husky, the release workflow, and ticket tracking.
 func ValidateSuccessBranch(branch, base, ticketPattern string) error {
-	if !validShortName(branch) {
+	if len(branch) > 1024 || !validShortName(branch) {
 		return fmt.Errorf("successBranch %q must be a short Git branch name", branch)
 	}
-	root, _, _ := strings.Cut(branch, "/")
-	if root == "refs" || root == "preview" || root == "husky" {
+	if Overlap(branch, "refs") || isManagedBranch(branch) {
 		return fmt.Errorf("successBranch %q uses a reserved Git namespace", branch)
 	}
 	if Overlap(branch, "main") || Overlap(branch, base) {
@@ -36,22 +33,6 @@ func ValidateSuccessBranch(branch, base, ticketPattern string) error {
 		}
 	}
 	return nil
-}
-
-func validShortName(branch string) bool {
-	if branch == "" || branch == "HEAD" || branch == "@" || len(branch) > 1024 ||
-		strings.HasPrefix(branch, "-") || strings.HasSuffix(branch, ".") ||
-		strings.Contains(branch, "..") || strings.Contains(branch, "@{") ||
-		strings.ContainsAny(branch, ` ~^:?*[\`) ||
-		strings.ContainsFunc(branch, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return false
-	}
-	for _, part := range strings.Split(branch, "/") {
-		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return false
-		}
-	}
-	return true
 }
 
 func ticketOverlap(pattern, branch string) (bool, error) {
