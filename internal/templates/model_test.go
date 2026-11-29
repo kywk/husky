@@ -13,7 +13,9 @@ func TestDraftValidatesRepositoryBranchesAndTopologyTogether(t *testing.T) {
 		name string
 		edit func(*Draft)
 	}{
-		{"base branch", func(d *Draft) { d.BaseBranch = "refs/heads/main" }},
+		{"full base ref", func(d *Draft) { d.BaseBranch = "refs/heads/main" }},
+		{"husky base branch", func(d *Draft) { d.BaseBranch = "husky/dev" }},
+		{"preview base branch", func(d *Draft) { d.BaseBranch = "preview/lines/run" }},
 		{"ticket glob", func(d *Draft) { d.TicketBranchPattern = "work/[" }},
 		{"success branch overlaps base", func(d *Draft) { d.BaseBranch = "deploy/staging" }},
 		{"success branch overlaps ticket", func(d *Draft) { d.TicketBranchPattern = "deploy/*" }},

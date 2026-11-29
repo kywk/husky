@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"husky/internal/branchref"
 )
 
 type Settings struct {
@@ -163,8 +165,8 @@ func (settings Settings) validate() error {
 
 // ValidateRepositoryBranches checks the branch settings shared by boards and templates.
 func ValidateRepositoryBranches(baseBranch, ticketBranchPattern string) error {
-	if !validBranchName(baseBranch) {
-		return fmt.Errorf("%w: baseBranch must be a Git branch name", ErrInvalid)
+	if err := branchref.ValidateBaseBranch(baseBranch); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	if _, err := path.Match(ticketBranchPattern, ""); err != nil || !nonblank(ticketBranchPattern) {
 		return fmt.Errorf("%w: ticketBranchPattern must be a glob", ErrInvalid)
@@ -182,21 +184,4 @@ func (settings Settings) values() []any {
 
 func nonblank(value string) bool {
 	return strings.TrimSpace(value) != "" && !strings.ContainsRune(value, 0)
-}
-
-func validBranchName(branch string) bool {
-	if branch == "" || branch == "@" || strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "refs/heads/") ||
-		strings.HasSuffix(branch, ".") || strings.Contains(branch, "..") || strings.Contains(branch, "@{") ||
-		strings.ContainsAny(branch, ` ~^:?*[\`) {
-		return false
-	}
-	if strings.ContainsFunc(branch, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return false
-	}
-	for _, part := range strings.Split(branch, "/") {
-		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return false
-		}
-	}
-	return true
 }
