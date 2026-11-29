@@ -126,11 +126,15 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
     {
       boardId: 'payments', repository: deploying.repository,
       branchRef: deploying.lists[3].cards[0].branchRef, cardId: 'card-pay-124',
-      listKind: 'release', releaseKey: '20261205', runId: '3', runStatus: 'deploying',
+      listKind: 'release', releaseKey: '20261205', runId: '3', runStatus: 'deploying', archives: [],
     },
     {
       boardId: 'legacy', repository: legacy, branchRef: 'refs/heads/ticket/PAY-124-legacy',
-      listKind: 'qas', runStatus: 'blocked', stepStatus: 'conflict', reason: '上游衝突',
+      listKind: 'qas', runStatus: 'blocked', stepStatus: 'pending', reason: '上游衝突', archives: [],
+      failedStep: {
+        kind: 'upstream', inputSha: conflictRun.snapshot.baseSha, status: 'conflict',
+        conflictFiles: ['internal/payments/service.go'],
+      },
     },
   ]
   await mockApi(page, {
@@ -143,6 +147,9 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await page.getByRole('button', { name: '查詢工單' }).click()
   await expect(page.getByRole('table').getByRole('row')).toHaveCount(3)
   await expect(page.getByRole('table').getByText('上游衝突')).toBeVisible()
+  await expect(page.getByRole('table').getByText('上游步驟')).toBeVisible()
+  await expect(page.getByRole('table').getByText('尚未處理')).toBeVisible()
+  await expect(page.getByRole('table').getByText('internal/payments/service.go')).toBeVisible()
   await page.getByRole('table').getByRole('link', { name: 'commerce/payments' }).click()
   await expect(page).toHaveURL(/[?]card=card-pay-124$/)
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
