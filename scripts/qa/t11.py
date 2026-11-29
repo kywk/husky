@@ -271,19 +271,19 @@ class Lab:
         return cleaned
 
 
-def walkthrough(source, directory, lab, view):
+def walkthrough(source, directory, lab, view, *, filename="walkthrough.mjs", checks=("AC-01", "AC-05", "AC-07", "AC-10", "AC-11")):
     web = source / "web"
     require((web / "package-lock.json").is_file(), "產品提交缺少 Web 入口")
     command(["npm", "ci", "--no-audit", "--no-fund"], "安裝固定版本的 Web 相依套件", cwd=web, timeout=300,
             log=directory / "npm-ci.log")
     command(["npm", "run", "build"], "建置同一產品提交的 Web", cwd=web, timeout=300, log=directory / "web-build.log")
     script = web / ".t11-walkthrough.mjs"
-    shutil.copyfile(ROOT / "scripts/qa/walkthrough.mjs", script)
+    shutil.copyfile(source / "scripts/qa" / filename, script)
     config = {**view, "apiURL": lab.api_url, "evidenceDir": str(directory), "token": lab.app_env["HUSKY_DEV_ADMIN_TOKEN"]}
     command(["node", str(script)], "瀏覽器走查入口", cwd=web, timeout=120, data=json.dumps(config).encode())
     report = json.loads((directory / "walkthrough.json").read_text(encoding="utf-8"))
     require(report["status"] == "passed", f"瀏覽器走查未完成（{report['stage']}）")
-    lab.evidence.record("瀏覽器走查完成", ac=["AC-01", "AC-05", "AC-07", "AC-10", "AC-11"], report="walkthrough.json")
+    lab.evidence.record("瀏覽器走查完成", ac=checks, report="walkthrough.json")
 
 
 def execute(args, evidence, directory, run_id, source):

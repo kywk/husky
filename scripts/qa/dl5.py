@@ -14,7 +14,7 @@ import tempfile
 
 from lines_scenario import DeploymentLinesScenario
 from support import CheckFailed, Evidence, require, wait_for
-from t11 import Lab, source_at
+from t11 import Lab, source_at, walkthrough
 
 
 DL5_CI_FILES = {
@@ -133,7 +133,10 @@ def execute(args, evidence, directory, run_id, scratch):
         board = scenario.board(workspace, project, lab.config["gitlab_internal_url"],
                                lab.config["husky_api_internal_url"], lab.app_env[project.env_key("HOOK_SECRET")])
         scenario.husky = lab.start_worker(image, {project.role: board})
-        scenario.exercise(board)
+        view = scenario.exercise(board)
+        if args.with_ui:
+            walkthrough(source, directory, lab, {**view, "workspaceId": workspace, "boardId": board.id},
+                        filename="lines_walkthrough.mjs", checks=["DL-05", "DL-06"])
     finally:
         cleaned = lab.stop(source)
     require(cleaned, "DL5 容器或 Runner 回收未確認，請核對 evidence.jsonl")
@@ -143,6 +146,7 @@ def execute(args, evidence, directory, run_id, scratch):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-ui", action="store_true", help="用相同版本的前端核對目標與跨線工單摘要")
     parser.add_argument("--instance", default="qa", help="lab 實例名稱，預設 qa")
     parser.add_argument("--revision", help="最終整合的完整 Git SHA")
     parser.add_argument("--check", action="store_true", help="只檢查 lab 連線與隔離設定")

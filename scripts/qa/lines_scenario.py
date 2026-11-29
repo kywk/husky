@@ -270,3 +270,5 @@ class DeploymentLinesScenario(Scenario):
                              success_branch=SUCCESS_BRANCH,
                              public_pipeline_id=public.pipeline_id, failed_pipeline_id=failed.pipeline_id,
                              retry_pipeline_id=retry.pipeline_id, pipelines=sorted(pipeline_ids, key=int))
+
+        return {"ticket": branch.split("/", 1)[1], "artifactId": candidate["artifactId"]}
