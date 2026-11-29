@@ -78,7 +78,7 @@ export function TargetDialog({ target, title, board, data, runs, onClose }: {
         <div className="uat-version">
           {runtime.current ? <div className="version-block">
             <div className="version-head">
-              <h3>{runtime.state === 'unknown' ? '最近確認版本' : '現行版本'}</h3>
+              <h3>{runtime.state === 'unknown' ? '最近確認版本' : runtime.state === 'deploying' ? '先前確認版本' : '現行版本'}</h3>
               <Link to={href(runtime.current.runId)}>
                 {runtime.current.releaseKey ? `release/${runtime.current.releaseKey} ` : '組版 '}#{runtime.current.runId}
               </Link>

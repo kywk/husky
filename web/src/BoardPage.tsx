@@ -26,6 +26,7 @@ export function BoardPage() {
   const { board, stale } = useBoard()
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
+  const focusedAssignment = search.get('assignment')
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const lines = useQuery(queries.lines(board.workspaceId, board.id))
   const linesKey = queries.lines(board.workspaceId, board.id).queryKey
@@ -123,7 +124,10 @@ export function BoardPage() {
 
   const activeColumns = byLine.get(activeLine.id) ?? []
   const columns = [local, ...activeColumns]
-  const focusedColumn = focusedCard && columns.find((column) => column.entries.some(({ card }) => card.id === focusedCard))
+  const isFocused = (entry: BoardEntry) => focusedAssignment
+    ? entry.assignment?.id === focusedAssignment && entry.card.id === focusedCard
+    : entry.card.id === focusedCard
+  const focusedColumn = focusedCard && columns.find((column) => column.entries.some(isFocused))
   const batchStage = activeLine.stages.find((stage) => isReleaseBatchStage(activeLine.id, stage))
   const canCreateScopedBatch = activeLine.id !== 'default' && verificationStages(activeLine).length > 0
   const targets = new Map(data.targets.map((target) => [target.id, target]))
@@ -345,7 +349,7 @@ export function BoardPage() {
                   const step = steps.get(entry.card.id)
                   const selected = selection(column, entry, cardIndex)
                   return <BoardCard key={id} entry={entry}
-                    focused={focusedColumn === column && focusedCard === entry.card.id} disabled={locked}
+                    focused={focusedColumn === column && isFocused(entry)} disabled={locked}
                     dragging={dragging === id} before={dropTarget?.columnId === column.id && dropTarget.beforeId === id}
                     status={run && step?.inputSha === entry.card.sha ? <Link to={runHref(run.id)}>
                       <StatusBadge value={stepStatuses[step.status]} />

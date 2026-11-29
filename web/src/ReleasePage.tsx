@@ -29,9 +29,9 @@ function sameCandidate(left: Candidate | undefined, right: Candidate) {
   return left?.runId === right.runId && left.artifactId === right.artifactId
 }
 
-function validationMessage(code?: string) {
-  if (code === 'main_changed') return 'main 基底已變動。請重組版、部署 UAT，再重新核准 UAT。'
-  if (code === 'candidate_changed') return 'release 內容已變動。請部署新候選並重新核准 UAT。'
+function validationMessage(code?: string, verification = 'UAT') {
+  if (code === 'main_changed') return `main 基底已變動。請重組版、部署 ${verification}，再重新核准 ${verification}。`
+  if (code === 'candidate_changed') return `release 內容已變動。請部署新候選並重新核准 ${verification}。`
 }
 
 function publishCandidates(runs: Run[], boardId: string, release: BoardList): ReleaseCandidate[] {
@@ -56,11 +56,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const [search, setSearch] = useSearchParams()
   const id = search.get('publish') ?? ''
   const release = board.lists.find((list) => list.kind === 'release' && list.id === releaseId)
+  const releaseScope = release?.releaseScope
   const client = useQueryClient()
-  const configured = useQuery({ ...queries.releaseCandidates(board.workspaceId, board.id, releaseId), enabled: Boolean(release) })
-  const batch = configured.isSuccess ? configured.data.batch : undefined
-  const legacy = configured.isSuccess ? !batch : configured.error instanceof ApiError && configured.error.status === 404
-  const runs = useQuery({ ...queries.runs(board.workspaceId, board.id), enabled: Boolean(release) && (legacy || configured.isPending) })
+  const runs = useQuery({ ...queries.runs(board.workspaceId, board.id), enabled: Boolean(release && !releaseScope) })
+  const configured = useQuery(queries.releaseCandidates(board.workspaceId, board.id, releaseId, Boolean(releaseScope)))
   const job = useQuery(queries.publish(board.workspaceId, board.id, id))
   const [selection, setSelection] = useState('')
   const [operation, setOperation] = useState<Operation>()
@@ -91,18 +90,25 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const work = !job.isError && returnedJob?.boardId === board.id && returnedJob.releaseListId === releaseId
     && returnedJob.id === id ? returnedJob : undefined
   const uat = board.environments.UAT
-  const current = batch ? configured.data?.current
-    : legacy && uat?.state === 'confirmed' && uat.current?.listId === releaseId && uat.current.artifactId
-      ? { runId: uat.current.runId, artifactId: uat.current.artifactId, sha: uat.current.sha } : undefined
+  const legacyCurrent = uat?.state === 'confirmed' && uat.current?.listId === releaseId && uat.current.artifactId
+    ? { runId: uat.current.runId, artifactId: uat.current.artifactId, sha: uat.current.sha } : undefined
+  const batch = configured.data?.batch
+  const scopedCandidates = releaseScope && batch?.lineId === releaseScope.lineId && batch.stageId === releaseScope.stageId
+    && batch.releaseStageId === releaseScope.releaseStageId && !configured.isError ? configured.data : undefined
+  const verification = releaseScope ? scopedCandidates?.batch.verificationEnvironment ?? '驗收環境' : 'UAT'
+  const approvalLabel = releaseScope ? '驗收核准' : 'UAT 核准'
+  const current = releaseScope ? scopedCandidates?.current : legacyCurrent
   const staleCandidate = work?.status === 'revalidation_required' ? work : needsRevalidation
-  const available = batch ? configured.data?.candidates ?? [] : legacy && release && !runs.isError
-    ? publishCandidates(runs.data ?? [], board.id, release) : []
+  const available = releaseScope ? scopedCandidates?.candidates ?? []
+    : release && !runs.isError ? publishCandidates(runs.data ?? [], board.id, release) : []
   const candidates = available.filter((item) => !sameCandidate(staleCandidate, item))
+  const candidateQuery = releaseScope ? configured : runs
   const candidate = candidates.find((item) => item.runId === selection) ?? candidates[0]
   const jobBusy = work?.status === 'queued' || work?.status === 'publishing'
   const mayStart = !id || work?.status === 'revalidation_required' || work?.status === 'succeeded'
   const pending = approval.isPending || publish.isPending
   const base = boardUrl(board.workspaceId, board.id)
+  const returnToBoard = releaseScope ? `${base}?line=${encodeURIComponent(releaseScope.lineId)}` : base
   const approvalReceipt = approval.data
   const operationError = operation?.kind === 'approve' ? approval.error : publish.error
   const validOperation = operation && !stale && (
@@ -110,7 +116,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       : operation.kind === 'resume' ? work?.status === 'retryable' && sameCandidate(work, operation.candidate)
       : mayStart && candidates.some((item) => sameCandidate(item, operation.candidate))
   )
-  const nextAction = operation?.kind === 'approve' ? batch ? '核准驗收' : '核准 UAT'
+  const nextAction = operation?.kind === 'approve' ? (releaseScope ? '核准驗收' : '核准 UAT')
     : operation?.kind === 'resume' ? '續作發版' : '確認正式發版'
 
   function begin(next: Operation) {
@@ -128,42 +134,36 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     publish.mutate({
       runId,
       artifactId,
-      approvalId: sameCandidate(approvalReceipt, operation.candidate) ? approvalReceipt?.id : undefined,
+      approvalId: (operation.kind === 'resume' ? work?.approvalId : undefined)
+        ?? (sameCandidate(approvalReceipt, operation.candidate) ? approvalReceipt?.id : undefined),
     })
   }
 
   return <section className="page-stack" aria-labelledby="release-heading">
-    <Link className="inline-link back-link" to={batch ? `${base}?line=${encodeURIComponent(batch.lineId)}` : base}>
-      <ArrowLeft size={16} aria-hidden="true" />回到看板
-    </Link>
+    <Link className="inline-link back-link" to={returnToBoard}><ArrowLeft size={16} aria-hidden="true" />回到看板</Link>
     <div className="section-heading">
       <div><h2 id="release-heading">{release ? listName(release) : '發版工作'}</h2>
-        {batch ? <p>驗收環境 {batch.verificationEnvironment}{batch.productionEnvironment
-          ? ` · 正式環境 ${batch.productionEnvironment}` : ''}</p>
-          : release ? <p>欄位修訂版 {release.revision}</p> : null}</div>
+        {release ? <p>欄位修訂版 {release.revision}</p> : null}</div>
     </div>
     {release ? <>
       <section className="surface section-stack" aria-labelledby="uat-heading">
-        <h3 id="uat-heading">{batch ? '驗收核准' : 'UAT 核准'}</h3>
-        {configured.isPending ? <Loading label="讀取現行候選…" />
-          : configured.isError && !legacy ? <LoadError error={configured.error} retry={() => void configured.refetch()} />
-          : current ? <>
+        <h3 id="uat-heading">{approvalLabel}</h3>
+        {releaseScope && scopedCandidates ? <p>驗收環境 <code>{verification}</code></p> : null}
+        {current ? <>
           <CandidateDetails candidate={current} href={runUrl(board.workspaceId, board.id, current.runId)} />
           <button className="button" type="button" disabled={stale || pending || sameCandidate(approvalReceipt, current)}
             onClick={() => begin({ kind: 'approve', candidate: current })}>
-            <ShieldCheck size={17} aria-hidden="true" />{batch ? '核准驗收環境現行候選' : '核准 UAT 現行候選'}
+            <ShieldCheck size={17} aria-hidden="true" />{releaseScope ? '核准現行驗收候選' : '核准 UAT 現行候選'}
           </button>
-        </> : <p className="muted">{batch ? '驗收環境確認部署此批次的候選後，即可核准。'
-          : 'UAT 確認部署此 release 的候選後，即可核准 UAT。'}</p>}
+        </> : <p className="muted">{verification} 確認部署此 release 的候選後，即可核准。</p>}
         {approvalReceipt ? <div role="status"><Notice tone="success">
-          已記錄組版 #{approvalReceipt.runId} {batch ? '的驗收核准。' : '的 UAT 核准。'}
-          {approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
+          已記錄組版 #{approvalReceipt.runId} 的{releaseScope ? '驗收核准' : ' UAT 核准'}。{approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
         </Notice></div> : null}
       </section>
       <section className="surface section-stack" aria-labelledby="publish-heading">
         <h3 id="publish-heading">正式發版</h3>
-        {configured.isPending || (legacy && runs.isPending) ? <Loading label="讀取候選版本…" />
-          : legacy && runs.isError ? <LoadError error={runs.error} retry={() => void runs.refetch()} />
+        {candidateQuery.isPending ? <Loading label="讀取候選版本…" />
+          : candidateQuery.isError ? <LoadError error={candidateQuery.error} retry={() => void candidateQuery.refetch()} />
           : candidate ? <>
             <label className="candidate-select">符合目前 release 修訂版的候選
               <select value={candidate.runId} onChange={(event) => setSelection(event.target.value)}>
@@ -173,10 +173,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
               </select>
             </label>
             <CandidateDetails candidate={candidate} href={runUrl(board.workspaceId, board.id, candidate.runId)} />
-            <p className="muted">送出後，Husky 會核對{batch ? '驗收' : ' UAT '}紀錄、release 內容與 main 基底。</p>
+            <p className="muted">送出後，Husky 會核對{releaseScope ? '驗收' : ' UAT '}紀錄、release 內容與 main 基底。</p>
             <button className="button primary" type="button" disabled={stale || pending || !mayStart}
               onClick={() => begin({ kind: 'publish', candidate })}><Send size={16} aria-hidden="true" />申請正式發版</button>
-          </> : <p className="muted">目前修訂版尚無已確認的{batch ? '驗收' : ' UAT '}部署產物。</p>}
+          </> : <p className="muted">此批次尚無符合目前內容的{releaseScope ? '驗收' : ' UAT '}部署產物。</p>}
       </section>
     </> : null}
     {id && job.isPending ? <Loading label="讀取發版工作…" /> : null}
@@ -188,7 +188,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       </div>
       <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
       {work.mainSha ? <p>main SHA <Sha value={work.mainSha} full /></p> : null}
-      {validationMessage(work.code) ? <Notice tone="warning">{validationMessage(work.code)}</Notice> : null}
+      {validationMessage(work.code, verification) ? <Notice tone="warning">{validationMessage(work.code, verification)}</Notice> : null}
       {work.reason ? <p>{work.reason}</p> : null}
       {jobBusy ? <p className="muted">頁面開啟時會自動更新發版結果。</p> : null}
       {work.status === 'retryable' ? <button className="button" type="button" disabled={stale || pending}
@@ -201,7 +201,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         <CandidateDetails candidate={operation.candidate} href={runUrl(board.workspaceId, board.id, operation.candidate.runId)} />
         {operation.kind === 'publish' ? <p>這項操作會以已驗證候選更新 main，並沿用該次產物。</p> : null}
         {operationError ? <Notice tone="danger">
-          {(operationError instanceof ApiError ? validationMessage(operationError.code) : undefined) ?? operationError.message}
+          {(operationError instanceof ApiError ? validationMessage(operationError.code, verification) : undefined) ?? operationError.message}
         </Notice> : null}
         {!validOperation && !operationError
           ? <Notice tone="warning">候選或工作狀態已有更新，請取消後選擇最新狀態。</Notice> : null}

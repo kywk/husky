@@ -327,8 +327,9 @@ type releaseCI struct {
 	guard interface {
 		ClaimDispatch(context.Context, domain.RepositoryID, provider.DeploymentRequest) (bool, error)
 	}
-	requests []provider.DeploymentRequest
-	attempts map[string]domain.DeploymentAttempt
+	requests       []provider.DeploymentRequest
+	attempts       map[string]domain.DeploymentAttempt
+	succeedOnFirst bool
 }
 
 func (c *releaseCI) StartDeployment(ctx context.Context, repo domain.RepositoryID, req provider.DeploymentRequest) (domain.Pipeline, error) {
@@ -341,12 +342,12 @@ func (c *releaseCI) StartDeployment(ctx context.Context, repo domain.RepositoryI
 	pipeline := domain.Pipeline{ID: fmt.Sprint(number), URL: fmt.Sprintf("https://gitlab.example/1/-/pipelines/%d", number)}
 	proof := domain.DeploymentEvidence{Environment: req.Environment, SHA: req.CandidateSHA, ArtifactID: req.ArtifactID,
 		DeployedAt: time.Now().UTC(), DeploymentID: fmt.Sprintf("prod-%d", number), Pipeline: pipeline}
-	if number == 1 {
+	if number == 1 && !c.succeedOnFirst {
 		proof.ArtifactID = "sha256:" + strings.Repeat("b", 64)
 	}
 	c.attempts[req.OperationID] = domain.DeploymentAttempt{OperationID: req.OperationID, Pipeline: &pipeline,
 		Status: domain.DeploymentSucceeded, Evidence: &proof}
-	if number == 1 {
+	if number == 1 && !c.succeedOnFirst {
 		return domain.Pipeline{}, errors.New("lost pipeline response")
 	}
 	return pipeline, nil

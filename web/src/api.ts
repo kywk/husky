@@ -1,9 +1,9 @@
-import type {
+import type { ConfiguredReleaseCandidates,
   Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
   Environment, MoveCard, PublishInput, PublishJob, Run, TicketEntry, Workspace,
 } from './contracts'
 import type {
-  AssignmentChange, ConfiguredReleaseCandidates, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
+  AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
 } from './deploymentLineContracts'
 
 export class ApiError extends Error {
@@ -92,8 +92,8 @@ export const api = {
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
-  releaseCandidates: (id: string, signal: AbortSignal) =>
-    request<ConfiguredReleaseCandidates>(`${releasePath(id)}/candidates`, { signal }),
+  releaseCandidates: (releaseId: string, signal: AbortSignal) =>
+    request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),
 
   createWorkspace: (name: string) => write<Workspace>('/workspaces', 'POST', { name }),
   connectBoard: (workspaceId: string, input: ConnectBoard) =>
