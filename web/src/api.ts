@@ -2,6 +2,9 @@ import type { ConfiguredReleaseCandidates,
   Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
   Environment, MoveCard, PublishInput, PublishJob, Run, TicketEntry, Workspace,
 } from './contracts'
+import type {
+  AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
+} from './deploymentLineContracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string) {
@@ -59,8 +62,9 @@ const boardPath = (id: string) => `/boards/${segment(id)}`
 const workspacePath = (id: string) => `/workspaces/${segment(id)}`
 const runPath = (id: string) => `/runs/${segment(id)}`
 const releasePath = (id: string) => `/releases/${segment(id)}`
+const linesPath = (id: string) => `${boardPath(id)}/lines`
 
-function write<T>(path: string, method: 'POST' | 'PATCH', body?: object) {
+function write<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body?: object) {
   return request<T>(path, { method, body: body ? JSON.stringify(body) : undefined })
 }
 
@@ -76,6 +80,10 @@ export const api = {
   boards: (workspaceId: string, signal: AbortSignal) =>
     request<BoardSummary[]>(`${workspacePath(workspaceId)}/boards`, { signal }),
   board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
+  targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
+    `${boardPath(id)}/deployment-lines/targets/${segment(targetId)}/runtime`, { signal },
+  ),
   boardSettings: (id: string, signal: AbortSignal) =>
     request<BoardConfiguration>(`${boardPath(id)}/settings`, { signal }),
   runs: (boardId: string, signal: AbortSignal) => request<Run[]>(`${boardPath(boardId)}/runs`, { signal }),
@@ -94,10 +102,14 @@ export const api = {
     write<BoardConfiguration>(`${boardPath(id)}/settings`, 'PATCH', settings),
   reconcile: (id: string, env: Environment) =>
     submitCommand(`${boardPath(id)}/environments/${env}/reconcile`),
-  createRelease: (boardId: string, releaseKey: string) =>
-    write<Board>(`${boardPath(boardId)}/releases`, 'POST', { releaseKey }),
+  createRelease: (boardId: string, input: CreateRelease) =>
+    write<Board>(`${boardPath(boardId)}/releases`, 'POST', input),
   moveCard: (boardId: string, cardId: string, input: MoveCard) =>
     write<Board>(`${boardPath(boardId)}/cards/${segment(cardId)}`, 'PATCH', input),
+  updateDeploymentLines: (boardId: string, input: DeploymentLineSettings) =>
+    write<DeploymentLines>(linesPath(boardId), 'PUT', input),
+  changeAssignments: (boardId: string, input: AssignmentChange) =>
+    write<DeploymentLines>(`${linesPath(boardId)}/assignments`, 'PATCH', input),
   retryRun: (id: string) => submitCommand(`${runPath(id)}/retry`),
   approve: (releaseId: string, candidate: Candidate) =>
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),

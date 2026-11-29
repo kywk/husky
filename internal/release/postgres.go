@@ -323,7 +323,7 @@ func archiveList(ctx context.Context, tx pgx.Tx, j job, snapshot Archive) error 
 	if err != nil {
 		return err
 	}
-	// A newer commit received after the fast-forward stays active for the next release.
+	// New commits and cards assigned to other stages stay active after publication.
 	_, err = tx.Exec(ctx, `WITH local AS (
 		SELECT l.id, COALESCE(MAX(c.position)+1,0) AS first_position FROM board_lists l
 		LEFT JOIN cards c ON c.list_id=l.id AND c.archived_at IS NULL

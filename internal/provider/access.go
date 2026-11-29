@@ -17,6 +17,10 @@ type CardMoveScope struct {
 	CardID      string
 	FromListID  string
 	ToListID    string
+	FromLineID  string
+	FromStageID string
+	ToLineID    string
+	ToStageID   string
 }
 
 // Authorization 使用服務端解析出的資源範圍。一般成員須同時通過 workspace
