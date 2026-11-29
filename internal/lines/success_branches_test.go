@@ -42,3 +42,12 @@ func TestSuccessBranchValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestSuccessBranchProtectsTicketGlobDirectories(t *testing.T) {
+	topology := Topology{Targets: []Target{{ID: "qa", SuccessBranch: "work"}}}
+	for _, glob := range []string{`work/PAY-*`, `work\/PAY-*`, `work[/]PAY-*`, `work[.-0]PAY-*`} {
+		if err := ValidateSuccessBranches(topology, "main", glob); !errors.Is(err, store.ErrInvalid) {
+			t.Errorf("success branch can occupy a directory used by ticket glob %q: %v", glob, err)
+		}
+	}
+}

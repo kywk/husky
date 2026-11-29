@@ -22,7 +22,7 @@ DL3 重用 `orchestration_runs`、merge steps、dispatch guard 與部署證據�
 
 ## 固定分支（DL7 介面）
 
-新式 run 與候選派送核對部署成功後進入 `ref_sync_pending`，共用 `syncRef` 的 Git CAS。`completeLineRefSync` 完成後釋放實體目標、喚醒下游，並保留候選 preview ref 供日後派送。預設 dev／sit 及帶批次的 uat 沿用舊 ref，其餘使用 `refs/heads/husky/targets/<targetId>`。配置成功分支時可在 `fixedRunRef` 優先使用已保存的完整 ref。固定分支待同步時，retry 只喚醒同一次同步。
+舊式 run、新式 run 與候選派送共用部署成功後的 Git CAS。各次執行建立時保存完整的 `successRef`，並在核對部署成功後進入 `ref_sync_pending`。固定分支待同步時，retry 會喚醒同一次同步，採用原分支與部署 SHA。完成後釋放實體目標並喚醒下游。新式候選保留 preview ref 以供日後派送。[成功分支設定與預設值](deployment-templates.md#成功部署分支)
 
 ## 整合驗證
 
