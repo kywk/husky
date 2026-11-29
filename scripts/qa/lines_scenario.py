@@ -299,7 +299,7 @@ class DeploymentLinesScenario(Scenario):
             self.husky.call("PATCH", path + "/assignments", {"expectedRevision": config["revision"],
                             "cardId": card["id"], "operation": "add", "destinations": [{"lineId": "internal", "stageId": "staging"}]})
             runs_path = self.runtime_path(board) + "/runs?" + urlencode({"cardId": card["id"], "stageId": "staging"})
-            runs = wait_for("樣板 staging run", lambda: self.husky.call("GET", runs_path), self.timeout)
+            runs = wait_for("樣板 staging run", lambda: self.husky.call("GET", runs_path) or None, self.timeout)
             run = self.terminal_run(board, runs[0]["id"], "succeeded")
             attempt = run["deployments"][-1]
             deployment = self.gitlab.call("GET", board.project.api_path + "/deployments/" + segment(attempt["deploymentId"]))
