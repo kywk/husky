@@ -1,0 +1,233 @@
+package release
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"husky/internal/domain"
+	"husky/internal/provider"
+)
+
+const (
+	workTimeout = 45 * time.Second
+	pollDelay   = 5 * time.Second
+)
+
+type Git interface {
+	ancestry
+	CompareAndSwapRef(context.Context, domain.RepositoryID, provider.RefUpdate) error
+}
+
+type target struct {
+	repo                  domain.RepositoryID
+	baseRef               string
+	productionEnvironment string
+}
+
+type workflowStore interface {
+	claim(context.Context) (*job, error)
+	target(context.Context, string) (target, error)
+	prepareMain(context.Context, job) error
+	markMainApplied(context.Context, job) error
+	revalidate(context.Context, job, *problem) error
+	registerDeployment(context.Context, job, provider.DeploymentRequest) error
+	saveProgress(context.Context, job, string) error
+	finishArchive(context.Context, job, *domain.DeploymentEvidence) error
+}
+
+type Worker struct {
+	state workflowStore
+	refs  provider.Repository
+	git   Git
+	ci    provider.CI
+}
+
+func (w *Worker) RunOnce(ctx context.Context) error {
+	j, err := w.state.claim(ctx)
+	if j == nil || err != nil {
+		return err
+	}
+	workCtx, cancel := context.WithTimeout(ctx, workTimeout)
+	defer cancel()
+	err = w.advance(workCtx, *j)
+	if errors.Is(err, errLeaseLost) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("publish %s: %w", j.ID, err)
+	}
+	return nil
+}
+
+func (w *Worker) advance(ctx context.Context, j job) error {
+	target, err := w.state.target(ctx, j.BoardID)
+	if err != nil {
+		return err
+	}
+	switch j.phase {
+	case phaseQueued, phaseApplyingMain:
+		return w.updateMain(ctx, target.repo, j)
+	case phaseMainApplied:
+		if j.candidate.ProductionEnvironment == "" {
+			return w.state.finishArchive(ctx, j, nil)
+		}
+		if target.productionEnvironment != j.candidate.ProductionEnvironment {
+			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
+		}
+		return w.prepareProduction(ctx, target.repo, j)
+	case phaseDeploying:
+		if target.productionEnvironment != j.candidate.ProductionEnvironment {
+			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
+		}
+		return w.deployProduction(ctx, target.repo, j)
+	case phaseArchiving:
+		if err := w.removePin(ctx, target.repo, j); err != nil {
+			return w.wait(ctx, j, "production_ref_cleanup", "已驗證正式部署，等待清理暫存分支。")
+		}
+		return w.state.finishArchive(ctx, j, j.deployments[len(j.deployments)-1].Evidence)
+	default:
+		return fmt.Errorf("unexpected publish phase %q", j.phase)
+	}
+}
+
+func (w *Worker) updateMain(ctx context.Context, repo domain.RepositoryID, j job) error {
+	mainSHA, found, err := w.refs.LookupRef(ctx, repo, j.candidate.BaseRef)
+	if err != nil {
+		return w.wait(ctx, j, "main_lookup_pending", "等待核對基底分支。")
+	}
+	if !found {
+		return w.state.revalidate(ctx, j, errMainChanged)
+	}
+	action, err := decideMain(ctx, w.git, repo, j, mainSHA)
+	if err != nil {
+		return w.wait(ctx, j, "main_lookup_pending", "等待核對基底分支的歷程。")
+	}
+	switch action {
+	case mainAlreadyApplied:
+		return w.state.markMainApplied(ctx, j)
+	case revalidateMain:
+		return w.state.revalidate(ctx, j, errMainChanged)
+	}
+	if err := w.state.prepareMain(ctx, j); err != nil {
+		var issue *problem
+		if errors.As(err, &issue) {
+			return w.state.revalidate(ctx, j, issue)
+		}
+		return err
+	}
+	fresh := j.phase == phaseQueued
+	j.phase = phaseApplyingMain
+	err = w.git.CompareAndSwapRef(ctx, repo, provider.RefUpdate{
+		Ref: j.candidate.BaseRef, ExpectedSHA: j.candidate.Snapshot.BaseSHA,
+		NewSHA: j.candidate.Approval.SHA, RequireFastForward: true,
+	})
+	switch {
+	case err == nil:
+		return w.state.markMainApplied(ctx, j)
+	case fresh && errors.Is(err, provider.ErrRefChanged):
+		return w.state.revalidate(ctx, j, errMainChanged)
+	default:
+		return w.wait(ctx, j, "main_update_pending", "等待核對基底分支是否已快轉。")
+	}
+}
+
+func (w *Worker) prepareProduction(ctx context.Context, repo domain.RepositoryID, j job) error {
+	ref := j.pinRef()
+	sha, found, err := w.refs.LookupRef(ctx, repo, ref)
+	if err != nil {
+		return w.wait(ctx, j, "production_ref_pending", "等待核對正式部署的候選分支。")
+	}
+	if found && sha != j.MainSHA {
+		return w.pause(ctx, j, "production_ref_changed", "正式部署的候選分支已變更，請修正分支後重試。")
+	}
+	if !found {
+		err := w.git.CompareAndSwapRef(ctx, repo, provider.RefUpdate{Ref: ref, NewSHA: j.MainSHA})
+		if err != nil {
+			return w.wait(ctx, j, "production_ref_pending", "等待建立正式部署的候選分支。")
+		}
+	}
+	operationID := fmt.Sprintf("publish-%s-%d", j.ID, len(j.deployments)+1)
+	return w.state.registerDeployment(ctx, j, j.deploymentRequest(operationID))
+}
+
+func (j job) deploymentRequest(operationID string) provider.DeploymentRequest {
+	return provider.DeploymentRequest{
+		OperationID: operationID, RunID: j.RunID, CandidateRef: j.pinRef(),
+		CandidateSHA: j.MainSHA, Environment: production, ArtifactID: j.ArtifactID,
+	}
+}
+
+func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID, j job) error {
+	last := &j.deployments[len(j.deployments)-1]
+	attempt, found, err := w.ci.LookupDeployment(ctx, repo, last.OperationID)
+	if err != nil || (found && attempt.OperationID != last.OperationID) {
+		return w.wait(ctx, j, "production_lookup_pending", "正式部署結果待核對。")
+	}
+	if !found {
+		if last.Pipeline != nil {
+			return w.wait(ctx, j, "production_lookup_pending", "等待核對已啟動的正式部署。")
+		}
+		pipeline, err := w.ci.StartDeployment(ctx, repo, j.deploymentRequest(last.OperationID))
+		if err != nil {
+			return w.wait(ctx, j, "production_lookup_pending", "等待核對正式部署是否已啟動。")
+		}
+		last.Status, last.Pipeline = domain.DeploymentDeploying, &pipeline
+		return w.wait(ctx, j, "", "")
+	}
+	if attempt.Pipeline == nil {
+		attempt.Pipeline = last.Pipeline
+	}
+	if attempt.StartedAt.IsZero() {
+		attempt.StartedAt = last.StartedAt
+	}
+	*last = attempt
+	switch attempt.Status {
+	case domain.DeploymentSucceeded:
+		if !matchesEvidence(attempt.Evidence, production, j.MainSHA, j.ArtifactID) ||
+			(attempt.Pipeline != nil && attempt.Pipeline.ID != attempt.Evidence.Pipeline.ID) ||
+			(attempt.DeploymentID != "" && attempt.DeploymentID != attempt.Evidence.DeploymentID) {
+			return w.failDeployment(ctx, j, attempt.OperationID, "production_evidence_mismatch", "正式部署的候選或產物不符，請核對後再重試。")
+		}
+		j.phase, j.Code, j.Reason = phaseArchiving, "", ""
+		now := time.Now()
+		j.nextAttempt = &now
+		return w.state.saveProgress(ctx, j, attempt.OperationID)
+	case domain.DeploymentCIFailed, domain.DeploymentFailed:
+		return w.failDeployment(ctx, j, attempt.OperationID, "production_failed", "正式部署失敗，請處理 pipeline 問題後重試。")
+	case domain.DeploymentPending, domain.DeploymentDeploying:
+		return w.wait(ctx, j, "", "")
+	default:
+		return w.wait(ctx, j, "production_lookup_pending", "正式部署結果待核對。")
+	}
+}
+
+func (w *Worker) failDeployment(ctx context.Context, j job, operationID, code, reason string) error {
+	j.phase, j.nextAttempt, j.Code, j.Reason = phaseMainApplied, nil, code, reason
+	return w.state.saveProgress(ctx, j, operationID)
+}
+
+func (w *Worker) removePin(ctx context.Context, repo domain.RepositoryID, j job) error {
+	ref := j.pinRef()
+	sha, found, err := w.refs.LookupRef(ctx, repo, ref)
+	if err != nil || !found || sha != j.MainSHA {
+		return err
+	}
+	err = w.git.CompareAndSwapRef(ctx, repo, provider.RefUpdate{Ref: ref, ExpectedSHA: sha})
+	if errors.Is(err, provider.ErrRefChanged) {
+		return nil
+	}
+	return err
+}
+
+func (w *Worker) wait(ctx context.Context, j job, code, reason string) error {
+	next := time.Now().Add(pollDelay)
+	j.nextAttempt, j.Code, j.Reason = &next, code, reason
+	return w.state.saveProgress(ctx, j, "")
+}
+
+func (w *Worker) pause(ctx context.Context, j job, code, reason string) error {
+	j.nextAttempt, j.Code, j.Reason = nil, code, reason
+	return w.state.saveProgress(ctx, j, "")
+}
