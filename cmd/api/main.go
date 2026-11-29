@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -24,15 +22,10 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	var options server.Options
-	if value := os.Getenv("HUSKY_DEV_ADMIN_ENABLED"); value != "" {
-		enabled, err := strconv.ParseBool(value)
-		if err != nil {
-			return fmt.Errorf("HUSKY_DEV_ADMIN_ENABLED must be a boolean")
-		}
-		options.DevelopmentAdminEnabled = enabled
+	options, oidcConfig, err := readAuthOptions(os.Getenv)
+	if err != nil {
+		return err
 	}
-	options.DevelopmentAdminToken = os.Getenv("HUSKY_DEV_ADMIN_TOKEN")
 	address := os.Getenv("HUSKY_API_ADDR")
 	if address == "" {
 		address = "127.0.0.1:8080"
@@ -44,6 +37,13 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
+	if oidcConfig != nil {
+		options.BrowserAuth, err = server.NewBrowserAuth(startup, *oidcConfig, db)
+		if err != nil {
+			return err
+		}
+		options.NamedUsersAreGlobalAdmins = true
+	}
 	srv, err := server.New(db, options)
 	if err != nil {
 		return err

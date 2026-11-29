@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
+import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
@@ -21,11 +21,11 @@ const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ defaul
 const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
 const TicketPage = lazy(() => import('./TicketPage').then((module) => ({ default: module.TicketPage })))
 
-export function App({ signOut }: { signOut: () => void }) {
+export function App({ account }: { account: ReactNode }) {
   return <Routes>
-    <Route element={<WorkspacesBoundary signOut={signOut} />}>
-      <Route index element={<WorkspaceStart signOut={signOut} />} />
-      <Route path="workspaces/:workspaceId" element={<WorkspaceLayout signOut={signOut} />}>
+    <Route element={<WorkspacesBoundary account={account} />}>
+      <Route index element={<WorkspaceStart account={account} />} />
+      <Route path="workspaces/:workspaceId" element={<WorkspaceLayout account={account} />}>
         <Route index element={<ServiceStart />} />
         <Route path="tickets/:ticketKey?" element={<TicketPage />} />
         <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />
@@ -41,8 +41,9 @@ export function App({ signOut }: { signOut: () => void }) {
         </Route>
       </Route>
     </Route>
-    <Route path="*" element={<main className="standalone">
+    <Route path="*" element={<main className="standalone section-stack">
       <Empty title="找不到這個頁面"><Link to="/">回到 Husky</Link></Empty>
+      {account}
     </main>} />
   </Routes>
 }
@@ -54,17 +55,17 @@ function Brand() {
   </Link>
 }
 
-function WorkspacesBoundary({ signOut }: { signOut: () => void }) {
+function WorkspacesBoundary({ account }: { account: ReactNode }) {
   const workspaces = useQuery(queries.workspaces())
   if (workspaces.isPending) return <main className="standalone"><Loading label="讀取工作區…" /></main>
   if (workspaces.isError) return <main className="standalone section-stack">
     <LoadError error={workspaces.error} retry={() => void workspaces.refetch()} />
-    <SignOutButton signOut={signOut} />
+    {account}
   </main>
   return <Outlet context={workspaces.data ?? []} />
 }
 
-function WorkspaceStart({ signOut }: { signOut: () => void }) {
+function WorkspaceStart({ account }: { account: ReactNode }) {
   const workspaces = useOutletContext<Workspace[]>()
   const [creating, setCreating] = useState(false)
   if (workspaces[0]) return <Navigate replace to={workspaceUrl(workspaces[0].id)} />
@@ -74,25 +75,26 @@ function WorkspaceStart({ signOut }: { signOut: () => void }) {
         <Plus size={17} aria-hidden="true" />新增工作區
       </button>
     </Empty>
-    <SignOutButton signOut={signOut} />
+    {account}
     {creating ? <CreateWorkspaceDialog onClose={() => setCreating(false)} /> : null}
   </main>
 }
 
-function WorkspaceLayout({ signOut }: { signOut: () => void }) {
+function WorkspaceLayout({ account }: { account: ReactNode }) {
   const { workspaceId } = useParams()
   const workspaces = useOutletContext<Workspace[]>()
   const workspace = workspaces.find(({ id }) => workspaceId === id)
-  if (!workspace) return <main className="standalone">
+  if (!workspace) return <main className="standalone section-stack">
     <Empty title="工作區無法開啟"><Link to="/">返回可見的工作區</Link></Empty>
+    {account}
   </main>
-  return <WorkspaceShell key={workspace.id} workspace={workspace} workspaces={workspaces} signOut={signOut} />
+  return <WorkspaceShell key={workspace.id} workspace={workspace} workspaces={workspaces} account={account} />
 }
 
-function WorkspaceShell({ workspace, workspaces, signOut }: {
+function WorkspaceShell({ workspace, workspaces, account }: {
   workspace: Workspace
   workspaces: Workspace[]
-  signOut: () => void
+  account: ReactNode
 }) {
   const navigate = useNavigate()
   const boards = useQuery(queries.boards(workspace.id))
@@ -137,7 +139,7 @@ function WorkspaceShell({ workspace, workspaces, signOut }: {
     <main className="main" id="main" tabIndex={-1}>
       <div className="workspace-bar">
         <div className="inline-link"><Boxes size={16} aria-hidden="true" /><span>{workspace.name}</span></div>
-        <SignOutButton signOut={signOut} />
+        {account}
       </div>
       <div className="content">
         {boards.isError ? <LoadError error={boards.error} retry={() => void boards.refetch()} /> : null}
@@ -150,12 +152,6 @@ function WorkspaceShell({ workspace, workspaces, signOut }: {
     </main>
     {creating ? <CreateWorkspaceDialog onClose={() => setCreating(false)} /> : null}
   </div>
-}
-
-function SignOutButton({ signOut }: { signOut: () => void }) {
-  return <button className="button quiet" type="button" onClick={signOut}>
-    <LogOut size={16} aria-hidden="true" />登出
-  </button>
 }
 
 function ServiceStart() {

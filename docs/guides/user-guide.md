@@ -1,6 +1,6 @@
 # Husky 初版操作指南
 
-本指南適用於自架 GitLab 的開發與驗收環境。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.md)。首版採開發用系統總管理員身分，各服務分別管理自己的看板與部署紀錄。
+本指南適用於使用自架 GitLab 的 Husky 部署。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.md)。
 
 部署在子路徑時，請從該路徑登入。以 `/husky/` 為例，健康檢查為 `GET /husky/healthz`，下文所有 `/api/v1/` 路徑均須加上 `/husky` 前綴。看板設定頁會顯示含前綴的 webhook 路徑。
 
@@ -82,7 +82,9 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 
 ## 使用 Web 部署工作台
 
-先啟動 Husky API，並在 API 程序啟用開發管理員。從專案根目錄啟動前端。
+使用具名登入的部署可直接開啟工作台首頁或看板連結，按「使用 SSO 登入」。身分服務完成驗證後會回到原頁。重新整理會取回現有的工作階段。工作階段到期或遭撤銷後，可從目前頁面重新登入。畫面顯示目前登入的姓名，可在同一處按「登出」。
+
+使用本機開發模式時，先啟動 Husky API，並在 API 程序啟用開發管理員。從專案根目錄啟動前端。
 
 ```sh
 cd web
@@ -90,13 +92,31 @@ npm ci
 HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 ```
 
-1. 開啟 Vite 顯示的本機網址，在登入畫面輸入 API 程序配置的開發管理員 Token。Token 保留在目前頁面的記憶體，重新載入頁面後需再登入。
-2. 從左側切換工作區及服務。選擇「接入服務」建立看板，輸入 GitLab Project ID、憑證參照及環境映射。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
-3. 從卡片標題、分支名稱或空白處拖曳，即可排序或跨欄移動。移到目標卡片的上半部或下半部，依插入線確認放置位置後放開。也可以用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。
-4. 從「組版紀錄」查看該服務各部署線的組版，使用「下一頁」往前查閱舊紀錄。點選組版編號可查看固定快照、合併步驟與部署嘗試，也能從「UAT 部署資訊」開啟相關組版。工單摘要的服務連結會定位活動卡片，正式發版連結會展開對應的封存快照。
-5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重新部署到 UAT 並完成驗收。
+開啟 Vite 顯示的本機網址，在登入畫面輸入 API 程序配置的開發管理員 Token。Token 保留在目前頁面的記憶體，重新載入頁面後需再登入。
 
-正式建置使用 `npm run build`。部署 `web/dist` 時，讓同一來源的 `/api/v1` 指向 Husky API，並將 Web 頁面的直接網址交由 `index.html` 處理。
+1. 從左側切換工作區及服務。選擇「接入服務」建立看板，輸入 GitLab Project ID、憑證參照及環境映射。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
+2. 從卡片標題、分支名稱或空白處拖曳，即可排序或跨欄移動。移到目標卡片的上半部或下半部，依插入線確認放置位置後放開。也可以用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。
+3. 從「組版紀錄」查看該服務各部署線的組版，使用「下一頁」往前查閱舊紀錄。點選組版編號可查看固定快照、合併步驟與部署嘗試，也能從「UAT 部署資訊」開啟相關組版。工單摘要的服務連結會定位活動卡片，正式發版連結會展開對應的封存快照。
+4. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重新部署到 UAT 並完成驗收。
+
+### 部署 OIDC 具名登入
+
+在身分服務建立 confidential client，啟用 Authorization Code、PKCE S256 與 `client_secret_basic`，並限制此 client 的登入資格。以 `https://deploy.example/husky/` 為例，註冊回呼網址 `https://deploy.example/husky/auth/callback` 與登出返回網址 `https://deploy.example/husky/`。
+
+| API 環境變數 | 設定 |
+| --- | --- |
+| `HUSKY_AUTH_MODE` | 設為 `oidc`。移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN` 的開發設定。 |
+| `HUSKY_PUBLIC_BASE_URL` | 瀏覽器使用的 HTTPS 入口，例如 `https://deploy.example/husky/`。 |
+| `HUSKY_OIDC_ISSUER` | 身分服務公告的 HTTPS issuer URL，包含 realm 路徑。 |
+| `HUSKY_OIDC_CLIENT_ID` | 身分服務的 client ID。 |
+| `HUSKY_OIDC_CLIENT_SECRET_FILE` | API 程序可讀取的 client secret 檔案路徑。 |
+| `HUSKY_OIDC_CA_FILE` | 選填。將指定 PEM 憑證加入 API 連線的系統信任根。瀏覽器也須信任身分服務的憑證。 |
+| `HUSKY_OIDC_REQUIRED_ROLE` | lab-masa 設為 `login`，要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。由其他 issuer 對 client 執行准入政策時可省略。 |
+| `HUSKY_SESSION_TTL` | 選填。絕對工作階段效期，預設與上限為 `1h`，可依停權時限設為 `30m` 等較短的值。 |
+
+在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 與 `/husky/api/v1/` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入請求與回呼須抵達同一 API 行程，登入嘗試有效 10 分鐘。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+
+登出會撤銷本地工作階段。有提供 `end_session_endpoint` 的身分服務會接續處理登出，確認方式依各服務設定。停權時可在 Husky 撤銷使用者的工作階段，既有工作階段也會依部署設定的絕對效期失效。 [工作階段 API](../api/session.md)
 
 ## 管理工作區部署樣板
 

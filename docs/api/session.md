@@ -6,8 +6,18 @@
 | --- | --- |
 | 200 | [有效的工作階段](session.json)。`user.id` 是穩定的 Husky 使用者 ID，`user.displayName` 與選填的 `user.email` 是目前的個人資料。`expiresAt` 是絕對到期時間。 |
 | 401 | `{"code":"unauthenticated"}`。適用於缺少有效 Cookie、工作階段過期或已撤銷，以及使用者已停用。 |
+| 404 | `{"code":"oidc_not_enabled"}`。API 使用既有開發模式時回傳。 |
+| 503 | `{"code":"authentication_unavailable"}`。工作階段查詢暫時無法完成。 |
 
 回應使用 `Cache-Control: no-store`。登入回呼將工作階段 token 寫入符合部署路徑的 Secure、HttpOnly、SameSite=Lax Cookie。瀏覽器從 JSON 取得 `csrfToken`，發送寫入請求時使用 `X-CSRF-Token`。後端以當次查得的工作階段驗證此值。重新整理後可由工作階段 API 取回同一個值。
+
+| 方法與 API 路徑 | 行為 |
+| --- | --- |
+| `GET /auth/login` | 導向已設定的身分服務。選填的 `returnTo` 可包含原頁的查詢字串與錨點，限部署路徑內的工作台頁面。 |
+| `GET /auth/callback` | 驗證一次性登入嘗試及 ID token。成功後簽發 `__Secure-husky_session` Cookie，並以 303 導回原頁。 |
+| `POST /auth/logout` | 驗證 Cookie 與 `X-CSRF-Token`，撤銷工作階段並清除 Cookie。若身分服務有登出端點，回 200 `{"redirectTo":"<end_session_endpoint URL>"}` 供瀏覽器導向，否則回 204。 |
+
+在 `/husky/` 部署時，以上外部路徑皆以 `/husky` 開頭。具名模式拒絕人員 API 的 Bearer 請求。有效工作階段的寫入請求若缺少或帶有錯誤的 CSRF token，回 403 `{"code":"forbidden"}`。
 
 ## Go 共用介面
 

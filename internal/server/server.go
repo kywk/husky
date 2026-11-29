@@ -17,6 +17,7 @@ import (
 
 type Options struct {
 	Identity                provider.Identity
+	BrowserAuth             *BrowserAuth
 	Authorization           provider.Authorization
 	DevelopmentAdminEnabled bool
 	DevelopmentAdminToken   string
@@ -38,6 +39,15 @@ type Server struct {
 }
 
 func New(db *store.Store, options Options) (*Server, error) {
+	if options.BrowserAuth != nil {
+		if options.DevelopmentAdminEnabled || options.DevelopmentAdminToken != "" {
+			return nil, errors.New("OIDC and development administrator credentials are mutually exclusive")
+		}
+		if options.Identity != nil && options.Identity != options.BrowserAuth {
+			return nil, errors.New("OIDC requires its browser identity provider")
+		}
+		options.Identity = options.BrowserAuth
+	}
 	if options.NamedUsersAreGlobalAdmins && (options.Identity == nil || options.DevelopmentAdminEnabled) {
 		return nil, errors.New("named global administration requires Identity and development admin disabled")
 	}
@@ -58,6 +68,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
 	}
 	s.HandlePublic("GET /healthz", http.HandlerFunc(s.health))
+	s.registerBrowserAuth(options.BrowserAuth)
 	s.registerManagement()
 	return s, nil
 }
@@ -68,11 +79,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Handle 註冊需身分驗證的業務路由，資源授權由 handler 依實際資源套用。
 func (s *Server) Handle(pattern string, handler http.HandlerFunc) {
+	authenticate, writeAuthError := s.authenticate, WriteError
+	if browser, ok := s.identity.(*BrowserAuth); ok {
+		authenticate, writeAuthError = browser.Authenticate, writeBrowserAuthError
+	}
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		subject, err := s.authenticate(r)
+		subject, err := authenticate(r)
 		if err != nil {
-			WriteError(w, err)
+			writeAuthError(w, err)
 			return
 		}
 		ctx := context.WithValue(r.Context(), subjectKey{}, subject)
