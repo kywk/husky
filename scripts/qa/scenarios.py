@@ -281,12 +281,11 @@ class Scenario:
         archives = self.husky.call("GET", board.api_path + "/archives")
         archive = next((item for item in archives if item["id"] == archive_id), None)
         require(archive is not None, "看板查不到發版封存")
-        snap = archive["snapshot"]
-        require(snap["baseSha"] == board.project.base_sha and snap["candidateSha"] == reg["candidateSha"]
-                and snap["mainSha"] == reg["candidateSha"] and snap["artifactId"] == approval["artifactId"]
-                and snap["approval"]["id"] == approval["id"], "封存的 SHA、產物或 UAT 與發版不一致")
+        require(archive["baseSha"] == board.project.base_sha and archive["candidateSha"] == reg["candidateSha"]
+                and archive["mainSha"] == reg["candidateSha"] and archive["artifactId"] == approval["artifactId"]
+                and archive["approval"]["id"] == approval["id"], "封存的 SHA、產物或 UAT 與發版不一致")
         expected = [(card["branchRef"], card["sha"]) for card in reg["snapshot"]["cards"]]
-        require([(card["branchRef"], card["sha"]) for card in snap["cards"]] == expected, "封存的卡片順序或 SHA 不一致")
+        require([(card["branchRef"], card["sha"]) for card in archive["cards"]] == expected, "封存的卡片順序或 SHA 不一致")
         return archive
 
     def exercise(self, boards, workspace, other_workspace, ticket):
@@ -359,6 +358,12 @@ class Scenario:
         require(self.archive(release, archive_id, approval, reg) == archived, "刪除分支後封存內容改變")
         rows = self.husky.call("GET", f"/workspaces/{segment(workspace)}/tickets/{segment(ticket)}")
         row = next((item for item in rows if item["boardId"] == release.id), None)
-        require(row and row["archives"], "跨 repo 摘要無法追溯正式封存")
+        require(row and any(item["id"] == archive_id for item in row["archives"]), "跨 repo 摘要無法追溯正式封存")
         self.evidence.record("分支刪除後仍可查原始封存與摘要", ac=["AC-10", "AC-11"], board_id=release.id,
                              archive_id=archive_id, branch=release_branch)
+        return {
+            "workspaceId": workspace, "otherWorkspaceId": other_workspace, "ticket": ticket,
+            "releaseBoardId": release.id, "releaseProjectPath": release.project.path, "qasProjectPath": qas.project.path,
+            "releaseKey": release_key, "runId": reg["id"], "archiveId": archive_id,
+            "mainSha": reg["candidateSha"], "artifactId": approval["artifactId"],
+        }

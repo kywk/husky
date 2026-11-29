@@ -19,3 +19,5 @@ python3 -B scripts/qa/t11.py --revision feature/husky-v1
 4. 核准 REG 候選並以同一 SHA 與產物發版，向 GitLab 查 main。刪除本次測試工單分支後，比對封存快照與工單摘要。
 
 每次執行會印出工作樹外的證據目錄。`evidence.jsonl` 記錄固定 commit、識別碼、SHA、產物與各驗收點結果。`scenario_passed` 表示上述產品 API 情境完成。部署由真實 GitLab Runner 呼叫 lab 的假部署服務。重啟、部署失敗、狀態待核對、權限邊界與發版漂移採同一產品版本的模組測試或受控情境驗證。完整範圍見 [T11 交接](../../docs/tracking/handoff/T11.md)。
+
+最終走查可加 `--with-ui`。腳本使用同一提交的 `web/` 建置，啟動 Vite 與 Playwright，再以真實 API 核對 REG、三服務摘要、QAS 衝突、封存和工作區切換。走查結果與截圖存入同一證據目錄。沿用系統 Chrome 時設定 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome`，使用 Playwright Chromium 時先安裝對應的瀏覽器。Node 版本依 `web/package.json`。
