@@ -68,7 +68,13 @@ func applyMove(ctx context.Context, tx pgx.Tx, board store.Board, scope provider
 	if liveScope != scope {
 		return revisionConflict{current}
 	}
-	source, err := readCardOrder(ctx, tx, board.ID, scope.FromListID)
+	return MovePlacement(ctx, tx, scope, actorID, request.BeforeCardID)
+}
+
+// MovePlacement updates legacy order, audit history and rebuilds. Callers lock
+// the board and validate the scope against the current placement in the transaction.
+func MovePlacement(ctx context.Context, tx pgx.Tx, scope provider.CardMoveScope, actorID, beforeCardID string) error {
+	source, err := readCardOrder(ctx, tx, scope.BoardID, scope.FromListID)
 	if err != nil {
 		return err
 	}
@@ -80,14 +86,14 @@ func applyMove(ctx context.Context, tx pgx.Tx, board store.Board, scope provider
 	sameList := scope.FromListID == scope.ToListID
 	destination := source
 	if !sameList {
-		destination, err = readCardOrder(ctx, tx, board.ID, scope.ToListID)
+		destination, err = readCardOrder(ctx, tx, scope.BoardID, scope.ToListID)
 		if err != nil {
 			return err
 		}
 	}
 	toPosition := len(destination)
-	if request.BeforeCardID != "" {
-		toPosition = slices.Index(destination, strings.ToLower(request.BeforeCardID))
+	if beforeCardID != "" {
+		toPosition = slices.Index(destination, strings.ToLower(beforeCardID))
 		if toPosition == -1 {
 			return errInvalidPosition
 		}
