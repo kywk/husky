@@ -1,0 +1,57 @@
+import { queryOptions } from '@tanstack/react-query'
+import { api, isUnavailable } from './api'
+
+const pollMs = 5_000
+
+export const queries = {
+  workspaces: () => queryOptions({
+    queryKey: ['workspaces'],
+    queryFn: ({ signal }) => api.workspaces(signal),
+  }),
+  boards: (workspaceId: string) => queryOptions({
+    queryKey: ['workspace', workspaceId, 'boards'],
+    queryFn: ({ signal }) => api.boards(workspaceId, signal),
+  }),
+  board: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: ['workspace', workspaceId, 'board', boardId],
+    queryFn: ({ signal }) => api.board(boardId, signal),
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+  settings: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
+    queryFn: ({ signal }) => api.boardSettings(boardId, signal),
+  }),
+  runs: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'runs'],
+    queryFn: ({ signal }) => api.runs(boardId, signal),
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
+  run: (workspaceId: string, boardId: string, runId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'runs', runId],
+    queryFn: ({ signal }) => api.run(runId, signal),
+    refetchInterval: (query) => {
+      if (isUnavailable(query.state.error)) return false
+      const status = query.state.data?.status
+      return status && ['succeeded', 'superseded', 'blocked', 'failed'].includes(status) ? false : pollMs
+    },
+  }),
+  ticket: (workspaceId: string, key: string) => queryOptions({
+    queryKey: ['workspace', workspaceId, 'ticket', key],
+    queryFn: ({ signal }) => api.ticket(workspaceId, key, signal),
+    enabled: key.length > 0,
+  }),
+  archives: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives'],
+    queryFn: ({ signal }) => api.archives(boardId, signal),
+  }),
+  publish: (workspaceId: string, boardId: string, id: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'publishes', id],
+    queryFn: ({ signal }) => api.publishJob(id, signal),
+    enabled: id.length > 0,
+    refetchInterval: (query) => {
+      if (isUnavailable(query.state.error)) return false
+      const status = query.state.data?.status
+      return status === 'queued' || status === 'publishing' ? pollMs : false
+    },
+  }),
+}

@@ -1,0 +1,232 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, Plus, Search, Settings } from 'lucide-react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
+import { api, isUnavailable } from './api'
+import { ArchivePage } from './ArchivePage'
+import { BoardPage } from './BoardPage'
+import { BoardSettingsPage, ConnectBoardPage } from './BoardSettings'
+import type { Workspace } from './contracts'
+import { queries } from './queries'
+import { ReleasePage } from './ReleasePage'
+import { boardUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
+import type { BoardScope, WorkspaceScope } from './routes'
+import { RunDetailPage, RunHistoryPage } from './RunPages'
+import { TicketPage } from './TicketPage'
+import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
+
+export function App({ signOut }: { signOut: () => void }) {
+  return <Routes>
+    <Route element={<WorkspacesBoundary signOut={signOut} />}>
+      <Route index element={<WorkspaceStart signOut={signOut} />} />
+      <Route path="workspaces/:workspaceId" element={<WorkspaceLayout signOut={signOut} />}>
+        <Route index element={<ServiceStart />} />
+        <Route path="tickets/:ticketKey?" element={<TicketPage />} />
+        <Route path="boards/new" element={<ConnectBoardPage />} />
+        <Route path="boards/:boardId" element={<BoardLayout />}>
+          <Route index element={<BoardPage />} />
+          <Route path="runs" element={<RunHistoryPage />} />
+          <Route path="runs/:runId" element={<RunDetailPage />} />
+          <Route path="releases/:releaseId" element={<ReleasePage />} />
+          <Route path="archives" element={<ArchivePage />} />
+          <Route path="settings" element={<BoardSettingsPage />} />
+        </Route>
+      </Route>
+    </Route>
+    <Route path="*" element={<main className="standalone">
+      <Empty title="找不到這個頁面"><Link to="/">回到 Husky</Link></Empty>
+    </main>} />
+  </Routes>
+}
+
+function Brand() {
+  return <Link className="brand" to="/">
+    <span className="brand-mark" aria-hidden="true"><Boxes size={22} /></span>
+    <span>Husky</span>
+  </Link>
+}
+
+function WorkspacesBoundary({ signOut }: { signOut: () => void }) {
+  const workspaces = useQuery(queries.workspaces())
+  if (workspaces.isPending) return <main className="standalone"><Loading label="讀取工作區…" /></main>
+  if (workspaces.isError) return <main className="standalone section-stack">
+    <LoadError error={workspaces.error} retry={() => void workspaces.refetch()} />
+    <SignOutButton signOut={signOut} />
+  </main>
+  return <Outlet context={workspaces.data ?? []} />
+}
+
+function WorkspaceStart({ signOut }: { signOut: () => void }) {
+  const workspaces = useOutletContext<Workspace[]>()
+  const [creating, setCreating] = useState(false)
+  if (workspaces[0]) return <Navigate replace to={workspaceUrl(workspaces[0].id)} />
+  return <main className="standalone section-stack">
+    <Empty title="尚無可見的工作區">
+      <button className="button primary" type="button" onClick={() => setCreating(true)}>
+        <Plus size={17} aria-hidden="true" />新增工作區
+      </button>
+    </Empty>
+    <SignOutButton signOut={signOut} />
+    {creating ? <CreateWorkspaceDialog onClose={() => setCreating(false)} /> : null}
+  </main>
+}
+
+function WorkspaceLayout({ signOut }: { signOut: () => void }) {
+  const { workspaceId } = useParams()
+  const workspaces = useOutletContext<Workspace[]>()
+  const workspace = workspaces.find(({ id }) => workspaceId === id)
+  if (!workspace) return <main className="standalone">
+    <Empty title="工作區無法開啟"><Link to="/">返回可見的工作區</Link></Empty>
+  </main>
+  return <WorkspaceShell key={workspace.id} workspace={workspace} workspaces={workspaces} signOut={signOut} />
+}
+
+function WorkspaceShell({ workspace, workspaces, signOut }: {
+  workspace: Workspace
+  workspaces: Workspace[]
+  signOut: () => void
+}) {
+  const navigate = useNavigate()
+  const boards = useQuery(queries.boards(workspace.id))
+  const [creating, setCreating] = useState(false)
+  const base = workspaceUrl(workspace.id)
+  const visible = isUnavailable(boards.error) ? [] : (boards.data ?? [])
+
+  return <div className="shell">
+    <a className="skip-link" href="#main">跳至主要內容</a>
+    <aside className="sidebar">
+      <Brand />
+      <div className="workspace-select">
+        <label htmlFor="workspace">工作區</label>
+        <div className="select-row">
+          <select id="workspace" value={workspace.id}
+            onChange={(event) => navigate(workspaceUrl(event.target.value))}>
+            {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <button className="icon-button" type="button" aria-label="新增工作區" title="新增工作區"
+            onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true" /></button>
+        </div>
+      </div>
+      <nav aria-label="工作區導覽" className="side-nav">
+        <NavLink className="side-link" to={ticketUrl(workspace.id)}><Search size={17} aria-hidden="true" />工單摘要</NavLink>
+        <div className="side-section">
+          <span>服務看板</span>
+          <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">
+            <Plus size={17} aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="service-links">
+          {visible.map((item) => <NavLink className="side-link" to={boardUrl(workspace.id, item.id)} key={item.id}>
+            <GitBranch size={17} aria-hidden="true" /><span>{item.name || item.repository.path || item.repository.projectId}</span>
+          </NavLink>)}
+        </div>
+        {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+      </nav>
+    </aside>
+    <main className="main" id="main" tabIndex={-1}>
+      <div className="workspace-bar">
+        <div className="inline-link"><Boxes size={16} aria-hidden="true" /><span>{workspace.name}</span></div>
+        <SignOutButton signOut={signOut} />
+      </div>
+      <div className="content">
+        {boards.isError ? <LoadError error={boards.error} retry={() => void boards.refetch()} /> : null}
+        {boards.isPending ? <Loading label="讀取服務看板…" /> : null}
+        {!boards.isPending && !isUnavailable(boards.error) && (!boards.isError || boards.data)
+          ? <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} /> : null}
+      </div>
+    </main>
+    {creating ? <CreateWorkspaceDialog onClose={() => setCreating(false)} /> : null}
+  </div>
+}
+
+function SignOutButton({ signOut }: { signOut: () => void }) {
+  return <button className="button quiet" type="button" onClick={signOut}>
+    <LogOut size={16} aria-hidden="true" />登出
+  </button>
+}
+
+function ServiceStart() {
+  const { workspace, boards } = useWorkspace()
+  if (boards[0]) return <Navigate replace to={boardUrl(workspace.id, boards[0].id)} />
+  return <Empty title="此工作區尚無服務">
+    <Link className="button primary" to={`${workspaceUrl(workspace.id)}/boards/new`}>
+      <Plus size={17} aria-hidden="true" />接入服務
+    </Link>
+  </Empty>
+}
+
+function BoardLayout() {
+  const { boardId } = useParams()
+  const { workspace, boards } = useWorkspace()
+  const summary = boards.find((board) => board.id === boardId)
+  if (!summary) {
+    return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回服務看板</Link></Empty>
+  }
+  return <BoardBoundary key={summary.id} workspaceId={workspace.id} boardId={summary.id} name={summary.name} />
+}
+
+function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; boardId: string; name?: string }) {
+  const query = useQuery(queries.board(workspaceId, boardId))
+  const board = query.data
+  if (query.isPending) return <Loading label="讀取看板…" />
+  if (query.isError && (!board || isUnavailable(query.error))) {
+    return <LoadError error={query.error} retry={() => void query.refetch()} />
+  }
+  if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title="看板無法開啟" />
+  const base = boardUrl(workspaceId, boardId)
+  const repository = board.repository.path || board.repository.projectId
+  return <>
+    <header className="board-heading">
+      <div className="breadcrumb"><Link to={workspaceUrl(workspaceId)}>服務看板</Link>
+        <ChevronRight size={14} aria-hidden="true" /><span>{name || repository}</span></div>
+      <div className="board-title">
+        <div className="repository-mark"><GitBranch size={25} aria-hidden="true" /></div>
+        <div><h1>{name || repository.split('/').at(-1)}</h1><p>{repository}</p></div>
+      </div>
+    </header>
+    <nav className="tabs" aria-label="服務看板功能">
+      <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
+      <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
+      <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
+      <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
+    </nav>
+    {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
+    <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
+  </>
+}
+
+function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('')
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const create = useMutation({
+    mutationFn: api.createWorkspace,
+    onSuccess: (workspace) => {
+      const key = queries.workspaces().queryKey
+      client.setQueryData<Workspace[]>(key, (current) => [
+        ...(current ?? []).filter(({ id }) => id !== workspace.id), workspace,
+      ])
+      onClose()
+      navigate(workspaceUrl(workspace.id))
+      void client.invalidateQueries({ queryKey: key })
+    },
+  })
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (name.trim() && !create.isPending) create.mutate(name.trim())
+  }
+
+  return <Dialog title="新增工作區" busy={create.isPending} onClose={onClose}>
+    <form className="form" onSubmit={submit}>
+      <label>工作區名稱<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      {create.error ? <Notice tone="danger">{create.error.message}</Notice> : null}
+      <div className="form-actions">
+        <button className="button" type="button" onClick={onClose} disabled={create.isPending}>取消</button>
+        <button className="button primary" disabled={!name.trim() || create.isPending}>
+          {create.isPending ? '建立中…' : '建立工作區'}
+        </button>
+      </div>
+    </form>
+  </Dialog>
+}
