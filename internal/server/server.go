@@ -20,6 +20,10 @@ type Options struct {
 	Authorization           provider.Authorization
 	DevelopmentAdminEnabled bool
 	DevelopmentAdminToken   string
+
+	// NamedUsersAreGlobalAdmins grants global access to subjects authenticated by Identity.
+	// It requires Identity and is mutually exclusive with DevelopmentAdminEnabled.
+	NamedUsersAreGlobalAdmins bool
 }
 
 type Server struct {
@@ -30,9 +34,13 @@ type Server struct {
 	connectBoard      BoardConnector
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
+	namedGlobalAdmin  bool
 }
 
 func New(db *store.Store, options Options) (*Server, error) {
+	if options.NamedUsersAreGlobalAdmins && (options.Identity == nil || options.DevelopmentAdminEnabled) {
+		return nil, errors.New("named global administration requires Identity and development admin disabled")
+	}
 	if options.DevelopmentAdminEnabled && (options.DevelopmentAdminToken == "" || strings.ContainsFunc(options.DevelopmentAdminToken, unicode.IsSpace)) {
 		return nil, errors.New("HUSKY_DEV_ADMIN_TOKEN must be a nonempty bearer token when development admin is enabled")
 	}
@@ -47,6 +55,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		authorization:     authorization,
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
+		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
 	}
 	s.HandlePublic("GET /healthz", http.HandlerFunc(s.health))
 	s.registerManagement()

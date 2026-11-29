@@ -1,8 +1,12 @@
 package orchestration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +15,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/provider"
+	"husky/internal/server"
 )
 
 func configureTestLines(f *fixture) {
@@ -148,8 +153,9 @@ func TestPostgresDeploymentLinesShareLegacyTargetAndProgressIndependently(t *tes
 	}
 }
 
-func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testing.T) {
-	f, ci, _ := deploymentFixture(t)
+func confirmedLineRun(f *fixture, ci *deploymentCI) domain.Run {
+	t := f.t
+	t.Helper()
 	configureTestLines(f)
 	cardID := f.card(f.list(domain.ListLocal), "PAY-14", sha("e"), 0)
 	queueTestLine(f, "internal", cardID)
@@ -170,9 +176,16 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	if source.Status != domain.RunSucceeded || source.ArtifactID != artifact || f.repo.refs[source.PreviewRef] != source.CandidateSHA {
 		t.Fatalf("source candidate and Git pin: %+v", source)
 	}
+	return source
+}
+
+func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testing.T) {
+	f, ci, _ := deploymentFixture(t)
+	source := confirmedLineRun(f, ci)
+	sourceID, artifact := source.ID, source.ArtifactID
 	var revision domain.Revision
 	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT lines_revision FROM boards WHERE id = $1`, f.board.ID).Scan(&revision))
-	_, err = f.store.fanout(f.ctx, f.board.ID, sourceID, fanoutRequest{ExpectedRevision: revision, TargetIDs: []string{"east", "live"}}, f.now)
+	_, err := f.store.fanout(f.ctx, f.board.ID, sourceID, fanoutRequest{ExpectedRevision: revision, TargetIDs: []string{"east", "live"}}, f.now)
 	if !errors.Is(err, errReleaseTarget) {
 		t.Fatalf("formal release target accepted: %v", err)
 	}
@@ -228,6 +241,53 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	if len(f.run(sourceID).Deployments) != 1 || len(f.run(east).Deployments) != 1 || len(f.run(west).Deployments) != 2 {
 		t.Fatal("retry did work on another target")
 	}
+}
+
+type namedDeploymentIdentity struct{}
+
+func (namedDeploymentIdentity) Authenticate(r *http.Request) (domain.Subject, error) {
+	if r.Header.Get("Authorization") == "Bearer named-deployer" {
+		return domain.Subject{ID: "named-deployer"}, nil
+	}
+	return domain.Subject{}, server.ErrUnauthenticated
+}
+
+func TestPostgresNamedDeploymentCommands(t *testing.T) {
+	f, ci, _ := deploymentFixture(t)
+	source := confirmedLineRun(f, ci)
+	var revision domain.Revision
+	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT lines_revision FROM boards WHERE id=$1`, f.board.ID).Scan(&revision))
+	api, err := server.New(f.db, server.Options{Identity: namedDeploymentIdentity{}, NamedUsersAreGlobalAdmins: true})
+	check(t, err)
+	RegisterRoutes(api, f.store, nil)
+	call := func(method, path string, body any, want int) []byte {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		check(t, err)
+		req := httptest.NewRequest(method, path, bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer named-deployer")
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Fatalf("%s %s: got %d, want %d, body %s", method, path, rec.Code, want, rec.Body)
+		}
+		return rec.Body.Bytes()
+	}
+	base := "/api/v1/boards/" + f.board.ID + "/deployment-lines"
+	deployPath := base + "/candidates/" + source.ID + "/deployments"
+	call(http.MethodPost, deployPath, fanoutRequest{ExpectedRevision: revision, TargetIDs: []string{"live"}}, http.StatusConflict)
+	deployed := call(http.MethodPost, deployPath, fanoutRequest{ExpectedRevision: revision, TargetIDs: []string{"east"}}, http.StatusAccepted)
+	var result struct {
+		Runs []domain.Run `json:"runs"`
+	}
+	check(t, json.Unmarshal(deployed, &result))
+	if len(result.Runs) != 1 || result.Runs[0].CandidateID != source.ID || result.Runs[0].ArtifactID != source.ArtifactID {
+		t.Fatalf("deployment receipt: %+v", result)
+	}
+	runID := result.Runs[0].ID
+	call(http.MethodGet, base+"/runs/"+runID, nil, http.StatusOK)
+	call(http.MethodPost, base+"/runs/"+runID+"/retry", nil, http.StatusAccepted)
+	call(http.MethodPost, "/api/v1/runs/"+runID+"/retry", nil, http.StatusAccepted)
 }
 
 func recordLineEvidence(f *fixture, ci *deploymentCI, runID, artifact string) {

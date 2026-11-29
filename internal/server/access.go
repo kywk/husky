@@ -71,6 +71,22 @@ func (s *Server) authenticate(r *http.Request) (domain.Subject, error) {
 	return subject, nil
 }
 
+func (s *Server) hasGlobalAccess(subject domain.Subject) bool {
+	return subject.DevelopmentAdmin || s.namedGlobalAdmin
+}
+
+// RequireGlobalAdmin checks the policy for operations reserved for global administrators.
+func (s *Server) RequireGlobalAdmin(ctx context.Context) error {
+	subject, ok := SubjectFromContext(ctx)
+	if !ok {
+		return ErrUnauthenticated
+	}
+	if !s.hasGlobalAccess(subject) {
+		return ErrForbidden
+	}
+	return nil
+}
+
 func (s *Server) Workspace(ctx context.Context, id string) (store.Workspace, error) {
 	subject, ok := SubjectFromContext(ctx)
 	if !ok {
@@ -90,7 +106,7 @@ func (s *Server) Workspace(ctx context.Context, id string) (store.Workspace, err
 	return workspace, nil
 }
 
-// RequireWorkspaceAdmin checks membership visibility before allowing workspace management.
+// RequireWorkspaceAdmin checks workspace visibility and management permission.
 func (s *Server) RequireWorkspaceAdmin(ctx context.Context, id string) (store.Workspace, error) {
 	workspace, err := s.Workspace(ctx, id)
 	if err != nil {
@@ -99,7 +115,7 @@ func (s *Server) RequireWorkspaceAdmin(ctx context.Context, id string) (store.Wo
 	return workspace, s.requireWorkspaceRole(ctx, workspace.ID)
 }
 
-// RequireBoardAdmin checks both repository visibility and its workspace admin role.
+// RequireBoardAdmin checks repository visibility and workspace management permission.
 func (s *Server) RequireBoardAdmin(ctx context.Context, id string) (store.Board, error) {
 	board, err := s.Board(ctx, id)
 	if err != nil {
@@ -121,7 +137,7 @@ func (s *Server) requireWorkspaceRole(ctx context.Context, workspaceID string) e
 }
 
 func (s *Server) canManageWorkspace(ctx context.Context, subject domain.Subject, workspaceID string) (bool, error) {
-	if subject.DevelopmentAdmin {
+	if s.hasGlobalAccess(subject) {
 		return true, nil
 	}
 	return s.db.IsWorkspaceAdmin(ctx, subject.ID, workspaceID)
@@ -184,7 +200,7 @@ func (s *Server) AuthorizeCardMove(ctx context.Context, scope provider.CardMoveS
 		return store.ErrNotFound
 	}
 	subject, _ := SubjectFromContext(ctx)
-	if subject.DevelopmentAdmin {
+	if s.hasGlobalAccess(subject) {
 		return nil
 	}
 	allowed, err := s.authorization.CanMoveCard(ctx, subject, scope)
@@ -198,14 +214,14 @@ func (s *Server) AuthorizeCardMove(ctx context.Context, scope provider.CardMoveS
 }
 
 func (s *Server) canReadWorkspace(ctx context.Context, subject domain.Subject, workspaceID string) (bool, error) {
-	if subject.DevelopmentAdmin {
+	if s.hasGlobalAccess(subject) {
 		return true, nil
 	}
 	return s.authorization.IsWorkspaceMember(ctx, subject, workspaceID)
 }
 
 func (s *Server) canReadRepo(ctx context.Context, subject domain.Subject, board store.Board) (bool, error) {
-	if subject.DevelopmentAdmin {
+	if s.hasGlobalAccess(subject) {
 		return true, nil
 	}
 	return s.authorization.CanReadRepository(ctx, subject, board.WorkspaceID, board.Repository.RepositoryID)

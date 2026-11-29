@@ -100,11 +100,7 @@ func authorizeOperation(ctx context.Context, srv *server.Server, boardID string)
 	if _, err := srv.Board(ctx, boardID); err != nil {
 		return err
 	}
-	subject, _ := server.SubjectFromContext(ctx)
-	if !subject.DevelopmentAdmin {
-		return server.ErrForbidden
-	}
-	return nil
+	return srv.RequireGlobalAdmin(ctx)
 }
 
 func writeCommandError(w http.ResponseWriter, err error) {
