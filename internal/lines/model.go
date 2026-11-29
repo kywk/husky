@@ -38,9 +38,10 @@ type Stage struct {
 }
 
 type Target struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Environment string `json:"environment"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Environment   string `json:"environment"`
+	SuccessBranch string `json:"successBranch,omitempty"`
 }
 
 type Destination struct {
@@ -152,7 +153,7 @@ func validateTopology(t Topology) error {
 	if hasCycle(dependencies) {
 		return invalid("upstream targets must be acyclic")
 	}
-	return nil
+	return ValidateSuccessBranches(t, "", "")
 }
 
 func validateTargets(targets []Target) (map[string]string, error) {

@@ -94,8 +94,8 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 			FROM deployment_line_release_batches batch JOIN board_lists l ON (l.board_id, l.id) = (batch.board_id, batch.list_id)`,
 			"v1:default:uat:release"},
 		{"historical run provenance", `SELECT count(*)::text FROM orchestration_runs WHERE config_revision IS NULL`, "2"},
-		{"open ref sync", `SELECT environment || ':' || preview_ref || ':' || fixed_ref_expected_sha
-			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:previous-sha"},
+		{"open ref sync", `SELECT concat_ws(':', environment, preview_ref, success_ref, fixed_ref_expected_sha)
+			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:refs/heads/husky/qas:previous-sha"},
 		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches
 			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL`, "SIT:stage/qa:refs/heads/preview/qas/legacy"},
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},

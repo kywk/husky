@@ -45,7 +45,7 @@ func (q *Queries) RunBoardID(ctx context.Context, runID string) (string, error) 
 
 const runProjection = `
 	SELECT r.id::text, r.board_id::text, COALESCE(r.list_id::text, ''), r.release_key, r.environment,
-	       r.created_at, r.snapshot, r.preview_ref, r.candidate_sha, r.status, r.reason,
+	       r.created_at, r.snapshot, r.preview_ref, r.success_ref, r.candidate_sha, r.status, r.reason,
 	       COALESCE((
 	           SELECT jsonb_agg(jsonb_build_object(
 	               'kind', m.kind, 'cardId', m.card_id, 'inputSha', m.input_sha,
@@ -82,7 +82,7 @@ const runProjection = `
 func scanRun(row pgx.Row) (domain.Run, error) {
 	var run domain.Run
 	err := row.Scan(&run.ID, &run.BoardID, &run.ListID, &run.ReleaseKey, &run.Environment,
-		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.CandidateSHA, &run.Status, &run.Reason,
+		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.SuccessRef, &run.CandidateSHA, &run.Status, &run.Reason,
 		&run.Steps, &run.Deployments, &run.LineID, &run.StageID, &run.TargetID,
 		&run.TargetEnvironment, &run.ConfigurationRevision, &run.CandidateID, &run.ArtifactID)
 	return run, err

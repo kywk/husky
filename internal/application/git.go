@@ -40,6 +40,10 @@ func newGitExecutor(db *store.Store, repositories provider.Repository) *gitexec.
 		}
 		return gitexec.Repository{
 			Remote: remote, HTTPToken: token, BaseRef: "refs/heads/" + binding.Settings.BaseBranch,
+			TicketBranchPattern: binding.Settings.TicketBranchPattern,
+			AuthorizeSuccessRef: func(ctx context.Context, update provider.RefUpdate) error {
+				return db.AuthorizeSuccessRef(ctx, binding.Board.ID, update)
+			},
 		}, nil
 	})
 }

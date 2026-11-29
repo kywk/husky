@@ -172,6 +172,7 @@ export interface Run {
   createdAt: string
   snapshot: RunSnapshot
   previewRef: string
+  successRef?: string
   candidateSha?: string
   status: RunStatus
   steps: MergeStep[]

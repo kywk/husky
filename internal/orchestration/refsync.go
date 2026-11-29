@@ -19,10 +19,10 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	}
 	defer conn.Release()
 
-	ref, lockEnv := fixedRunRef(run)
+	ref := run.successRef
 	// Keep a session lock across the Git comparison and write. A new worker can
 	// claim an expired DB lease but must wait for this write before updating the ref.
-	lockKey := "husky/fixed-ref/" + run.boardID + "/" + lockEnv
+	lockKey := "husky/fixed-ref/" + run.boardID + "/" + successRefLock(ref)
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, lockKey).Scan(&locked); err != nil {
 		return err
@@ -69,7 +69,7 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "固定分支已變更，請核對後重試同步")
 	}
 	if err := w.git.CompareAndSwapRef(call, run.repo, provider.RefUpdate{
-		Ref: ref, ExpectedSHA: *run.fixedExpected, NewSHA: run.candidate,
+		Ref: ref, ExpectedSHA: *run.fixedExpected, NewSHA: run.candidate, SuccessRunID: run.id,
 	}); err != nil {
 		now := w.now()
 		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "已部署，固定分支待同步")
@@ -82,26 +82,17 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	return completeRefSync(ctx, conn, run, w.now())
 }
 
-func fixedRunRef(run runLease) (ref, lock string) {
-	if run.lineID != "" {
-		if run.lineID == "default" && !run.fromCandidate {
-			switch run.stageID {
-			case "dev", "sit":
-				return "refs/heads/husky/" + run.stageID, strings.ToUpper(run.stageID)
-			case "uat":
-				if run.releaseKey != "" {
-					return "refs/heads/husky/release/" + run.releaseKey, "UAT"
-				}
-			}
-		}
-		ref := "refs/heads/husky/targets/" + run.targetID
-		return ref, ref
+func successRefLock(ref string) string {
+	// Keep the original lock keys for native refs during upgrades.
+	name := strings.TrimPrefix(ref, "refs/heads/husky/")
+	switch name {
+	case "dev", "sit", "qas":
+		return strings.ToUpper(name)
 	}
-	// Resume migrated sync with the original ref, expected SHA and lock key.
-	if run.env == domain.EnvSIT && strings.HasPrefix(run.previewRef, "refs/heads/preview/qas/") {
-		return "refs/heads/husky/qas", "QAS"
+	if strings.HasPrefix(name, "release/") {
+		return "UAT"
 	}
-	return "refs/heads/husky/" + targetPath(run.env, run.releaseKey), string(run.env)
+	return ref
 }
 
 func unlockRef(conn *pgxpool.Conn, key string) {

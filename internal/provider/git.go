@@ -14,6 +14,8 @@ type RefUpdate struct {
 	ExpectedSHA        string
 	NewSHA             string
 	RequireFastForward bool
+	// SuccessRunID lets the executor authorize a ref against a confirmed run.
+	SuccessRunID string
 }
 
 type GitExecutor interface {
@@ -25,6 +27,7 @@ type GitExecutor interface {
 
 	// CompareAndSwapRef 原子核對 ExpectedSHA。空 ExpectedSHA 代表 ref 必須不存在，
 	// 比對失敗回傳 ErrRefChanged。空 NewSHA 僅用於清理 preview ref。
-	// 更新範圍限於 preview、husky 固定分支及配置的基底 ref，基底更新須要求快轉。
+	// 更新範圍限於 preview、husky 固定分支、成功 run 固定的 ref 及配置的基底 ref。
+	// 基底更新須要求快轉。
 	CompareAndSwapRef(ctx context.Context, repo domain.RepositoryID, update RefUpdate) error
 }

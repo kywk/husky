@@ -36,8 +36,8 @@ func isFixedRef(ref string) bool {
 	if name == "dev" || name == "sit" || name == "qas" {
 		return true
 	}
-	group, key, ok := strings.Cut(name, "/")
-	return ok && (group == "release" || group == "targets") && key != "" && !strings.Contains(key, "/")
+	key, ok := strings.CutPrefix(name, "release/")
+	return ok && key != "" && !strings.Contains(key, "/")
 }
 
 func isProductionPreviewRef(ref string) bool {
@@ -53,6 +53,10 @@ func (e *Executor) CompareAndSwapRef(ctx context.Context, id domain.RepositoryID
 	ref := update.Ref
 	oldSHA, newSHA := strings.ToLower(update.ExpectedSHA), strings.ToLower(update.NewSHA)
 	switch {
+	case update.SuccessRunID != "":
+		if err := repo.checkSuccessUpdate(ctx, update); err != nil {
+			return err
+		}
 	case isPreviewRef(ref) || isProductionPreviewRef(ref):
 		if (oldSHA == "") == (newSHA == "") {
 			return fmt.Errorf("preview ref %q requires either creation or cleanup", ref)

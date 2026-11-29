@@ -15,10 +15,10 @@ import (
 )
 
 var (
-	lineIdentifier = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+	lineIdentifier          = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 	errCandidateUnconfirmed = errors.New("candidate has no verified deployment artifact")
-	errReleaseTarget = errors.New("target requires formal release approval")
-	errRunNotRetryable = errors.New("run cannot be retried")
+	errReleaseTarget        = errors.New("target requires formal release approval")
+	errRunNotRetryable      = errors.New("run cannot be retried")
 )
 
 type lineRevisionConflict struct{ current domain.Revision }
@@ -27,7 +27,7 @@ func (e lineRevisionConflict) Error() string { return "deployment line revision 
 
 type fanoutRequest struct {
 	ExpectedRevision domain.Revision `json:"expectedRevision"`
-	TargetIDs []string `json:"targetIds"`
+	TargetIDs        []string        `json:"targetIds"`
 }
 
 func (r fanoutRequest) validate() error {
@@ -143,9 +143,9 @@ func enqueueCandidateTarget(ctx context.Context, tx pgx.Tx, candidate domain.Run
 
 func retryLineRun(ctx context.Context, tx pgx.Tx, boardID, runID string, now time.Time) error {
 	var status domain.RunStatus
-	var candidate, target string
-	err := tx.QueryRow(ctx, `SELECT status, candidate_sha, target_environment FROM orchestration_runs
-		WHERE board_id = $1 AND id = $2 AND line_id IS NOT NULL`, boardID, runID).Scan(&status, &candidate, &target)
+	var candidate, target, targetID, successRef string
+	err := tx.QueryRow(ctx, `SELECT status, candidate_sha, target_environment, target_id, success_ref FROM orchestration_runs
+		WHERE board_id = $1 AND id = $2 AND line_id IS NOT NULL`, boardID, runID).Scan(&status, &candidate, &target, &targetID, &successRef)
 	if err != nil {
 		return err
 	}
@@ -167,6 +167,9 @@ func retryLineRun(ctx context.Context, tx pgx.Tx, boardID, runID string, now tim
 		}
 		if candidate == "" {
 			return errRunNotRetryable
+		}
+		if err := store.ValidateSuccessBranchRetry(ctx, tx, boardID, successRef, targetID, target); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE orchestration_runs SET status = 'queued', queued_at = $2, reason = '' WHERE id = $1`, runID, now)
 		return err

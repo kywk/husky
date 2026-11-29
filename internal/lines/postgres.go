@@ -94,6 +94,9 @@ func (s lineStore) replaceConfig(ctx context.Context, board store.Board, req con
 		if err := validateTopology(req.Topology); err != nil {
 			return err
 		}
+		if err := store.ValidateBoardSuccessBranches(ctx, tx, board.ID, req.Topology.SuccessBranches()); err != nil {
+			return err
+		}
 		var err error
 		view, err = readView(ctx, tx, board)
 		if err != nil || reflect.DeepEqual(view.Topology, req.Topology) {
