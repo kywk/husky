@@ -34,7 +34,8 @@
 2. 在 workspace 新增看板，選擇 GitLab 連線與 repo。配置服務憑證，讓 Husky 可讀取工單分支、建立預覽、更新系統管理的分支、查詢 CI/CD 與執行約定的發版操作。依 repo 的保護規則允許正式發版更新 main。
 3. 設定分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 符合 `ticket/*`，擷取出的工單編號應為 `PAY-123`。同一 workspace 的服務應採用一致的工單編號。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
-5. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
+5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
+6. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
 
 ## 開發者移卡與查看組版
 
@@ -79,8 +80,8 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 | 工單合併衝突 | 開啟組版找到第一個衝突步驟，核對前序卡片與基底。修正工單分支後 push，查看新組版。後序卡片會等到衝突排除才處理。 |
 | 上游衝突或等待 QAS | 開啟上游部署／組版紀錄，先修正上游衝突或失敗。上游成功後再看下游是否納入新 SHA。 |
 | CI 或部署失敗 | 點開該次 pipeline，依失敗 job 修正程式或部署設定。查「最近成功」與實際環境結果，確認哪個版本仍可測試。 |
-| REG 狀態待確認 | 核對 GitLab 部署紀錄及環境實際產物。管理員完成核對後再繼續佇列與 UAT。 |
-| 已部署，分支待同步 | 查服務憑證與系統 ref 的寫入權，重試該次固定分支同步，沿用原部署結果。 |
+| REG 狀態待確認 | 從「接入設定」送出環境核對，並核對 GitLab 的 pipeline、部署紀錄與實際產物。worker 以原操作識別碼續查，確認後才繼續佇列與 UAT。 |
+| 已部署，分支待同步 | 確認服務憑證能寫入系統固定分支，再從該次組版明細重試。worker 沿用已保存的部署結果補寫同一 SHA。 |
 | 巡檢標記分支已刪除 | 如仍要納入此工單，確認並恢復正確分支；若本次部署應排除此工單，將卡片移回 local 再查看重建結果。 |
 | 巡檢同步異常 | 到 `/api/v1/boards/{id}/sync` 查看 `scanError` 或 `eventError`。確認 GitLab 連線與服務憑證後，等 worker 自動重試。巡檢失敗時保留原有卡片。 |
 
