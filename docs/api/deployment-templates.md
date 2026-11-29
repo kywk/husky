@@ -38,7 +38,7 @@
 
 `POST /api/v1/boards/{boardId}/deployment-template` 傳入 `{"templateId":"<UUID>","version":1,"expectedRevision":4}`，成功回傳 `200` 與上述資訊。套用會在同一個交易更新部署線、實體目標、成功部署分支、基底分支及工單分支比對規則，再保存指定版本的來源。`expectedRevision` 使用部署線修訂，來源可為此端點或 `GET /api/v1/boards/{boardId}/lines`。修訂可能因工單指派、設定或分支規則變更而增加。
 
-樣板讀寫、版本歷史、預設選擇與既有看板套用皆需工作區管理者權限。套用及個別修改看板的部署線或接入設定另需 repo 可見權。`GET /api/v1/workspaces` 的 `canManageDeploymentTemplates` 提供 UI 導覽所需的權限資訊。開發管理員沿用既有開發模式，其他身分需有 `workspace_memberships.role = 'admin'`，舊 membership 的初始值為 `member`。
+樣板讀寫、版本歷史、預設選擇與既有看板套用皆需工作區管理權。套用及個別修改看板的部署線或接入設定另需 repo 可見權。`GET /api/v1/workspaces` 以相同政策回傳 `canManageDeploymentTemplates`，供畫面顯示「部署樣板」入口。具名模式的成員及已啟用的開發管理員具備全域權限。使用限制策略時，樣板管理仍要求 `workspace_memberships.role = 'admin'`，舊 membership 的初始值為 `member`。
 
 錯誤回應沿用 `401 unauthenticated`、`403 forbidden` 及 `404 not_found`。跨工作區的樣板識別碼與版本回 `404`。無效設定回 `400 invalid_request`。過期的樣板寫入回 `409` 與 `{"code":"version_conflict","currentVersion":2}`，過期的看板套用回 `409` 與 `{"code":"revision_conflict","currentRevision":5}`。若移除或變更仍有活動指派或發版批次的階段，回 `409 stage_in_use`。
 

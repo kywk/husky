@@ -214,6 +214,53 @@ func TestPublishRequiresRevalidationAfterDrift(t *testing.T) {
 	}
 }
 
+func TestPostgresNamedReleaseAudit(t *testing.T) {
+	for _, actors := range []struct{ approver, publisher string }{
+		{"member-a", "member-b"},
+		{"member-b", "member-a"},
+	} {
+		t.Run(actors.approver, func(t *testing.T) {
+			db := releaseDatabase(t)
+			g := newReleaseGit(t)
+			fixture := seedRelease(t, db, g, "")
+			state := NewStore(db, nil)
+			api, err := server.New(db, server.Options{Identity: releaseIdentity{}, NamedUsersAreGlobalAdmins: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			RegisterRoutes(api, state)
+			board.Register(api, db)
+
+			callReleaseAs(t, api, actors.approver, http.MethodGet, fixture.path("legacy-candidates"), nil, http.StatusOK)
+			approved := callReleaseForSubject[Approval](t, api, actors.approver, http.MethodPost, fixture.path("approvals"),
+				fixture.selection, http.StatusCreated)
+			if approved.ActorID != actors.approver {
+				t.Fatalf("approval actor: %+v", approved)
+			}
+			request := PublishRequest{Selection: fixture.selection, ApprovalID: approved.ID}
+			started := callReleaseForSubject[Publish](t, api, actors.publisher, http.MethodPost, fixture.path("publish"),
+				request, http.StatusAccepted)
+			if started.RequestedBy != actors.publisher || started.ApprovalID != approved.ID {
+				t.Fatalf("publish requester: %+v", started)
+			}
+			worker := NewWorker(state, g, g.executor, nil)
+			runReleaseStep(t, worker) // Fast-forward main to the approved candidate.
+			runReleaseStep(t, worker) // Archive the exact approved release.
+			completed := callReleaseForSubject[Publish](t, api, actors.approver, http.MethodGet,
+				"/api/v1/publishes/"+started.ID, nil, http.StatusOK)
+			if completed.Status != Succeeded || completed.RequestedBy != actors.publisher {
+				t.Fatalf("publish receipt: %+v", completed)
+			}
+			archives := callReleaseForSubject[[]Archive](t, api, actors.publisher, http.MethodGet,
+				"/api/v1/boards/"+fixture.boardID+"/archives", nil, http.StatusOK)
+			if len(archives) != 1 || archives[0].Approval.ID != approved.ID || archives[0].Approval.ActorID != actors.approver ||
+				archives[0].PublishedBy != actors.publisher || archives[0].MainSHA != approved.SHA {
+				t.Fatalf("release archive: %+v", archives)
+			}
+		})
+	}
+}
+
 func releaseDatabase(t *testing.T) *store.Store {
 	t.Helper()
 	baseURL := os.Getenv("HUSKY_TEST_DATABASE_URL")
@@ -412,7 +459,12 @@ func releaseAPI(t *testing.T, db *store.Store, state *Store) *server.Server {
 
 func callRelease[T any](t *testing.T, api http.Handler, method, path string, body any, status int) T {
 	t.Helper()
-	response := callReleaseAs(t, api, "", method, path, body, status)
+	return callReleaseForSubject[T](t, api, "", method, path, body, status)
+}
+
+func callReleaseForSubject[T any](t *testing.T, api http.Handler, actor, method, path string, body any, status int) T {
+	t.Helper()
+	response := callReleaseAs(t, api, actor, method, path, body, status)
 	var result T
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)

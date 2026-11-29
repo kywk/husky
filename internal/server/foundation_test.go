@@ -25,6 +25,11 @@ import (
 
 const adminToken = "t02-test-admin"
 
+type workspaceAccess struct {
+	store.Workspace
+	CanManageTemplates bool `json:"canManageDeploymentTemplates"`
+}
+
 type memberIdentity struct{}
 
 func (memberIdentity) Authenticate(r *http.Request) (domain.Subject, error) {
@@ -148,8 +153,8 @@ func TestFoundationPostgres(t *testing.T) {
 	}{
 		{"member-a", payments}, {"member-b", private},
 	} {
-		spaces := decode[[]store.Workspace](t, request(t, srv, "GET", "/api/v1/workspaces", test.token, "", 200))
-		if len(spaces) != 1 || spaces[0] != alpha {
+		spaces := decode[[]workspaceAccess](t, request(t, srv, "GET", "/api/v1/workspaces", test.token, "", 200))
+		if len(spaces) != 1 || spaces[0].Workspace != alpha || spaces[0].CanManageTemplates {
 			t.Fatalf("%s workspaces = %+v", test.token, spaces)
 		}
 		boards := decode[[]store.Board](t, request(t, srv, "GET", boardsPath(alpha), test.token, "", 200))

@@ -72,10 +72,10 @@ func (h routes) releaseScope(r *http.Request) (boardID, listID, actor string, er
 	if _, err := h.server.Board(ctx, boardID); err != nil {
 		return "", "", "", err
 	}
-	subject, _ := server.SubjectFromContext(ctx)
-	if !subject.DevelopmentAdmin {
-		return "", "", "", server.ErrForbidden
+	if err := h.server.RequireGlobalAdmin(ctx); err != nil {
+		return "", "", "", err
 	}
+	subject, _ := server.SubjectFromContext(ctx)
 	return boardID, listID, subject.ID, nil
 }
 

@@ -376,6 +376,11 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	tampered.CandidateSHA = strings.Repeat("1", 40)
 	validate(tampered, "test-runner", 403)
 	validate(body, "test-admin", 403)
+	srv, err = server.New(f.db, server.Options{Identity: namedDeploymentIdentity{}, NamedUsersAreGlobalAdmins: true})
+	check(t, err)
+	RegisterRoutes(srv, f.store, tokens)
+	validate(body, "named-deployer", 403)
+	validate(body, "test-runner", 204)
 
 	check(t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
 		return f.store.CloseDispatch(f.ctx, tx, f.board.ID, id)

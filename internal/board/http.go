@@ -69,9 +69,8 @@ func (h handler) createRelease(w http.ResponseWriter, r *http.Request) {
 			writeCode(w, http.StatusBadRequest, "invalid_release_scope")
 			return
 		}
-		subject, _ := server.SubjectFromContext(ctx)
-		if !subject.DevelopmentAdmin {
-			server.WriteError(w, server.ErrForbidden)
+		if err := h.server.RequireGlobalAdmin(ctx); err != nil {
+			server.WriteError(w, err)
 			return
 		}
 	}
