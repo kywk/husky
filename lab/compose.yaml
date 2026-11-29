@@ -1,0 +1,146 @@
+services:
+  gitlab:
+    image: ${LAB_GITLAB_IMAGE:?}
+    hostname: gitlab
+    shm_size: 256m
+    stop_grace_period: 1m
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://127.0.0.1:${LAB_GITLAB_PORT:?}'
+        nginx['listen_port'] = 80
+        gitlab_rails['initial_root_password'] = File.read('/run/secrets/gitlab-root-password').strip
+        gitlab_rails['gitlab_email_enabled'] = false
+        letsencrypt['enable'] = false
+        registry['enable'] = false
+        prometheus_monitoring['enable'] = false
+        gitlab_kas['enable'] = false
+        puma['worker_processes'] = 0
+        sidekiq['concurrency'] = 5
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-data:/var/opt/gitlab
+      - gitlab-logs:/var/log/gitlab
+    secrets: [gitlab-root-password]
+    networks: [lab]
+    healthcheck:
+      test: [CMD, /opt/gitlab/embedded/bin/curl, -fsS, 'http://127.0.0.1/-/readiness?all=1']
+      interval: 10s
+      timeout: 5s
+      retries: 85
+      start_period: 1m
+
+  postgres:
+    image: ${LAB_POSTGRES_IMAGE:?}
+    environment:
+      POSTGRES_DB: husky
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-admin-password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    secrets: [postgres-admin-password]
+    networks: [lab]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, husky]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  runner:
+    image: ${LAB_RUNNER_IMAGE:?}
+    init: true
+    privileged: false
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        chmod 700 /etc/gitlab-runner
+        if [ ! -f /etc/gitlab-runner/config.toml ]; then
+          printf 'concurrent = 1\n' > /etc/gitlab-runner/config.toml
+        fi
+        exec gitlab-runner run --config /etc/gitlab-runner/config.toml \
+          --working-directory /home/gitlab-runner --user gitlab-runner
+    volumes:
+      - runner-config:/etc/gitlab-runner
+    networks: [lab]
+    depends_on:
+      gitlab:
+        condition: service_healthy
+
+  fake-deploy:
+    image: ${LAB_FAKE_IMAGE:?}
+    labels:
+      io.husky.lab.fixture: ${LAB_FIXTURE_REVISION:?}
+    user: '${LAB_UID:?}:${LAB_GID:?}'
+    command: [python3, -B, /app/fake-deploy.py]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - type: bind
+        source: ./fake-deploy.py
+        target: /app/fake-deploy.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./deployments
+        target: /data
+        bind:
+          create_host_path: false
+    secrets: [fake-deploy-token]
+    networks: [lab]
+    healthcheck:
+      test: [CMD, python3, -c, 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8090/healthz", timeout=2)']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  ingress:
+    image: ${LAB_INGRESS_IMAGE:?}
+    labels:
+      io.husky.lab.fixture: ${LAB_FIXTURE_REVISION:?}
+    entrypoint: [nginx, -c, /etc/nginx/lab.conf, -g, 'daemon off;']
+    user: '101:101'
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/lab.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - '127.0.0.1:${LAB_GITLAB_PORT:?}:8080'
+      - '127.0.0.1:${LAB_POSTGRES_PORT:?}:5432'
+      - '127.0.0.1:${LAB_FAKE_PORT:?}:8090'
+    networks: [edge, lab]
+
+networks:
+  lab:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  edge:
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: 127.0.0.1
+
+volumes:
+  gitlab-config:
+  gitlab-data:
+  gitlab-logs:
+  postgres-data:
+  runner-config:
+
+secrets:
+  gitlab-root-password:
+    file: ./secrets/gitlab-root-password
+  postgres-admin-password:
+    file: ./secrets/postgres-admin-password
+  fake-deploy-token:
+    file: ./secrets/fake-deploy-token
