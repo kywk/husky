@@ -1,3 +1,4 @@
+import { RoutingReading } from './RoutingReading'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Board, DeploymentVersion, Run } from './contracts'
@@ -88,6 +89,7 @@ function Version({ label, version, href }: { label: string; version: DeploymentV
     <dl className="version-details">
       <div><dt>候選 SHA</dt><dd><Sha value={version.sha} /></dd></div>
       <div><dt>產物</dt><dd><code>{version.artifactId}</code></dd></div>
+        {version.routing && <RoutingReading reading={version.routing} />}
       <div><dt>部署時間</dt><dd><Time value={version.deployedAt} /></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={version.pipeline} /></dd></div>
     </dl>

@@ -1,3 +1,4 @@
+import { RoutingReading } from './RoutingReading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 import { Link, useParams } from 'react-router'
@@ -166,6 +167,7 @@ function Attempt({ attempt }: { attempt: DeploymentAttempt }) {
         <div><dt>部署環境</dt><dd>{evidence.environment}</dd></div>
         <div><dt>部署 SHA</dt><dd><Sha value={evidence.sha} full /></dd></div>
         <div><dt>產物</dt><dd><code>{evidence.artifactId}</code></dd></div>
+        {evidence.routing && <RoutingReading reading={evidence.routing} />}
       </> : null}
     </dl>
   </>
