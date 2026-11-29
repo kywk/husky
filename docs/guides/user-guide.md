@@ -32,6 +32,8 @@
 
 需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。
 
+從 `GET /api/v1/boards/{id}/lines` 查看部署線、實體目標、活動批次和指派。管理員可用同一路徑的 PUT 發布設定，使用 `PATCH /api/v1/boards/{id}/lines/assignments` 可移動單筆指派或將同一張卡加入多個目的地。寫入請帶上最新 `revision` 作為 `expectedRevision`，收到 409 時重新讀取後再確認要提交的變更。 [部署線 API](../api/deployment-lines.md)
+
 ## 管理員接入 GitLab
 
 1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、SIT、UAT 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
