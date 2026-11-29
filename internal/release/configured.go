@@ -169,8 +169,11 @@ func (s *Store) configuredCandidates(ctx context.Context, boardID, listID string
 		if err != nil {
 			return err
 		}
-		if archived || list.binding == nil {
+		if archived {
 			return errCandidateChanged
+		}
+		if list.binding == nil {
+			return nil
 		}
 		view.Batch = list.binding
 		environment, err := verificationTarget(ctx, tx, boardID, list)

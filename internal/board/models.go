@@ -13,12 +13,12 @@ type archiveReference struct {
 }
 
 type ticketEntry struct {
-	BoardID     string            `json:"boardId"`
-	Repository  domain.Repository `json:"repository"`
-	BranchRef   string            `json:"branchRef"`
-	CardID      string            `json:"cardId,omitempty"`
-	ListKind    domain.ListKind   `json:"listKind,omitempty"`
-	ReleaseKey  string            `json:"releaseKey,omitempty"`
+	BoardID     string             `json:"boardId"`
+	Repository  domain.Repository  `json:"repository"`
+	BranchRef   string             `json:"branchRef"`
+	CardID      string             `json:"cardId,omitempty"`
+	ListKind    domain.ListKind    `json:"listKind,omitempty"`
+	ReleaseKey  string             `json:"releaseKey,omitempty"`
 	Assignments []ticketAssignment `json:"assignments"`
 	Archives    []archiveReference `json:"archives"`
 	ticketRunProgress
@@ -42,8 +42,8 @@ type ticketAssignment struct {
 }
 
 type ticketCandidateProof struct {
-	RunID       string `json:"runId"`
-	CardSHA     string `json:"cardSha"`
+	RunID   string `json:"runId"`
+	CardSHA string `json:"cardSha"`
 	domain.DeploymentEvidence
 }
 

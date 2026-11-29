@@ -18,15 +18,15 @@ type PublishRequest struct {
 }
 
 type Approval struct {
-	ID            string    `json:"id"`
-	BoardID       string    `json:"boardId"`
-	ReleaseListID string    `json:"releaseListId"`
-	ReleaseKey    string    `json:"releaseKey"`
-	RunID         string    `json:"runId"`
-	SHA           string    `json:"sha"`
-	ArtifactID    string    `json:"artifactId"`
-	ActorID       string    `json:"actorId"`
-	ApprovedAt    time.Time `json:"approvedAt"`
+	ID            string        `json:"id"`
+	BoardID       string        `json:"boardId"`
+	ReleaseListID string        `json:"releaseListId"`
+	ReleaseKey    string        `json:"releaseKey"`
+	RunID         string        `json:"runId"`
+	SHA           string        `json:"sha"`
+	ArtifactID    string        `json:"artifactId"`
+	ActorID       string        `json:"actorId"`
+	ApprovedAt    time.Time     `json:"approvedAt"`
 	Batch         *BatchBinding `json:"batch,omitempty"`
 }
 

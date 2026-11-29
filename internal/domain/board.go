@@ -43,11 +43,11 @@ type ReleaseScope struct {
 
 // List.Revision 辨識該列表的期望組版內容，順序、成員、來源 SHA 或分支存在狀態變動時遞增。
 type List struct {
-	ID         string   `json:"id"`
-	Kind       ListKind `json:"kind"`
-	ReleaseKey string   `json:"releaseKey,omitempty"`
-	Revision   Revision `json:"revision"`
-	Cards      []Card   `json:"cards"`
+	ID           string        `json:"id"`
+	Kind         ListKind      `json:"kind"`
+	ReleaseKey   string        `json:"releaseKey,omitempty"`
+	Revision     Revision      `json:"revision"`
+	Cards        []Card        `json:"cards"`
 	ReleaseScope *ReleaseScope `json:"releaseScope,omitempty"`
 }
 

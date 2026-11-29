@@ -80,14 +80,15 @@ func seedTicketAssignmentRun(t *testing.T, ctx context.Context, db *store.Store,
 	}}}
 	err := db.Pool().QueryRow(ctx, `INSERT INTO orchestration_runs
 		(board_id,environment,target_environment,created_at,snapshot,base_ref,preview_ref,candidate_sha,status,line_id,stage_id,target_id,config_revision,source_revision)
-		VALUES ($1,$2,$2,$3,$4,'refs/heads/main','refs/heads/preview/line/test',$5,$6,$7,$8,$9,2,1) RETURNING id`,
+		VALUES ($1,$2,$2,$3,$4,'refs/heads/main','refs/heads/preview/line/' || gen_random_uuid(),$5,$6,$7,$8,$9,2,1) RETURNING id`,
 		boardID, environment, at, snapshot, testCandidateSHA, status, line, stage, target).Scan(&runID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Pool().Exec(ctx, `INSERT INTO orchestration_dispatches
 		(operation_id,board_id,run_id,candidate_ref,candidate_sha,environment,target_environment,explicit_target)
-		VALUES ($1,$2,$1,'refs/heads/preview/line/test',$3,$4,$4,true)`, runID, boardID, testCandidateSHA, environment); err != nil {
+		SELECT id::text,board_id,id,preview_ref,candidate_sha,environment,target_environment,true
+		FROM orchestration_runs WHERE id=$1`, runID); err != nil {
 		t.Fatal(err)
 	}
 	pipeline := domain.Pipeline{ID: runID, URL: "https://gitlab.example/pipelines/" + runID}
