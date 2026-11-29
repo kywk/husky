@@ -72,6 +72,8 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	apiCall[errorCode](t, srv, http.MethodGet, templatesPath, "reader", nil, 403)
 	apiCall[errorCode](t, srv, http.MethodGet, templatesPath, "bob", nil, 404)
 	apiCall[errorCode](t, srv, http.MethodGet, firstStatePath, "hidden-admin", nil, 404)
+	apiCall[errorCode](t, srv, http.MethodPatch, firstPath+"/settings", "hidden-admin", map[string]string{"baseBranch": "hidden"}, 404)
+	apiCall[errorCode](t, srv, http.MethodPatch, firstPath+"/settings", "reader", map[string]string{"baseBranch": "denied"}, 403)
 	visible := apiCall[[]struct {
 		CanManageDeploymentTemplates bool `json:"canManageDeploymentTemplates"`
 	}](t, srv, http.MethodGet, base+"/workspaces", "alice", nil, 200)
@@ -157,7 +159,7 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	}
 	firstView.Targets[0].Environment = "staging-repo-one"
 	firstView.Targets[0].SuccessBranch = "deploy/repo-one"
-	apiCall[lines.View](t, srv, http.MethodPut, firstPath+"/lines", "test-admin", struct {
+	apiCall[lines.View](t, srv, http.MethodPut, firstPath+"/lines", "alice", struct {
 		ExpectedRevision domain.Revision `json:"expectedRevision"`
 		lines.Topology
 	}{firstView.Revision, firstView.Topology}, 200)
@@ -170,7 +172,7 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 		t.Fatalf("editing the first repo changed the second repo: %+v", otherView.Targets)
 	}
 	firstBeforeBranchEdit := apiCall[boardState](t, srv, http.MethodGet, firstStatePath, "alice", nil, 200)
-	apiCall[store.Settings](t, srv, http.MethodPatch, firstPath+"/settings", "test-admin", map[string]string{"baseBranch": "repo-one/main"}, 200)
+	apiCall[store.Settings](t, srv, http.MethodPatch, firstPath+"/settings", "alice", map[string]string{"baseBranch": "repo-one/main"}, 200)
 	stale := apiCall[errorCode](t, srv, http.MethodPost, firstStatePath, "alice", applyRequest{v1.TemplateID, 2, firstBeforeBranchEdit.Revision}, 409)
 	if stale.Code != "revision_conflict" || stale.CurrentRevision <= firstBeforeBranchEdit.Revision {
 		t.Fatalf("branch override did not invalidate apply CAS: %+v", stale)

@@ -35,14 +35,9 @@ func (h handler) get(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) put(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	board, err := h.server.Board(ctx, r.PathValue("boardID"))
+	board, err := h.server.RequireBoardAdmin(ctx, r.PathValue("boardID"))
 	if err != nil {
 		server.WriteError(w, err)
-		return
-	}
-	actor, _ := server.SubjectFromContext(ctx)
-	if !actor.DevelopmentAdmin {
-		server.WriteError(w, server.ErrForbidden)
 		return
 	}
 	request, err := server.ReadJSON[configRequest](w, r)

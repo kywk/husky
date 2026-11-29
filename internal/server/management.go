@@ -12,7 +12,8 @@ import (
 )
 
 // BoardConnector can add workspace defaults to the existing board creation endpoint.
-type BoardConnector func(context.Context, string, string, store.GitLabBinding, store.SettingsPatch, bool) (store.Board, error)
+type BoardConnector func(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding,
+	settings store.SettingsPatch, skipWorkspaceTemplate bool) (store.Board, error)
 
 func (s *Server) SetBoardConnector(connect BoardConnector) {
 	s.connectBoard = connect
@@ -28,8 +29,8 @@ func (s *Server) registerManagement() {
 	s.handleAdmin("POST /api/v1/workspaces", s.createWorkspace)
 	s.Handle("GET /api/v1/workspaces/{id}/boards", s.listBoards)
 	s.handleAdmin("POST /api/v1/workspaces/{id}/boards", s.createBoard)
-	s.handleAdmin("GET /api/v1/boards/{id}/settings", s.getBoardSettings)
-	s.handleAdmin("PATCH /api/v1/boards/{id}/settings", s.updateBoardSettings)
+	s.Handle("GET /api/v1/boards/{id}/settings", s.getBoardSettings)
+	s.Handle("PATCH /api/v1/boards/{id}/settings", s.updateBoardSettings)
 }
 
 func (s *Server) handleAdmin(pattern string, handler http.HandlerFunc) {
@@ -120,7 +121,13 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getBoardSettings(w http.ResponseWriter, r *http.Request) {
-	binding, err := s.db.BindingByBoard(r.Context(), r.PathValue("id"))
+	ctx := r.Context()
+	board, err := s.RequireBoardAdmin(ctx, r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	binding, err := s.db.BindingByBoard(ctx, board.ID)
 	if err != nil {
 		WriteError(w, err)
 		return
@@ -129,12 +136,18 @@ func (s *Server) getBoardSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	board, err := s.RequireBoardAdmin(ctx, r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
 	patch, err := ReadJSON[store.SettingsPatch](w, r)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	binding, err := s.db.UpdateBoardSettings(r.Context(), r.PathValue("id"), patch)
+	binding, err := s.db.UpdateBoardSettings(ctx, board.ID, patch)
 	if err != nil {
 		WriteError(w, err)
 		return

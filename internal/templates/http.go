@@ -117,7 +117,7 @@ func (h handler) setDefault(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) boardState(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	board, err := h.authorizeBoard(ctx, r.PathValue("boardID"))
+	board, err := h.server.RequireBoardAdmin(ctx, r.PathValue("boardID"))
 	if err != nil {
 		server.WriteError(w, err)
 		return
@@ -128,7 +128,7 @@ func (h handler) boardState(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) apply(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	board, err := h.authorizeBoard(ctx, r.PathValue("boardID"))
+	board, err := h.server.RequireBoardAdmin(ctx, r.PathValue("boardID"))
 	if err != nil {
 		server.WriteError(w, err)
 		return
@@ -141,15 +141,6 @@ func (h handler) apply(w http.ResponseWriter, r *http.Request) {
 	actor, _ := server.SubjectFromContext(ctx)
 	state, err := h.store.apply(ctx, board, request, actor.ID)
 	respond(w, http.StatusOK, state, err)
-}
-
-func (h handler) authorizeBoard(ctx context.Context, boardID string) (store.Board, error) {
-	board, err := h.server.Board(ctx, boardID)
-	if err != nil {
-		return store.Board{}, err
-	}
-	_, err = h.server.RequireWorkspaceAdmin(ctx, board.WorkspaceID)
-	return board, err
 }
 
 func respond(w http.ResponseWriter, status int, value any, err error) {

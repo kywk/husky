@@ -43,8 +43,8 @@ func (s templateStore) connectBoard(ctx context.Context, workspaceID, name strin
 		if err != nil || version.Version == 0 {
 			return err
 		}
-	// DL1 initializes a just-inserted board at revision 1 before any other writer can observe it.
-	view, err := lines.UpdateConfigTx(ctx, tx, board, 1, version.Topology)
+		// DL1 initializes a just-inserted board at revision 1 before any other writer can observe it.
+		view, err := lines.UpdateConfigTx(ctx, tx, board, 1, version.Topology)
 		if err != nil {
 			return err
 		}

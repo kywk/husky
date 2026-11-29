@@ -161,8 +161,9 @@ func (settings Settings) validate() error {
 	return nil
 }
 
+// ValidateRepositoryBranches checks the branch settings shared by boards and templates.
 func ValidateRepositoryBranches(baseBranch, ticketBranchPattern string) error {
-	if !ValidBranchName(baseBranch) {
+	if !validBranchName(baseBranch) {
 		return fmt.Errorf("%w: baseBranch must be a Git branch name", ErrInvalid)
 	}
 	if _, err := path.Match(ticketBranchPattern, ""); err != nil || !nonblank(ticketBranchPattern) {
@@ -183,7 +184,7 @@ func nonblank(value string) bool {
 	return strings.TrimSpace(value) != "" && !strings.ContainsRune(value, 0)
 }
 
-func ValidBranchName(branch string) bool {
+func validBranchName(branch string) bool {
 	if branch == "" || branch == "@" || strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "refs/heads/") ||
 		strings.HasSuffix(branch, ".") || strings.Contains(branch, "..") || strings.Contains(branch, "@{") ||
 		strings.ContainsAny(branch, ` ~^:?*[\`) {
