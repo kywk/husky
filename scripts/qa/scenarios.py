@@ -71,6 +71,8 @@ class Scenario:
         }
         if project.role == "dev":
             payload["settings"]["ticketBranchPattern"] = "work/*"
+        if project.role == "release":
+            payload["settings"]["productionEnvironment"] = "PROD"
         board = self.husky.call("POST", f"/workspaces/{segment(workspace_id)}/boards", payload, 201)
         path = f"/boards/{segment(board['id'])}"
         board = self.husky.call("GET", path)
@@ -179,7 +181,7 @@ class Scenario:
         for key in ("environment", "sha", "artifactId", "deploymentId", "pipeline"):
             require(proof[key] == current[key], f"{env} run 與看板的 {key} 不一致")
         require(proof["sha"] == sha and proof["environment"] == env, f"{env} 部署內容與候選不一致")
-        job_id, digest = self.verify_runner(board.project, run, proof, attempt["operationId"])
+        job_id, digest, operation = self.verify_runner(board.project, run["id"], run["previewRef"], proof, attempt["operationId"])
         ref = f"husky/release/{run['releaseKey']}" if env == "REG" else f"husky/{env.lower()}"
         require(self.branch_sha(board.project, ref) == sha, f"{env} 固定 ref 與候選 SHA 不一致")
         self.evidence.record("候選已由 GitLab Runner 部署並更新固定 ref", board_id=board.id,
@@ -187,17 +189,22 @@ class Scenario:
                              environment=env, upstream_sha=upstream, run_id=run["id"], ref=ref, sha=sha,
                              pipeline_id=pipeline_id, pipeline_url=proof["pipeline"]["url"],
                              deployment_id=proof["deploymentId"], job_id=job_id, runner_id=board.project.runner_id,
-                             operation_id=attempt["operationId"], artifact_id=proof["artifactId"], artifact_sha256=digest)
+                             operation_id=operation, artifact_id=proof["artifactId"], artifact_sha256=digest)
         return run
 
-    def verify_runner(self, project, run, proof, operation):
+    def verify_runner(self, project, run_id, ref, proof, operation=None):
         path = project.api_path
         pipeline_id = proof["pipeline"]["id"]
-        sha = run["candidateSha"]
-        pipeline = self.gitlab.call("GET", f"{path}/pipelines/{segment(pipeline_id)}")
+        sha = proof["sha"]
+        pipeline_path = f"{path}/pipelines/{segment(pipeline_id)}"
+        pipeline = self.gitlab.call("GET", pipeline_path)
         require(pipeline["status"] == "success" and pipeline["sha"] == sha and pipeline["source"] == "api"
-                and pipeline["ref"] == run["previewRef"].removeprefix("refs/heads/"),
+                and pipeline["ref"] == ref.removeprefix("refs/heads/"),
                 "GitLab pipeline 未證實由 API 成功部署候選 SHA")
+        if operation is None:
+            variables = self.gitlab.call("GET", pipeline_path + "/variables")
+            operation = next((var["value"] for var in variables if var["key"] == "HUSKY_OPERATION_ID"), None)
+            require(operation, "正式 pipeline 缺少 Husky operation ID")
         deployed = self.gitlab.call("GET", f"{path}/deployments/{segment(proof['deploymentId'])}")
         require(deployed["status"] == "success" and deployed["sha"] == sha
                 and deployed["environment"]["name"] == proof["environment"], "GitLab deployment 與 Husky 證據不一致")
@@ -207,14 +214,14 @@ class Scenario:
         require(job["status"] == "success" and str(job["pipeline"]["id"]) == str(pipeline_id)
                 and job["runner"]["id"] == project.runner_id, "部署 job 未由專用 Runner 完成")
         artifact = self.gitlab.call("GET", job_path + "/artifacts/husky-deployment.json")
-        expected = {"operation_id": operation, "run_id": run["id"], "candidate_sha": sha,
+        expected = {"operation_id": operation, "run_id": run_id, "candidate_sha": sha,
                     "environment": proof["environment"], "artifact_id": proof["artifactId"]}
         require(all(artifact.get(key) == value for key, value in expected.items()), "Runner 產物證據與 run 不一致")
         digest = artifact["artifact_sha256"]
         data = self.gitlab.call("GET", job_path + "/artifacts/artifact.txt", raw=True)
         require(proof["artifactId"] == "sha256:" + digest and sha256(data).hexdigest() == digest
                 and data == f"{sha}\n".encode(), "實際產物 digest 或內容與 lab 證據不一致")
-        return job_id, digest
+        return job_id, digest, operation
 
     def branch_sha(self, project, ref):
         branch = self.gitlab.call("GET", project.api_path + f"/repository/branches/{segment(ref)}")
@@ -260,22 +267,25 @@ class Scenario:
         require(approval["runId"] == reg["id"] and approval["sha"] == reg["candidateSha"]
                 and approval["artifactId"] == proof["artifactId"] and approval["actorId"] and approval["approvedAt"],
                 "UAT 未綁定 REG 候選、產物、操作者與時間")
-        publish = self.husky.call("POST", path + "/publish", {**payload, "approvalId": approval["id"]}, 202)
+        payload["approvalId"] = approval["id"]
+        publish = self.husky.call("POST", path + "/publish", payload, 202)
         publish_path = f"/publishes/{segment(publish['id'])}"
 
         def observe():
             result = self.husky.call("GET", publish_path)
             require(result["status"] not in {"failed", "revalidation_required", "retryable"},
                     f"發版工作 {publish['id']} 進入 {result['status']}")
-            return result if result.get("archiveId") else None
+            return result if result["status"] == "succeeded" else None
 
         result = wait_for("正式發版與封存", observe, self.timeout)
         require(result["mainSha"] == reg["candidateSha"] and result["artifactId"] == proof["artifactId"]
                 and self.branch_sha(board.project, "main") == reg["candidateSha"], "發版結果未沿用 UAT 的 SHA 與產物")
+        replay = self.husky.call("POST", path + "/publish", payload, 202)
+        require(replay["id"] == publish["id"] and replay["archiveId"] == result["archiveId"], "發版重送產生不同工作或封存")
         self.evidence.record("UAT 候選已快轉 main 並封存", ac=["AC-09", "AC-10"], board_id=board.id, run_id=reg["id"],
                              approval_id=approval["id"], publication_id=publish["id"], archive_id=result["archiveId"],
                              main_sha=result["mainSha"], artifact_id=proof["artifactId"])
-        return result["archiveId"], approval
+        return result, approval
 
     def archive(self, board, archive_id, approval, reg):
         archives = self.husky.call("GET", board.api_path + "/archives")
@@ -350,17 +360,36 @@ class Scenario:
                 and self.husky.call("GET", other + f"/tickets/{segment(ticket)}") == [], "測試資料出現在另一個 workspace")
         self.evidence.record("另一 workspace 查無本次看板與工單", ac=["AC-01"], workspace_id=other_workspace, ticket=ticket)
 
-        archive_id, approval = self.publish(release, reg)
+        publication, approval = self.publish(release, reg)
+        archive_id = publication["archiveId"]
         archived = self.archive(release, archive_id, approval, reg)
+        production = archived["productionDeployment"]
+        require(production["environment"] == "PROD" and production["artifactId"] == approval["artifactId"]
+                and production["sha"] == approval["sha"] and production["pipeline"] == archived["pipeline"]
+                and production["deploymentId"] == archived["deploymentId"], "正式部署證據與核准或封存不一致")
+        pin = f"refs/heads/preview/production/{publication['id']}"
+        job_id, digest, operation = self.verify_runner(release.project, reg["id"], pin, production)
+        self.evidence.record("專用 Runner 以 UAT 相同產物部署 PROD", ac=["AC-09"], board_id=release.id,
+                             project_id=release.project.id, run_id=reg["id"], archive_id=archive_id,
+                             pipeline_id=production["pipeline"]["id"], pipeline_url=production["pipeline"]["url"],
+                             deployment_id=production["deploymentId"], job_id=job_id, runner_id=release.project.runner_id,
+                             operation_id=operation, artifact_id=production["artifactId"], artifact_sha256=digest)
         path = release.project.api_path + f"/repository/branches/{segment(release_branch)}"
         self.gitlab.call("DELETE", path, status=204)
         self.gitlab.call("GET", path, status=404)
-        require(self.archive(release, archive_id, approval, reg) == archived, "刪除分支後封存內容改變")
+        fixed = f"husky/release/{release_key}"
+        changed = self.gitlab.call("POST", release.project.api_path + "/repository/commits", {
+            "branch": fixed, "commit_message": f"T11 {self.run_id}: advance archived fixed ref",
+            "actions": [{"action": "create", "file_path": "t11-archived-ref.txt", "content": "after publication\n"}],
+        }, 201)["id"]
+        require(changed != reg["candidateSha"] and self.branch_sha(release.project, fixed) == changed,
+                "封存後的固定 ref 變更未生效")
+        require(self.archive(release, archive_id, approval, reg) == archived, "分支刪除或固定 ref 變更後封存內容改變")
         rows = self.husky.call("GET", f"/workspaces/{segment(workspace)}/tickets/{segment(ticket)}")
         row = next((item for item in rows if item["boardId"] == release.id), None)
         require(row and any(item["id"] == archive_id for item in row["archives"]), "跨 repo 摘要無法追溯正式封存")
-        self.evidence.record("分支刪除後仍可查原始封存與摘要", ac=["AC-10", "AC-11"], board_id=release.id,
-                             archive_id=archive_id, branch=release_branch)
+        self.evidence.record("分支刪除與固定 ref 改寫後仍可查原始封存與摘要", ac=["AC-10", "AC-11"], board_id=release.id,
+                             archive_id=archive_id, branch=release_branch, fixed_ref=fixed, new_ref_sha=changed)
         return {
             "workspaceId": workspace, "otherWorkspaceId": other_workspace, "ticket": ticket,
             "releaseBoardId": release.id, "releaseProjectPath": release.project.path, "qasProjectPath": qas.project.path,
