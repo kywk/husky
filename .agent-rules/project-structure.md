@@ -2,7 +2,7 @@
 
 [專案主規範](../AGENTS.md)
 
-專案文件配置如下。
+產品程式與文件配置如下。
 
 ```text
 ./
@@ -11,7 +11,13 @@
 │   ├── tech-stack.md  # 技術堆疊
 │   ├── tracking.md  # 任務與交接
 │   └── verification.md  # 驗收原則
+├── cmd/                # API 與 worker 進入點
+├── internal/           # 領域契約、資料層、GitLab、排程與正式發版
+├── web/                # React 看板與瀏覽器測試
+├── lab/                # 本機 GitLab、專案 Runner 與 PostgreSQL
+├── scripts/qa/         # 固定 commit 的整合驗收與畫面走查
 ├── docs/
+│   ├── api/           # REST 與 JSON 範例
 │   ├── architecture/  # 系統邊界與流程圖
 │   ├── guides/  # 操作與異常處理指南
 │   ├── requirements/  # 需求與驗收條件

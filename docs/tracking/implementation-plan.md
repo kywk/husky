@@ -45,6 +45,8 @@ Git 與 CI 的網路呼叫在資料庫交易外執行。worker 短交易領取�
 | GET /workspaces/{id}/tickets/{key}、GET /boards/{id}/archives | 工單摘要依可讀 repo 列出列表、組版與部署進度；封存可開啟當次快照。 |
 | POST /hooks/gitlab/{connection} | 驗證 secret 與來源 project 綁定，保存事件後快速回應；重送相同事件沿用原紀錄。 |
 
+看板、移卡與組版明細的初版欄位和回應範例由 T01 固定。[API 範例](../api/README.md)
+
 GitLab 測試 repo 應提供可識別的部署 job 與產物 ID。Husky 將 run ID、候選 SHA、目標環境與操作識別碼傳給 CI；部署前由 runner 核對候選版本與有效部署請求，同一操作識別碼須可重查及防止重複部署。只有 CI 證實預期產物成功部署到預期環境後，才更新成功狀態。忽略 Husky 自有 ref 的 push，CI 規則明定由 Husky 啟動的部署入口，避免更新成功分支時再觸發部署。
 
 ## 從事件到可追查版本

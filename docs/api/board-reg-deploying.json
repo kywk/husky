@@ -1,0 +1,97 @@
+{
+  "id": "payments",
+  "workspaceId": "commerce",
+  "repository": {
+    "provider": "gitlab",
+    "instance": "https://gitlab.example.test",
+    "projectId": "271",
+    "path": "commerce/payments"
+  },
+  "revision": 14,
+  "lists": [
+    { "id": "local", "kind": "local", "revision": 3, "cards": [] },
+    { "id": "dev", "kind": "dev", "revision": 2, "cards": [] },
+    { "id": "qas", "kind": "qas", "revision": 2, "cards": [] },
+    {
+      "id": "release-a",
+      "kind": "release",
+      "releaseKey": "20261205",
+      "revision": 5,
+      "cards": [
+        {
+          "id": "card-pay-124",
+          "branchRef": "refs/heads/ticket/PAY-124-api",
+          "ticketKey": "PAY-124",
+          "sha": "cccccccccccccccccccccccccccccccccccccccc",
+          "branchPresent": true,
+          "updatedAt": "2026-11-29T14:00:10+08:00"
+        }
+      ]
+    },
+    {
+      "id": "release-b",
+      "kind": "release",
+      "releaseKey": "20261212",
+      "revision": 7,
+      "cards": [
+        {
+          "id": "card-pay-456",
+          "branchRef": "refs/heads/ticket/PAY-456-api",
+          "ticketKey": "PAY-456",
+          "sha": "ffffffffffffffffffffffffffffffffffffffff",
+          "branchPresent": true,
+          "updatedAt": "2026-11-29T13:55:00+08:00"
+        }
+      ]
+    }
+  ],
+  "environments": {
+    "DEV": { "state": "empty", "current": null, "lastSuccessful": null, "active": null, "queue": [] },
+    "QAS": {
+      "state": "empty",
+      "current": null,
+      "lastSuccessful": null,
+      "active": null,
+      "queue": [
+        { "listId": "qas", "listRevision": 2, "readyAt": "2026-11-29T14:00:08+08:00" }
+      ],
+      "waitingReason": "等待 REG 完成部署"
+    },
+    "REG": {
+      "state": "deploying",
+      "current": {
+        "runId": "3",
+        "listId": "release-a",
+        "releaseKey": "20261205",
+        "environment": "REG",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifactId": "payments-build-802",
+        "pipeline": { "id": "802", "url": "https://gitlab.example.test/commerce/payments/-/pipelines/802" },
+        "deploymentId": "91",
+        "deployedAt": "2026-11-29T13:59:58+08:00"
+      },
+      "lastSuccessful": {
+        "runId": "3",
+        "listId": "release-a",
+        "releaseKey": "20261205",
+        "environment": "REG",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifactId": "payments-build-802",
+        "pipeline": { "id": "802", "url": "https://gitlab.example.test/commerce/payments/-/pipelines/802" },
+        "deploymentId": "91",
+        "deployedAt": "2026-11-29T13:59:58+08:00"
+      },
+      "active": {
+        "runId": "4",
+        "listId": "release-b",
+        "releaseKey": "20261212",
+        "candidateSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "startedAt": "2026-11-29T14:00:00+08:00",
+        "pipeline": { "id": "803", "url": "https://gitlab.example.test/commerce/payments/-/pipelines/803" }
+      },
+      "queue": [
+        { "listId": "release-a", "releaseKey": "20261205", "listRevision": 5, "readyAt": "2026-11-29T14:00:20+08:00" }
+      ]
+    }
+  }
+}
