@@ -82,19 +82,20 @@ func readBatchBinding(ctx context.Context, tx pgx.Tx, boardID, listID string, re
 }
 
 func configuredRunBinding(ctx context.Context, tx pgx.Tx, boardID string, list releaseList, run domain.Run) (*BatchBinding, error) {
-	var lineID, stageID, targetID, target, baseRef, liveBaseRef string
-	var revision domain.Revision
-	var original bool
+	revision := domain.Revision(run.ConfigurationRevision)
+	if run.CandidateID != run.ID || revision <= 0 || run.LineID != list.binding.LineID || run.StageID != list.binding.StageID ||
+		run.TargetID != list.binding.TargetID || run.TargetEnvironment != list.binding.VerificationEnvironment {
+		return nil, errCandidateChanged
+	}
+	var baseRefMatches bool
 	err := tx.QueryRow(ctx, `
-		SELECT COALESCE(r.line_id, ''), COALESCE(r.stage_id, ''), COALESCE(r.target_id, ''), r.target_environment,
-		       COALESCE(r.config_revision, 0), r.base_ref, 'refs/heads/' || b.base_branch, r.candidate_run_id IS NULL
+		SELECT r.base_ref = 'refs/heads/' || b.base_branch
 		FROM orchestration_runs r JOIN boards b ON b.id=r.board_id WHERE r.board_id=$1 AND r.id=$2
-	`, boardID, run.ID).Scan(&lineID, &stageID, &targetID, &target, &revision, &baseRef, &liveBaseRef, &original)
+	`, boardID, run.ID).Scan(&baseRefMatches)
 	if err != nil {
 		return nil, err
 	}
-	if !original || baseRef != liveBaseRef || revision <= 0 || lineID != list.binding.LineID || stageID != list.binding.StageID ||
-		targetID != list.binding.TargetID || target != list.binding.VerificationEnvironment {
+	if !baseRefMatches {
 		return nil, errCandidateChanged
 	}
 	if revision == list.binding.ConfigRevision {
@@ -138,25 +139,12 @@ func configuredVerificationTarget(ctx context.Context, queries *orchestration.Qu
 	current := target.Current
 	if env.State != domain.EnvironmentConfirmed || target.Active != nil || current == nil ||
 		target.TargetEnvironment != list.binding.VerificationEnvironment ||
-		current.LineID != list.binding.LineID || current.StageID != list.binding.StageID {
+		current.LineID != list.binding.LineID || current.StageID != list.binding.StageID ||
+		current.ListID != list.ID || current.ReleaseKey != list.ReleaseKey {
 		return env, nil
 	}
-	run, err := queries.GetRun(ctx, boardID, current.RunID)
-	if err != nil {
-		return env, err
-	}
-	if run.ListID != list.ID || run.ReleaseKey != list.ReleaseKey || run.CandidateSHA != current.SHA {
-		return env, nil
-	}
-	for _, attempt := range run.Deployments {
-		proof := attempt.Evidence
-		if attempt.Status == domain.DeploymentSucceeded && proof != nil && proof.DeploymentID == current.DeploymentID &&
-			proof.DeployedAt.Equal(current.DeployedAt) && matchesEvidence(proof, list.verificationEnvironment(), current.SHA, current.ArtifactID) {
-			env.Current = &domain.DeploymentVersion{
-				RunID: run.ID, ListID: run.ListID, ReleaseKey: run.ReleaseKey, DeploymentEvidence: *proof,
-			}
-			break
-		}
+	env.Current = &domain.DeploymentVersion{
+		RunID: current.RunID, ListID: current.ListID, ReleaseKey: current.ReleaseKey, DeploymentEvidence: current.DeploymentEvidence,
 	}
 	return env, nil
 }
@@ -250,7 +238,7 @@ func readBatchCards(ctx context.Context, tx pgx.Tx, boardID, listID string, bind
 func matchesConfiguredList(boardID string, list releaseList, run domain.Run) bool {
 	return run.ID != "" && run.BoardID == boardID && run.ListID == list.ID && run.ReleaseKey == list.ReleaseKey &&
 		list.Kind == domain.ListRelease && list.ReleaseKey != "" && run.Environment == list.verificationEnvironment() &&
-		run.Snapshot.BaseSHA != "" && run.Snapshot.Upstream == nil && run.CandidateSHA != "" &&
+		run.Snapshot.ListRevision == list.Revision && run.Snapshot.BaseSHA != "" && run.Snapshot.Upstream == nil && run.CandidateSHA != "" &&
 		matchesCards(list.Cards, run.Snapshot.Cards)
 }
 
@@ -258,5 +246,6 @@ func (j job) matchesCurrentList(list releaseList) bool {
 	if j.candidate.Approval.Batch == nil {
 		return list.binding == nil && matchesFrozenList(j, list.List)
 	}
-	return j.candidate.Approval.Batch.matches(list.binding) && matchesCards(list.Cards, j.candidate.Snapshot.Cards)
+	return j.candidate.Approval.Batch.matches(list.binding) && list.Revision == j.candidate.Snapshot.ListRevision &&
+		matchesCards(list.Cards, j.candidate.Snapshot.Cards)
 }

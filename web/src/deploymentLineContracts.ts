@@ -1,4 +1,4 @@
-import type { Candidate, Pipeline, RunStatus } from './contracts'
+import type { Candidate, Pipeline, RoutingObservation, RunStatus } from './contracts'
 
 export type StageKind = 'tracking' | 'deploy' | 'release'
 
@@ -100,17 +100,22 @@ export interface TargetVersion {
   pipeline?: Pipeline
   deploymentId: string
   deployedAt: string
+  routing?: RoutingObservation
 }
 
 export interface TargetRun {
-  id: string
+  id?: string
+  runId?: string
   lineId: string
   stageId: string
+  listId?: string
   status: RunStatus
   candidateSha?: string
   artifactId?: string
   reason?: string
-  createdAt: string
+  createdAt?: string
+  readyAt?: string
+  pipeline?: Pipeline
 }
 
 export interface TargetRuntime {
@@ -119,5 +124,6 @@ export interface TargetRuntime {
   state: 'empty' | 'confirmed' | 'deploying' | 'unknown'
   current?: TargetVersion
   active?: TargetRun
+  latest?: TargetRun
   queue: TargetRun[]
 }

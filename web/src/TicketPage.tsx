@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { TicketAssignment, TicketEntry, TicketRunProgress } from './contracts'
 import { queries } from './queries'
+import { RoutingReading } from './RoutingReading'
 import { boardUrl, runUrl, ticketUrl, useWorkspace } from './routes'
 import {
   Empty, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses,
@@ -84,7 +85,7 @@ function TicketAssignmentProgress({ assignment, board, cardId, runHref }: {
   cardId?: string
   runHref: (id: string) => string
 }) {
-  const location = new URLSearchParams({ line: assignment.lineId })
+  const location = new URLSearchParams({ line: assignment.lineId, assignment: assignment.id })
   if (cardId) location.set('card', cardId)
   const { current, lastConfirmed, latestRun } = assignment
   return <li className="cell-stack">
@@ -118,6 +119,7 @@ function CandidateProof({ label, candidate, runHref }: {
       <div><dt>部署時間</dt><dd><Time value={candidate.deployedAt} /></dd></div>
       <div><dt>部署紀錄</dt><dd><code>{candidate.deploymentId}</code></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={candidate.pipeline} /></dd></div>
+      {candidate.routing ? <RoutingReading reading={candidate.routing} /> : null}
     </dl>
   </div>
 }

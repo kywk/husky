@@ -136,15 +136,18 @@ func (runtime ticketRuntime) attach(ctx context.Context, p *ticketPlacement) err
 		if err != nil {
 			return err
 		}
-		p.Current = candidateProof(p.cardID, run, evidenceForVersion(run, target.Current.DeploymentID))
+		p.Current = candidateProof(p.cardID, run, evidenceForVersion(run, target.Current.DeploymentEvidence))
 	}
 	return nil
 }
 
-func evidenceForVersion(run domain.Run, deploymentID string) *domain.DeploymentEvidence {
+func evidenceForVersion(run domain.Run, candidate domain.DeploymentEvidence) *domain.DeploymentEvidence {
 	for _, attempt := range run.Deployments {
-		if attempt.Status == domain.DeploymentSucceeded && attempt.Evidence != nil && attempt.Evidence.DeploymentID == deploymentID {
-			return attempt.Evidence
+		proof := attempt.Evidence
+		if attempt.Status == domain.DeploymentSucceeded && proof != nil && proof.DeploymentID == candidate.DeploymentID &&
+			proof.SHA == candidate.SHA && proof.Environment == candidate.Environment && proof.ArtifactID == candidate.ArtifactID &&
+			proof.Pipeline.ID == candidate.Pipeline.ID && proof.DeployedAt.Equal(candidate.DeployedAt) {
+			return proof
 		}
 	}
 	return nil
