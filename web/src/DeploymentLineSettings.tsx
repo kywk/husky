@@ -41,7 +41,7 @@ function requestFrom(draft: Draft): DeploymentLineSettings {
       })),
     })),
     targets: draft.targets.map(({ id, name, environment, successBranch }) => ({
-      id, name: name.trim(), environment: environment.trim(), successBranch,
+      id, name: name.trim(), environment: environment.trim(), successBranch: successBranch || undefined,
     })),
   }
 }
@@ -240,6 +240,13 @@ export function DeploymentLineSettingsPage() {
               <label>GitLab 環境<input required readOnly={!target.isNew} name="target-environment" value={target.environment}
                 autoCorrect="off" autoCapitalize="none" spellCheck={false}
                 onChange={(event) => updateTarget(target, { environment: event.target.value })} /></label>
+              <label className="full-field">成功部署分支（選填）
+                <input name="target-success-branch" value={target.successBranch ?? ''} placeholder="deploy/staging"
+                  autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                  aria-describedby={`success-branch-help-${target.key}`}
+                  onChange={(event) => updateTarget(target, { successBranch: event.target.value })} />
+                <small className="muted" id={`success-branch-help-${target.key}`}>填寫 Git 短分支名。留空會沿用預設分支。</small>
+              </label>
             </div>
             <div className="settings-row-actions">
               {inUse ? <span className="muted">已有階段使用</span> : null}

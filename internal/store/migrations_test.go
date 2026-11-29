@@ -84,8 +84,8 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"legacy default mapping", `SELECT state || ':' || target_environment FROM orchestration_targets WHERE environment = 'UAT'`, "confirmed:REG"},
 		{"new database defaults", `SELECT column_default FROM information_schema.columns
 			WHERE table_schema = current_schema() AND table_name = 'boards' AND column_name = 'uat_environment'`, "'UAT'::text"},
-		{"open ref sync", `SELECT environment || ':' || preview_ref || ':' || fixed_ref_expected_sha
-			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:previous-sha"},
+		{"open ref sync", `SELECT concat_ws(':', environment, preview_ref, success_ref, fixed_ref_expected_sha)
+			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:refs/heads/husky/qas:previous-sha"},
 		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches
 			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL`, "SIT:stage/qa:refs/heads/preview/qas/legacy"},
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},

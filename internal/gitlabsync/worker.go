@@ -92,9 +92,9 @@ func (w *Worker) runBoard(ctx context.Context, binding store.Binding) error {
 }
 
 type branchRules struct {
-	base string
-	glob string
-	key  *regexp.Regexp
+	base    string
+	glob    string
+	key     *regexp.Regexp
 	managed map[string]bool
 }
 

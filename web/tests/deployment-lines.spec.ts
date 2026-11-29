@@ -108,7 +108,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
         await route.fulfill({ status: 409, json: { code: 'revision_conflict', currentRevision: 5 } })
         return
       }
-      data = { ...data, revision: 6, configRevision: 3, lines: request.lines, targets: request.targets }
+      data = { ...data, revision: data.revision + 1, configRevision: data.configRevision + 1, lines: request.lines, targets: request.targets }
       await route.fulfill({ json: data })
     },
   })
@@ -128,6 +128,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   const newTarget = page.getByRole('group', { name: '新部署目標' })
   await newTarget.getByLabel('目標識別碼').fill('staging')
   await newTarget.getByLabel('GitLab 環境').fill('staging/internal')
+  await newTarget.getByLabel('成功部署分支（選填）').fill('deploy/staging')
   await newTarget.getByLabel('目標名稱').fill('Internal Staging')
   await page.getByRole('button', { name: '新增部署線' }).click()
   const newLine = page.getByRole('group', { name: '新部署線', exact: true })
@@ -149,5 +150,14 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   expect(requests[1].lines[1]).toEqual({ id: 'internal', name: '內測', stages: [
     { id: 'staging', name: 'Staging', kind: 'deploy', targetId: 'staging', upstreamTargetId: 'uat' },
   ] })
-  expect(requests[1].targets.at(-1)).toEqual({ id: 'staging', name: 'Internal Staging', environment: 'staging/internal' })
+  expect(requests[1].targets.at(-1)).toEqual({
+    id: 'staging', name: 'Internal Staging', environment: 'staging/internal', successBranch: 'deploy/staging',
+  })
+  await signIn(page, `${base}/lines/settings`)
+  const savedBranch = page.getByRole('group', { name: 'Internal Staging', exact: true }).getByLabel('成功部署分支（選填）')
+  await expect(savedBranch).toHaveValue('deploy/staging')
+  await savedBranch.clear()
+  await save.click()
+  await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
+  expect(requests[2].targets.at(-1)).not.toHaveProperty('successBranch')
 })
