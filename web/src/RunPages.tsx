@@ -2,9 +2,9 @@ import { CandidateDispatch } from './CandidateDispatch'
 import { RoutingReading } from './RoutingReading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, RotateCw } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
-import type { Board, DeploymentAttempt, MergeStep, Run } from './contracts'
+import type { Board, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
 import { queries } from './queries'
 import { boardUrl, runUrl, useBoard } from './routes'
 import {
@@ -12,41 +12,51 @@ import {
   deploymentStatuses, runStatuses, stepStatuses,
 } from './ui'
 
-function RunBadge({ run }: { run: Run }) {
-  const attempt = run.deployments.at(-1)
-  const failed = attempt && ['ci_failed', 'deployment_failed'].includes(attempt.status)
-  return <StatusBadge value={run.status === 'failed' && failed ? deploymentStatuses[attempt.status] : runStatuses[run.status]} />
+function RunBadge({ status, deploymentStatus }: { status: RunStatus; deploymentStatus?: DeploymentStatus }) {
+  const failed = deploymentStatus === 'ci_failed' || deploymentStatus === 'deployment_failed'
+  return <StatusBadge value={status === 'failed' && failed ? deploymentStatuses[deploymentStatus] : runStatuses[status]} />
 }
 
 export function RunHistoryPage() {
   const { board } = useBoard()
-  const query = useQuery(queries.runs(board.workspaceId, board.id))
-  if (query.isPending) return <Loading label="讀取組版紀錄…" />
-  if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  const runs = (query.data ?? []).filter((run) => run.boardId === board.id)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  const [search] = useSearchParams()
+  const cursor = search.get('cursor') ?? ''
+  const query = useQuery(queries.runHistory(board.workspaceId, board.id, cursor))
+  const runs = query.isError ? [] : query.data?.items ?? []
+  const nextCursor = query.isError ? undefined : query.data?.nextCursor
+  const historyPath = `${boardUrl(board.workspaceId, board.id)}/runs`
+
   return <section className="page-stack" aria-labelledby="history-heading">
     <div className="section-heading"><h2 id="history-heading">組版紀錄</h2></div>
-    {runs.length === 0 ? <Empty title="尚無組版紀錄">卡片進入部署欄位後，可在這裡查看組版與部署結果。</Empty>
+    {query.isPending ? <Loading label="讀取組版紀錄…" />
+      : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
+      : runs.length === 0 ? <Empty title={cursor ? '這一頁沒有組版紀錄' : '尚無組版紀錄'}>
+        {cursor ? null : '卡片進入部署欄位後，可在這裡查看組版與部署結果。'}
+      </Empty>
       : <div className="table-wrap" role="region" aria-labelledby="history-heading" tabIndex={0}>
         <table>
           <thead><tr>
-            <th scope="col">組版</th><th scope="col">目標</th><th scope="col">狀態</th>
+            <th scope="col">組版</th><th scope="col">部署線／階段</th><th scope="col">目標</th><th scope="col">狀態</th>
             <th scope="col">候選 SHA</th><th scope="col">建立時間</th><th scope="col">CI/CD</th>
           </tr></thead>
-          <tbody>{runs.map((run) => {
-            const attempt = run.deployments.at(-1)
-            return <tr key={run.id}>
-              <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{run.id}</Link></th>
-              <td>{run.releaseKey ? `release/${run.releaseKey}` : run.environment}</td>
-              <td><RunBadge run={run} /></td>
-              <td><Sha value={run.candidateSha} /></td>
-              <td><Time value={run.createdAt} /></td>
-              <td><PipelineLink pipeline={attempt?.evidence?.pipeline ?? attempt?.pipeline} /></td>
-            </tr>
-          })}</tbody>
+          <tbody>{runs.map((run) => <tr key={run.id}>
+            <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{run.id}</Link></th>
+            <td>{run.lineId}／{run.stageId}</td>
+            <td>
+              {run.targetEnvironment || run.environment}
+              {run.releaseKey ? <div className="muted">release/{run.releaseKey}</div> : null}
+            </td>
+            <td><RunBadge status={run.status} deploymentStatus={run.deploymentStatus} /></td>
+            <td><Sha value={run.candidateSha} /></td>
+            <td><Time value={run.createdAt} /></td>
+            <td><PipelineLink pipeline={run.pipeline} /></td>
+          </tr>)}</tbody>
         </table>
       </div>}
+    {cursor || nextCursor ? <nav className="button-row" aria-label="組版紀錄分頁">
+      {cursor ? <Link className="button" to={historyPath}>回到最新紀錄</Link> : null}
+      {nextCursor ? <Link className="button" to={`${historyPath}?cursor=${encodeURIComponent(nextCursor)}`}>下一頁</Link> : null}
+    </nav> : null}
   </section>
 }
 
@@ -61,7 +71,7 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
   const query = useQuery(queries.run(board.workspaceId, board.id, runId))
   const client = useQueryClient()
   const retry = useMutation({
-    mutationFn: () => api.retryRun(runId),
+    mutationFn: () => api.retryRun(board.id, runId),
     onSuccess: () => client.invalidateQueries({ queryKey: scope.queryKey }),
   })
   if (query.isPending) return <Loading label="讀取組版明細…" />
@@ -82,8 +92,10 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
     </Link>
     <div className="section-heading">
       <div>
-        <div className="heading-with-state"><h2>組版 #{run.id}</h2><RunBadge run={run} /></div>
-        <p>{run.releaseKey ? `release/${run.releaseKey} → ` : ''}{run.environment} · <Time value={run.createdAt} /></p>
+        <div className="heading-with-state"><h2>組版 #{run.id}</h2>
+          <RunBadge status={run.status} deploymentStatus={run.deployments.at(-1)?.status} />
+        </div>
+        <p>{run.releaseKey ? `release/${run.releaseKey} → ` : ''}{run.targetEnvironment || run.environment} · <Time value={run.createdAt} /></p>
       </div>
       {retryLabel ? <button className="button" type="button" disabled={retry.isPending}
         onClick={() => retry.mutate()}><RotateCw size={16} aria-hidden="true" />

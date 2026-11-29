@@ -5,7 +5,7 @@ import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import { AddAssignmentsDialog, MoveDialog, ReleaseDialog } from './BoardCardDialogs'
-import type { Board, MoveCard, Run } from './contracts'
+import type { Board, MoveCard } from './contracts'
 import type { AssignmentChange, AssignmentLocation, CreateRelease, DeploymentLine, ReleaseBatch } from './deploymentLineContracts'
 import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
@@ -30,8 +30,10 @@ export function BoardPage() {
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const lines = useQuery(queries.lines(board.workspaceId, board.id))
   const linesKey = queries.lines(board.workspaceId, board.id).queryKey
-  const runs = useQuery(queries.runs(board.workspaceId, board.id))
-  const runsKey = queries.runs(board.workspaceId, board.id).queryKey
+  const runSummary = useQuery(queries.runSummary(board.workspaceId, board.id))
+  const runSummaryKey = queries.runSummary(board.workspaceId, board.id).queryKey
+  const latest = useMemo(() => new Map(runSummary.isError ? []
+    : runSummary.data?.lists.map((run) => [run.listId, run] as const)), [runSummary.data, runSummary.isError])
   const placements = useMemo(() => lines.data && buildBoardColumns(board, lines.data), [board, lines.data])
   const client = useQueryClient()
   const drag = useRef<CardSelection | null>(null)
@@ -69,7 +71,7 @@ export function BoardPage() {
         await cacheDeploymentLines(client, board.workspaceId, board.id, updated)
         await client.invalidateQueries({ queryKey: boardKey, exact: true })
       }
-      void client.invalidateQueries({ queryKey: runsKey })
+      void client.invalidateQueries({ queryKey: runSummaryKey, exact: true })
     },
     onSuccess: (_, change) => {
       setAction(undefined)
@@ -135,12 +137,6 @@ export function BoardPage() {
   const openedTarget = targetDialog && targets.get(targetDialog.id)
   const groups = data.lines.map((line) => ({ line, columns: (byLine.get(line.id) ?? []).filter((column) => column.location) }))
   const hasDestinations = groups.some(({ columns }) => columns.length)
-  const boardRuns = runs.isError ? [] : (runs.data ?? []).filter((run) => run.boardId === board.id)
-  const latest = new Map<string, Run>()
-  for (const run of boardRuns) {
-    const previous = latest.get(run.listId)
-    if (!previous || Date.parse(run.createdAt) > Date.parse(previous.createdAt)) latest.set(run.listId, run)
-  }
   const locked = stale || lines.isError || place.isPending || create.isPending
   const base = boardUrl(board.workspaceId, board.id)
   const runHref = (id: string) => runUrl(board.workspaceId, board.id, id)
@@ -274,7 +270,7 @@ export function BoardPage() {
   return <div className="page-stack">
     {board.syncError ? <Notice tone="warning">分支同步異常。{board.syncError}</Notice> : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
-    {runs.isError ? <LoadError error={runs.error} retry={() => void runs.refetch()} /> : null}
+    {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
       <div className="section-heading">
         <div>
@@ -288,7 +284,7 @@ export function BoardPage() {
           </button> : null}
           <button className="button" type="button" disabled={place.isPending || create.isPending} onClick={() => {
             void refresh()
-            void runs.refetch()
+            void runSummary.refetch()
           }}><RefreshCw size={16} aria-hidden="true" />重新整理</button>
           {batchStage || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
             onClick={() => {
@@ -391,7 +387,7 @@ export function BoardPage() {
     {creating ? <ReleaseDialog scope={creating.scope} locked={locked} busy={create.isPending} error={create.error}
       onClose={() => setCreating(undefined)} onCreate={(input) => create.mutate(input)} /> : null}
     {openedTarget && targetDialog ? <TargetDialog key={openedTarget.id} target={openedTarget} title={targetDialog.title}
-      board={board} data={data} runs={boardRuns} onClose={() => setTargetDialog(undefined)} /> : null}
+      board={board} data={data} onClose={() => setTargetDialog(undefined)} /> : null}
   </div>
 }
 

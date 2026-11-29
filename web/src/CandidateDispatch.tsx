@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { api, ApiError } from './api'
 import type { Board, Run } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
-import { queries } from './queries'
+import { queries, runQueryKey } from './queries'
 import { runUrl } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
@@ -24,7 +24,7 @@ function Targets({ board, run, config }: { board: Board; run: Run; config: Deplo
   const client = useQueryClient()
   const deploy = useMutation({
     mutationFn: () => api.deployCandidate(board.id, run.id, config.revision, selected),
-    onSuccess: () => client.invalidateQueries({ queryKey: queries.runs(board.workspaceId, board.id).queryKey }),
+    onSuccess: () => client.invalidateQueries({ queryKey: runQueryKey(board.workspaceId, board.id) }),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         void client.invalidateQueries({ queryKey: queries.lines(board.workspaceId, board.id).queryKey })

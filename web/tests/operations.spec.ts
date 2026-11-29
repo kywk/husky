@@ -32,7 +32,7 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
     },
     'GET /boards/events': (route) => route.fulfill({ json: board }),
     'GET /boards/events/lines': (route) => route.fulfill({ json: lineView(board) }),
-    'GET /boards/events/runs': (route) => route.fulfill({ json: [] }),
+    'GET /boards/events/runs/summary': (route) => route.fulfill({ json: { boardId: board.id, lists: [] } }),
     'GET /boards/events/settings': (route) => route.fulfill({ json: settings }),
     'PATCH /boards/events/settings': async (route) => {
       const body = route.request().postDataJSON()
@@ -86,6 +86,10 @@ const releaseRun: Run = {
   deployments: [{ operationId: 'uat-3', status: 'succeeded', startedAt: version.deployedAt, evidence: version }],
 }
 const candidate = { runId: version.runId, artifactId: version.artifactId }
+const legacyCandidates = {
+  boardId: deploying.id, releaseListId: version.listId, listRevision: deploying.lists[3].revision,
+  candidates: [{ ...candidate, sha: version.sha }],
+}
 const publishPath = `${base}/releases/release-a`
 
 test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封存', async ({ page }) => {
@@ -95,7 +99,7 @@ test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封�
   await page.clock.install()
   await mockApi(page, {
     'GET /boards/payments': (route) => route.fulfill({ json: board }),
-    'GET /boards/payments/runs': (route) => route.fulfill({ json: [releaseRun] }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill({ json: legacyCandidates }),
     'POST /releases/release-a/approvals': async (route) => {
       expect(route.request().postDataJSON()).toEqual(candidate)
       await route.fulfill({
@@ -136,7 +140,7 @@ test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封�
 test('main 漂移回應提示重驗，禁止再次送出同一候選', async ({ page }) => {
   await mockApi(page, {
     'GET /boards/payments': (route) => route.fulfill({ json: readyBoard }),
-    'GET /boards/payments/runs': (route) => route.fulfill({ json: [releaseRun] }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill({ json: legacyCandidates }),
     'POST /releases/release-a/publish': (route) => route.fulfill({ status: 409, json: { code: 'main_changed' } }),
   })
   await signIn(page, publishPath)
@@ -151,8 +155,8 @@ test('main 漂移回應提示重驗，禁止再次送出同一候選', async ({ 
 test('已部署但固定分支待同步時，接受空 202 並保留部署證據', async ({ page }) => {
   const run = { ...releaseRun, status: 'ref_sync_pending' } satisfies Run
   await mockApi(page, {
-    'GET /runs/3': (route) => route.fulfill({ json: run }),
-    'POST /runs/3/retry': async (route) => {
+    'GET /boards/payments/deployment-lines/runs/3': (route) => route.fulfill({ json: run }),
+    'POST /boards/payments/deployment-lines/runs/3/retry': async (route) => {
       expect(route.request().postData()).toBeNull()
       await route.fulfill({ status: 202 })
     },

@@ -1,13 +1,14 @@
+import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
-import type { Board, DeploymentVersion, Environment, Run } from './contracts'
+import type { Board, DeploymentVersion, Environment } from './contracts'
+import { queries } from './queries'
 import { runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
-import { Badge, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
+import { Badge, LoadError, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
 
-export function EnvironmentPanel({ board, runs, environment, origin }: {
+export function EnvironmentPanel({ board, environment, origin }: {
   board: Board
-  runs: Run[]
   environment: Environment
   origin?: string
 }) {
@@ -17,13 +18,9 @@ export function EnvironmentPanel({ board, runs, environment, origin }: {
   const active = state?.active
   const queue = state?.queue ?? []
   const href = (id: string) => runUrl(board.workspaceId, board.id, id)
-  const failure = runs
-    .filter((run) => run.environment === environment)
-    .flatMap((run) => run.deployments
-      .filter((attempt) => ['ci_failed', 'deployment_failed'].includes(attempt.status))
-      .map((attempt) => ({ run, attempt, time: Date.parse(attempt.finishedAt ?? attempt.startedAt) })))
-    .sort((left, right) => right.time - left.time)[0]
-  const laterFailure = failure && (!last || failure.time > Date.parse(last.deployedAt))
+  const failures = useQuery(queries.environmentRunFailure(board.workspaceId, board.id, environment))
+  const failure = failures.isError ? undefined : failures.data?.failure
+  const laterFailure = failure && (!last || Date.parse(failure.at) > Date.parse(last.deployedAt))
 
   return <section className="uat-panel" aria-labelledby="uat-heading">
     <div className="uat-header">
@@ -61,14 +58,15 @@ export function EnvironmentPanel({ board, runs, environment, origin }: {
           </div>
         </div> : null}
         {state?.waitingReason ? <p className="waiting-reason">{state.waitingReason}</p> : null}
+        {failures.isError ? <LoadError error={failures.error} retry={() => void failures.refetch()} /> : null}
         {laterFailure ? <div className="activity-row">
           <div>
-            <StatusBadge value={deploymentStatuses[failure.attempt.status]} />
-            <Link to={href(failure.run.id)}>組版 #{failure.run.id}</Link>
+            <StatusBadge value={deploymentStatuses[failure.status]} />
+            <Link to={href(failure.runId)}>組版 #{failure.runId}</Link>
           </div>
           <div className="meta-line">
-            {failure.attempt.reason ? <span>{failure.attempt.reason}</span> : null}
-            {failure.attempt.pipeline ? <PipelineLink pipeline={failure.attempt.pipeline} /> : null}
+            {failure.reason ? <span>{failure.reason}</span> : null}
+            {failure.pipeline ? <PipelineLink pipeline={failure.pipeline} /> : null}
           </div>
         </div> : null}
         <div className="queue">

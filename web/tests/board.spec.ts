@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Board, Run, TicketEntry, TicketRunProgress } from '../src/contracts'
 import type { AssignmentChange } from '../src/deploymentLineContracts'
 import {
-  base, conflictRun, deploying, lineView, mockApi, revisionConflict, signIn, unknown,
+  base, conflictRun, deploying, lineView, mockApi, revisionConflict, runSummary, signIn, unknown,
 } from './fixtures'
 
 test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重新移動', async ({ page }) => {
@@ -129,9 +129,9 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
       reads++
       return route.fulfill({ json: board })
     },
-    'GET /boards/payments/runs': (route) => {
+    'GET /boards/payments/runs/summary': (route) => {
       runsReads++
-      return route.fulfill({ json: [conflictRun] })
+      return route.fulfill({ json: runSummary })
     },
   })
   await signIn(page)
@@ -225,7 +225,8 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   ]
   await mockApi(page, {
     'GET /workspaces/commerce/tickets/PAY-124': (route) => route.fulfill({ json: entries }),
-    'GET /runs/99': (route) => route.fulfill({ json: { ...conflictRun, id: '99', boardId: 'another-board' } satisfies Run }),
+    'GET /boards/payments/deployment-lines/runs/99': (route) =>
+      route.fulfill({ json: { ...conflictRun, id: '99', boardId: 'another-board' } satisfies Run }),
   })
   await signIn(page)
   await page.getByRole('link', { name: '工單摘要' }).click()

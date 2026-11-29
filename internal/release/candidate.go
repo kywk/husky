@@ -1,6 +1,45 @@
 package release
 
-import "husky/internal/domain"
+import (
+	"context"
+
+	"husky/internal/domain"
+)
+
+// legacyCandidates lists UAT artifacts for the active revision of one legacy
+// release. The approve and publish commands still validate candidate evidence.
+func (s *Store) legacyCandidates(ctx context.Context, boardID, listID string) (legacyCandidateView, error) {
+	view := legacyCandidateView{BoardID: boardID, ReleaseListID: listID}
+	err := s.db.Pool().QueryRow(ctx, `
+		SELECT l.revision, COALESCE(items.candidates, '[]'::jsonb)
+		FROM board_lists l
+		LEFT JOIN LATERAL (
+			SELECT jsonb_agg(jsonb_build_object('runId', r.id, 'sha', r.candidate_sha, 'artifactId', attempt.artifact_id)
+			                 ORDER BY r.created_at DESC, r.id DESC) AS candidates
+			FROM orchestration_runs r
+			JOIN LATERAL (
+				SELECT d.evidence->>'artifactId' AS artifact_id
+				FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
+				WHERE request.run_id = r.id AND NOT request.publication AND d.status = 'succeeded'
+				  AND d.evidence->>'environment' = 'UAT' AND d.evidence->>'sha' = r.candidate_sha
+				ORDER BY d.attempt_order DESC LIMIT 1
+			) attempt ON attempt.artifact_id <> ''
+			WHERE (r.board_id, r.list_id) = (l.board_id, l.id)
+			  AND r.line_id IS NULL AND r.environment = 'UAT' AND r.snapshot->>'listRevision' = l.revision::text
+		) items ON true
+		WHERE l.board_id = $1 AND l.id = $2 AND l.kind = 'release' AND l.archived_at IS NULL
+		  AND EXISTS (SELECT 1 FROM orchestration_legacy_bindings legacy
+		              WHERE (legacy.board_id, legacy.list_id) = (l.board_id, l.id))
+	`, boardID, listID).Scan(&view.ListRevision, &view.Candidates)
+	return view, mapNotFound(err)
+}
+
+type legacyCandidateView struct {
+	BoardID       string             `json:"boardId"`
+	ReleaseListID string             `json:"releaseListId"`
+	ListRevision  domain.Revision    `json:"listRevision"`
+	Candidates    []releaseCandidate `json:"candidates"`
+}
 
 func matchesList(boardID string, list domain.List, run domain.Run) bool {
 	if run.ID == "" || run.BoardID != boardID || run.ListID != list.ID || run.ReleaseKey != list.ReleaseKey ||

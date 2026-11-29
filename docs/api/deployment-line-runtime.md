@@ -2,6 +2,8 @@
 
 路徑前綴為 `/api/v1/boards/{boardID}/deployment-lines`。讀取沿用看板與 repo 的存取權限，寫入需要開發管理員權限。跨看板識別碼回傳 `404`，設定修訂或執行狀態衝突回傳 `409`。`expectedRevision` 對應 DL1 回應的 `revision`。
 
+工作台的組版紀錄使用 [游標分頁介面](run-queries.md)。本頁的 `GET /runs` 提供完整陣列及原有篩選欄位。
+
 | 方法 | 路徑 | 回應 |
 | --- | --- | --- |
 | GET | `/runs?lineId=&stageId=&targetId=&releaseListId=&cardId=` | `Run[]`，依建立時間由新到舊排列，篩選欄位皆可省略 |

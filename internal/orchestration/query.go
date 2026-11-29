@@ -43,6 +43,14 @@ func (q *Queries) RunBoardID(ctx context.Context, runID string) (string, error) 
 	return boardID, err
 }
 
+const runOriginProjection = `
+	       COALESCE(r.line_id, 'default'), COALESCE(r.stage_id, lower(r.environment)),
+	       COALESCE(r.target_id, (SELECT t.target_id FROM orchestration_line_target_names t
+	                WHERE t.board_id = r.board_id AND t.config_revision = COALESCE(r.config_revision, 1)
+	                  AND t.target_environment = r.target_environment LIMIT 1), lower(r.environment)),
+	       r.target_environment
+`
+
 const runProjection = `
 	SELECT r.id::text, r.board_id::text, COALESCE(r.list_id::text, ''), r.release_key, r.environment,
 	       r.created_at, r.snapshot, r.preview_ref, r.success_ref, r.candidate_sha, r.status, r.reason,
@@ -65,11 +73,7 @@ const runProjection = `
 	             JOIN orchestration_deployments d USING (operation_id)
 	            WHERE request.run_id = r.id AND NOT request.publication
 	       ), '[]'::jsonb),
-	       COALESCE(r.line_id, 'default'), COALESCE(r.stage_id, lower(r.environment)),
-	       COALESCE(r.target_id, (SELECT t.target_id FROM orchestration_line_target_names t
-	                WHERE t.board_id = r.board_id AND t.config_revision = COALESCE(r.config_revision, 1)
-	                  AND t.target_environment = r.target_environment LIMIT 1), lower(r.environment)),
-	       r.target_environment, COALESCE(r.config_revision, 0),
+	       ` + runOriginProjection + `, COALESCE(r.config_revision, 0),
 	       CASE WHEN r.candidate_sha <> '' THEN COALESCE(r.candidate_run_id, r.id)::text ELSE '' END,
 	       COALESCE(NULLIF(r.artifact_id, ''), (
 	          SELECT d.evidence->>'artifactId' FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)

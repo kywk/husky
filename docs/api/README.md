@@ -2,13 +2,15 @@
 
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
 
-[UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md)
+[組版摘要與歷史 API](run-queries.md) · [UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md)
 
 | 請求 | HTTP | JSON 範例 |
 | --- | --- | --- |
 | `GET /api/v1/boards/payments` | 200 | [UAT 部署中](board-uat-deploying.json) · [UAT 狀態待確認](board-uat-unknown.json) |
 | `POST /api/v1/boards/payments/releases` | 201 | 請求 `{"releaseKey":"20261219"}`，回傳更新後的 Board |
-| `GET /api/v1/boards/payments/runs` | 200 | Run 陣列，最近建立的 run 優先 |
+| `GET /api/v1/boards/payments/runs/summary` | 200 | 每個活動傳統列表的最近組版與相符卡片步驟。 |
+| `GET /api/v1/boards/payments/runs/history` | 200 | 傳統及配置部署線的組版摘要，依游標分頁。 |
+| `GET /api/v1/boards/payments/runs` | 200 | 相容介面，依時間回傳傳統組版的完整 Run 陣列。 |
 | `GET /api/v1/runs/2` | 200 | [第二張卡片合併衝突](run-conflict.json) |
 | `PATCH /api/v1/boards/payments/cards/card-pay-124` | 409 | [移卡請求](move-card.json) · [修訂版衝突回應](revision-conflict.json) |
 | `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | 工單摘要列陣列 |
