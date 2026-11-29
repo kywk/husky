@@ -2,6 +2,8 @@ package orchestration
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"husky/internal/domain"
@@ -52,15 +54,26 @@ func (w *Worker) Step(ctx context.Context) error {
 	if err != nil {
 		return noWork(err)
 	}
-	return noWork(w.step(ctx, run))
+	if err := w.step(ctx, run); !errors.Is(err, errLeaseLost) {
+		return err
+	}
+	return nil
 }
 
 func (w *Worker) step(ctx context.Context, run runLease) error {
-	if run.status == domain.RunMerging {
+	switch run.status {
+	case domain.RunMerging:
 		if run.candidate == "" {
 			return w.build(ctx, run)
 		}
 		return w.prepareDeployment(ctx, run)
+	case domain.RunDeploying, domain.RunAwaitingReconciliation:
+		return w.deploy(ctx, run)
+	case domain.RunRefSyncPending:
+		return w.syncRef(ctx, run)
+	case domain.RunSucceeded, domain.RunSuperseded, domain.RunFailed:
+		return w.cleanupPreview(ctx, run)
+	default:
+		return fmt.Errorf("run %s is due with unexpected status %s", run.id, run.status)
 	}
-	return nil
 }
