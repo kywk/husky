@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -160,7 +161,7 @@ func scanVersion(row pgx.Row) (Version, error) {
 
 func parseID(value string) (pgtype.UUID, error) {
 	var id pgtype.UUID
-	if err := id.Scan(value); err != nil || !id.Valid {
+	if err := id.Scan(value); err != nil || !id.Valid || !strings.EqualFold(id.String(), value) {
 		return id, store.ErrNotFound
 	}
 	return id, nil

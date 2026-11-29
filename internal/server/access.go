@@ -96,15 +96,28 @@ func (s *Server) RequireWorkspaceAdmin(ctx context.Context, id string) (store.Wo
 	if err != nil {
 		return store.Workspace{}, err
 	}
-	subject, _ := SubjectFromContext(ctx)
-	allowed, err := s.canManageWorkspace(ctx, subject, workspace.ID)
+	return workspace, s.requireWorkspaceRole(ctx, workspace.ID)
+}
+
+// RequireBoardAdmin checks both repository visibility and its workspace admin role.
+func (s *Server) RequireBoardAdmin(ctx context.Context, id string) (store.Board, error) {
+	board, err := s.Board(ctx, id)
 	if err != nil {
-		return store.Workspace{}, err
+		return store.Board{}, err
+	}
+	return board, s.requireWorkspaceRole(ctx, board.WorkspaceID)
+}
+
+func (s *Server) requireWorkspaceRole(ctx context.Context, workspaceID string) error {
+	subject, _ := SubjectFromContext(ctx)
+	allowed, err := s.canManageWorkspace(ctx, subject, workspaceID)
+	if err != nil {
+		return err
 	}
 	if !allowed {
-		return store.Workspace{}, ErrForbidden
+		return ErrForbidden
 	}
-	return workspace, nil
+	return nil
 }
 
 func (s *Server) canManageWorkspace(ctx context.Context, subject domain.Subject, workspaceID string) (bool, error) {
