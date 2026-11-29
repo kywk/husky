@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -29,9 +30,9 @@ CI_FILES = {
 }
 
 
-def command(args, label, *, cwd=ROOT, env=None, timeout=120, log=None):
+def command(args, label, *, cwd=ROOT, env=None, timeout=120, log=None, data=None):
     try:
-        result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=timeout, check=False)
+        result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, timeout=timeout, input=data, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CheckFailed(f"{label} 無法執行（{type(exc).__name__}）") from None
     if log is not None:
@@ -236,6 +237,21 @@ class Lab:
                 self.evidence.record("本次專案 Runner 停止未確認", project_id=project_id)
 
 
+def walkthrough(source, directory, lab, view):
+    web = source / "web"
+    require((web / "package-lock.json").is_file(), "產品提交缺少 Web 入口")
+    command(["npm", "ci", "--no-audit", "--no-fund"], "安裝固定版本的 Web 相依套件", cwd=web, timeout=300,
+            log=directory / "npm-ci.log")
+    command(["npm", "run", "build"], "建置同一產品提交的 Web", cwd=web, timeout=300, log=directory / "web-build.log")
+    script = web / ".t11-walkthrough.mjs"
+    shutil.copyfile(ROOT / "scripts/qa/walkthrough.mjs", script)
+    config = {**view, "apiURL": lab.api_url, "evidenceDir": str(directory), "token": lab.app_env["HUSKY_DEV_ADMIN_TOKEN"]}
+    command(["node", str(script)], "瀏覽器走查入口", cwd=web, timeout=120, data=json.dumps(config).encode())
+    report = json.loads((directory / "walkthrough.json").read_text(encoding="utf-8"))
+    require(report["status"] == "passed", f"瀏覽器走查未完成（{report['stage']}）")
+    lab.evidence.record("瀏覽器走查完成", ac=["AC-01", "AC-05", "AC-07", "AC-10", "AC-11"], report="walkthrough.json")
+
+
 def execute(args, evidence, directory, run_id, source):
     if not args.check:
         commit = source_at(args.revision, source)
@@ -256,8 +272,10 @@ def execute(args, evidence, directory, run_id, source):
                                                 lab.config["husky_api_internal_url"],
                                                 lab.app_env[project.env_key("HOOK_SECRET")]) for project in projects}
         scenario.husky = lab.start_worker(image, boards)
-        scenario.exercise(boards, workspace, other, f"QA-{int(run_id, 16)}")
+        view = scenario.exercise(boards, workspace, other, f"QA-{int(run_id, 16)}")
         evidence.record("T11 產品 API 情境已完成", status="scenario_passed", commit=commit, run_id=run_id)
+        if args.with_ui:
+            walkthrough(source, directory, lab, view)
     finally:
         lab.stop(source)
 
@@ -266,6 +284,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--revision", default="feature/husky-v1", help="測試的產品 commit 或 ref")
     parser.add_argument("--check", action="store_true", help="只核對 t124 lab、GitLab 與 PostgreSQL")
+    parser.add_argument("--with-ui", action="store_true", help="用同一版本的 Web 和 Playwright 走查真實產品 API")
     parser.add_argument("--timeout", type=int, default=240, help="每個非同步驗收點的逾時秒數")
     args = parser.parse_args()
     if args.timeout <= 0:

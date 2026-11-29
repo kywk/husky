@@ -1,0 +1,69 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, expect } from '@playwright/test'
+import { createServer } from 'vite'
+
+const input = JSON.parse(readFileSync(0, 'utf8'))
+const report = join(input.evidenceDir, 'walkthrough.json')
+const screenshot = (page, name) => page.screenshot({ path: join(input.evidenceDir, `${name}.png`), fullPage: true })
+
+process.env.HUSKY_API_PROXY_TARGET = input.apiURL
+let server
+let browser
+let stage = '啟動同一版 Web 和瀏覽器'
+try {
+  server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: true } })
+  await server.listen()
+  const port = server.httpServer.address().port
+  browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(10_000)
+  const workspacePath = `/workspaces/${encodeURIComponent(input.workspaceId)}`
+  const releasePath = `${workspacePath}/boards/${encodeURIComponent(input.releaseBoardId)}`
+
+  stage = '登入與核對 REG 現行候選'
+  await page.goto(`http://127.0.0.1:${port}${releasePath}`)
+  await page.waitForLoadState('networkidle')
+  await page.getByLabel('開發管理員 Token').fill(input.token)
+  await page.getByRole('button', { name: '登入', exact: true }).click()
+  const reg = page.getByRole('region', { name: 'REG 環境' })
+  await expect(reg.getByRole('heading', { name: 'REG 現行', exact: true })).toBeVisible()
+  await expect(reg.getByRole('link', { name: `release/${input.releaseKey} #${input.runId}` })).toBeVisible()
+  await expect(reg.getByText(input.artifactId, { exact: true })).toBeVisible()
+  await screenshot(page, 'reg')
+
+  stage = '跨 repo 摘要與 QAS 衝突明細'
+  await page.getByRole('link', { name: '工單摘要', exact: true }).click()
+  await page.getByLabel('工單編號').fill(input.ticket)
+  await page.getByRole('button', { name: '查詢工單', exact: true }).click()
+  const results = page.getByRole('region', { name: '跨服務工單結果' })
+  await expect(results.getByText('共 3 筆服務分支')).toBeVisible()
+  await screenshot(page, 'summary')
+  const qas = results.getByRole('row').filter({ hasText: input.qasProjectPath })
+  await qas.getByRole('link', { name: /^組版 #/ }).click()
+  await expect(page.getByText('t11-conflict.txt', { exact: true })).toBeVisible()
+  await expect(page.getByText('本次組版尚無部署嘗試。')).toBeVisible()
+  await screenshot(page, 'conflict')
+
+  stage = '從工單摘要開啟正式封存'
+  await page.goBack()
+  const release = results.getByRole('row').filter({ hasText: input.releaseProjectPath })
+  await release.getByRole('link', { name: `release/${input.releaseKey}`, exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/archives\\?archive=${encodeURIComponent(input.archiveId)}$`))
+  await expect(page.getByRole('heading', { name: '發版封存', exact: true })).toBeVisible()
+  const archive = page.locator('details[open]')
+  await expect(archive.getByText(input.mainSha, { exact: true }).first()).toBeVisible()
+  await expect(archive.getByText(input.artifactId, { exact: true })).toBeVisible()
+  await screenshot(page, 'archive')
+
+  stage = '切換到另一個工作區'
+  await page.getByLabel('工作區', { exact: true }).selectOption(input.otherWorkspaceId)
+  await expect(page.getByText('此工作區尚無服務')).toBeVisible()
+  writeFileSync(report, JSON.stringify({ status: 'passed', stage }))
+} catch {
+  // Browser errors can include form values or request details.
+  writeFileSync(report, JSON.stringify({ status: 'failed', stage }))
+} finally {
+  await browser?.close()
+  await server?.close()
+}
