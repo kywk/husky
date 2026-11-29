@@ -11,6 +11,7 @@ from pathlib import Path
 TOKEN = Path("/run/secrets/fake-deploy-token").read_text().strip()
 DATA = Path("/data")
 DEPLOYMENT_PATH = re.compile(r"/deployments/([A-Za-z0-9_-]{1,128})")
+ENVIRONMENT_NAME = re.compile(r"[A-Za-z0-9_. /${}-]{1,255}")
 
 
 class Deployments(BaseHTTPRequestHandler):
@@ -62,8 +63,7 @@ class Deployments(BaseHTTPRequestHandler):
             digest = payload["artifact_sha256"]
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", run):
                 raise ValueError
-            # Pipelines from older lab commits still use their original targets.
-            if environment not in {"DEV", "SIT", "UAT", "PROD", "QAS", "REG"}:
+            if not ENVIRONMENT_NAME.fullmatch(environment) or not environment.strip():
                 raise ValueError
             if not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", candidate):
                 raise ValueError
