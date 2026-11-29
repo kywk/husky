@@ -12,6 +12,6 @@
 ## 驗證與整合狀態
 
 - DL-09 的設定驗證已串接 DL7。現有看板套用與逐 repo 覆寫皆要求工作區管理權和 repo 可見權。接入新服務沿用現有開發管理員路徑。
-- `go test ./internal/templates ./internal/lines ./internal/server ./internal/store` 用於樣板、設定及授權。設定 `HUSKY_TEST_DATABASE_URL` 後，`TestPostgresWorkspaceTemplates` 會驗證既有 repo 的明確套用、新 repo 的預設與略過、不同 repo 獨立覆寫、舊 run 固定分支不變、活動指派回滾及跨 workspace 拒絕。
-- `cd web && npm run build` 已通過。`npm test -- deployment-templates.spec.ts --workers=1` 包含建立、更新、查看舊版、確認套用、409 後手動重試，以及接入時選擇設定來源。
-- DL6 工作樹的執行沙箱限制了 PostgreSQL TCP 連線、Vite 本機監聽及 Chromium 啟動。請在整合環境跑 PostgreSQL 與瀏覽器案例。實際部署及 Git ref 由 DL5 在整合版本驗證。
+- `go test ./internal/templates ./internal/lines ./internal/server ./internal/store` 的單元檢查與 `go build ./...` 通過。整合環境的 PostgreSQL 案例已通過，涵蓋既有 repo 明確套用、新 repo 採用或略過工作區預設、不同 repo 獨立覆寫、舊 run 保留固定分支、活動指派回滾及跨 workspace 拒絕。
+- `cd web && npm run build` 通過。整合環境的 `npm test -- deployment-templates.spec.ts --workers=1` 兩個案例通過，涵蓋建立、更新、查看舊版、確認套用、409 後手動重試，以及接入時選擇設定來源。
+- 工作樹沙箱內無法直接啟動 PostgreSQL TCP 連線、Vite 本機監聽及 Chromium。可在整合環境以 `HUSKY_TEST_DATABASE_URL` 重跑 `TestPostgresWorkspaceTemplates`，並以 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` 執行瀏覽器案例。實際部署及 Git ref 由 DL5 在整合版本驗證。
