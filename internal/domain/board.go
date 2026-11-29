@@ -22,7 +22,7 @@ type ListKind string
 const (
 	ListLocal   ListKind = "local"
 	ListDEV     ListKind = "dev"
-	ListQAS     ListKind = "qas"
+	ListSIT     ListKind = "sit"
 	ListRelease ListKind = "release"
 )
 

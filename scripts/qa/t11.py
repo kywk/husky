@@ -271,7 +271,7 @@ def execute(args, evidence, directory, run_id, source):
             evidence.record("lab 連線檢查已完成", status="preflight_only")
             return
         image = lab.build(source, commit, directory)
-        projects = [lab.create_project(role, source) for role in ("release", "dev", "qas")]
+        projects = [lab.create_project(role, source) for role in ("release", "dev", "sit")]
         lab.sql(f"CREATE SCHEMA {lab.schema}")
         scenario = Scenario(lab.start_api(image), lab.gitlab, evidence, run_id, args.timeout)
         workspace = scenario.workspace()

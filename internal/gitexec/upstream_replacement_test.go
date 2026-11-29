@@ -24,7 +24,7 @@ func TestAC08UpstreamReplacement(t *testing.T) {
 	git(t, seed, "config", "user.email", "test@localhost")
 	base := commit(t, seed, map[string]string{"main.txt": "main\n"})
 	cards := make(map[string]domain.CardSnapshot)
-	for _, name := range []string{"release-a", "release-b", "qas", "dev"} {
+	for _, name := range []string{"release-a", "release-b", "sit", "dev"} {
 		branch := "ticket/" + name
 		git(t, seed, "switch", "-c", branch, base)
 		cards[name] = domain.CardSnapshot{
@@ -76,11 +76,11 @@ func TestAC08UpstreamReplacement(t *testing.T) {
 
 	for _, version := range []string{"a", "b"} {
 		release := "release-" + version
-		reg := build("release/"+version, "reg-"+version, nil, cards[release])
-		qas := build("qas", "qas-"+version, reg, cards["qas"])
-		dev := build("dev", "dev-"+version, qas, cards["dev"])
-		assertTree("QAS after "+release, qas.SHA, "main", release, "qas")
-		assertTree("DEV after "+release, dev.SHA, "main", release, "qas", "dev")
+		uat := build("release/"+version, "uat-"+version, nil, cards[release])
+		sit := build("sit", "sit-"+version, uat, cards["sit"])
+		dev := build("dev", "dev-"+version, sit, cards["dev"])
+		assertTree("SIT after "+release, sit.SHA, "main", release, "sit")
+		assertTree("DEV after "+release, dev.SHA, "main", release, "sit", "dev")
 	}
 	if main := git(t, remote, "rev-parse", "refs/heads/main"); main != base {
 		t.Fatalf("main moved from %s to %s", base, main)

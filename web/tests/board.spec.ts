@@ -56,7 +56,7 @@ test('看板拖曳使用 T01 修訂版，衝突後載入最新順序並可重新
   expect(requests[2]).toEqual({ expectedRevision: 15, destinationListId: 'release-b' })
 })
 
-test('REG 區分現行、待核對、佇列與新成功版本，離開看板停止輪詢', async ({ page }) => {
+test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停止輪詢', async ({ page }) => {
   let board: Board = deploying
   let reads = 0
   let runsReads = 0
@@ -72,34 +72,44 @@ test('REG 區分現行、待核對、佇列與新成功版本，離開看板停�
     },
   })
   await signIn(page)
-  const reg = page.getByRole('region', { name: 'REG 環境' })
-  await expect(reg.getByRole('heading', { name: '最近成功' })).toBeVisible()
-  await expect(reg.getByRole('link', { name: 'release/20261205 #3' })).toBeVisible()
-  await expect(reg.getByRole('link', { name: 'release/20261212 #4' })).toBeVisible()
-  await expect(reg.getByText('修訂版 5')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'REG 現行 #3' })).toBeVisible()
+  const info = page.getByRole('button', { name: 'UAT 部署資訊' })
+  await info.click()
+  const uat = page.getByRole('region', { name: 'UAT 環境' })
+  await expect(uat.getByRole('heading', { name: '最近成功' })).toBeVisible()
+  await expect(uat.getByRole('link', { name: 'release/20261205 #3' })).toBeVisible()
+  await expect(uat.getByRole('link', { name: 'release/20261212 #4' })).toBeVisible()
+  await expect(uat.getByText('修訂版 5')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(info).toBeFocused()
+  await expect(page.getByRole('link', { name: 'UAT 現行 #3' })).toBeVisible()
+  await info.click()
 
   board = unknown
   await page.clock.fastForward(5_200)
-  await expect(reg.getByText('REG 狀態待確認')).toBeVisible()
-  await expect(reg.getByRole('link', { name: 'release/20261205 #3' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'REG 現行 #3' })).toHaveCount(0)
-  await expect(page.getByText('等待核對 REG')).toBeVisible()
+  await expect(uat.getByText('UAT 狀態待確認')).toBeVisible()
+  await expect(uat.getByRole('link', { name: 'release/20261205 #3' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: 'UAT 現行 #3' })).toHaveCount(0)
+  await info.click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('等待核對 UAT')).toBeVisible()
+  await info.click()
 
   const next = {
-    ...deploying.environments.REG!.lastSuccessful!,
+    ...deploying.environments.UAT!.lastSuccessful!,
     runId: '4', listId: 'release-b', releaseKey: '20261212',
     sha: 'b'.repeat(40), artifactId: 'payments-build-803',
   }
   board = {
     ...deploying,
-    environments: { ...deploying.environments, REG: {
+    environments: { ...deploying.environments, UAT: {
       state: 'confirmed', current: next, lastSuccessful: next, active: null, queue: [],
     } },
   }
   await page.clock.fastForward(5_200)
-  await expect(reg.getByRole('heading', { name: 'REG 現行' })).toBeVisible()
-  await expect(reg.getByText('payments-build-803')).toBeVisible()
+  await expect(uat.getByRole('heading', { name: 'UAT 現行' })).toBeVisible()
+  await expect(uat.getByText('payments-build-803')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   await page.getByRole('link', { name: '工單摘要' }).click()
   await expect(page.getByRole('heading', { name: '工單摘要' })).toBeVisible()
@@ -130,7 +140,7 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
     },
     {
       boardId: 'legacy', repository: legacy, branchRef: 'refs/heads/ticket/PAY-124-legacy',
-      listKind: 'qas', runStatus: 'blocked', stepStatus: 'pending', reason: '上游衝突', archives: [],
+      listKind: 'sit', runStatus: 'blocked', stepStatus: 'pending', reason: '上游衝突', archives: [],
       failedStep: {
         kind: 'upstream', inputSha: conflictRun.snapshot.baseSha, status: 'conflict',
         conflictFiles: ['internal/payments/service.go'],

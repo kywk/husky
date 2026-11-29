@@ -1,0 +1,174 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
+	dsn := os.Getenv("HUSKY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set HUSKY_TEST_DATABASE_URL to verify an upgrade from populated PostgreSQL")
+	}
+	ctx := t.Context()
+	admin, err := Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(admin.Close)
+	schema := fmt.Sprintf("husky_environment_migration_%d", time.Now().UnixNano())
+	quoted := pgx.Identifier{schema}.Sanitize()
+	if _, err := admin.Pool().Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := admin.Pool().Exec(cleanup, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	})
+	config := admin.Pool().Config()
+	config.ConnConfig.RuntimeParams["search_path"] = schema
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := &Store{pool: pool}
+	t.Cleanup(db.Close)
+
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `CREATE TABLE schema_migrations (
+			name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+		)`); err != nil {
+			return err
+		}
+		for _, file := range files {
+			if file >= "migrations/0006_environment_names.sql" {
+				break
+			}
+			if err := applyMigration(ctx, tx, file); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, legacyEnvironmentData)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := db.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	checks := []struct{ name, query, want string }{
+		{"list and card", `SELECT l.kind || ':' || c.branch_ref
+			FROM board_lists l JOIN cards c ON c.list_id = l.id WHERE l.position = 2`, "sit:refs/heads/ticket/REG-42"},
+		{"queued environment", `SELECT environment FROM orchestration_queue`, "SIT"},
+		{"upstream", `SELECT upstream || ':' || upstream_operation_id FROM orchestration_targets WHERE environment = 'SIT'`, "UAT:legacy-reg"},
+		{"wait for upstream", `SELECT upstream_wait FROM orchestration_targets WHERE environment = 'DEV'`, "等待 SIT"},
+		{"custom mapping", `SELECT state || ':' || target_environment FROM orchestration_targets WHERE environment = 'SIT'`, "confirmed:stage/qa"},
+		{"legacy default mapping", `SELECT state || ':' || target_environment FROM orchestration_targets WHERE environment = 'UAT'`, "confirmed:REG"},
+		{"new database defaults", `SELECT column_default FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name = 'boards' AND column_name = 'uat_environment'`, "'UAT'::text"},
+		{"open ref sync", `SELECT environment || ':' || preview_ref || ':' || fixed_ref_expected_sha
+			FROM orchestration_runs WHERE status = 'ref_sync_pending'`, "SIT:refs/heads/preview/qas/legacy:previous-sha"},
+		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches
+			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL`, "SIT:stage/qa:refs/heads/preview/qas/legacy"},
+		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},
+		{"UAT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-reg'`, "UAT"},
+		{"approval proof", `SELECT uat_deployment->>'environment' FROM release_approvals`, "UAT"},
+		{"publish candidate", `SELECT candidate#>>'{uatDeployment,environment}' FROM release_publish_jobs
+			WHERE NOT (candidate ? 'regDeployment')`, "UAT"},
+		{"archive evidence", `SELECT concat_ws(':', snapshot#>>'{uatDeployment,environment}', snapshot#>>'{uatDeployment,artifactId}',
+			 snapshot#>>'{productionDeployment,environment}') FROM release_archives WHERE NOT (snapshot ? 'regDeployment')`, "UAT:artifact-REG:PROD"},
+	}
+	for _, check := range checks {
+		t.Run(check.name, func(t *testing.T) {
+			var got string
+			err := pool.QueryRow(t.Context(), check.query).Scan(&got)
+			if err != nil || got != check.want {
+				t.Fatalf("got %q, want %q (error: %v)", got, check.want, err)
+			}
+		})
+	}
+}
+
+const legacyEnvironmentData = `
+WITH workspace AS (
+    INSERT INTO workspaces (name) VALUES ('Upgrade') RETURNING id
+), instance AS (
+    INSERT INTO provider_instances (provider, base_url) VALUES ('gitlab', 'https://gitlab.example') RETURNING id
+), connection AS (
+    INSERT INTO connections (workspace_id, instance_id, credential_ref)
+    SELECT workspace.id, instance.id, 'env:TEST_GITLAB_TOKEN' FROM workspace, instance RETURNING *
+), repo AS (
+    INSERT INTO repositories (workspace_id, instance_id, connection_id, project_id)
+    SELECT workspace_id, instance_id, id, '42' FROM connection RETURNING *
+)
+INSERT INTO boards (workspace_id, repository_id, name, qas_environment)
+SELECT workspace_id, id, 'Legacy board', 'stage/qa' FROM repo;
+
+INSERT INTO board_lists (board_id, kind, position, release_key)
+SELECT b.id, l.kind, l.position, l.release_key FROM boards b
+CROSS JOIN (VALUES ('local', 0, NULL), ('dev', 1, NULL), ('qas', 2, NULL), ('release', 3, 'v1')) l(kind, position, release_key);
+
+INSERT INTO cards (board_id, list_id, branch_ref, sha, position)
+SELECT board_id, id, 'refs/heads/ticket/REG-42', 'card-sha', 0 FROM board_lists WHERE kind = 'qas';
+INSERT INTO rebuild_intents (board_id, list_id, target_revision, first_changed_at, last_changed_at, ready_at)
+SELECT board_id, id, revision, now(), now(), now() FROM board_lists WHERE kind = 'qas';
+
+INSERT INTO orchestration_runs (board_id, list_id, release_key, environment, created_at, snapshot, base_ref,
+    preview_ref, candidate_sha, status, fixed_ref_expected_sha)
+SELECT board_id, id, COALESCE(release_key, ''), r.environment, now(), '{"listRevision":1,"baseSha":"base","cards":[]}',
+       'refs/heads/main', r.preview_ref, r.sha, r.status, r.expected_sha
+FROM board_lists
+JOIN (VALUES
+    ('qas', 'QAS', 'refs/heads/preview/qas/legacy', 'sit-sha', 'ref_sync_pending', 'previous-sha'),
+    ('release', 'REG', 'refs/heads/preview/release/v1/legacy', 'uat-sha', 'succeeded', NULL)
+) r(kind, environment, preview_ref, sha, status, expected_sha) USING (kind);
+
+INSERT INTO orchestration_dispatches (operation_id, board_id, run_id, candidate_ref, candidate_sha,
+    environment, target_environment, dispatch_started_at, closed_at)
+SELECT 'legacy-' || lower(environment), board_id, id, preview_ref, candidate_sha,
+       environment, CASE environment WHEN 'QAS' THEN 'stage/qa' ELSE 'REG' END, now(), now()
+FROM orchestration_runs;
+
+INSERT INTO orchestration_deployments (operation_id, status, started_at, deployment_id, evidence)
+SELECT operation_id, 'succeeded', now(), operation_id, jsonb_build_object(
+    'environment', environment, 'sha', candidate_sha, 'artifactId', 'artifact-REG', 'deploymentId', operation_id,
+    'pipeline', jsonb_build_object('id', '1', 'url', 'https://gitlab.example/pipelines/1'), 'deployedAt', now())
+FROM orchestration_dispatches;
+
+INSERT INTO orchestration_environments (board_id, environment, state, current_operation_id, last_success_operation_id,
+    active_run_id, observed_target, observation_at)
+SELECT board_id, environment, 'confirmed', operation_id, operation_id,
+       CASE WHEN environment = 'QAS' THEN run_id END, target_environment, NULL
+FROM orchestration_dispatches;
+
+INSERT INTO release_approvals (board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, reg_deployment)
+SELECT r.board_id, r.list_id, r.release_key, r.id::text, r.candidate_sha, d.evidence->>'artifactId', 'qa', d.evidence
+FROM orchestration_runs r JOIN orchestration_dispatches op ON r.id = op.run_id
+JOIN orchestration_deployments d USING (operation_id) WHERE r.environment = 'REG';
+
+INSERT INTO release_publish_jobs (board_id, list_id, approval_id, run_id, artifact_id, requested_by, candidate, phase, main_sha)
+SELECT board_id, list_id, id, run_id, artifact_id, actor_id, jsonb_build_object('regDeployment', reg_deployment),
+       'complete', candidate_sha FROM release_approvals;
+
+INSERT INTO release_archives (id, board_id, list_id, published_at, snapshot)
+SELECT id, board_id, list_id, now(), candidate || '{"productionDeployment":{"environment":"PROD"}}'
+FROM release_publish_jobs;
+`

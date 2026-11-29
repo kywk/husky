@@ -138,7 +138,7 @@ func TestPostgresGitLabAdapterAndRealGitRefRecovery(t *testing.T) {
 	f.phase(1)
 	if got := f.run(run.ID); posts != 1 || got.Status != domain.RunAwaitingReconciliation ||
 		vars["HUSKY_RUN_ID"] != run.ID || vars["HUSKY_OPERATION_ID"] != run.Deployments[0].OperationID ||
-		vars["HUSKY_CANDIDATE_SHA"] != head || vars["HUSKY_ENVIRONMENT"] != "REG" {
+		vars["HUSKY_CANDIDATE_SHA"] != head || vars["HUSKY_ENVIRONMENT"] != "UAT" {
 		t.Fatalf("dispatch did not use the durable Git candidate: %+v", got)
 	}
 	restart()

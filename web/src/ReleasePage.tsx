@@ -30,17 +30,17 @@ function sameCandidate(left: Candidate | undefined, right: Candidate) {
 }
 
 function validationMessage(code?: string) {
-  if (code === 'main_changed') return 'main 基底已變動。請重組版、部署 REG，再重新核准 UAT。'
+  if (code === 'main_changed') return 'main 基底已變動。請重組版、部署 UAT，再重新核准 UAT。'
   if (code === 'candidate_changed') return 'release 內容已變動。請部署新候選並重新核准 UAT。'
 }
 
 function publishCandidates(runs: Run[], boardId: string, release: BoardList): ReleaseCandidate[] {
   return runs.filter((run) => run.boardId === boardId && run.listId === release.id
-    && run.environment === 'REG' && run.snapshot.listRevision === release.revision)
+    && run.environment === 'UAT' && run.snapshot.listRevision === release.revision)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .flatMap((run) => {
       const attempt = run.deployments.slice().reverse().find((item) => item.status === 'succeeded'
-        && item.evidence?.environment === 'REG' && item.evidence.sha === run.candidateSha)
+        && item.evidence?.environment === 'UAT' && item.evidence.sha === run.candidateSha)
       const evidence = attempt?.evidence
       return evidence?.artifactId ? [{ runId: run.id, artifactId: evidence.artifactId, sha: evidence.sha }] : []
     })
@@ -87,9 +87,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const returnedJob = job.data
   const work = !job.isError && returnedJob?.boardId === board.id && returnedJob.releaseListId === releaseId
     && returnedJob.id === id ? returnedJob : undefined
-  const reg = board.environments.REG
-  const current = reg?.state === 'confirmed' && reg.current?.listId === releaseId && reg.current.artifactId
-    ? { runId: reg.current.runId, artifactId: reg.current.artifactId, sha: reg.current.sha } : undefined
+  const uat = board.environments.UAT
+  const current = uat?.state === 'confirmed' && uat.current?.listId === releaseId && uat.current.artifactId
+    ? { runId: uat.current.runId, artifactId: uat.current.artifactId, sha: uat.current.sha } : undefined
   const staleCandidate = work?.status === 'revalidation_required' ? work : needsRevalidation
   const candidates = release && !runs.isError
     ? publishCandidates(runs.data ?? [], board.id, release).filter((item) => !sameCandidate(staleCandidate, item))
@@ -141,9 +141,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           <CandidateDetails candidate={current} href={runUrl(board.workspaceId, board.id, current.runId)} />
           <button className="button" type="button" disabled={stale || pending || sameCandidate(approvalReceipt, current)}
             onClick={() => begin({ kind: 'approve', candidate: current })}>
-            <ShieldCheck size={17} aria-hidden="true" />核准 REG 現行候選
+            <ShieldCheck size={17} aria-hidden="true" />核准 UAT 現行候選
           </button>
-        </> : <p className="muted">REG 確認部署此 release 的候選後，即可核准 UAT。</p>}
+        </> : <p className="muted">UAT 確認部署此 release 的候選後，即可核准 UAT。</p>}
         {approvalReceipt ? <div role="status"><Notice tone="success">
           已記錄組版 #{approvalReceipt.runId} 的 UAT 核准。{approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
         </Notice></div> : null}
@@ -164,7 +164,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
             <p className="muted">送出後，Husky 會核對 UAT 紀錄、release 內容與 main 基底。</p>
             <button className="button primary" type="button" disabled={stale || pending || !mayStart}
               onClick={() => begin({ kind: 'publish', candidate })}><Send size={16} aria-hidden="true" />申請正式發版</button>
-          </> : <p className="muted">目前修訂版尚無已確認的 REG 部署產物。</p>}
+          </> : <p className="muted">目前修訂版尚無已確認的 UAT 部署產物。</p>}
       </section>
     </> : null}
     {id && job.isPending ? <Loading label="讀取發版工作…" /> : null}

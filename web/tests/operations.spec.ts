@@ -10,7 +10,7 @@ const settings: BoardConfiguration = {
   scanIntervalSeconds: 300,
   debounceSeconds: 10,
   debounceMaxSeconds: 60,
-  environments: { DEV: 'dev', QAS: 'qa', REG: 'reg' },
+  environments: { DEV: 'dev', SIT: 'qa', UAT: 'uat' },
 }
 
 test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async ({ page }) => {
@@ -26,7 +26,7 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
         baseUrl: 'https://gitlab.example.test', projectId: '290', projectPath: 'commerce/events',
         credentialRef: 'env:GL_TOKEN', webhookSecretRef: 'env:GL_WEBHOOK',
       })
-      expect(input.settings.environments.REG).toBe('REG')
+      expect(input.settings.environments.UAT).toBe('UAT')
       saved = true
       await route.fulfill({ status: 201, json: board })
     },
@@ -36,10 +36,10 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
     'PATCH /boards/events/settings': async (route) => {
       const body = route.request().postDataJSON()
       const { connection, ...patch } = settings
-      expect(body).toEqual({ ...patch, environments: { ...patch.environments, REG: 'staging' } })
+      expect(body).toEqual({ ...patch, environments: { ...patch.environments, UAT: 'staging' } })
       await route.fulfill({ json: { ...body, connection } })
     },
-    'POST /boards/events/environments/REG/reconcile': async (route) => {
+    'POST /boards/events/environments/UAT/reconcile': async (route) => {
       expect(route.request().postData()).toBeNull()
       await route.fulfill({ status: 202 })
     },
@@ -61,28 +61,28 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
   await page.getByRole('link', { name: '接入設定' }).click()
   await expect(page.getByLabel('基底分支')).toHaveValue('stable')
   await expect(page.getByText('/api/v1/hooks/gitlab/connection-events')).toBeVisible()
-  await page.getByLabel('REG', { exact: true }).fill('staging')
+  await page.getByLabel('UAT', { exact: true }).fill('staging')
   await page.getByRole('button', { name: '儲存設定' }).click()
   await expect(page.getByText('已儲存接入設定。')).toBeVisible()
-  await page.getByRole('button', { name: '核對 REG' }).click()
-  await expect(page.getByText('已送出 REG 核對要求。')).toBeVisible()
+  await page.getByRole('button', { name: '核對 UAT' }).click()
+  await expect(page.getByText('已送出 UAT 核對要求。')).toBeVisible()
   await page.getByRole('button', { name: '登出' }).click()
   await expect(page.getByRole('heading', { name: '登入部署工作台' })).toBeVisible()
   await expect(page.getByText('/api/v1/hooks/gitlab/connection-events')).toHaveCount(0)
 })
 
-const version = deploying.environments.REG!.current!
+const version = deploying.environments.UAT!.current!
 const readyBoard: Board = {
   ...deploying,
   environments: {
     ...deploying.environments,
-    REG: { state: 'confirmed', current: version, lastSuccessful: version, active: null, queue: [] },
+    UAT: { state: 'confirmed', current: version, lastSuccessful: version, active: null, queue: [] },
   },
 }
 const releaseRun: Run = {
   ...conflictRun, id: version.runId, listId: version.listId, releaseKey: version.releaseKey, status: 'succeeded',
   candidateSha: version.sha, snapshot: { ...conflictRun.snapshot, listRevision: deploying.lists[3].revision },
-  deployments: [{ operationId: 'reg-3', status: 'succeeded', startedAt: version.deployedAt, evidence: version }],
+  deployments: [{ operationId: 'uat-3', status: 'succeeded', startedAt: version.deployedAt, evidence: version }],
 }
 const candidate = { runId: version.runId, artifactId: version.artifactId }
 const publishPath = `${base}/releases/release-a`
@@ -112,7 +112,7 @@ test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封�
     'GET /publishes/job-3': (route) => route.fulfill({ json: work }),
   })
   await signIn(page, publishPath)
-  await page.getByRole('button', { name: '核准 REG 現行候選' }).click()
+  await page.getByRole('button', { name: '核准 UAT 現行候選' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '核准 UAT' }).click()
   await expect(page.getByText('已記錄組版 #3 的 UAT 核准。')).toBeVisible()
   await page.getByRole('button', { name: '申請正式發版' }).click()
@@ -141,7 +141,7 @@ test('main 漂移回應提示重驗，禁止再次送出同一候選', async ({ 
   await signIn(page, publishPath)
   await page.getByRole('button', { name: '申請正式發版' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '確認正式發版' }).click()
-  await expect(page.getByText('main 基底已變動。請重組版、部署 REG，再重新核准 UAT。')).toBeVisible()
+  await expect(page.getByText('main 基底已變動。請重組版、部署 UAT，再重新核准 UAT。')).toBeVisible()
   await expect(page.getByRole('dialog').getByRole('button', { name: '確認正式發版' })).toBeDisabled()
   await page.getByRole('button', { name: '取消' }).click()
   await expect(page.getByRole('button', { name: '申請正式發版' })).toHaveCount(0)

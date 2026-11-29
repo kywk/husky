@@ -26,13 +26,15 @@
 
 `projectId` 使用 GitLab 的數字 project ID，以字串傳入。將兩個 `env:` 參照所指的值放在 API 與 worker 的程序環境。管理員可用 `GET /api/v1/boards/{id}/settings` 取得設定及 `connection.id`。接上 GitLab webhook 時，使用 `/api/v1/hooks/gitlab/{connection.id}`。
 
-使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。`baseBranch` 使用短分支名，例如 `release/main`；`ticketBranchPattern` 使用比對短分支名的 glob；`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"REG":"staging"}}`。
+使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。`baseBranch` 使用短分支名，例如 `release/main`；`ticketBranchPattern` 使用比對短分支名的 glob；`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"UAT":"staging"}}`。
+
+升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.md)更新。
 
 需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。
 
 ## 管理員接入 GitLab
 
-1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、QAS、REG 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
+1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、SIT、UAT 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
 2. 在 workspace 新增看板，選擇 GitLab 連線與 repo。配置服務憑證，讓 Husky 可讀取工單分支、建立預覽、更新系統管理的分支、查詢 CI/CD 與執行約定的發版操作。依 repo 的保護規則允許正式發版更新 main。
 3. 設定分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 符合 `ticket/*`，擷取出的工單編號應為 `PAY-123`。同一 workspace 的服務應採用一致的工單編號。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
@@ -42,17 +44,17 @@
 ## 開發者移卡與查看組版
 
 1. 選取 workspace 並切換至對應服務。第一次 push 後在 local 找到卡片；local 只追蹤分支。若找不到，核對 repo、分支比對規則及 webhook 送達紀錄。
-2. 拖卡到 dev 或 qas，依希望合併的先後排序。同一列表持續異動時，預設在最後一筆後 10 秒、最長 60 秒收集變更。已釋出的工作可能仍在等待上游或環境佇列。
+2. 拖卡到 dev 或 sit，依希望合併的先後排序。同一列表持續異動時，預設在最後一筆後 10 秒、最長 60 秒收集變更。已釋出的工作可能仍在等待上游或環境佇列。
 3. 開啟本次組版紀錄，查看預覽使用的基底、繼承版本與各卡片 SHA。卡片抵達目標列表時，仍須查看部署結果才能判斷測試環境是否已納入該版本。
-4. 從 DEV 拖到 QAS 後先看 QAS；QAS 成功會帶動 DEV 重建。在原分支繼續 push 時，系統依卡片當前所在列表重新計算。
+4. 從 DEV 拖到 SIT 後先看 SIT；SIT 成功會帶動 DEV 重建。在原分支繼續 push 時，系統依卡片當前所在列表重新計算。
 
 ## 測試與正式發版
 
-1. 建立或選擇對應的 release 列表，將本批工單移入並排序。新列表使用同一服務內唯一的識別碼，例如 `20261219`。不同 release 共用該服務的一個 REG，依序部署。
-2. 測試前核對看板頂端的 REG 現行 release、組版編號、SHA 與產物。例如 A #3 是最近成功版本、B #4 正在部署時，等待 B 有明確結果，再開始 B 的 UAT。
-3. 對已驗證的 REG 現行候選登記 UAT 結果。正式發版應選取同一批次與候選，確認 main 基底與列表內容仍相符。若已變動，依新候選重新部署、驗證。
-4. 查看發版進度。若 main 已快轉、正式部署失敗，先核對 pipeline 並排除問題，再重送同一候選與產物以續作。若畫面要求重新驗證，等待新候選完成 REG 部署後重新核准。[發版 API](../api/releases.md)
-5. 正式發版完成後，從封存列表查當時每張工單、順序、SHA、產物及 pipeline。日後 REG 換版或工單分支被刪除，仍能用封存紀錄追溯。
+1. 建立或選擇對應的 release 列表，將本批工單移入並排序。新列表使用同一服務內唯一的識別碼，例如 `20261219`。不同 release 共用該服務的一個 UAT，依序部署。
+2. 點看板右上方的「UAT 部署資訊」開啟對話框，測試前核對現行 release、組版編號、SHA 與產物。例如 A #3 是最近成功版本、B #4 正在部署時，等待 B 有明確結果，再開始 B 的 UAT。
+3. 對已驗證的 UAT 現行候選登記 UAT 結果。正式發版應選取同一批次與候選，確認 main 基底與列表內容仍相符。若已變動，依新候選重新部署、驗證。
+4. 查看發版進度。若 main 已快轉、正式部署失敗，先核對 pipeline 並排除問題，再重送同一候選與產物以續作。若畫面要求重新驗證，等待新候選完成 UAT 部署後重新核准。[發版 API](../api/releases.md)
+5. 正式發版完成後，從封存列表查當時每張工單、順序、SHA、產物及 pipeline。日後 UAT 換版或工單分支被刪除，仍能用封存紀錄追溯。
 
 ## 查詢跨服務工單
 
@@ -71,8 +73,8 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 1. 開啟 Vite 顯示的本機網址，在登入畫面輸入 API 程序配置的開發管理員 Token。Token 保留在目前頁面的記憶體，重新載入頁面後需再登入。
 2. 從左側切換工作區及服務。選擇「接入服務」建立看板，輸入 GitLab Project ID、憑證參照及環境映射。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
 3. 拖曳卡片排序或跨欄移動。也可以用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。
-4. 從 REG 區塊或「組版紀錄」開啟明細，查看固定快照、合併步驟與部署嘗試。開啟工單摘要的服務連結可直接定位活動卡片，正式發版連結可展開對應的封存快照。
-5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重跑 REG 與 UAT。
+4. 從「UAT 部署資訊」或「組版紀錄」開啟明細，查看固定快照、合併步驟與部署嘗試。開啟工單摘要的服務連結可直接定位活動卡片，正式發版連結可展開對應的封存快照。
+5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重新部署到 UAT 並完成驗收。
 
 正式建置使用 `npm run build`。部署 `web/dist` 時，讓同一來源的 `/api/v1` 指向 Husky API，並將 Web 頁面的直接網址交由 `index.html` 處理。
 
@@ -81,9 +83,9 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 | 畫面狀態 | 建議操作 |
 |---|---|
 | 工單合併衝突 | 開啟組版找到第一個衝突步驟，核對前序卡片與基底。修正工單分支後 push，查看新組版。後序卡片會等到衝突排除才處理。 |
-| 上游衝突或等待 QAS | 開啟上游部署／組版紀錄，先修正上游衝突或失敗。上游成功後再看下游是否納入新 SHA。 |
+| 上游衝突或等待 SIT | 開啟上游部署／組版紀錄，先修正上游衝突或失敗。上游成功後再看下游是否納入新 SHA。 |
 | CI 或部署失敗 | 點開該次 pipeline，依失敗 job 修正程式或部署設定。查「最近成功」與實際環境結果，確認哪個版本仍可測試。 |
-| REG 狀態待確認 | 從「接入設定」送出環境核對，並核對 GitLab 的 pipeline、部署紀錄與實際產物。worker 以原操作識別碼續查，確認後才繼續佇列與 UAT。 |
+| UAT 狀態待確認 | 從「接入設定」送出環境核對，並核對 GitLab 的 pipeline、部署紀錄與實際產物。worker 以原操作識別碼續查，確認後才繼續佇列與 UAT。 |
 | 已部署，分支待同步 | 確認服務憑證能寫入系統固定分支，再從該次組版明細重試。worker 沿用已保存的部署結果補寫同一 SHA。 |
 | 巡檢標記分支已刪除 | 如仍要納入此工單，確認並恢復正確分支；若本次部署應排除此工單，將卡片移回 local 再查看重建結果。 |
 | 巡檢同步異常 | 到 `/api/v1/boards/{id}/sync` 查看 `scanError` 或 `eventError`。確認 GitLab 連線與服務憑證後，等 worker 自動重試。巡檢失敗時保留原有卡片。 |

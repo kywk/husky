@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GripVertical, Plus, RefreshCw } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, GitBranch, GripVertical, Info, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api } from './api'
 import type { Board, BoardList, Card, MoveCard, Run } from './contracts'
 import { queries } from './queries'
-import { RegPanel } from './RegPanel'
+import { UatPanel } from './UatPanel'
 import { boardUrl, runUrl, useBoard } from './routes'
 import { Badge, Dialog, LoadError, Notice, Sha, StatusBadge, Time, listName, runStatuses, stepStatuses } from './ui'
 
@@ -32,6 +32,7 @@ export function BoardPage() {
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [moving, setMoving] = useState<CardSelection | null>(null)
+  const [showUat, setShowUat] = useState(false)
   const [creating, setCreating] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
   const boardRuns = runs.isError ? [] : (runs.data ?? []).filter((run) => run.boardId === board.id)
@@ -148,7 +149,9 @@ export function BoardPage() {
   }
 
   return <div className="page-stack">
-    <RegPanel board={board} runs={boardRuns} />
+    {showUat && <Dialog title="UAT 部署資訊" onClose={() => setShowUat(false)}>
+      <UatPanel board={board} runs={boardRuns} />
+    </Dialog>}
     {board.syncError ? <Notice tone="warning">分支同步異常。{board.syncError}</Notice> : null}
     {runs.isError ? <LoadError error={runs.error} retry={() => void runs.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
@@ -158,6 +161,9 @@ export function BoardPage() {
           <p>拖曳卡片或選擇「移動」，調整組版內容與順序。</p>
         </div>
         <div className="button-row">
+          <button className="button" type="button" aria-haspopup="dialog" onClick={() => setShowUat(true)}>
+            <Info size={16} aria-hidden="true" />UAT 部署資訊
+          </button>
           <button className="button" type="button" onClick={refresh} disabled={move.isPending || create.isPending}>
             <RefreshCw size={16} aria-hidden="true" />重新整理
           </button>
@@ -176,7 +182,7 @@ export function BoardPage() {
         {board.lists.map((list, index) => {
           const name = listName(list)
           const state = list.kind === 'local' ? undefined
-            : board.environments[list.kind === 'release' ? 'REG' : list.kind === 'dev' ? 'DEV' : 'QAS']
+            : board.environments[list.kind === 'release' ? 'UAT' : list.kind === 'dev' ? 'DEV' : 'SIT']
           const current = state?.state !== 'unknown' && state?.current?.listId === list.id ? state.current : null
           const active = state?.active?.listId === list.id ? state.active : null
           const queued = state?.queue.find((item) => item.listId === list.id)
@@ -193,6 +199,7 @@ export function BoardPage() {
             onDrop={(event) => drop(event, list)}
           >
             <header className="column-head">
+              {list.kind === 'release' && <p className="column-note">UAT 驗收批次</p>}
               <div className="column-title">
                 <span className="list-dot" aria-hidden="true" />
                 <h3 id={columnId}>{name}</h3><span className="count">{list.cards.length}</span>
@@ -203,7 +210,7 @@ export function BoardPage() {
               </div>
               {list.kind === 'local' ? <p className="column-note">分支追蹤</p> : <div className="column-status">
                 {current ? <Link to={runHref(current.runId)}><Badge tone="success">
-                  {list.kind === 'release' ? 'REG 現行' : '環境現行'} #{current.runId}
+                  {list.kind === 'release' ? 'UAT 現行' : '環境現行'} #{current.runId}
                 </Badge></Link> : null}
                 {active ? <Link to={runHref(active.runId)}><Badge tone={state?.state === 'unknown' ? 'warning' : 'info'}>
                   #{active.runId} {state?.state === 'unknown' ? '待核對' : '部署中'}

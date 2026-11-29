@@ -12,7 +12,7 @@ python3 lab/lab.py smoke
 python3 lab/lab.py status
 ```
 
-`up` 啟動容器並準備 `husky` 資料庫。`smoke` 佈建私有專案 `root/husky-t11-smoke` 與專案 Runner，以 API 觸發一筆 REG pipeline。Runner 僅加入隔離網路，掛載專屬設定 volume，容器為 `Privileged=false`，工作以 `gitlab-runner` 帳號執行。Shell executor 用於本機信任的測試專案。
+`up` 啟動容器並準備 `husky` 資料庫。`smoke` 佈建私有專案 `root/husky-t11-smoke` 與專案 Runner，以 API 觸發一筆 UAT pipeline。Runner 僅加入隔離網路，掛載專屬設定 volume，容器為 `Privileged=false`，工作以 `gitlab-runner` 帳號執行。Shell executor 用於本機信任的測試專案。
 
 | 服務 | 宿主機入口 | 專屬網路入口 |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ networks:
 
 ## Pipeline 與證據
 
-`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱為 `DEV`、`QAS`、`REG`、`PROD`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。
+`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱為 `DEV`、`SIT`、`UAT`、`PROD`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。
 
 用 `name=husky:<operation_id>&source=api` 查 pipeline，再核對 variables。從 GitLab deployment 的 `deployable.id` 下載對應 job 的 `husky-deployment.json` 與 `artifact.txt`。JSON 欄位為 `operation_id`、`run_id`、`candidate_sha`、`environment`、`artifact_id`、`artifact_sha256`。Artifact 保留 14 天。假部署服務以操作 ID 持久化證據，重送相同證據回 `200`，若同一 ID 的證據有差異則回 `409`。
 
@@ -106,7 +106,7 @@ networks:
 | 驗證 | 操作與實際結果 | 證據 |
 | --- | --- | --- |
 | 專屬容器與 Runner | 檢查 Docker 網路、回環埠、掛載路徑與權限。`deploy_fake` 以非 root 帳號完成 job。 | `smoke.json` |
-| GitLab 部署與產物 | 以 workflow name 查回 REG pipeline，下載同一 job 的部署證據和產物並核對摘要。同證據重送回 `200`，差異回 `409`。 | `smoke.json` |
+| GitLab 部署與產物 | 以 workflow name 查回 UAT pipeline，下載同一 job 的部署證據和產物並核對摘要。同證據重送回 `200`，差異回 `409`。 | `smoke.json` |
 | Husky 資料庫 | 宿主機的 PostgreSQL 埠回應協定探測。以 `husky` 帳號完成資料讀寫及獨立 schema 建立，驗證交易已回滾。 | `smoke.json`、`qa-check.json` |
 | QA 佈建與內網傳輸 | 非管理員 PAT 建立私有 QA 專案，專案 Runner 上線，CI lint 通過。GitLab 實際 push webhook 送到內網假 API 得到 `201`，QA guard 核對假 API 得到 `204`。 | `qa-check.json` |
 

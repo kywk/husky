@@ -8,13 +8,13 @@ import { queries } from './queries'
 import { boardUrl, useBoard, useWorkspace, workspaceUrl } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
-const environments = ['DEV', 'QAS', 'REG'] as const
+const environments = ['DEV', 'SIT', 'UAT'] as const
 
 const defaults: BoardSettings = {
   baseBranch: 'main',
   ticketBranchPattern: 'ticket/*',
   ticketKeyPattern: '([A-Z][A-Z0-9]*-[0-9]+)',
-  environments: { DEV: 'DEV', QAS: 'QAS', REG: 'REG' },
+  environments: { DEV: 'DEV', SIT: 'SIT', UAT: 'UAT' },
   scanIntervalSeconds: 300,
   debounceSeconds: 10,
   debounceMaxSeconds: 60,
@@ -37,8 +37,8 @@ function settingsFrom(data: FormData): BoardSettings {
     ticketKeyPattern: field(data, 'ticketKeyPattern'),
     environments: {
       DEV: field(data, 'DEV'),
-      QAS: field(data, 'QAS'),
-      REG: field(data, 'REG'),
+      SIT: field(data, 'SIT'),
+      UAT: field(data, 'UAT'),
     },
     scanIntervalSeconds: Number(field(data, 'scanIntervalSeconds')),
     debounceSeconds: Number(field(data, 'debounceSeconds')),

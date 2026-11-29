@@ -11,7 +11,7 @@
   "lists": [
     { "id": "local", "kind": "local", "revision": 3, "cards": [] },
     { "id": "dev", "kind": "dev", "revision": 2, "cards": [] },
-    { "id": "qas", "kind": "qas", "revision": 2, "cards": [] },
+    { "id": "sit", "kind": "sit", "revision": 2, "cards": [] },
     {
       "id": "release-a",
       "kind": "release",
@@ -47,24 +47,34 @@
   ],
   "environments": {
     "DEV": { "state": "empty", "current": null, "lastSuccessful": null, "active": null, "queue": [] },
-    "QAS": {
+    "SIT": {
       "state": "empty",
       "current": null,
       "lastSuccessful": null,
       "active": null,
       "queue": [
-        { "listId": "qas", "listRevision": 2, "readyAt": "2026-11-29T14:00:08+08:00" }
+        { "listId": "sit", "listRevision": 2, "readyAt": "2026-11-29T14:00:08+08:00" }
       ],
-      "waitingReason": "等待核對 REG"
+      "waitingReason": "等待 UAT 完成部署"
     },
-    "REG": {
-      "state": "unknown",
-      "current": null,
+    "UAT": {
+      "state": "deploying",
+      "current": {
+        "runId": "3",
+        "listId": "release-a",
+        "releaseKey": "20261205",
+        "environment": "UAT",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifactId": "payments-build-802",
+        "pipeline": { "id": "802", "url": "https://gitlab.example.test/commerce/payments/-/pipelines/802" },
+        "deploymentId": "91",
+        "deployedAt": "2026-11-29T13:59:58+08:00"
+      },
       "lastSuccessful": {
         "runId": "3",
         "listId": "release-a",
         "releaseKey": "20261205",
-        "environment": "REG",
+        "environment": "UAT",
         "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "artifactId": "payments-build-802",
         "pipeline": { "id": "802", "url": "https://gitlab.example.test/commerce/payments/-/pipelines/802" },

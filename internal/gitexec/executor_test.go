@@ -99,8 +99,8 @@ func TestExecutorLocalRepository(t *testing.T) {
 		steps[1].CardID != "card-pay-456" || !slices.Equal(steps[1].ConflictFiles, []string{shared}) {
 		t.Fatalf("card conflict returned %q with steps %+v", blocked, steps)
 	}
-	snapshot.Upstream = &domain.UpstreamSnapshot{RunID: "1", DeploymentID: "reg-1", SHA: badUpstream}
-	blocked = build("refs/heads/preview/qas/3", snapshot, domain.StepConflict)
+	snapshot.Upstream = &domain.UpstreamSnapshot{RunID: "1", DeploymentID: "uat-1", SHA: badUpstream}
+	blocked = build("refs/heads/preview/sit/3", snapshot, domain.StepConflict)
 	if blocked != "" || steps[0].Kind != domain.StepUpstream || steps[0].CardID != "" ||
 		!slices.Equal(steps[0].ConflictFiles, []string{"upstream-conflict.txt"}) {
 		t.Fatalf("upstream conflict returned %q with steps %+v", blocked, steps)
@@ -116,13 +116,13 @@ func TestExecutorLocalRepository(t *testing.T) {
 	git(t, seed, "switch", "ticket/PAY-456-api")
 	snapshot.Cards[1].SHA = commit(t, seed, map[string]string{shared: "base\n", "second.txt": "resolved card\n"})
 	git(t, seed, "push", remote, snapshot.Cards[1].BranchRef)
-	snapshot.Upstream = &domain.UpstreamSnapshot{RunID: "2", DeploymentID: "reg-2", SHA: upstream}
+	snapshot.Upstream = &domain.UpstreamSnapshot{RunID: "2", DeploymentID: "uat-2", SHA: upstream}
 	if err := os.WriteFile(filepath.Join(seed, "dirty.txt"), []byte("untouched\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	seedStatus := git(t, seed, "status", "--porcelain=v1", "--branch")
 
-	const abortedRef = "refs/heads/preview/qas/5"
+	const abortedRef = "refs/heads/preview/sit/5"
 	recordFailed := errors.New("cannot store step")
 	recorded := 0
 	aborted, err := executor.Build(ctx, repoID, abortedRef, snapshot, func(domain.MergeStep) error {
@@ -133,7 +133,7 @@ func TestExecutorLocalRepository(t *testing.T) {
 		t.Fatalf("recorder failure returned candidate=%q, calls=%d, err=%v", aborted, recorded, err)
 	}
 
-	const preview = "refs/heads/preview/qas/6"
+	const preview = "refs/heads/preview/sit/6"
 	candidate := build(preview, snapshot, domain.StepMerged, domain.StepMerged, domain.StepMerged, domain.StepMerged)
 	if candidate == "" || steps[0].Kind != domain.StepUpstream || steps[0].InputSHA != upstream ||
 		steps[3].InputSHA != third || steps[3].ResultSHA != steps[2].ResultSHA || steps[3].ResultSHA != candidate {
@@ -170,7 +170,7 @@ func TestExecutorLocalRepository(t *testing.T) {
 		t.Fatalf("reused preview returned candidate=%q, calls=%d, err=%v", got, recorded, err)
 	}
 
-	const fixed = "refs/heads/husky/qas"
+	const fixed = "refs/heads/husky/sit"
 	const main = "refs/heads/main"
 	const production = "refs/heads/preview/production/publish-1"
 	update := func(ref, old, new string, ff bool) error {
@@ -223,6 +223,17 @@ func TestExecutorLocalRepository(t *testing.T) {
 	}
 	if err := update(preview, candidate, "", false); err != nil || readRef(preview) != "" {
 		t.Fatalf("clean up preview: %v", err)
+	}
+	const legacyPreview = "refs/heads/preview/qas/legacy"
+	const legacyFixed = "refs/heads/husky/qas"
+	if got := build(legacyPreview, empty); got != base {
+		t.Fatalf("resume legacy preview = %q, want %q", got, base)
+	}
+	if err := update(legacyFixed, "", base, false); err != nil || readRef(legacyFixed) != base {
+		t.Fatalf("sync legacy fixed ref: %v", err)
+	}
+	if err := update(legacyPreview, base, "", false); err != nil || readRef(legacyPreview) != "" {
+		t.Fatalf("clean up legacy preview: %v", err)
 	}
 	tree := git(t, remote, "rev-parse", candidate+"^{tree}")
 	advancedMain := git(t, remote, "-c", "user.name=Husky test", "-c", "user.email=test@localhost",

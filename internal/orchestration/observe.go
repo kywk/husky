@@ -158,9 +158,9 @@ func (s *Store) finishObservation(ctx context.Context, obs observation, evidence
 func rebuildDownstream(ctx context.Context, tx pgx.Tx, boardID string, upstream domain.Environment, now time.Time) error {
 	var kind domain.ListKind
 	switch upstream {
-	case domain.EnvREG:
-		kind = domain.ListQAS
-	case domain.EnvQAS:
+	case domain.EnvUAT:
+		kind = domain.ListSIT
+	case domain.EnvSIT:
 		kind = domain.ListDEV
 	default:
 		return nil

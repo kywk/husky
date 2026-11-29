@@ -37,7 +37,7 @@ Git 與 CI 的網路呼叫在資料庫交易外執行。worker 短交易領取�
 | GET /workspaces、GET /workspaces/{id}/boards | 只列出可見範圍。 |
 | POST /workspaces、POST /workspaces/{id}/boards、PATCH /boards/{id}/settings | 開發管理員建立工作區、綁定 GitLab project 與憑證參照、設定分支規則及環境映射。拒絕同 repo 重複接管。 |
 | POST /boards/{id}/environments/{env}/reconcile | 管理員要求重新核對目標，依 GitLab deployment 與實際產物證據更新環境狀態；無法證實則保持等待。 |
-| GET /boards/{id} | 列表與有序卡片、修訂版、REG 最近成功與目前實況、各環境等待原因。 |
+| GET /boards/{id} | 列表與有序卡片、修訂版、UAT 最近成功與目前實況、各環境等待原因。 |
 | POST /boards/{id}/releases、PATCH /boards/{id}/cards/{card} | 建立 release 列表；以 expectedRevision、目的列表、相鄰卡片位置執行移卡或同欄重排。過期版本回傳 409，前端重新讀取。 |
 | GET /boards/{id}/runs、GET /runs/{id} | 取得活動與歷史組版、每步狀態、部署證據與可追查的 pipeline 連結。 |
 | POST /runs/{id}/retry | 重新核對外部狀態後安排重試；內容已變更時建立新快照與 run。 |
@@ -53,11 +53,11 @@ GitLab 測試 repo 應提供可識別的部署 job 與產物 ID。Husky 將 run 
 
 1. **接收與巡檢**。收到符合條件的分支 push 或定期巡檢時，以 GitLab 現行 ref 校正事件的新舊順序。初見分支進 local；既有卡更新 SHA。完整且成功的分頁掃描才可確認分支消失；同步錯誤另行記錄。分支消失保留卡與歷史，含遺失分支的活動組版指出阻擋卡。
 2. **合併異動**。每次拖拉先儲存，再將受影響的來源與目的列表標為待處理，local 只更新資訊。到期時間取「最後異動加 10 秒」與「首次異動加 60 秒」的較早者。上游有待辦時，下游等待上游新成果；同一次移卡用交易保存依賴。不同 release 各保留請求，同一 release 的待辦合併。
-3. **建立快照**。release 從 main 開始。QAS 從 main 合入目前確認的 REG 成功候選，再合入本欄卡片；DEV 同理繼承 QAS。首次尚無上游部署可單用 main；上游狀態未知或必要更新失敗時，保留既有下游部署並顯示等待。組版繼承的是固定 SHA，各次執行不追隨變動中的分支。
-4. **依序合併**。預覽分支採 preview/release/{key}/{run-id}、preview/qas/{run-id} 或 preview/dev/{run-id}。逐卡保存結果；已包含的 SHA 視為該步已完成。繼承版本衝突標示上游步驟，工單衝突標示確切卡片；保留其餘步驟的「尚未處理」，整次停止。
-5. **部署與復原**。同一 repo 的 REG 一次只執行一個 release，QAS、DEV 也各自序列化。部署前再次比較目標修訂版與繼承版本，過期 run 記為已被取代。開始部署後等外部結果確定才釋放該環境。逾時、回呼遺失或啟動回應遺失時，以操作識別碼核對；無法確認時停在待核對，保留最近成功紀錄。可證實回滾時才恢復舊版現行標示。
-6. **發布成功分支**。成功後將 husky/release/{key}、husky/qas 或 husky/dev 指到候選 SHA。更新使用預期舊值與執行序號，避免較早工作蓋過新成果。外部部署已成功而 ref 寫入失敗時，保存部署事實與待補寫狀態，復原只重試 ref 寫入。成功後按 REG → QAS → DEV 逐層觸發；固定 ref 與紀錄核對一致再放行依賴。
-7. **UAT、發版與封存**。核准當下確認 REG 上的候選與產物，保存不可變的核准證據。發版鎖定該組候選與產物，要求 release 內容仍對應核准版本。以預期 main SHA 比對並原子更新 main（可 fast-forward 至含該基底的候選）；若 main 已前進，重新組版、部署 REG 與核准。正式發布沿用相同產物。外部更新成功後如遇重啟，依候選與 main 歷程查證已執行步驟，封存命令重送仍只建立一份快照。main 更新後重新計算受影響的環境。
+3. **建立快照**。release 從 main 開始。SIT 從 main 合入目前確認的 UAT 成功候選，再合入本欄卡片；DEV 同理繼承 SIT。首次尚無上游部署可單用 main；上游狀態未知或必要更新失敗時，保留既有下游部署並顯示等待。組版繼承的是固定 SHA，各次執行不追隨變動中的分支。
+4. **依序合併**。預覽分支採 preview/release/{key}/{run-id}、preview/sit/{run-id} 或 preview/dev/{run-id}。逐卡保存結果；已包含的 SHA 視為該步已完成。繼承版本衝突標示上游步驟，工單衝突標示確切卡片；保留其餘步驟的「尚未處理」，整次停止。
+5. **部署與復原**。同一 repo 的 UAT 一次只執行一個 release，SIT、DEV 也各自序列化。部署前再次比較目標修訂版與繼承版本，過期 run 記為已被取代。開始部署後等外部結果確定才釋放該環境。逾時、回呼遺失或啟動回應遺失時，以操作識別碼核對；無法確認時停在待核對，保留最近成功紀錄。可證實回滾時才恢復舊版現行標示。
+6. **發布成功分支**。成功後將 husky/release/{key}、husky/sit 或 husky/dev 指到候選 SHA。更新使用預期舊值與執行序號，避免較早工作蓋過新成果。外部部署已成功而 ref 寫入失敗時，保存部署事實與待補寫狀態，復原只重試 ref 寫入。成功後按 UAT → SIT → DEV 逐層觸發；固定 ref 與紀錄核對一致再放行依賴。
+7. **UAT、發版與封存**。核准當下確認 UAT 上的候選與產物，保存不可變的核准證據。發版鎖定該組候選與產物，要求 release 內容仍對應核准版本。以預期 main SHA 比對並原子更新 main（可 fast-forward 至含該基底的候選）；若 main 已前進，重新組版、部署 UAT 與核准。正式發布沿用相同產物。外部更新成功後如遇重啟，依候選與 main 歷程查證已執行步驟，封存命令重送仍只建立一份快照。main 更新後重新計算受影響的環境。
 
 ## 里程碑與交付順序
 
@@ -65,8 +65,18 @@ GitLab 測試 repo 應提供可識別的部署 job 與產物 ID。Husky 將 run 
 | --- | --- |
 | M1 基礎 | 建立 API、worker、React 與 PostgreSQL migration；交付 provider、身分、授權與 CI 合約。以開發管理員在兩個工作區驗證隔離，可用假 provider 模擬拒絕讀取。 |
 | M2 看板事件 | 完成 webhook、巡檢、去重、看板操作與 summary；用兩個 repo 的同工單演示不同進度、重送、過期拖卡與刪除分支。 |
-| M3 組版部署 | 完成去抖、依賴、合併步驟、pipeline 核對、REG 現行與固定分支；在隔離 GitLab repo 驗證兩個 release 競逐 REG、衝突與重啟。 |
+| M3 組版部署 | 完成去抖、依賴、合併步驟、pipeline 核對、UAT 現行與固定分支；在隔離 GitLab repo 驗證兩個 release 競逐 UAT、衝突與重啟。 |
 | M4 UAT 發版 | 交付核准、main 更新與封存；證明 main 前進會要求重驗，已驗產物可由封存追溯，部分成功可續作。 |
-| M5 整合驗收 | 實際走完 local → DEV → QAS → release → 封存，驗證直接 URL、摘要與歷史的可見性，以及失敗狀態與恢復。保存候選 SHA、pipeline、產物和資料庫紀錄供比對。 |
+| M5 整合驗收 | 實際走完 local → DEV → SIT → release → 封存，驗證直接 URL、摘要與歷史的可見性，以及失敗狀態與恢復。保存候選 SHA、pipeline、產物和資料庫紀錄供比對。 |
 
 M1 先凍結 API 欄位與事件範例，讓 React、GitLab adapter 與領域模組可並行。M2 之後用同一組測試資料串起 M3、M4。接上真實部署前，先備妥隔離 GitLab 專案、runner、受控分支寫入權、可辨識的部署結果與固定產物 ID；以假 provider 通過的測試另列為模擬驗證。
+
+## 可配置部署線
+
+由 feature/deployment-lines 整合，每個 wave 從上一個整合點建立工作樹。既有 release 核准與歷史查詢持續可用。設計與範例見[部署線架構](../architecture/deployment-lines.md)。
+
+| Wave | 交付 | 必要驗證 |
+| --- | --- | --- |
+| 1 | 部署線與指派的 PostgreSQL 模型、API；並行完成 React 看板與設定介面 | 檢查遷移、資料隔離、修訂衝突與前端建置，核對兩端欄位 |
+| 2 | 目標排程、Git 組版與 CI、快照重試、共用目標仲裁、多目標產物晉級、摘要與發版銜接 | 針對共享目標、並行目標及既有發版驗證 |
+| 3 | 正式與內測雙線、多部署槽、升級與操作指南 | 同一整合版本執行 PostgreSQL、瀏覽器及隔離 GitLab/Runner 驗證，合回 develop |

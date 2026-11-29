@@ -11,7 +11,7 @@ import (
 	"husky/internal/store"
 )
 
-const approvalFields = `id, board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, approved_at, reg_deployment`
+const approvalFields = `id, board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, approved_at, uat_deployment`
 
 func scanApproval(row pgx.Row) (Approval, domain.DeploymentEvidence, error) {
 	var approval Approval
@@ -39,12 +39,12 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 		if err != nil {
 			return err
 		}
-		evidence, err := regEvidence(run, selection.ArtifactID, environments[domain.EnvREG])
+		evidence, err := uatEvidence(run, selection.ArtifactID, environments[domain.EnvUAT])
 		if err != nil {
 			return err
 		}
 		approval, _, err = scanApproval(tx.QueryRow(ctx, `INSERT INTO release_approvals (
-			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,reg_deployment
+			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,uat_deployment
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO NOTHING
 		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence))
@@ -119,7 +119,7 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	if err != nil {
 		return job{}, err
 	}
-	if run.CandidateSHA != approval.SHA || !matchesEvidence(&evidence, domain.EnvREG, approval.SHA, approval.ArtifactID) ||
+	if run.CandidateSHA != approval.SHA || !matchesEvidence(&evidence, domain.EnvUAT, approval.SHA, approval.ArtifactID) ||
 		successfulEvidence(run, evidence) == nil {
 		return job{}, errCandidateChanged
 	}
@@ -127,7 +127,7 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	if err != nil {
 		return job{}, err
 	}
-	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, REGDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}
+	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}
 	return scanJob(tx.QueryRow(ctx, `INSERT INTO release_publish_jobs (board_id,list_id,approval_id,run_id,artifact_id,requested_by,candidate)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+jobFields, boardID, list.ID, approval.ID, run.ID, request.ArtifactID, actor, frozen))
 }

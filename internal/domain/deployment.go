@@ -6,8 +6,8 @@ type Environment string
 
 const (
 	EnvDEV  Environment = "DEV"
-	EnvQAS  Environment = "QAS"
-	EnvREG  Environment = "REG"
+	EnvSIT  Environment = "SIT"
+	EnvUAT  Environment = "UAT"
 	EnvPROD Environment = "PROD"
 )
 

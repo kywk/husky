@@ -35,7 +35,7 @@ const bindingSelect = `SELECT ` + boardFields + `,
 	c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref,
 	b.base_branch, b.ticket_branch_pattern, b.ticket_key_pattern,
 	b.scan_interval_seconds, b.debounce_seconds, b.debounce_max_seconds,
-	b.dev_environment, b.qas_environment, b.reg_environment, b.production_environment` + boardFrom + `
+	b.dev_environment, b.sit_environment, b.uat_environment, b.production_environment` + boardFrom + `
 	JOIN connections c ON c.id = r.connection_id`
 
 func (s *Store) ListBoards(ctx context.Context, workspaceID string) ([]Board, error) {
@@ -157,14 +157,14 @@ func createBoard(ctx context.Context, tx pgx.Tx, board *Board, gitlab GitLabBind
 	args := append([]any{board.WorkspaceID, repositoryID, board.Name}, settings.values()...)
 	err = tx.QueryRow(ctx, `INSERT INTO boards (workspace_id, repository_id, name, base_branch, ticket_branch_pattern,
 		ticket_key_pattern, scan_interval_seconds, debounce_seconds, debounce_max_seconds,
-		dev_environment, qas_environment, reg_environment, production_environment)
+		dev_environment, sit_environment, uat_environment, production_environment)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING id, revision`, args...).Scan(&board.ID, &board.Revision)
 	if err != nil {
 		return fmt.Errorf("create board: %w", err)
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO board_lists (board_id, kind, position)
-		VALUES ($1, $2, 0), ($1, $3, 1), ($1, $4, 2)`, board.ID, domain.ListLocal, domain.ListDEV, domain.ListQAS)
+		VALUES ($1, $2, 0), ($1, $3, 1), ($1, $4, 2)`, board.ID, domain.ListLocal, domain.ListDEV, domain.ListSIT)
 	return err
 }
 
@@ -188,6 +188,6 @@ func scanBinding(row pgx.Row) (Binding, error) {
 		&connection.CredentialRef, &connection.WebhookSecretRef,
 		&settings.BaseBranch, &settings.TicketBranchPattern, &settings.TicketKeyPattern,
 		&settings.ScanIntervalSeconds, &settings.DebounceSeconds, &settings.DebounceMaxSeconds,
-		&settings.Environments.DEV, &settings.Environments.QAS, &settings.Environments.REG, &settings.ProductionEnvironment)...)
+		&settings.Environments.DEV, &settings.Environments.SIT, &settings.Environments.UAT, &settings.ProductionEnvironment)...)
 	return binding, err
 }

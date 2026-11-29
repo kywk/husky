@@ -15,7 +15,7 @@ sha=${CI_COMMIT_SHA:?}
 [[ "$sha" == "$HUSKY_CANDIDATE_SHA" && "$sha" == "$(git rev-parse HEAD)" ]]
 [[ "$CI_COMMIT_BRANCH" == "$CI_COMMIT_REF_NAME" ]]
 [[ -z "$artifact" || "$artifact" =~ ^sha256:[0-9a-f]{64}$ ]]
-case "$environment" in DEV|QAS|REG|PROD) ;; *) exit 1 ;; esac
+case "$environment" in DEV|SIT|UAT|PROD) ;; *) exit 1 ;; esac
 
 ref="refs/heads/$CI_COMMIT_REF_NAME"
 git check-ref-format "$ref"

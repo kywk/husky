@@ -29,7 +29,7 @@ func NewClient(db *store.Store, httpClient *http.Client) *gitlab.Client {
 		return gitlab.Connection{
 			BaseURL: binding.Connection.BaseURL, AccessToken: token,
 			Environments: map[domain.Environment]string{
-				domain.EnvDEV: environments.DEV, domain.EnvQAS: environments.QAS, domain.EnvREG: environments.REG,
+				domain.EnvDEV: environments.DEV, domain.EnvSIT: environments.SIT, domain.EnvUAT: environments.UAT,
 				domain.EnvPROD: binding.Settings.ProductionEnvironment,
 			},
 		}, nil

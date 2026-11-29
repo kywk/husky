@@ -17,7 +17,7 @@ flowchart LR
     Worker --> Adapter["GitLab adapter"]
     Adapter -->|分支巡檢與 pipeline 核對| LAB
     LAB --> Runner["GitLab Runner"]
-    Runner --> Env["DEV / QAS / REG"]
+    Runner --> Env["DEV / SIT / UAT"]
 ```
 
 API 負責 workspace 與 repo 的查詢範圍，worker 依已保存的工作執行。Git 平台與 CI 的外部操作集中於整合邊界，日後可替換 adapter；一般成員的 repo 可見性由身分與授權介面判定。
@@ -49,17 +49,17 @@ sequenceDiagram
     end
 ```
 
-同列表預設在最後異動後 10 秒釋出工作，從第一筆起最多收集 60 秒。不同 release 各自排隊使用同一個 REG。外部結果未明時持續核對既有工作，尚待同步的固定分支可獨立補寫。
+同列表預設在最後異動後 10 秒釋出工作，從第一筆起最多收集 60 秒。不同 release 各自排隊使用同一個 UAT。外部結果未明時持續核對既有工作，尚待同步的固定分支可獨立補寫。
 
 ## 候選版本的繼承關係
 
 ```mermaid
 flowchart TD
     Base["本次快照的 main SHA"] --> Rel["依序合入選定 release 的卡片"]
-    Rel -->|成功部署| R["REG 已確認候選 SHA"]
-    Base --> Q["先合上游，再合 qas 卡片"]
+    Rel -->|成功部署| R["UAT 已確認候選 SHA"]
+    Base --> Q["先合上游，再合 sit 卡片"]
     R --> Q
-    Q -->|成功部署| QS["QAS 已確認候選 SHA"]
+    Q -->|成功部署| QS["SIT 已確認候選 SHA"]
     Base --> V["先合上游，再合 dev 卡片"]
     QS --> V
     V -->|成功部署| DS["DEV 已確認候選 SHA"]
@@ -68,4 +68,4 @@ flowchart TD
     Main -->|要求的正式步驟完成| Archive["封存快照"]
 ```
 
-REG 顯示最後成功部署的 release 與確切候選。部署中另列進行中的版本，環境狀態不明時暫停繼承。首次啟用且已確認上游從未部署時可單用 main 組版。local 保存卡片與分支資訊，移入有部署目標的列表時才進入組版流程。
+UAT 顯示最後成功部署的 release 與確切候選。部署中另列進行中的版本，環境狀態不明時暫停繼承。首次啟用且已確認上游從未部署時可單用 main 組版。local 保存卡片與分支資訊，移入有部署目標的列表時才進入組版流程。

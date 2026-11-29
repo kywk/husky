@@ -24,8 +24,8 @@ type Settings struct {
 
 type EnvironmentTargets struct {
 	DEV string `json:"DEV"`
-	QAS string `json:"QAS"`
-	REG string `json:"REG"`
+	SIT string `json:"SIT"`
+	UAT string `json:"UAT"`
 }
 
 type SettingsPatch struct {
@@ -38,8 +38,8 @@ type SettingsPatch struct {
 	ProductionEnvironment *string `json:"productionEnvironment"`
 	Environments          struct {
 		DEV *string `json:"DEV"`
-		QAS *string `json:"QAS"`
-		REG *string `json:"REG"`
+		SIT *string `json:"SIT"`
+		UAT *string `json:"UAT"`
 	} `json:"environments"`
 }
 
@@ -51,7 +51,7 @@ func defaultSettings() Settings {
 		ScanIntervalSeconds: 300,
 		DebounceSeconds:     10,
 		DebounceMaxSeconds:  60,
-		Environments:        EnvironmentTargets{DEV: "DEV", QAS: "QAS", REG: "REG"},
+		Environments:        EnvironmentTargets{DEV: "DEV", SIT: "SIT", UAT: "UAT"},
 	}
 }
 
@@ -87,7 +87,7 @@ func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch S
 		_, err = tx.Exec(ctx, `UPDATE boards SET
 			base_branch = $1, ticket_branch_pattern = $2, ticket_key_pattern = $3,
 			scan_interval_seconds = $4, debounce_seconds = $5, debounce_max_seconds = $6,
-			dev_environment = $7, qas_environment = $8, reg_environment = $9, production_environment = $10
+			dev_environment = $7, sit_environment = $8, uat_environment = $9, production_environment = $10
 			WHERE id = $11`, args...)
 		binding = current
 		return err
@@ -103,8 +103,8 @@ func (patch SettingsPatch) apply(settings Settings) Settings {
 	settings.DebounceSeconds = valueOr(settings.DebounceSeconds, patch.DebounceSeconds)
 	settings.DebounceMaxSeconds = valueOr(settings.DebounceMaxSeconds, patch.DebounceMaxSeconds)
 	settings.Environments.DEV = valueOr(settings.Environments.DEV, patch.Environments.DEV)
-	settings.Environments.QAS = valueOr(settings.Environments.QAS, patch.Environments.QAS)
-	settings.Environments.REG = valueOr(settings.Environments.REG, patch.Environments.REG)
+	settings.Environments.SIT = valueOr(settings.Environments.SIT, patch.Environments.SIT)
+	settings.Environments.UAT = valueOr(settings.Environments.UAT, patch.Environments.UAT)
 	settings.ProductionEnvironment = valueOr(settings.ProductionEnvironment, patch.ProductionEnvironment)
 	return settings
 }
@@ -138,7 +138,7 @@ func (settings Settings) validate() error {
 			return fmt.Errorf("%w: %s must be a positive integer of at most 2147483647", ErrInvalid, field.name)
 		}
 	}
-	for _, target := range []string{settings.Environments.DEV, settings.Environments.QAS, settings.Environments.REG} {
+	for _, target := range []string{settings.Environments.DEV, settings.Environments.SIT, settings.Environments.UAT} {
 		if !nonblank(target) {
 			return fmt.Errorf("%w: environment targets must be nonempty", ErrInvalid)
 		}
@@ -156,7 +156,7 @@ func (settings Settings) values() []any {
 	return []any{
 		settings.BaseBranch, settings.TicketBranchPattern, settings.TicketKeyPattern,
 		settings.ScanIntervalSeconds, settings.DebounceSeconds, settings.DebounceMaxSeconds,
-		settings.Environments.DEV, settings.Environments.QAS, settings.Environments.REG, settings.ProductionEnvironment,
+		settings.Environments.DEV, settings.Environments.SIT, settings.Environments.UAT, settings.ProductionEnvironment,
 	}
 }
 

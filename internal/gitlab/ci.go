@@ -288,7 +288,7 @@ func validArtifactID(id string) bool {
 	return err == nil
 }
 
-var environments = []domain.Environment{domain.EnvDEV, domain.EnvQAS, domain.EnvREG, domain.EnvPROD}
+var environments = []domain.Environment{domain.EnvDEV, domain.EnvSIT, domain.EnvUAT, domain.EnvPROD}
 
 func (p project) environmentName(environment domain.Environment) (string, error) {
 	for _, supported := range environments {

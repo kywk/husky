@@ -130,7 +130,7 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	archived := archives[0]
 	if archived.ProductionDeployment == nil || archived.MainSHA != g.candidate || archived.CandidateSHA != g.candidate ||
 		archived.ArtifactID != approval.ArtifactID || archived.ProductionDeployment.ArtifactID != approval.ArtifactID ||
-		archived.REGDeployment.DeploymentID != "reg-deployed" || archived.Approval.ID != approval.ID ||
+		archived.UATDeployment.DeploymentID != "uat-deployed" || archived.Approval.ID != approval.ID ||
 		len(archived.Cards) != 2 || archived.Cards[0] != fixture.cards[0] || archived.Cards[1] != fixture.cards[1] {
 		t.Fatalf("immutable release archive = %+v", archived)
 	}
@@ -165,7 +165,7 @@ func TestPublishRequiresRevalidationAfterDrift(t *testing.T) {
 	api := releaseAPI(t, db, state)
 	wrong := fixture.selection
 	wrong.ArtifactID = "different-immutable-artifact"
-	if result := callRelease[map[string]string](t, api, http.MethodPost, fixture.path("approvals"), wrong, http.StatusConflict); result["code"] != "reg_not_current" {
+	if result := callRelease[map[string]string](t, api, http.MethodPost, fixture.path("approvals"), wrong, http.StatusConflict); result["code"] != "uat_not_current" {
 		t.Fatalf("unexpected wrong artifact response: %+v", result)
 	}
 	approval := callRelease[Approval](t, api, http.MethodPost, fixture.path("approvals"), fixture.selection, http.StatusCreated)
@@ -269,25 +269,25 @@ func seedRelease(t *testing.T, db *store.Store, g releaseGit, prod string) relea
 		snapshot := domain.RunSnapshot{ListRevision: 1, BaseSHA: g.base, Cards: f.cards}
 		if err := tx.QueryRow(ctx, `INSERT INTO orchestration_runs
 			(board_id,list_id,release_key,environment,created_at,snapshot,base_ref,preview_ref,candidate_sha,status)
-			VALUES ($1,$2,'r1','REG',clock_timestamp(),$3,'refs/heads/main','refs/heads/preview/release/r1/confirmed',$4,'succeeded') RETURNING id`,
+			VALUES ($1,$2,'r1','UAT',clock_timestamp(),$3,'refs/heads/main','refs/heads/preview/release/r1/confirmed',$4,'succeeded') RETURNING id`,
 			board.ID, f.listID, snapshot, g.candidate).Scan(&f.selection.RunID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_dispatches
 			(operation_id,board_id,run_id,candidate_ref,candidate_sha,environment,target_environment)
-			VALUES ('confirmed-reg',$1,$2,'refs/heads/preview/release/r1/confirmed',$3,'REG','REG')`, board.ID, f.selection.RunID, g.candidate); err != nil {
+			VALUES ('confirmed-uat',$1,$2,'refs/heads/preview/release/r1/confirmed',$3,'UAT','UAT')`, board.ID, f.selection.RunID, g.candidate); err != nil {
 			return err
 		}
-		proof := domain.DeploymentEvidence{Environment: domain.EnvREG, SHA: g.candidate, ArtifactID: f.selection.ArtifactID,
-			DeploymentID: "reg-deployed", Pipeline: domain.Pipeline{ID: "reg-1", URL: "https://gitlab.example/1/-/pipelines/1"}, DeployedAt: time.Now().UTC()}
+		proof := domain.DeploymentEvidence{Environment: domain.EnvUAT, SHA: g.candidate, ArtifactID: f.selection.ArtifactID,
+			DeploymentID: "uat-deployed", Pipeline: domain.Pipeline{ID: "uat-1", URL: "https://gitlab.example/1/-/pipelines/1"}, DeployedAt: time.Now().UTC()}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_deployments
 			(operation_id,status,started_at,pipeline_id,pipeline_url,deployment_id,evidence)
-			VALUES ('confirmed-reg','succeeded',clock_timestamp(),$1,$2,$3,$4)`, proof.Pipeline.ID, proof.Pipeline.URL, proof.DeploymentID, proof); err != nil {
+			VALUES ('confirmed-uat','succeeded',clock_timestamp(),$1,$2,$3,$4)`, proof.Pipeline.ID, proof.Pipeline.URL, proof.DeploymentID, proof); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_environments
 			(board_id,environment,state,current_operation_id,last_success_operation_id,observed_target,observation_at)
-			VALUES ($1,'REG','confirmed','confirmed-reg','confirmed-reg','REG',NULL)`, board.ID); err != nil {
+			VALUES ($1,'UAT','confirmed','confirmed-uat','confirmed-uat','UAT',NULL)`, board.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO workspace_memberships (workspace_id,subject_id) VALUES ($1,'repo-reader'),($1,'workspace-only')`, workspace.ID)

@@ -200,7 +200,7 @@ func (*testCI) ObserveEnvironment(context.Context, domain.RepositoryID, domain.E
 
 func TestPostgresDebounceAndInheritedWaiting(t *testing.T) {
 	f := testPostgres(t)
-	dev, qas := f.list(domain.ListDEV), f.list(domain.ListQAS)
+	dev, sit := f.list(domain.ListDEV), f.list(domain.ListSIT)
 	for _, view := range f.environments() {
 		if view.State != domain.EnvironmentUnknown || view.Queue == nil || len(view.Queue) != 0 {
 			t.Fatalf("incorrect unobserved environment: %+v", view)
@@ -210,47 +210,47 @@ func TestPostgresDebounceAndInheritedWaiting(t *testing.T) {
 	first := f.now
 	f.queue(f.list(domain.ListLocal), false)
 	f.queue(dev, true)
-	f.queue(qas, true)
+	f.queue(sit, true)
 	f.now = first.Add(6 * time.Second)
-	f.queue(qas, true)
-	if queue := f.environments()[domain.EnvQAS].Queue; len(queue) != 1 || !queue[0].ReadyAt.Equal(first.Add(16*time.Second)) {
+	f.queue(sit, true)
+	if queue := f.environments()[domain.EnvSIT].Queue; len(queue) != 1 || !queue[0].ReadyAt.Equal(first.Add(16*time.Second)) {
 		t.Fatalf("debounce did not extend from last change: %+v", queue)
 	}
 	for _, second := range []int{15, 24, 33, 42, 51, 59} {
 		f.now = first.Add(time.Duration(second) * time.Second)
-		f.queue(qas, true)
+		f.queue(sit, true)
 		check(t, f.work.Schedule(f.ctx))
 	}
 	if len(f.runs()) != 0 {
-		t.Fatal("REG/QAS dependency or debounce was skipped")
+		t.Fatal("UAT/SIT dependency or debounce was skipped")
 	}
 	env := f.environments()
-	if len(env[domain.EnvQAS].Queue) != 1 || !env[domain.EnvQAS].Queue[0].ReadyAt.Equal(first.Add(time.Minute)) ||
-		env[domain.EnvDEV].WaitingReason != "等待 QAS" {
-		t.Fatalf("expected one QAS request capped at 60s and DEV waiting: %+v", env)
+	if len(env[domain.EnvSIT].Queue) != 1 || !env[domain.EnvSIT].Queue[0].ReadyAt.Equal(first.Add(time.Minute)) ||
+		env[domain.EnvDEV].WaitingReason != "等待 SIT" {
+		t.Fatalf("expected one SIT request capped at 60s and DEV waiting: %+v", env)
 	}
 	f.now = first.Add(time.Minute)
 	check(t, f.work.Schedule(f.ctx))
 	runs := f.runs()
-	if len(runs) != 1 || runs[0].ListID != qas || runs[0].Snapshot.ListRevision != 9 ||
+	if len(runs) != 1 || runs[0].ListID != sit || runs[0].Snapshot.ListRevision != 9 ||
 		runs[0].Snapshot.Upstream != nil || runs[0].Snapshot.Cards == nil {
 		t.Fatalf("incorrect first snapshot: %+v", runs)
 	}
 	check(t, f.work.Schedule(f.ctx))
 	if len(f.runs()) != 1 || len(f.environments()[domain.EnvDEV].Queue) != 1 {
-		t.Fatal("DEV did not preserve its intent while QAS had an active run")
+		t.Fatal("DEV did not preserve its intent while SIT had an active run")
 	}
 }
 
 func TestPostgresMergeReportAndExpiredLease(t *testing.T) {
 	f := testPostgres(t)
 	f.initializeEnvironments()
-	qas, dev := f.list(domain.ListQAS), f.list(domain.ListDEV)
-	first := f.card(qas, "PAY-1", sha("b"), 0)
-	second := f.card(qas, "PAY-2", sha("c"), 1)
-	third := f.card(qas, "PAY-3", sha("d"), 2)
+	sit, dev := f.list(domain.ListSIT), f.list(domain.ListDEV)
+	first := f.card(sit, "PAY-1", sha("b"), 0)
+	second := f.card(sit, "PAY-2", sha("c"), 1)
+	third := f.card(sit, "PAY-3", sha("d"), 2)
 	f.git.conflict = second
-	f.queue(qas, true)
+	f.queue(sit, true)
 	f.queue(dev, true)
 	f.now = f.now.Add(10 * time.Second)
 	check(t, f.work.Schedule(f.ctx))
@@ -283,8 +283,8 @@ func TestPostgresMergeReportAndExpiredLease(t *testing.T) {
 		t.Fatalf("wrong latest card run: %+v", found)
 	}
 	check(t, f.work.Schedule(f.ctx))
-	if f.environments()[domain.EnvDEV].WaitingReason != "等待 QAS" || len(f.runs()) != 1 {
-		t.Fatal("DEV inherited an unsuccessful QAS")
+	if f.environments()[domain.EnvDEV].WaitingReason != "等待 SIT" || len(f.runs()) != 1 {
+		t.Fatal("DEV inherited an unsuccessful SIT")
 	}
 }
 
@@ -301,14 +301,14 @@ func TestPostgresSupersedesOnlyTheClaimedRevision(t *testing.T) {
 	check(t, f.work.Schedule(f.ctx))
 	check(t, f.work.Step(f.ctx))
 	if runs := f.runs(); len(runs) != 1 || runs[0].ListID != a || runs[0].CandidateSHA != sha("b") {
-		t.Fatalf("REG queue did not select its head: %+v", runs)
+		t.Fatalf("UAT queue did not select its head: %+v", runs)
 	}
 	_, err := f.db.Pool().Exec(f.ctx, "UPDATE cards SET sha=$2 WHERE id=$1", card, sha("c"))
 	check(t, err)
 	f.queue(a, true)
 	check(t, f.work.Step(f.ctx))
 	runs := f.runs()
-	queue := f.environments()[domain.EnvREG].Queue
+	queue := f.environments()[domain.EnvUAT].Queue
 	if runs[0].Status != domain.RunSuperseded || runs[0].Snapshot.Cards[0].SHA != sha("b") ||
 		len(runs[0].Deployments) != 0 || len(queue) != 2 || queue[0].ListID != b ||
 		queue[1].ListID != a || queue[1].ListRevision != 3 {

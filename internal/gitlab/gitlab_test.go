@@ -19,6 +19,9 @@ var repo = domain.RepositoryID{Provider: "gitlab", Instance: "self-managed", Pro
 
 const sha = "1234567890abcdef1234567890abcdef12345678"
 
+// A migrated board can still map the logical UAT environment to the original target.
+const legacyUATTarget = "REG"
+
 type responder func(*http.Request) (int, http.Header, string)
 
 func (respond responder) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -34,7 +37,7 @@ func testClient(t *testing.T, handle responder) *Client {
 		}
 		return handle(request)
 	})}, func(context.Context, domain.RepositoryID) (Connection, error) {
-		return Connection{BaseURL: "https://gitlab.example/gitlab", AccessToken: "test-token", Environments: map[domain.Environment]string{domain.EnvREG: "stage/reg"}}, nil
+		return Connection{BaseURL: "https://gitlab.example/gitlab", AccessToken: "test-token", Environments: map[domain.Environment]string{domain.EnvUAT: legacyUATTarget}}, nil
 	}, func(_ context.Context, connection, project string) (WebhookBinding, error) {
 		if connection != "test-connection" || project != repo.ProjectID {
 			return WebhookBinding{}, ErrWebhookUnauthorized
@@ -137,7 +140,7 @@ func (g *guard) ClaimedRequest(_ context.Context, _ domain.RepositoryID, id stri
 
 func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
 	posts := 0
-	request := provider.DeploymentRequest{OperationID: "op-1", RunID: "run-1", CandidateRef: "refs/heads/preview/dev/1", CandidateSHA: sha, Environment: domain.EnvREG}
+	request := provider.DeploymentRequest{OperationID: "op-1", RunID: "run-1", CandidateRef: "refs/heads/preview/release/v1/1", CandidateSHA: sha, Environment: domain.EnvUAT}
 	c := testClient(t, func(r *http.Request) (int, http.Header, string) {
 		switch strings.TrimPrefix(r.URL.EscapedPath(), "/gitlab/api/v4/projects/17") {
 		case "/pipelines":
@@ -145,15 +148,15 @@ func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
 				t.Fatalf("pipeline lookup was not limited to the operation")
 			}
 			return 200, nil, `[]`
-		case "/repository/branches/preview%2Fdev%2F1":
-			return 200, nil, fmt.Sprintf(`{"name":"preview/dev/1","commit":{"id":%q}}`, sha)
+		case "/repository/branches/preview%2Frelease%2Fv1%2F1":
+			return 200, nil, fmt.Sprintf(`{"name":"preview/release/v1/1","commit":{"id":%q}}`, sha)
 		case "/pipeline":
 			posts++
 			var wire struct {
 				Ref       string
 				Variables []variable
 			}
-			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != "preview/dev/1" || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, "stage/reg"}) {
+			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != "preview/release/v1/1" || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, legacyUATTarget}) {
 				t.Fatalf("wire request: %+v, error: %v", wire, err)
 			}
 			return 503, nil, `{"message":"Unavailable"}`
@@ -183,7 +186,7 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 		name, pipelineStatus, deploymentStatus, artifactEnvironment string
 		want                                                        domain.DeploymentStatus
 	}{
-		{"success", "success", "success", "stage/reg", domain.DeploymentSucceeded},
+		{"success", "success", "success", legacyUATTarget, domain.DeploymentSucceeded},
 		{"wrong evidence", "success", "success", "DEV", domain.DeploymentUnknown},
 		{"deployment failure", "failed", "failed", "", domain.DeploymentFailed},
 		{"build failure", "failed", "", "", domain.DeploymentCIFailed},
@@ -194,25 +197,30 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 			c := testClient(t, func(r *http.Request) (int, http.Header, string) {
 				switch strings.TrimPrefix(r.URL.Path, "/gitlab/api/v4/projects/17") {
 				case "/pipelines":
-					return 200, nil, fmt.Sprintf(`[{"id":10,"project_id":17,"name":"husky:op-2","source":"api","ref":"preview/reg/2","sha":%q,"status":%q,"web_url":"https://gitlab.example/pipelines/10","created_at":%q}]`, sha, tt.pipelineStatus, created.Format(time.RFC3339))
+					return 200, nil, fmt.Sprintf(`[{"id":10,"project_id":17,"name":"husky:op-2","source":"api","ref":"preview/release/v1/2","sha":%q,"status":%q,"web_url":"https://gitlab.example/pipelines/10","created_at":%q}]`, sha, tt.pipelineStatus, created.Format(time.RFC3339))
 				case "/pipelines/10/variables":
-					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"op-2"},{"key":"HUSKY_RUN_ID","value":"run-2"},{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":"stage/reg"},{"key":"HUSKY_ARTIFACT_ID","value":"sha256:%s"}]`, sha, digest)
+					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"op-2"},{"key":"HUSKY_RUN_ID","value":"run-2"},{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":%q},{"key":"HUSKY_ARTIFACT_ID","value":"sha256:%s"}]`, sha, legacyUATTarget, digest)
 				case "/pipelines/10/jobs":
 					return 200, nil, `[{"stage":"build"},{"stage":"deploy","started_at":null}]`
 				case "/deployments":
 					if tt.deploymentStatus == "" {
 						return 200, nil, `[]`
 					}
-					return 200, nil, fmt.Sprintf(`[{"id":7,"ref":"preview/reg/2","sha":%q,"status":%q,"environment":{"name":"stage/reg"},"deployable":{"id":8,"status":%q,"finished_at":%q,"pipeline":{"id":10}}}]`, sha, tt.deploymentStatus, tt.deploymentStatus, created.Add(time.Minute).Format(time.RFC3339))
+					return 200, nil, fmt.Sprintf(`[{"id":7,"ref":"preview/release/v1/2","sha":%q,"status":%q,"environment":{"name":%q},"deployable":{"id":8,"status":%q,"finished_at":%q,"pipeline":{"id":10}}}]`, sha, tt.deploymentStatus, legacyUATTarget, tt.deploymentStatus, created.Add(time.Minute).Format(time.RFC3339))
 				case "/jobs/8/artifacts/husky-deployment.json":
 					return 200, nil, fmt.Sprintf(`{"operation_id":"op-2","run_id":"run-2","candidate_sha":%q,"environment":%q,"artifact_id":"sha256:%s","artifact_sha256":%q}`, sha, tt.artifactEnvironment, digest, digest)
 				}
 				t.Fatalf("unexpected request %s", r.URL)
 				return 500, nil, ""
 			})
-			attempt, found, err := NewCI(c, &guard{}).LookupDeployment(context.Background(), repo, "op-2")
+			claimed := &guard{request: provider.DeploymentRequest{OperationID: "op-2", RunID: "run-2",
+				CandidateRef: "refs/heads/preview/release/v1/2", CandidateSHA: sha, Environment: domain.EnvUAT, ArtifactID: "sha256:" + digest}}
+			attempt, found, err := NewCI(c, claimed).LookupDeployment(context.Background(), repo, "op-2")
 			if err != nil || !found || attempt.Status != tt.want || (attempt.Evidence != nil) != (tt.want == domain.DeploymentSucceeded) {
 				t.Fatalf("attempt: %+v, found=%v, error=%v", attempt, found, err)
+			}
+			if attempt.Evidence != nil && attempt.Evidence.Environment != domain.EnvUAT {
+				t.Fatalf("deployment evidence used the physical target as its logical environment: %+v", attempt.Evidence)
 			}
 		})
 	}

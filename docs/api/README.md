@@ -6,7 +6,7 @@
 
 | 請求 | HTTP | JSON 範例 |
 | --- | --- | --- |
-| `GET /api/v1/boards/payments` | 200 | [REG 部署中](board-reg-deploying.json) · [REG 狀態待確認](board-reg-unknown.json) |
+| `GET /api/v1/boards/payments` | 200 | [UAT 部署中](board-uat-deploying.json) · [UAT 狀態待確認](board-uat-unknown.json) |
 | `POST /api/v1/boards/payments/releases` | 201 | 請求 `{"releaseKey":"20261219"}`，回傳更新後的 Board |
 | `GET /api/v1/boards/payments/runs` | 200 | Run 陣列，最近建立的 run 優先 |
 | `GET /api/v1/runs/2` | 200 | [第二張卡片合併衝突](run-conflict.json) |
@@ -16,7 +16,7 @@
 
 ## 看板與移卡
 
-- `lists` 依 local、dev、qas、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
+- `lists` 依 local、dev、sit、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
 - `revision` 是看板列表與卡片位置的樂觀鎖。`lists[].revision` 表示該列表的組版內容版本，來源 SHA 或分支存在狀態改變時也會遞增。移卡與受影響列表的修訂版及重算意圖在同一交易更新。
 - `beforeCardId` 指定目的列表中的下一張卡。移卡時先從舊位置移除該卡，再定位相鄰卡。省略位置表示移至末尾。成功回傳 HTTP 200 與更新後的看板。遇到 `revision_conflict` 時重新讀取看板。
 - 新 release 接在既有列表之後，使用可作為單一 Git ref 路徑片段的 `releaseKey`。同一看板內重複使用已登記的 key 回傳 HTTP 409 `release_exists`。
@@ -24,8 +24,8 @@
 
 ## 組版與部署
 
-- run 以 `snapshot.listRevision`、`baseSha`、上游成功部署及排序後的卡片 SHA 固定組版輸入。release 從基底起步。QAS 與 DEV 只有在確認上游從未部署時才可省略 `upstream`。遇到衝突時，run 為 `blocked`，衝突步驟列出 `conflictFiles`，後續步驟保持 `pending`。空的 `deployments` 代表尚無部署嘗試。
-- `environments` 以 DEV、QAS、REG 為鍵。兩份看板範例描述同一次 B 部署。部署中保留先前確認的 A 為 `current`，同時顯示 B 為 `active`。B 結果待核對時，`current` 為 `null`，`lastSuccessful` 繼續指向 A，並保留 B 和排隊項目。經證實回滾時，`current` 可指向比 `lastSuccessful` 更早的版本。
+- run 以 `snapshot.listRevision`、`baseSha`、上游成功部署及排序後的卡片 SHA 固定組版輸入。release 從基底起步。SIT 與 DEV 只有在確認上游從未部署時才可省略 `upstream`。遇到衝突時，run 為 `blocked`，衝突步驟列出 `conflictFiles`，後續步驟保持 `pending`。空的 `deployments` 代表尚無部署嘗試。
+- `environments` 以 DEV、SIT、UAT 為鍵。兩份看板範例描述同一次 B 部署。部署中保留先前確認的 A 為 `current`，同時顯示 B 為 `active`。B 結果待核對時，`current` 為 `null`，`lastSuccessful` 繼續指向 A，並保留 B 和排隊項目。經證實回滾時，`current` 可指向比 `lastSuccessful` 更早的版本。
 - `queue` 依排程順序列出待組版列表及修訂版。`readyAt` 是最早可排程時間，仍受上游與目標環境的執行限制。空集合皆以 JSON 陣列 `[]` 回傳。
 - 部署嘗試保存 `operationId`。復原時先依該識別碼查證外部操作，核對 SHA、環境及產物後才能更新成功紀錄。run 為 `ref_sync_pending` 時，已保存成功證據，重試只補寫固定 ref。更早的回報須通過執行順序檢查才可更新現行版本。
 

@@ -2,11 +2,13 @@ package orchestration
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"husky/internal/domain"
 	"husky/internal/provider"
 )
 
@@ -17,9 +19,15 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	}
 	defer conn.Release()
 
+	target := targetPath(run.env, run.releaseKey)
+	lockEnv := string(run.env)
+	// Resume a migrated sync with the original ref, expected SHA and lock key.
+	if run.env == domain.EnvSIT && strings.HasPrefix(run.previewRef, "refs/heads/preview/qas/") {
+		target, lockEnv = "qas", "QAS"
+	}
 	// Keep a session lock across the Git comparison and write. A new worker can
 	// claim an expired DB lease but must wait for this write before updating the ref.
-	lockKey := "husky/fixed-ref/" + run.boardID + "/" + string(run.env)
+	lockKey := "husky/fixed-ref/" + run.boardID + "/" + lockEnv
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, lockKey).Scan(&locked); err != nil {
 		return err
@@ -35,7 +43,7 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 		return err
 	}
 
-	ref := "refs/heads/husky/" + targetPath(run.env, run.releaseKey)
+	ref := "refs/heads/husky/" + target
 	call, cancel := context.WithTimeout(ctx, w.timeout)
 	defer cancel()
 	head, found, readErr := w.repository.LookupRef(call, run.repo, ref)

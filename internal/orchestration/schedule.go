@@ -184,7 +184,7 @@ func createSteps(ctx context.Context, tx pgx.Tx, runID string, snapshot domain.R
 }
 
 func targetPath(env domain.Environment, releaseKey string) string {
-	if env == domain.EnvREG {
+	if env == domain.EnvUAT {
 		return "release/" + releaseKey
 	}
 	return strings.ToLower(string(env))

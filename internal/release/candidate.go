@@ -4,7 +4,7 @@ import "husky/internal/domain"
 
 func matchesList(boardID string, list domain.List, run domain.Run) bool {
 	if run.ID == "" || run.BoardID != boardID || run.ListID != list.ID || run.ReleaseKey != list.ReleaseKey ||
-		list.Kind != domain.ListRelease || list.ReleaseKey == "" || run.Environment != domain.EnvREG ||
+		list.Kind != domain.ListRelease || list.ReleaseKey == "" || run.Environment != domain.EnvUAT ||
 		run.Snapshot.ListRevision != list.Revision || run.Snapshot.BaseSHA == "" || run.Snapshot.Upstream != nil ||
 		run.CandidateSHA == "" || len(run.Snapshot.Cards) != len(list.Cards) {
 		return false
@@ -22,22 +22,22 @@ func matchesList(boardID string, list domain.List, run domain.Run) bool {
 func matchesFrozenList(j job, list domain.List) bool {
 	return matchesList(j.BoardID, list, domain.Run{
 		ID: j.RunID, BoardID: j.BoardID, ListID: j.ReleaseListID,
-		ReleaseKey: j.candidate.Approval.ReleaseKey, Environment: domain.EnvREG,
+		ReleaseKey: j.candidate.Approval.ReleaseKey, Environment: domain.EnvUAT,
 		CandidateSHA: j.candidate.Approval.SHA, Snapshot: j.candidate.Snapshot,
 	})
 }
 
-func regEvidence(run domain.Run, artifactID string, env domain.EnvironmentStatus) (domain.DeploymentEvidence, error) {
+func uatEvidence(run domain.Run, artifactID string, env domain.EnvironmentStatus) (domain.DeploymentEvidence, error) {
 	current := env.Current
 	if env.State != domain.EnvironmentConfirmed || current == nil || env.Active != nil ||
 		current.RunID != run.ID || current.ListID != run.ListID || current.ReleaseKey != run.ReleaseKey ||
-		!matchesEvidence(&current.DeploymentEvidence, domain.EnvREG, run.CandidateSHA, artifactID) {
-		return domain.DeploymentEvidence{}, errREGNotCurrent
+		!matchesEvidence(&current.DeploymentEvidence, domain.EnvUAT, run.CandidateSHA, artifactID) {
+		return domain.DeploymentEvidence{}, errUATNotCurrent
 	}
 	if proof := successfulEvidence(run, current.DeploymentEvidence); proof != nil {
 		return *proof, nil
 	}
-	return domain.DeploymentEvidence{}, errREGNotCurrent
+	return domain.DeploymentEvidence{}, errUATNotCurrent
 }
 
 func successfulEvidence(run domain.Run, evidence domain.DeploymentEvidence) *domain.DeploymentEvidence {

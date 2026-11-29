@@ -10,7 +10,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: 'npm run dev -- --port 4179 --strictPort',
+    command: 'npm run dev -- --port 4179 --strictPort --bypass-lock',
     url: baseURL,
   },
 })

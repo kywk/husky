@@ -21,26 +21,29 @@ try {
   const workspacePath = `/workspaces/${encodeURIComponent(input.workspaceId)}`
   const releasePath = `${workspacePath}/boards/${encodeURIComponent(input.releaseBoardId)}`
 
-  stage = '登入與核對 REG 現行候選'
+  stage = '登入與核對 UAT 現行候選'
   await page.goto(`http://127.0.0.1:${port}${releasePath}`)
   await page.waitForLoadState('networkidle')
   await page.getByLabel('開發管理員 Token').fill(input.token)
   await page.getByRole('button', { name: '登入', exact: true }).click()
-  const reg = page.getByRole('region', { name: 'REG 環境' })
-  await expect(reg.getByRole('heading', { name: 'REG 現行', exact: true })).toBeVisible()
-  await expect(reg.getByRole('link', { name: `release/${input.releaseKey} #${input.runId}` })).toBeVisible()
-  await expect(reg.getByText(input.artifactId, { exact: true })).toBeVisible()
-  await screenshot(page, 'reg')
+  const info = page.getByRole('button', { name: 'UAT 部署資訊' })
+  await info.click()
+  const uat = page.getByRole('region', { name: 'UAT 環境' })
+  await expect(uat.getByRole('heading', { name: 'UAT 現行', exact: true })).toBeVisible()
+  await expect(uat.getByRole('link', { name: `release/${input.releaseKey} #${input.runId}` })).toBeVisible()
+  await expect(uat.getByText(input.artifactId, { exact: true })).toBeVisible()
+  await screenshot(page, 'uat')
+  await page.keyboard.press('Escape')
 
-  stage = '跨 repo 摘要與 QAS 衝突明細'
+  stage = '跨 repo 摘要與 SIT 衝突明細'
   await page.getByRole('link', { name: '工單摘要', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
   const results = page.getByRole('region', { name: '跨服務工單結果' })
   await expect(results.getByText('共 3 筆服務分支')).toBeVisible()
   await screenshot(page, 'summary')
-  const qas = results.getByRole('row').filter({ hasText: input.qasProjectPath })
-  await qas.getByRole('link', { name: /^組版 #/ }).click()
+  const sit = results.getByRole('row').filter({ hasText: input.sitProjectPath })
+  await sit.getByRole('link', { name: /^組版 #/ }).click()
   await expect(page.getByText('t11-conflict.txt', { exact: true })).toBeVisible()
   await expect(page.getByText('本次組版尚無部署嘗試。')).toBeVisible()
   await screenshot(page, 'conflict')

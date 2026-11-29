@@ -21,7 +21,8 @@ func isPreviewRef(ref string) bool {
 		key, id, ok := strings.Cut(runID, "/")
 		return ok && key != "" && id != "" && !strings.Contains(id, "/")
 	}
-	return ok && (target == "dev" || target == "qas") && runID != "" && !strings.Contains(runID, "/")
+	// Upgraded runs may still be building or cleaning up a recorded QAS preview.
+	return ok && (target == "dev" || target == "sit" || target == "qas") && runID != "" && !strings.Contains(runID, "/")
 }
 
 func isFixedRef(ref string) bool {
@@ -29,7 +30,7 @@ func isFixedRef(ref string) bool {
 	if !ok {
 		return false
 	}
-	if name == "dev" || name == "qas" {
+	if name == "dev" || name == "sit" || name == "qas" {
 		return true
 	}
 	key, ok := strings.CutPrefix(name, "release/")

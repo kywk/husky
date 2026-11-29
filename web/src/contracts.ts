@@ -17,8 +17,8 @@ export interface BoardSummary {
   repository: Repository
 }
 
-export type Environment = 'DEV' | 'QAS' | 'REG'
-export type ListKind = 'local' | 'dev' | 'qas' | 'release'
+export type Environment = 'DEV' | 'SIT' | 'UAT'
+export type ListKind = 'local' | 'dev' | 'sit' | 'release'
 
 export interface Card {
   id: string

@@ -128,13 +128,13 @@ func (f *fixture) success(ci *deploymentCI, run domain.Run) *domain.DeploymentEv
 	return evidence
 }
 
-func TestPostgresREGRecoveryAndDownstream(t *testing.T) {
+func TestPostgresUATRecoveryAndDownstream(t *testing.T) {
 	f, ci, git := deploymentFixture(t)
 	a, b := f.release("A", 3), f.release("B", 4)
-	qas, dev := f.list(domain.ListQAS), f.list(domain.ListDEV)
+	sit, dev := f.list(domain.ListSIT), f.list(domain.ListDEV)
 	f.card(a, "PAY-1", sha("b"), 0)
 	f.card(b, "PAY-2", sha("c"), 0)
-	f.card(qas, "PAY-3", sha("d"), 0)
+	f.card(sit, "PAY-3", sha("d"), 0)
 	f.card(dev, "PAY-4", sha("e"), 0)
 	f.queue(a, true)
 	f.now = f.now.Add(time.Second)
@@ -148,7 +148,7 @@ func TestPostgresREGRecoveryAndDownstream(t *testing.T) {
 		check(t, <-scheduled)
 	}
 	if len(f.runs()) != 1 {
-		t.Fatal("concurrent schedulers did not reserve exactly one REG run")
+		t.Fatal("concurrent schedulers did not reserve exactly one UAT run")
 	}
 	runA := f.buildNext(a)
 	f.phase(1)
@@ -161,19 +161,19 @@ func TestPostgresREGRecoveryAndDownstream(t *testing.T) {
 
 	runB := f.buildNext(b)
 	f.phase(1)
-	reg := f.environments()[domain.EnvREG]
-	if reg.State != domain.EnvironmentDeploying || reg.Current == nil || reg.Current.RunID != runA.ID ||
-		reg.Active == nil || reg.Active.RunID != runB.ID {
-		t.Fatalf("current A and deploying B should coexist: %+v", reg)
+	uat := f.environments()[domain.EnvUAT]
+	if uat.State != domain.EnvironmentDeploying || uat.Current == nil || uat.Current.RunID != runA.ID ||
+		uat.Active == nil || uat.Active.RunID != runB.ID {
+		t.Fatalf("current A and deploying B should coexist: %+v", uat)
 	}
 	opB := runB.Deployments[0].OperationID
 	ci.reports[opB] = domain.DeploymentAttempt{OperationID: opB, Status: domain.DeploymentUnknown}
 	f.now = f.now.Add(5 * time.Second)
 	f.phase(1)
-	reg = f.environments()[domain.EnvREG]
-	if reg.State != domain.EnvironmentUnknown || reg.Current != nil || reg.LastSuccessful == nil ||
-		reg.LastSuccessful.RunID != runA.ID || reg.Active == nil || reg.Active.RunID != runB.ID {
-		t.Fatalf("unknown B should hide current and preserve A: %+v", reg)
+	uat = f.environments()[domain.EnvUAT]
+	if uat.State != domain.EnvironmentUnknown || uat.Current != nil || uat.LastSuccessful == nil ||
+		uat.LastSuccessful.RunID != runA.ID || uat.Active == nil || uat.Active.RunID != runB.ID {
+		t.Fatalf("unknown B should hide current and preserve A: %+v", uat)
 	}
 	// The inbox wakes a known, current pipeline; an old pipeline cannot mutate the environment.
 	check(t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
@@ -199,15 +199,15 @@ func TestPostgresREGRecoveryAndDownstream(t *testing.T) {
 	f.phase(1)
 	git.failFixed = true
 	f.phase(1)
-	reg = f.environments()[domain.EnvREG]
-	if reg.State != domain.EnvironmentConfirmed || reg.Current == nil || reg.Current.RunID != runB.ID ||
-		reg.Active != nil || f.run(runB.ID).Status != domain.RunRefSyncPending || ci.starts != 2 {
-		t.Fatalf("success evidence should survive ref failure: %+v starts=%d", reg, ci.starts)
+	uat = f.environments()[domain.EnvUAT]
+	if uat.State != domain.EnvironmentConfirmed || uat.Current == nil || uat.Current.RunID != runB.ID ||
+		uat.Active != nil || f.run(runB.ID).Status != domain.RunRefSyncPending || ci.starts != 2 {
+		t.Fatalf("success evidence should survive ref failure: %+v starts=%d", uat, ci.starts)
 	}
 	f.now = f.now.Add(time.Minute)
 	check(t, f.work.Schedule(f.ctx))
 	if len(f.runs()) != 2 {
-		t.Fatal("downstream ran before the REG ref was synchronized")
+		t.Fatal("downstream ran before the UAT ref was synchronized")
 	}
 
 	f.work = f.withProviders(f.repo, git, ci)
@@ -222,20 +222,20 @@ func TestPostgresREGRecoveryAndDownstream(t *testing.T) {
 	}
 
 	f.now = f.now.Add(10 * time.Second)
-	runQAS := f.buildNext(qas)
-	if u := runQAS.Snapshot.Upstream; u == nil || u.RunID != runB.ID || u.SHA != confirmed.SHA ||
-		len(runQAS.Steps) != 2 || runQAS.Steps[0].Kind != domain.StepUpstream || runQAS.Steps[1].InputSHA != sha("d") {
-		t.Fatalf("QAS did not inherit confirmed B before its own card: %+v", runQAS)
+	runSIT := f.buildNext(sit)
+	if u := runSIT.Snapshot.Upstream; u == nil || u.RunID != runB.ID || u.SHA != confirmed.SHA ||
+		len(runSIT.Steps) != 2 || runSIT.Steps[0].Kind != domain.StepUpstream || runSIT.Steps[1].InputSHA != sha("d") {
+		t.Fatalf("SIT did not inherit confirmed B before its own card: %+v", runSIT)
 	}
 	f.phase(1)
 	f.now = f.now.Add(5 * time.Second)
-	f.success(ci, runQAS)
+	f.success(ci, runSIT)
 	f.phase(3)
 	f.now = f.now.Add(10 * time.Second)
 	runDEV := f.buildNext(dev)
-	if u := runDEV.Snapshot.Upstream; u == nil || u.RunID != runQAS.ID ||
+	if u := runDEV.Snapshot.Upstream; u == nil || u.RunID != runSIT.ID ||
 		len(runDEV.Steps) != 2 || runDEV.Steps[0].Kind != domain.StepUpstream || runDEV.Steps[1].InputSHA != sha("e") {
-		t.Fatalf("DEV did not inherit confirmed QAS before its own card: %+v", runDEV)
+		t.Fatalf("DEV did not inherit confirmed SIT before its own card: %+v", runDEV)
 	}
 }
 
@@ -256,7 +256,7 @@ func TestPostgresLostDispatchPreservesNewerIntent(t *testing.T) {
 	f.work = f.withProviders(f.repo, git, ci)
 	f.phase(2)
 	check(t, f.work.Schedule(f.ctx))
-	if len(f.runs()) != 1 || ci.starts != 1 || len(f.environments()[domain.EnvREG].Queue) != 1 {
+	if len(f.runs()) != 1 || ci.starts != 1 || len(f.environments()[domain.EnvUAT].Queue) != 1 {
 		t.Fatal("claimed external operation was repeated or consumed the newer intent")
 	}
 	if _, claimed, err := f.store.ClaimedRequest(f.ctx, f.board.Repository.RepositoryID, opID); err != nil || !claimed {
@@ -296,8 +296,8 @@ func TestPostgresDeploymentFailuresKeepObservedVersion(t *testing.T) {
 		f.phase(3)
 		result, env := f.run(failed.ID), f.environments()
 		if result.Status != domain.RunFailed || result.Deployments[0].Status != status ||
-			env[domain.EnvREG].Current == nil || env[domain.EnvREG].Current.RunID != first.ID ||
-			env[domain.EnvQAS].WaitingReason != "等待 REG" || git.fixedWrites != 1 {
+			env[domain.EnvUAT].Current == nil || env[domain.EnvUAT].Current.RunID != first.ID ||
+			env[domain.EnvSIT].WaitingReason != "等待 UAT" || git.fixedWrites != 1 {
 			t.Fatalf("failure changed the confirmed release or published a fixed branch: %+v", result)
 		}
 	}
@@ -311,7 +311,7 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	run := f.buildNext(list)
 	id := run.Deployments[0].OperationID
 	req := provider.DeploymentRequest{OperationID: id, RunID: run.ID, CandidateRef: run.PreviewRef,
-		CandidateSHA: run.CandidateSHA, Environment: domain.EnvREG}
+		CandidateSHA: run.CandidateSHA, Environment: domain.EnvUAT}
 	repo := f.board.Repository.RepositoryID
 	srv, err := server.New(f.db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: "test-admin"})
 	check(t, err)
@@ -320,7 +320,7 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	check(t, err)
 	RegisterRoutes(srv, f.store, tokens)
 	body := runnerRequest{ProjectID: repo.ProjectID, RunID: run.ID, CandidateRef: run.PreviewRef,
-		CandidateSHA: run.CandidateSHA, Environment: "REG"}
+		CandidateSHA: run.CandidateSHA, Environment: "UAT"}
 	validate := func(value runnerRequest, token string, want int) {
 		t.Helper()
 		payload, err := json.Marshal(value)

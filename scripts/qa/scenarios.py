@@ -78,7 +78,7 @@ class Scenario:
         board = self.husky.call("GET", path)
         require(board["workspaceId"] == workspace_id, "看板 workspace 錯誤")
         require(board["repository"]["projectId"] == project.id, "看板 GitLab project ID 錯誤")
-        require([item["kind"] for item in board["lists"]] == ["local", "dev", "qas"], "初始列表順序錯誤")
+        require([item["kind"] for item in board["lists"]] == ["local", "dev", "sit"], "初始列表順序錯誤")
         connection = self.husky.call("GET", path + "/settings")["connection"]["id"]
         hook = self.gitlab.call("POST", project.api_path + "/hooks", {
             "url": hook_base + f"/api/v1/hooks/gitlab/{segment(connection)}",
@@ -182,7 +182,7 @@ class Scenario:
             require(proof[key] == current[key], f"{env} run 與看板的 {key} 不一致")
         require(proof["sha"] == sha and proof["environment"] == env, f"{env} 部署內容與候選不一致")
         job_id, digest, operation = self.verify_runner(board.project, run["id"], run["previewRef"], proof, attempt["operationId"])
-        ref = f"husky/release/{run['releaseKey']}" if env == "REG" else f"husky/{env.lower()}"
+        ref = f"husky/release/{run['releaseKey']}" if env == "UAT" else f"husky/{env.lower()}"
         require(self.branch_sha(board.project, ref) == sha, f"{env} 固定 ref 與候選 SHA 不一致")
         self.evidence.record("候選已由 GitLab Runner 部署並更新固定 ref", board_id=board.id,
                              ac=["AC-04", "AC-06", "AC-07", "AC-08"], project_id=board.project.id,
@@ -227,21 +227,21 @@ class Scenario:
         branch = self.gitlab.call("GET", project.api_path + f"/repository/branches/{segment(ref)}")
         return branch["commit"]["id"]
 
-    def blocked_qas(self, board, data, blocked_card):
-        revision = column(data, "qas")["revision"]
+    def blocked_sit(self, board, data, blocked_card):
+        revision = column(data, "sit")["revision"]
 
         def observe():
             runs = self.husky.call("GET", board.api_path + "/runs")
-            return next((run for run in runs if run["environment"] == "QAS" and
+            return next((run for run in runs if run["environment"] == "SIT" and
                          run["status"] == "blocked" and run["snapshot"]["listRevision"] == revision), None)
 
-        run = wait_for("QAS 衝突 fixture", observe, self.timeout)
-        require([step["status"] for step in run["steps"]] == ["merged", "conflict"], "QAS 衝突步驟不符預期")
+        run = wait_for("SIT 衝突 fixture", observe, self.timeout)
+        require([step["status"] for step in run["steps"]] == ["merged", "conflict"], "SIT 衝突步驟不符預期")
         require(run["steps"][1]["cardId"] == blocked_card["id"]
-                and run["steps"][1]["conflictFiles"] == ["t11-conflict.txt"], "QAS 未定位阻塞卡／衝突檔案")
-        require(run["deployments"] == [], "QAS 有衝突卻建立了部署紀錄")
+                and run["steps"][1]["conflictFiles"] == ["t11-conflict.txt"], "SIT 未定位阻塞卡／衝突檔案")
+        require(run["deployments"] == [], "SIT 有衝突卻建立了部署紀錄")
         self.no_pipeline(board.project)
-        self.evidence.record("QAS fixture 擋住組版", ac=["AC-05", "AC-11"], board_id=board.id, run_id=run["id"])
+        self.evidence.record("SIT fixture 擋住組版", ac=["AC-05", "AC-11"], board_id=board.id, run_id=run["id"])
         return run
 
     def summary(self, workspace, ticket, expected):
@@ -259,14 +259,14 @@ class Scenario:
                              boards=[{"board_id": row["boardId"], "run_id": row["runId"],
                                       "status": row["runStatus"]} for row in actual])
 
-    def publish(self, board, reg):
-        proof = reg["deployments"][0]["evidence"]
-        path = f"/releases/{segment(reg['listId'])}"
-        payload = {"runId": reg["id"], "artifactId": proof["artifactId"]}
+    def publish(self, board, uat):
+        proof = uat["deployments"][0]["evidence"]
+        path = f"/releases/{segment(uat['listId'])}"
+        payload = {"runId": uat["id"], "artifactId": proof["artifactId"]}
         approval = self.husky.call("POST", path + "/approvals", payload, 201)
-        require(approval["runId"] == reg["id"] and approval["sha"] == reg["candidateSha"]
+        require(approval["runId"] == uat["id"] and approval["sha"] == uat["candidateSha"]
                 and approval["artifactId"] == proof["artifactId"] and approval["actorId"] and approval["approvedAt"],
-                "UAT 未綁定 REG 候選、產物、操作者與時間")
+                "UAT 核准未綁定候選、產物、操作者與時間")
         payload["approvalId"] = approval["id"]
         publish = self.husky.call("POST", path + "/publish", payload, 202)
         publish_path = f"/publishes/{segment(publish['id'])}"
@@ -278,42 +278,43 @@ class Scenario:
             return result if result["status"] == "succeeded" else None
 
         result = wait_for("正式發版與封存", observe, self.timeout)
-        require(result["mainSha"] == reg["candidateSha"] and result["artifactId"] == proof["artifactId"]
-                and self.branch_sha(board.project, "main") == reg["candidateSha"], "發版結果未沿用 UAT 的 SHA 與產物")
+        require(result["mainSha"] == uat["candidateSha"] and result["artifactId"] == proof["artifactId"]
+                and self.branch_sha(board.project, "main") == uat["candidateSha"], "發版結果未沿用 UAT 的 SHA 與產物")
         replay = self.husky.call("POST", path + "/publish", payload, 202)
         require(replay["id"] == publish["id"] and replay["archiveId"] == result["archiveId"], "發版重送產生不同工作或封存")
-        self.evidence.record("UAT 候選已快轉 main 並封存", ac=["AC-09", "AC-10"], board_id=board.id, run_id=reg["id"],
+        self.evidence.record("UAT 候選已快轉 main 並封存", ac=["AC-09", "AC-10"], board_id=board.id, run_id=uat["id"],
                              approval_id=approval["id"], publication_id=publish["id"], archive_id=result["archiveId"],
                              main_sha=result["mainSha"], artifact_id=proof["artifactId"])
         return result, approval
 
-    def archive(self, board, archive_id, approval, reg):
+    def archive(self, board, archive_id, approval, uat):
         archives = self.husky.call("GET", board.api_path + "/archives")
         archive = next((item for item in archives if item["id"] == archive_id), None)
         require(archive is not None, "看板查不到發版封存")
-        require(archive["baseSha"] == board.project.base_sha and archive["candidateSha"] == reg["candidateSha"]
-                and archive["mainSha"] == reg["candidateSha"] and archive["artifactId"] == approval["artifactId"]
+        require(archive["baseSha"] == board.project.base_sha and archive["candidateSha"] == uat["candidateSha"]
+                and archive["mainSha"] == uat["candidateSha"] and archive["artifactId"] == approval["artifactId"]
                 and archive["approval"]["id"] == approval["id"], "封存的 SHA、產物或 UAT 與發版不一致")
-        expected = [(card["branchRef"], card["sha"]) for card in reg["snapshot"]["cards"]]
+        require(archive["uatDeployment"] == uat["deployments"][0]["evidence"], "封存的 UAT 部署證據不符")
+        expected = [(card["branchRef"], card["sha"]) for card in uat["snapshot"]["cards"]]
         require([(card["branchRef"], card["sha"]) for card in archive["cards"]] == expected, "封存的卡片順序或 SHA 不一致")
         return archive
 
     def exercise(self, boards, workspace, other_workspace, ticket):
-        release, dev, qas = (boards[role] for role in ("release", "dev", "qas"))
-        release_branch, dev_branch, qas_branch = f"ticket/{ticket}-release", f"work/{ticket}-dev", f"ticket/{ticket}-qas"
+        release, dev, sit = (boards[role] for role in ("release", "dev", "sit"))
+        release_branch, dev_branch, sit_branch = f"ticket/{ticket}-release", f"work/{ticket}-dev", f"ticket/{ticket}-sit"
         companion = f"ticket/{ticket.replace('QA-', 'ORDER-', 1)}-release"
-        first = f"ticket/{ticket.replace('QA-', 'BLOCK-', 1)}-qas"
+        first = f"ticket/{ticket.replace('QA-', 'BLOCK-', 1)}-sit"
 
         release_sha, replay = self.push(release, release_branch, "t11-ticket.txt", ticket)
         companion_sha, _ = self.push(release, companion, "t11-order.txt", "release snapshot order")
         dev_sha, _ = self.push(dev, dev_branch, "t11-ticket.txt", ticket)
-        first_sha, _ = self.push(qas, first, "t11-conflict.txt", "first card\n")
-        qas_sha, _ = self.push(qas, qas_branch, "t11-conflict.txt", "second card\n")
+        first_sha, _ = self.push(sit, first, "t11-conflict.txt", "first card\n")
+        sit_sha, _ = self.push(sit, sit_branch, "t11-conflict.txt", "second card\n")
         local = self.wait_card(release, release_branch, "local", release_sha)
         companion_card = self.wait_card(release, companion, "local", companion_sha)
         self.wait_card(dev, dev_branch, "local", dev_sha)
-        self.wait_card(qas, first, "local", first_sha)
-        blocked_card = self.wait_card(qas, qas_branch, "local", qas_sha)
+        self.wait_card(sit, first, "local", first_sha)
+        blocked_card = self.wait_card(sit, sit_branch, "local", sit_sha)
         require(local["ticketKey"] == ticket, "工單擷取規則沒有保留預期編號")
         response = self.gitlab.call("POST", replay + "/resend", status=(200, 201))
         require(str(response["response_status"]) == "204", "Webhook 重送未收到 HTTP 204")
@@ -325,8 +326,8 @@ class Scenario:
                              board_id=release.id, card_id=local["id"], sha=release_sha, hook_event=replay.rsplit("/", 1)[1])
 
         dev_board = self.move(dev, dev_branch, "local", "dev")
-        self.move(qas, first, "local", "qas")
-        qas_board = self.move(qas, qas_branch, "local", "qas")
+        self.move(sit, first, "local", "sit")
+        sit_board = self.move(sit, sit_branch, "local", "sit")
         release_dev = self.move(release, release_branch, "local", "dev")
         self.deployment(release, "DEV", release_dev, "dev", [release_sha])
         release_sha, _ = self.push(release, release_branch, "t11-ticket-update.txt", ticket, new=False)
@@ -334,43 +335,43 @@ class Scenario:
         release_dev = self.husky.call("GET", release.api_path)
         self.deployment(release, "DEV", release_dev, "dev", [release_sha])
 
-        release_qas = self.move(release, release_branch, "dev", "qas", check_stale=True)
-        qas_run = self.deployment(release, "QAS", release_qas, "qas", [release_sha])
-        self.deployment(release, "DEV", release_qas, "dev", [], upstream=qas_run["candidateSha"])
+        release_sit = self.move(release, release_branch, "dev", "sit", check_stale=True)
+        sit_run = self.deployment(release, "SIT", release_sit, "sit", [release_sha])
+        self.deployment(release, "DEV", release_sit, "dev", [], upstream=sit_run["candidateSha"])
 
         release_key = f"t11-{self.run_id}"
         data = self.husky.call("POST", release.api_path + "/releases", {"releaseKey": release_key}, 201)
         require(column(data, "release")["releaseKey"] == release_key, "release key 不一致")
-        require([item["kind"] for item in data["lists"]] == ["local", "dev", "qas", "release"], "release 列表順序不一致")
+        require([item["kind"] for item in data["lists"]] == ["local", "dev", "sit", "release"], "release 列表順序不一致")
         self.move(release, companion, "local", "release")
-        self.move(release, release_branch, "qas", "release")
+        self.move(release, release_branch, "sit", "release")
         release_board = self.move(release, release_branch, "release", "release", before=companion_card["id"])
         require([card["id"] for card in column(release_board, "release")["cards"]] == [local["id"], companion_card["id"]],
                 "同欄排序未立即保存")
-        reg = self.deployment(release, "REG", release_board, "release", [release_sha, companion_sha])
-        qas_run = self.deployment(release, "QAS", release_board, "qas", [], upstream=reg["candidateSha"])
-        self.deployment(release, "DEV", release_board, "dev", [], upstream=qas_run["candidateSha"])
+        uat = self.deployment(release, "UAT", release_board, "release", [release_sha, companion_sha])
+        sit_run = self.deployment(release, "SIT", release_board, "sit", [], upstream=uat["candidateSha"])
+        self.deployment(release, "DEV", release_board, "dev", [], upstream=sit_run["candidateSha"])
 
         self.deployment(dev, "DEV", dev_board, "dev", [dev_sha])
-        self.blocked_qas(qas, qas_board, blocked_card)
-        self.summary(workspace, ticket, {dev.id: (dev_branch, "dev", "succeeded"), qas.id: (qas_branch, "qas", "blocked"),
+        self.blocked_sit(sit, sit_board, blocked_card)
+        self.summary(workspace, ticket, {dev.id: (dev_branch, "dev", "succeeded"), sit.id: (sit_branch, "sit", "blocked"),
                                          release.id: (release_branch, "release", "succeeded")})
         other = f"/workspaces/{segment(other_workspace)}"
         require(self.husky.call("GET", other + "/boards") == []
                 and self.husky.call("GET", other + f"/tickets/{segment(ticket)}") == [], "測試資料出現在另一個 workspace")
         self.evidence.record("另一 workspace 查無本次看板與工單", ac=["AC-01"], workspace_id=other_workspace, ticket=ticket)
 
-        publication, approval = self.publish(release, reg)
+        publication, approval = self.publish(release, uat)
         archive_id = publication["archiveId"]
-        archived = self.archive(release, archive_id, approval, reg)
+        archived = self.archive(release, archive_id, approval, uat)
         production = archived["productionDeployment"]
         require(production["environment"] == "PROD" and production["artifactId"] == approval["artifactId"]
                 and production["sha"] == approval["sha"] and production["pipeline"] == archived["pipeline"]
                 and production["deploymentId"] == archived["deploymentId"], "正式部署證據與核准或封存不一致")
         pin = f"refs/heads/preview/production/{publication['id']}"
-        job_id, digest, operation = self.verify_runner(release.project, reg["id"], pin, production)
+        job_id, digest, operation = self.verify_runner(release.project, uat["id"], pin, production)
         self.evidence.record("專用 Runner 以 UAT 相同產物部署 PROD", ac=["AC-09"], board_id=release.id,
-                             project_id=release.project.id, run_id=reg["id"], archive_id=archive_id,
+                             project_id=release.project.id, run_id=uat["id"], archive_id=archive_id,
                              pipeline_id=production["pipeline"]["id"], pipeline_url=production["pipeline"]["url"],
                              deployment_id=production["deploymentId"], job_id=job_id, runner_id=release.project.runner_id,
                              operation_id=operation, artifact_id=production["artifactId"], artifact_sha256=digest)
@@ -382,9 +383,9 @@ class Scenario:
             "branch": fixed, "commit_message": f"T11 {self.run_id}: advance archived fixed ref",
             "actions": [{"action": "create", "file_path": "t11-archived-ref.txt", "content": "after publication\n"}],
         }, 201)["id"]
-        require(changed != reg["candidateSha"] and self.branch_sha(release.project, fixed) == changed,
+        require(changed != uat["candidateSha"] and self.branch_sha(release.project, fixed) == changed,
                 "封存後的固定 ref 變更未生效")
-        require(self.archive(release, archive_id, approval, reg) == archived, "分支刪除或固定 ref 變更後封存內容改變")
+        require(self.archive(release, archive_id, approval, uat) == archived, "分支刪除或固定 ref 變更後封存內容改變")
         rows = self.husky.call("GET", f"/workspaces/{segment(workspace)}/tickets/{segment(ticket)}")
         row = next((item for item in rows if item["boardId"] == release.id), None)
         require(row and any(item["id"] == archive_id for item in row["archives"]), "跨 repo 摘要無法追溯正式封存")
@@ -392,7 +393,7 @@ class Scenario:
                              archive_id=archive_id, branch=release_branch, fixed_ref=fixed, new_ref_sha=changed)
         return {
             "workspaceId": workspace, "otherWorkspaceId": other_workspace, "ticket": ticket,
-            "releaseBoardId": release.id, "releaseProjectPath": release.project.path, "qasProjectPath": qas.project.path,
-            "releaseKey": release_key, "runId": reg["id"], "archiveId": archive_id,
-            "mainSha": reg["candidateSha"], "artifactId": approval["artifactId"],
+            "releaseBoardId": release.id, "releaseProjectPath": release.project.path, "sitProjectPath": sit.project.path,
+            "releaseKey": release_key, "runId": uat["id"], "archiveId": archive_id,
+            "mainSha": uat["candidateSha"], "artifactId": approval["artifactId"],
         }

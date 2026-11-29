@@ -8,9 +8,9 @@ import (
 	"husky/internal/domain"
 )
 
-func TestApprovalRequiresConfirmedREG(t *testing.T) {
+func TestApprovalRequiresConfirmedUAT(t *testing.T) {
 	proof := domain.DeploymentEvidence{
-		Environment: domain.EnvREG, SHA: "candidate", ArtifactID: "immutable-image",
+		Environment: domain.EnvUAT, SHA: "candidate", ArtifactID: "immutable-image",
 		Pipeline: domain.Pipeline{ID: "pipeline"}, DeploymentID: "deployment", DeployedAt: time.Now(),
 	}
 	run := domain.Run{ID: "run", ListID: "list", ReleaseKey: "r1", CandidateSHA: proof.SHA,
@@ -18,7 +18,7 @@ func TestApprovalRequiresConfirmedREG(t *testing.T) {
 	current := domain.DeploymentVersion{RunID: run.ID, ListID: run.ListID, ReleaseKey: run.ReleaseKey, DeploymentEvidence: proof}
 	confirmed := domain.EnvironmentStatus{State: domain.EnvironmentConfirmed, Current: &current}
 
-	if got, err := regEvidence(run, proof.ArtifactID, confirmed); err != nil || !sameEvidence(got, proof) {
+	if got, err := uatEvidence(run, proof.ArtifactID, confirmed); err != nil || !sameEvidence(got, proof) {
 		t.Fatalf("expected immutable deployment evidence, got %+v, %v", got, err)
 	}
 
@@ -27,7 +27,7 @@ func TestApprovalRequiresConfirmedREG(t *testing.T) {
 		change func(*domain.EnvironmentStatus)
 	}{
 		{"another release deploying", func(env *domain.EnvironmentStatus) { env.State = domain.EnvironmentDeploying }},
-		{"unverified REG", func(env *domain.EnvironmentStatus) { env.State = domain.EnvironmentUnknown }},
+		{"unverified UAT", func(env *domain.EnvironmentStatus) { env.State = domain.EnvironmentUnknown }},
 		{"same SHA from another run", func(env *domain.EnvironmentStatus) { env.Current.RunID = "old" }},
 		{"same candidate with different artifact", func(env *domain.EnvironmentStatus) { env.Current.ArtifactID = "another" }},
 		{"unrecorded deployment", func(env *domain.EnvironmentStatus) { env.Current.DeploymentID = "another" }},
@@ -36,8 +36,8 @@ func TestApprovalRequiresConfirmedREG(t *testing.T) {
 			env, version := confirmed, current
 			env.Current = &version
 			test.change(&env)
-			if _, err := regEvidence(run, proof.ArtifactID, env); !errors.Is(err, errREGNotCurrent) {
-				t.Fatalf("expected reg_not_current, got %v", err)
+			if _, err := uatEvidence(run, proof.ArtifactID, env); !errors.Is(err, errUATNotCurrent) {
+				t.Fatalf("expected uat_not_current, got %v", err)
 			}
 		})
 	}
@@ -50,7 +50,7 @@ func TestReleaseMatchesOrderedSnapshot(t *testing.T) {
 			{ID: "02", BranchRef: "refs/heads/ticket/A-7", TicketKey: "A-7", SHA: "second", BranchPresent: true},
 		}}
 	run := domain.Run{ID: "run", BoardID: "board", ListID: list.ID, ReleaseKey: list.ReleaseKey,
-		CandidateSHA: "candidate", Environment: domain.EnvREG,
+		CandidateSHA: "candidate", Environment: domain.EnvUAT,
 		Snapshot: domain.RunSnapshot{ListRevision: list.Revision, BaseSHA: "main", Cards: []domain.CardSnapshot{
 			{CardID: "01", BranchRef: "refs/heads/ticket/A-2", TicketKey: "A-2", SHA: "first", BranchPresent: true},
 			{CardID: "02", BranchRef: "refs/heads/ticket/A-7", TicketKey: "A-7", SHA: "second", BranchPresent: true},

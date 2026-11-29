@@ -17,7 +17,7 @@ deploy_fake:
       test "$CI_COMMIT_SHA" = "$HUSKY_CANDIDATE_SHA"
       [[ "$HUSKY_RUN_ID" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
       [[ "$HUSKY_OPERATION_ID" =~ ^[A-Za-z0-9_-]{1,128}$ ]]
-      case "$HUSKY_ENVIRONMENT" in DEV|QAS|REG|PROD) ;; *) exit 1 ;; esac
+      case "$HUSKY_ENVIRONMENT" in DEV|SIT|UAT|PROD) ;; *) exit 1 ;; esac
 
       printf '%s\n' "$CI_COMMIT_SHA" > artifact.txt
       digest=$(sha256sum artifact.txt | cut -d ' ' -f 1)

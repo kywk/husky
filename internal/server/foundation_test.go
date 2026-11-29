@@ -193,7 +193,7 @@ func checkBoardStorage(t *testing.T, ctx context.Context, db *store.Store, board
 		t.Fatal(err)
 	}
 	kinds, err := pgx.CollectRows(rows, pgx.RowTo[domain.ListKind])
-	if err != nil || !slices.Equal(kinds, []domain.ListKind{domain.ListLocal, domain.ListDEV, domain.ListQAS}) {
+	if err != nil || !slices.Equal(kinds, []domain.ListKind{domain.ListLocal, domain.ListDEV, domain.ListSIT}) {
 		t.Fatalf("initial lists = %v, err=%v", kinds, err)
 	}
 	var local, dev, outside string
@@ -269,7 +269,8 @@ func checkSettings(t *testing.T, ctx context.Context, db *store.Store, srv *serv
 	endpoint := "/api/v1/boards/" + board.ID + "/settings"
 	initial := request(t, srv, "GET", endpoint, adminToken, "", 200)
 	settings := decode[store.Settings](t, initial)
-	if settings.BaseBranch != "main" || settings.TicketBranchPattern != "ticket/*" || settings.ScanIntervalSeconds != 300 || settings.Environments.REG != "REG" {
+	if settings.BaseBranch != "main" || settings.TicketBranchPattern != "ticket/*" || settings.ScanIntervalSeconds != 300 ||
+		settings.Environments != (store.EnvironmentTargets{DEV: "DEV", SIT: "SIT", UAT: "UAT"}) {
 		t.Fatalf("unexpected initial settings %+v", settings)
 	}
 	t.Setenv("HUSKY_TEST_GITLAB_TOKEN", "test-token-value")
@@ -288,9 +289,10 @@ func checkSettings(t *testing.T, ctx context.Context, db *store.Store, srv *serv
 	if afterInvalid := request(t, srv, "GET", endpoint, adminToken, "", 200); afterInvalid != initial {
 		t.Fatalf("invalid update persisted %s", afterInvalid)
 	}
-	patched := request(t, srv, "PATCH", endpoint, adminToken, `{"baseBranch":"release/main","scanIntervalSeconds":45,"environments":{"REG":"staging"}}`, 200)
+	patched := request(t, srv, "PATCH", endpoint, adminToken, `{"baseBranch":"release/main","scanIntervalSeconds":45,"environments":{"SIT":"integration","UAT":"staging"}}`, 200)
 	settings = decode[store.Settings](t, patched)
-	if settings.BaseBranch != "release/main" || settings.ScanIntervalSeconds != 45 || settings.Environments.REG != "staging" || settings.Environments.DEV != "DEV" {
+	if settings.BaseBranch != "release/main" || settings.ScanIntervalSeconds != 45 ||
+		settings.Environments != (store.EnvironmentTargets{DEV: "DEV", SIT: "integration", UAT: "staging"}) {
 		t.Fatalf("unexpected patched settings %+v", settings)
 	}
 	if persisted := request(t, srv, "GET", endpoint, adminToken, "", 200); persisted != patched {

@@ -72,7 +72,7 @@ type Archive struct {
 	PublishedAt          time.Time                  `json:"publishedAt"`
 	Pipeline             domain.Pipeline            `json:"pipeline"`
 	DeploymentID         string                     `json:"deploymentId"`
-	REGDeployment        domain.DeploymentEvidence  `json:"regDeployment"`
+	UATDeployment        domain.DeploymentEvidence  `json:"uatDeployment"`
 	ProductionDeployment *domain.DeploymentEvidence `json:"productionDeployment,omitempty"`
 }
 
@@ -85,9 +85,9 @@ func (e *problem) Error() string { return e.Reason }
 
 var (
 	errLeaseLost        = errors.New("publish job lease lost")
-	errCandidateChanged = &problem{"candidate_changed", "Release 內容已變更，請重新組版、部署 REG 並核准。"}
-	errMainChanged      = &problem{"main_changed", "基底分支已變更，請重新組版、部署 REG 並核准。"}
-	errREGNotCurrent    = &problem{"reg_not_current", "REG 目前無法確認這個候選及產物。"}
+	errCandidateChanged = &problem{"candidate_changed", "Release 內容已變更，請重新組版、部署 UAT 並核准。"}
+	errMainChanged      = &problem{"main_changed", "基底分支已變更，請重新組版、部署 UAT 並核准。"}
+	errUATNotCurrent    = &problem{"uat_not_current", "UAT 目前無法確認這個候選及產物。"}
 	errApprovalRequired = &problem{"approval_required", "找不到這個候選及產物的 UAT 核准。"}
 	errPublishing       = &problem{"release_publishing", "此 repo 仍有發版工作，請先完成該工作。"}
 	errArchived         = &problem{"release_archived", "這個 release 已封存。"}
@@ -106,11 +106,11 @@ const (
 )
 
 // The job holds every input required to resume after main has been updated,
-// even if REG, the source branches, or the fixed release ref have moved.
+// even if UAT, the source branches, or the fixed release ref have moved.
 type candidate struct {
 	Approval              Approval                  `json:"approval"`
 	Snapshot              domain.RunSnapshot        `json:"snapshot"`
-	REGDeployment         domain.DeploymentEvidence `json:"regDeployment"`
+	UATDeployment         domain.DeploymentEvidence `json:"uatDeployment"`
 	BaseRef               string                    `json:"baseRef"`
 	ProductionEnvironment string                    `json:"productionEnvironment"`
 }
@@ -148,7 +148,7 @@ func (j job) view() Publish {
 func (j job) pinRef() string { return "refs/heads/preview/production/" + j.ID }
 
 func (j job) archive(at time.Time, productionEvidence *domain.DeploymentEvidence) Archive {
-	proof := j.candidate.REGDeployment
+	proof := j.candidate.UATDeployment
 	if productionEvidence != nil {
 		proof = *productionEvidence
 	}
@@ -158,7 +158,7 @@ func (j job) archive(at time.Time, productionEvidence *domain.DeploymentEvidence
 		RunID: j.RunID, Cards: cards, BaseSHA: j.candidate.Snapshot.BaseSHA,
 		CandidateSHA: j.candidate.Approval.SHA, MainSHA: j.MainSHA, ArtifactID: j.ArtifactID,
 		Approval: j.candidate.Approval, PublishedBy: j.RequestedBy, PublishedAt: at,
-		Pipeline: proof.Pipeline, DeploymentID: proof.DeploymentID, REGDeployment: j.candidate.REGDeployment,
+		Pipeline: proof.Pipeline, DeploymentID: proof.DeploymentID, UATDeployment: j.candidate.UATDeployment,
 		ProductionDeployment: productionEvidence,
 	}
 }

@@ -12,7 +12,7 @@ import (
 // Both the CI adapter and the runner use the logical environment on the durable
 // request. The target name is pinned at registration for runner validation.
 const environmentTarget = `CASE %s WHEN 'DEV' THEN b.dev_environment
-	WHEN 'QAS' THEN b.qas_environment WHEN 'REG' THEN b.reg_environment
+	WHEN 'SIT' THEN b.sit_environment WHEN 'UAT' THEN b.uat_environment
 	WHEN 'PROD' THEN COALESCE(NULLIF(to_jsonb(b)->>'production_environment', ''), 'PROD') ELSE %s END`
 
 func insertDispatch(ctx context.Context, tx pgx.Tx, boardID string, req provider.DeploymentRequest) error {

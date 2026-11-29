@@ -13,7 +13,7 @@ import (
 
 func (s *Store) RequestReconcile(ctx context.Context, boardID string, env domain.Environment, now time.Time) error {
 	switch env {
-	case domain.EnvDEV, domain.EnvQAS, domain.EnvREG:
+	case domain.EnvDEV, domain.EnvSIT, domain.EnvUAT:
 	default:
 		return fmt.Errorf("%w: unknown deployment environment", store.ErrInvalid)
 	}

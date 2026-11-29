@@ -6,8 +6,8 @@ function fixture<T>(name: string): T {
   return JSON.parse(readFileSync(new URL(`../../docs/api/${name}.json`, import.meta.url), 'utf8')) as T
 }
 
-export const deploying = fixture<Board>('board-reg-deploying')
-export const unknown = fixture<Board>('board-reg-unknown')
+export const deploying = fixture<Board>('board-uat-deploying')
+export const unknown = fixture<Board>('board-uat-unknown')
 export const conflictRun = fixture<Run>('run-conflict')
 export const conflictedMove = fixture<MoveCard>('move-card')
 export const revisionConflict = fixture<{ code: string; currentRevision: number }>('revision-conflict')

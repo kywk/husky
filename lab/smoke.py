@@ -92,13 +92,20 @@ def prepare_project(api, lab):
     path = f"/projects/{project['id']}"
 
     file = f"{path}/repository/files/{quote('.gitlab-ci.yml', safe='')}"
-    fixture = base64.b64encode((SOURCE / "smoke.gitlab-ci.yml").read_bytes()).decode()
+    fixture = (SOURCE / "smoke.gitlab-ci.yml").read_bytes()
+    update = {"branch": "main", "content": base64.b64encode(fixture).decode(), "encoding": "base64"}
     status, content = api.request("GET", f"{file}?ref=main", allowed=(200, 404))
     if status == 404:
-        api.post(file, {"branch": "main", "content": fixture, "encoding": "base64",
-                        "commit_message": "Add the T11 fake deployment fixture"})
-    elif json.loads(content)["content"] != fixture:
-        raise ValueError(f"{PROJECT_PATH} 的 main 已有不同的 CI 設定。請將 lab/smoke.gitlab-ci.yml 同步到該分支。")
+        api.post(file, {**update, "commit_message": "Add the T11 fake deployment fixture"})
+    else:
+        current = json.loads(content)
+        installed = base64.b64decode(current["content"])
+        if installed != fixture:
+            previous = fixture.replace(b"DEV|SIT|UAT|PROD", b"DEV|QAS|REG|PROD")
+            if installed != previous:
+                raise ValueError(f"{PROJECT_PATH} 的 main 已有不同的 CI 設定。請將 lab/smoke.gitlab-ci.yml 同步到該分支。")
+            api.request("PUT", file, {**update, "last_commit_id": current["last_commit_id"],
+                                     "commit_message": "Rename T11 deployment targets to SIT and UAT"})
 
     status, _ = api.request("GET", f"{path}/variables/{DEPLOY_TOKEN}", allowed=(200, 404))
     if status == 404:
@@ -245,10 +252,10 @@ def verify_deployment(api, path, metadata, variables, lab):
     job = matches[0]
     if job["runner"]["id"] != metadata["runner_id"]:
         raise ValueError("部署 job 未由專屬 Runner 執行。")
-    deployments = api.get(f"{path}/deployments?environment=REG&status=success&order_by=id&sort=desc")
+    deployments = api.get(f"{path}/deployments?environment=UAT&status=success&order_by=id&sort=desc")
     matches = [item for item in deployments if (item.get("deployable") or {}).get("id") == job["id"]]
     if len(matches) != 1:
-        raise ValueError("預期有一筆對應 deploy_fake job 的 REG 部署紀錄。")
+        raise ValueError("預期有一筆對應 deploy_fake job 的 UAT 部署紀錄。")
     deployment = matches[0]
     if deployment["sha"] != metadata["sha"]:
         raise ValueError("GitLab deployment SHA 與候選版本不符。")
@@ -259,7 +266,7 @@ def verify_deployment(api, path, metadata, variables, lab):
     evidence = api.get(f"{artifacts}/{DEPLOYMENT_FILE}")
     expected = {
         "operation_id": metadata["operation_id"], "run_id": metadata["run_id"],
-        "environment": "REG", "candidate_sha": metadata["sha"],
+        "environment": "UAT", "candidate_sha": metadata["sha"],
         "artifact_id": f"sha256:{digest}", "artifact_sha256": digest,
     }
     if evidence != expected or artifact != (metadata["sha"] + "\n").encode():
@@ -272,7 +279,7 @@ def verify_deployment(api, path, metadata, variables, lab):
     _, replay = fake.request("PUT", receipt, evidence)
     if json.loads(replay) != evidence:
         raise ValueError("重送同一操作時未回傳原紀錄。")
-    fake.request("PUT", receipt, {**evidence, "environment": "QAS"}, allowed=(409,))
+    fake.request("PUT", receipt, {**evidence, "environment": "SIT"}, allowed=(409,))
     return {"job_id": job["id"], "deployment_id": deployment["id"], **evidence}
 
 
@@ -293,7 +300,7 @@ def run_smoke(lab):
     run = f"run-{operation}"
     variables = {
         "HUSKY_OPERATION_ID": operation, "HUSKY_RUN_ID": run, "HUSKY_CANDIDATE_SHA": sha,
-        "HUSKY_ENVIRONMENT": "REG",
+        "HUSKY_ENVIRONMENT": "UAT",
     }
     pipeline = api.post(f"{path}/pipeline", {
         "ref": "main", "variables": [{"key": key, "value": value} for key, value in variables.items()],
