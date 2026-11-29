@@ -80,3 +80,31 @@ func TestReleaseMatchesOrderedSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestConfiguredReleasePinsContentAndDestination(t *testing.T) {
+	card := domain.Card{ID: "card", BranchRef: "refs/heads/ticket/REL-4", SHA: "approved", BranchPresent: true}
+	list := releaseList{List: domain.List{ID: "batch", ReleaseKey: "r1", Kind: domain.ListRelease, Revision: 2, Cards: []domain.Card{card}},
+		binding: &BatchBinding{LineID: "formal", StageID: "verify", ReleaseStageID: "ship", ConfigRevision: 3, TargetID: "a", VerificationEnvironment: "slot-a"}}
+	snapshot := domain.RunSnapshot{ListRevision: 2, BaseSHA: "main", Cards: []domain.CardSnapshot{{
+		CardID: card.ID, BranchRef: card.BranchRef, SHA: card.SHA, BranchPresent: true,
+	}}}
+	run := domain.Run{ID: "run", BoardID: "board", ListID: list.ID, ReleaseKey: list.ReleaseKey, Environment: "slot-a",
+		CandidateSHA: "built", Snapshot: snapshot}
+	if !matchesConfiguredList(run.BoardID, list, run) {
+		t.Fatal("exact configured candidate did not match")
+	}
+	run.Snapshot.Upstream = &domain.UpstreamSnapshot{SHA: "outside-batch"}
+	if matchesConfiguredList(run.BoardID, list, run) {
+		t.Fatal("allowed a release candidate with inherited changes outside the batch")
+	}
+	frozenBinding := *list.binding
+	j := job{candidate: candidate{Approval: Approval{Batch: &frozenBinding}, Snapshot: snapshot}}
+	list.binding.ConfigRevision++
+	if !j.matchesCurrentList(list) {
+		t.Fatal("unrelated configuration revision invalidated pinned semantic scope")
+	}
+	list.binding.VerificationEnvironment = "slot-b"
+	if j.matchesCurrentList(list) {
+		t.Fatal("fast-forward accepted a changed verification target")
+	}
+}

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Board, ConfiguredReleaseCandidates, TicketEntry } from '../src/contracts'
-import { base, deploying, mockApi, signIn } from './fixtures'
+import type { TargetRuntime } from '../src/deploymentLineContracts'
+import { base, deploying, lineView, mockApi, signIn } from './fixtures'
 
 test('工單摘要分別呈現各指派的現行證據、最近確認版本與失敗', async ({ page }) => {
   const evidence = {
@@ -81,4 +82,48 @@ test('自訂批次只核准指定環境現行候選，發版沿用同一核准�
   await page.getByRole('dialog').getByRole('button', { name: '確認正式發版' }).click()
   await expect(page.getByText('發版排隊中')).toBeVisible()
   await expect(page.getByRole('link', { name: '回到看板' })).toHaveAttribute('href', `${base}?line=formal`)
+})
+
+test('A/B 槽各自顯示部署證據，只有含外部回條的槽顯示觀測權重', async ({ page }) => {
+  const lines = lineView(deploying)
+  lines.lines.push({ id: 'experiment', name: 'A/B', stages: [
+    { id: 'a', name: '槽 A', kind: 'deploy', targetId: 'slot-a' },
+    { id: 'b', name: '槽 B', kind: 'deploy', targetId: 'slot-b' },
+  ] })
+  lines.targets.push(
+    { id: 'slot-a', name: 'Slot A', environment: 'experiment/a' },
+    { id: 'slot-b', name: 'Slot B', environment: 'experiment/b' },
+  )
+  const baseProof = {
+    lineId: 'experiment', stageId: 'a', runId: 'a-run', sha: 'a'.repeat(40), artifactId: 'experiment-a',
+    deploymentId: 'deployment-a', deployedAt: '2026-11-29T01:00:00Z',
+  }
+  const a: TargetRuntime = {
+    targetId: 'slot-a', targetEnvironment: 'experiment/a', state: 'confirmed', queue: [],
+    current: { ...baseProof, routing: {
+      weightBps: 2500, controller: 'gateway', receiptId: 'route-reading-a', observedAt: baseProof.deployedAt,
+    } },
+  }
+  const b: TargetRuntime = {
+    targetId: 'slot-b', targetEnvironment: 'experiment/b', state: 'unknown', queue: [],
+    current: { ...baseProof, stageId: 'b', runId: 'b-run', sha: 'b'.repeat(40), artifactId: 'experiment-b', deploymentId: 'deployment-b' },
+    latest: { runId: 'b-failed', lineId: 'experiment', stageId: 'b', status: 'failed', reason: '部署回條待核對' },
+  }
+  await mockApi(page, {
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: lines }),
+    'GET /boards/payments/deployment-lines/targets/slot-a/runtime': (route) => route.fulfill({ json: a }),
+    'GET /boards/payments/deployment-lines/targets/slot-b/runtime': (route) => route.fulfill({ json: b }),
+  })
+  await signIn(page, `${base}?line=experiment`)
+  await page.getByRole('button', { name: '查看 槽 A 的部署目標 Slot A' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('deployment-a')).toBeVisible()
+  await expect(dialog.getByText('25%', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('gateway · route-reading-a')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '查看 槽 B 的部署目標 Slot B' }).click()
+  await expect(dialog.getByText('deployment-b')).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '最近確認版本' })).toBeVisible()
+  await expect(dialog.getByText('部署時路由權重')).toHaveCount(0)
+  await expect(dialog.getByRole('link', { name: '組版 #b-failed' })).toHaveAttribute('href', `${base}/runs/b-failed`)
 })

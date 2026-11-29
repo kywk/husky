@@ -189,8 +189,8 @@ func queueRebuilds(ctx context.Context, tx pgx.Tx, boardID string, only, except 
 	rows, err := tx.Query(ctx, `SELECT id FROM board_lists
 		WHERE board_id=$1 AND kind<>'local' AND archived_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM deployment_line_release_batches batch
-	  WHERE batch.board_id = board_lists.board_id AND batch.list_id = board_lists.id
-	    AND (batch.line_id,batch.stage_id) <> ('default','uat'))
+		  WHERE batch.board_id = board_lists.board_id AND batch.list_id = board_lists.id
+		    AND (batch.line_id,batch.stage_id) <> ('default','uat'))
 		AND ($2::uuid IS NULL OR id=$2) AND ($3::uuid IS NULL OR id<>$3) ORDER BY position`, boardID, only, except)
 	if err != nil {
 		return err
