@@ -184,7 +184,7 @@ export function BoardSettingsPage() {
       <dl className="facts">
         <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
         <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
-        <div><dt>Webhook 路徑</dt><dd><code>/api/v1/hooks/gitlab/{settings.connection.id}</code></dd></div>
+        <div><dt>Webhook 路徑</dt><dd><code>{import.meta.env.BASE_URL}api/v1/hooks/gitlab/{settings.connection.id}</code></dd></div>
       </dl>
       <SettingsFields settings={settings} disabled={busy || stale} />
       {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}

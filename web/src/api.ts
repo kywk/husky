@@ -22,7 +22,7 @@ export function isUnavailable(error: unknown) {
 }
 
 const segment = encodeURIComponent
-const prefix = '/api/v1'
+const prefix = import.meta.env.BASE_URL + 'api/v1'
 let bearerToken = ''
 
 export function setBearerToken(token: string) {
