@@ -1,0 +1,172 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, RotateCw } from 'lucide-react'
+import { Link, useParams } from 'react-router'
+import { api } from './api'
+import type { Board, DeploymentAttempt, MergeStep, Run } from './contracts'
+import { queries } from './queries'
+import { boardUrl, runUrl, useBoard } from './routes'
+import {
+  Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time,
+  deploymentStatuses, runStatuses, stepStatuses,
+} from './ui'
+
+function RunBadge({ run }: { run: Run }) {
+  const attempt = run.deployments.at(-1)
+  const failed = attempt && ['ci_failed', 'deployment_failed'].includes(attempt.status)
+  return <StatusBadge value={run.status === 'failed' && failed ? deploymentStatuses[attempt.status] : runStatuses[run.status]} />
+}
+
+export function RunHistoryPage() {
+  const { board } = useBoard()
+  const query = useQuery(queries.runs(board.workspaceId, board.id))
+  if (query.isPending) return <Loading label="讀取組版紀錄…" />
+  if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
+  const runs = (query.data ?? []).filter((run) => run.boardId === board.id)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+  return <section className="page-stack" aria-labelledby="history-heading">
+    <div className="section-heading"><h2 id="history-heading">組版紀錄</h2></div>
+    {runs.length === 0 ? <Empty title="尚無組版紀錄">卡片進入部署欄位後，可在這裡查看組版與部署結果。</Empty>
+      : <div className="table-wrap" role="region" aria-labelledby="history-heading" tabIndex={0}>
+        <table>
+          <thead><tr>
+            <th scope="col">組版</th><th scope="col">目標</th><th scope="col">狀態</th>
+            <th scope="col">候選 SHA</th><th scope="col">建立時間</th><th scope="col">CI/CD</th>
+          </tr></thead>
+          <tbody>{runs.map((run) => {
+            const attempt = run.deployments.at(-1)
+            return <tr key={run.id}>
+              <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{run.id}</Link></th>
+              <td>{run.releaseKey ? `release/${run.releaseKey}` : run.environment}</td>
+              <td><RunBadge run={run} /></td>
+              <td><Sha value={run.candidateSha} /></td>
+              <td><Time value={run.createdAt} /></td>
+              <td><PipelineLink pipeline={attempt?.evidence?.pipeline ?? attempt?.pipeline} /></td>
+            </tr>
+          })}</tbody>
+        </table>
+      </div>}
+  </section>
+}
+
+export function RunDetailPage() {
+  const { runId } = useParams()
+  const { board } = useBoard()
+  return runId ? <RunDetail key={runId} board={board} runId={runId} /> : null
+}
+
+function RunDetail({ board, runId }: { board: Board; runId: string }) {
+  const scope = queries.board(board.workspaceId, board.id)
+  const query = useQuery(queries.run(board.workspaceId, board.id, runId))
+  const client = useQueryClient()
+  const retry = useMutation({
+    mutationFn: () => api.retryRun(runId),
+    onSuccess: () => client.invalidateQueries({ queryKey: scope.queryKey }),
+  })
+  if (query.isPending) return <Loading label="讀取組版明細…" />
+  if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
+  const run = query.data
+  if (run.boardId !== board.id || run.id !== runId) return <Empty title="組版無法開啟" />
+
+  const retryLabel = run.status === 'ref_sync_pending' ? '補同步固定分支'
+    : run.status === 'awaiting_reconciliation' || run.status === 'deploying' ? '重新核對部署'
+    : ['failed', 'blocked'].includes(run.status) ? '重試組版' : undefined
+  const stepsByCard = new Map(run.steps.filter((step) => step.cardId).map((step) => [step.cardId, step]))
+  const upstream = run.steps.find((step) => step.kind === 'upstream')
+  const boardPath = boardUrl(board.workspaceId, board.id)
+
+  return <div className="page-stack">
+    <Link className="inline-link back-link" to={`${boardPath}/runs`}>
+      <ArrowLeft size={16} aria-hidden="true" />組版紀錄
+    </Link>
+    <div className="section-heading">
+      <div>
+        <div className="heading-with-state"><h2>組版 #{run.id}</h2><RunBadge run={run} /></div>
+        <p>{run.releaseKey ? `release/${run.releaseKey} → ` : ''}{run.environment} · <Time value={run.createdAt} /></p>
+      </div>
+      {retryLabel ? <button className="button" type="button" disabled={retry.isPending}
+        onClick={() => retry.mutate()}><RotateCw size={16} aria-hidden="true" />
+        {retry.isPending ? '提交中…' : retryLabel}
+      </button> : null}
+    </div>
+    {retry.error ? <Notice tone="danger">{retry.error.message}</Notice> : null}
+    {retry.isSuccess ? <div role="status"><Notice tone="success">
+      已提交處理要求。<Link to={`${boardPath}/runs`}>查看組版紀錄</Link>
+    </Notice></div> : null}
+    {run.reason ? <Notice tone={run.status === 'failed' || run.status === 'blocked' ? 'danger' : 'warning'}>
+      {run.reason}
+    </Notice> : null}
+    <section className="surface" aria-labelledby="snapshot-heading">
+      <h3 id="snapshot-heading">組版快照</h3>
+      <dl className="facts">
+        <div><dt>基底 SHA</dt><dd><Sha value={run.snapshot.baseSha} full /></dd></div>
+        <div><dt>候選 SHA</dt><dd><Sha value={run.candidateSha} full /></dd></div>
+        <div><dt>來源欄位修訂版</dt><dd>{run.snapshot.listRevision}</dd></div>
+        <div><dt>預覽分支</dt><dd><code>{run.previewRef}</code></dd></div>
+        {run.snapshot.upstream ? <div>
+          <dt>繼承版本</dt>
+          <dd><Link to={runUrl(board.workspaceId, board.id, run.snapshot.upstream.runId)}>
+            組版 #{run.snapshot.upstream.runId}
+          </Link> · <Sha value={run.snapshot.upstream.sha} full /></dd>
+        </div> : null}
+      </dl>
+    </section>
+    <section className="section-stack" aria-labelledby="merge-heading">
+      <h3 id="merge-heading">合併順序</h3>
+      {run.snapshot.cards.length === 0 && !upstream && !run.snapshot.upstream
+        ? <p className="muted">本次快照沒有工單或上游合併步驟。</p>
+        : <ol className="timeline">
+          {upstream || run.snapshot.upstream
+            ? <StepRow title="合入上游" step={upstream} sha={run.snapshot.upstream?.sha} /> : null}
+          {run.snapshot.cards.map((card) => <StepRow key={card.cardId} title={card.ticketKey ?? '待辨識工單'}
+            branch={card.branchRef} sha={card.sha} step={stepsByCard.get(card.cardId)} />)}
+        </ol>}
+    </section>
+    <section className="section-stack" aria-labelledby="attempt-heading">
+      <h3 id="attempt-heading">部署嘗試</h3>
+      {run.deployments.length === 0 ? <div className="surface muted">本次組版尚無部署嘗試。</div> :
+        <ol className="attempts">{run.deployments.map((attempt) =>
+          <li className="surface" key={attempt.operationId}><Attempt attempt={attempt} /></li>,
+        )}</ol>}
+    </section>
+  </div>
+}
+
+function StepRow({ title, branch, sha, step }: { title: string; branch?: string; sha?: string; step?: MergeStep }) {
+  return <li className="step-row">
+    <div>
+      <strong>{title}</strong>
+      {branch ? <p className="branch muted">{branch}</p> : null}
+      <div className="meta-line">
+        <span>輸入 <Sha value={step?.inputSha ?? sha} full /></span>
+        {step?.resultSha ? <span>合併結果 <Sha value={step.resultSha} full /></span> : null}
+      </div>
+      {step?.conflictFiles?.length ? <ul className="conflict-files">
+        {step.conflictFiles.map((file) => <li key={file}><code>{file}</code></li>)}
+      </ul> : null}
+    </div>
+    <StatusBadge value={stepStatuses[step?.status ?? 'pending']} />
+  </li>
+}
+
+function Attempt({ attempt }: { attempt: DeploymentAttempt }) {
+  const { evidence } = attempt
+  return <>
+    <div className="heading-with-state">
+      <StatusBadge value={deploymentStatuses[attempt.status]} />
+      <PipelineLink pipeline={evidence?.pipeline ?? attempt.pipeline} />
+    </div>
+    {attempt.reason ? <p>{attempt.reason}</p> : null}
+    <dl className="facts">
+      <div><dt>操作 ID</dt><dd><code>{attempt.operationId}</code></dd></div>
+      <div><dt>部署 ID</dt><dd>{evidence?.deploymentId ?? attempt.deploymentId ?? '—'}</dd></div>
+      <div><dt>開始時間</dt><dd><Time value={attempt.startedAt} /></dd></div>
+      <div><dt>結束時間</dt><dd><Time value={attempt.finishedAt} /></dd></div>
+      {evidence ? <>
+        <div><dt>確認部署時間</dt><dd><Time value={evidence.deployedAt} /></dd></div>
+        <div><dt>部署環境</dt><dd>{evidence.environment}</dd></div>
+        <div><dt>部署 SHA</dt><dd><Sha value={evidence.sha} full /></dd></div>
+        <div><dt>產物</dt><dd><code>{evidence.artifactId}</code></dd></div>
+      </> : null}
+    </dl>
+  </>
+}

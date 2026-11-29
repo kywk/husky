@@ -33,8 +33,8 @@
 1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、QAS、REG 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
 2. 在 workspace 新增看板，選擇 GitLab 連線與 repo。配置服務憑證，讓 Husky 可讀取工單分支、建立預覽、更新系統管理的分支、查詢 CI/CD 與執行約定的發版操作。依 repo 的保護規則允許正式發版更新 main。
 3. 設定分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 符合 `ticket/*`，擷取出的工單編號應為 `PAY-123`。同一 workspace 的服務應採用一致的工單編號。
-4. 依看板接入設定將 webhook 位址與驗證資訊配置到 GitLab，接收 push 與 CI/CD 狀態。確認 CI 規則由 Husky 對指定候選版本觸發部署，更新 `husky/*` 固定分支時應避免再次部署。
-5. 用一條符合規則的測試分支 push，確認卡片出現在 local。若既有環境已部署，先核對實際版本與基準；首次部署的空環境可由 main 起步。
+4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
+5. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
 
 ## 開發者移卡與查看組版
 
@@ -54,6 +54,24 @@
 
 在 workspace 工單摘要輸入完整工單編號，例如 `PAY-123`，逐列檢查各 repo 的卡片位置、實際部署與阻塞原因。點回對應看板可處理個別服務的衝突。缺少預期服務時，核對 workspace、repo 可見權限、分支是否已 push，以及各看板擷取的工單編號。
 
+## 使用 Web 部署工作台
+
+先啟動 Husky API，並在 API 程序啟用開發管理員。從專案根目錄啟動前端。
+
+```sh
+cd web
+npm ci
+HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
+```
+
+1. 開啟 Vite 顯示的本機網址，在登入畫面輸入 API 程序配置的開發管理員 Token。Token 保留在目前頁面的記憶體，重新載入頁面後需再登入。
+2. 從左側切換工作區及服務。選擇「接入服務」建立看板，輸入 GitLab Project ID、憑證參照及環境映射。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
+3. 拖曳卡片排序或跨欄移動。也可以用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。
+4. 從 REG 區塊或「組版紀錄」開啟明細，查看固定快照、合併步驟與部署嘗試。開啟工單摘要的服務連結可直接定位活動卡片，正式發版連結可展開對應的封存快照。
+5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重跑 REG 與 UAT。
+
+正式建置使用 `npm run build`。部署 `web/dist` 時，讓同一來源的 `/api/v1` 指向 Husky API，並將 Web 頁面的直接網址交由 `index.html` 處理。
+
 ## 常見狀態與處理
 
 | 畫面狀態 | 建議操作 |
@@ -64,6 +82,6 @@
 | REG 狀態待確認 | 核對 GitLab 部署紀錄及環境實際產物。管理員完成核對後再繼續佇列與 UAT。 |
 | 已部署，分支待同步 | 查服務憑證與系統 ref 的寫入權，重試該次固定分支同步，沿用原部署結果。 |
 | 巡檢標記分支已刪除 | 如仍要納入此工單，確認並恢復正確分支；若本次部署應排除此工單，將卡片移回 local 再查看重建結果。 |
-| 巡檢同步異常 | 確認 GitLab 可連線、憑證有效且可完整列出分支後再巡檢。保留既有卡片及部署紀錄。 |
+| 巡檢同步異常 | 到 `/api/v1/boards/{id}/sync` 查看 `scanError` 或 `eventError`。確認 GitLab 連線與服務憑證後，等 worker 自動重試。巡檢失敗時保留原有卡片。 |
 
 產品行為與例外條件以規格為準，開發階段與驗證安排見實作計畫。[產品規格](../requirements/spec.md) · [實作計畫](../tracking/implementation-plan.md)
