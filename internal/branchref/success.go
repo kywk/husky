@@ -66,14 +66,15 @@ func ticketOverlap(pattern, branch string) (bool, error) {
 		}
 		name = name[:slash]
 	}
-	// A branch may also occupy a directory that the ticket glob needs.
-	for i := range pattern {
-		if pattern[i] == '/' {
-			prefix := pattern[:i]
-			prefix = strings.TrimSuffix(prefix, `\`)
-			if matched, _ := path.Match(prefix, branch); matched {
-				return true, nil
-			}
+	// A branch may occupy a directory that the ticket glob needs. Only a
+	// literal (possibly escaped) slash or a character class can match the slash.
+	directory := branch + "/"
+	for i := 1; i < len(pattern); i++ {
+		if pattern[i-1] != '/' && pattern[i-1] != ']' {
+			continue
+		}
+		if matched, _ := path.Match(pattern[:i], directory); matched {
+			return true, nil
 		}
 	}
 	return false, nil
