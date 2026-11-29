@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, Plus, Search, Settings, Workflow } from 'lucide-react'
+import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, LogOut, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
@@ -9,6 +9,7 @@ import { BoardPage } from './BoardPage'
 import { BoardSettingsPage, ConnectBoardPage } from './BoardSettings'
 import type { Workspace } from './contracts'
 import { DeploymentLineSettingsPage } from './DeploymentLineSettings'
+import { DeploymentTemplatesPage } from './DeploymentTemplatesPage'
 import { queries } from './queries'
 import { ReleasePage } from './ReleasePage'
 import { boardUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
@@ -24,6 +25,7 @@ export function App({ signOut }: { signOut: () => void }) {
       <Route path="workspaces/:workspaceId" element={<WorkspaceLayout signOut={signOut} />}>
         <Route index element={<ServiceStart />} />
         <Route path="tickets/:ticketKey?" element={<TicketPage />} />
+        <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />
         <Route path="boards/new" element={<ConnectBoardPage />} />
         <Route path="boards/:boardId" element={<BoardLayout />}>
           <Route index element={<BoardPage />} />
@@ -112,6 +114,9 @@ function WorkspaceShell({ workspace, workspaces, signOut }: {
       </div>
       <nav aria-label="工作區導覽" className="side-nav">
         <NavLink className="side-link" to={ticketUrl(workspace.id)}><Search size={17} aria-hidden="true" />工單摘要</NavLink>
+        {workspace.canManageDeploymentTemplates ? <NavLink className="side-link" to={`${base}/deployment-templates`}>
+          <PanelsTopLeft size={17} aria-hidden="true" />部署樣板
+        </NavLink> : null}
         <div className="side-section">
           <span>服務看板</span>
           <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">

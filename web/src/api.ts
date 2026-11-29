@@ -5,6 +5,9 @@ import type { ConfiguredReleaseCandidates,
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
 } from './deploymentLineContracts'
+import type {
+  ApplyDeploymentTemplate, BoardTemplateState, DeploymentTemplateCatalog, DeploymentTemplateDraft, DeploymentTemplateVersion,
+} from './deploymentTemplateContracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string) {
@@ -60,6 +63,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
 const workspacePath = (id: string) => `/workspaces/${segment(id)}`
+const templatesPath = (id: string) => `${workspacePath(id)}/deployment-templates`
 const runPath = (id: string) => `/runs/${segment(id)}`
 const releasePath = (id: string) => `/releases/${segment(id)}`
 const linesPath = (id: string) => `${boardPath(id)}/lines`
@@ -79,6 +83,12 @@ export const api = {
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
   boards: (workspaceId: string, signal: AbortSignal) =>
     request<BoardSummary[]>(`${workspacePath(workspaceId)}/boards`, { signal }),
+  deploymentTemplates: (workspaceId: string, signal: AbortSignal) =>
+    request<DeploymentTemplateCatalog>(templatesPath(workspaceId), { signal }),
+  deploymentTemplateVersions: (workspaceId: string, templateId: string, signal: AbortSignal) =>
+    request<DeploymentTemplateVersion[]>(`${templatesPath(workspaceId)}/${segment(templateId)}/versions`, { signal }),
+  boardTemplate: (boardId: string, signal: AbortSignal) =>
+    request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
   board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
   deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
   targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
@@ -98,6 +108,15 @@ export const api = {
   createWorkspace: (name: string) => write<Workspace>('/workspaces', 'POST', { name }),
   connectBoard: (workspaceId: string, input: ConnectBoard) =>
     write<BoardSummary>(`${workspacePath(workspaceId)}/boards`, 'POST', input),
+  createDeploymentTemplate: (workspaceId: string, input: DeploymentTemplateDraft) =>
+    write<DeploymentTemplateVersion>(templatesPath(workspaceId), 'POST', input),
+  updateDeploymentTemplate: (workspaceId: string, templateId: string, expectedVersion: number, input: DeploymentTemplateDraft) =>
+    write<DeploymentTemplateVersion>(`${templatesPath(workspaceId)}/${segment(templateId)}`, 'PUT', { ...input, expectedVersion }),
+  setDefaultDeploymentTemplate: async (workspaceId: string, templateId: string | null) => {
+    await fetchApi(`${templatesPath(workspaceId)}/default`, { method: 'PUT', body: JSON.stringify({ templateId }) })
+  },
+  applyDeploymentTemplate: (boardId: string, input: ApplyDeploymentTemplate) =>
+    write<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, 'POST', input),
   updateBoardSettings: (id: string, settings: BoardSettings) =>
     write<BoardConfiguration>(`${boardPath(id)}/settings`, 'PATCH', settings),
   reconcile: (id: string, env: Environment) =>

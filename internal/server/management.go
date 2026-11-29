@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,18 @@ import (
 
 	"husky/internal/store"
 )
+
+// BoardConnector can add workspace defaults to the existing board creation endpoint.
+type BoardConnector func(context.Context, string, string, store.GitLabBinding, store.SettingsPatch, bool) (store.Board, error)
+
+func (s *Server) SetBoardConnector(connect BoardConnector) {
+	s.connectBoard = connect
+}
+
+type workspaceResponse struct {
+	store.Workspace
+	CanManageDeploymentTemplates bool `json:"canManageDeploymentTemplates"`
+}
 
 func (s *Server) registerManagement() {
 	s.Handle("GET /api/v1/workspaces", s.listWorkspaces)
@@ -38,7 +51,7 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	visible := make([]store.Workspace, 0, len(workspaces))
+	visible := make([]workspaceResponse, 0, len(workspaces))
 	for _, workspace := range workspaces {
 		allowed, err := s.canReadWorkspace(ctx, subject, workspace.ID)
 		if err != nil {
@@ -46,7 +59,12 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if allowed {
-			visible = append(visible, workspace)
+			admin, err := s.canManageWorkspace(ctx, subject, workspace.ID)
+			if err != nil {
+				WriteError(w, err)
+				return
+			}
+			visible = append(visible, workspaceResponse{workspace, admin})
 		}
 	}
 	WriteJSON(w, http.StatusOK, visible)
@@ -65,7 +83,7 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, workspace)
+	WriteJSON(w, http.StatusCreated, workspaceResponse{workspace, true})
 }
 
 func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
@@ -79,15 +97,21 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	request, err := ReadJSON[struct {
-		Name     string              `json:"name"`
-		GitLab   store.GitLabBinding `json:"gitlab"`
-		Settings store.SettingsPatch `json:"settings"`
+		Name                  string              `json:"name"`
+		GitLab                store.GitLabBinding `json:"gitlab"`
+		Settings              store.SettingsPatch `json:"settings"`
+		SkipWorkspaceTemplate bool                `json:"skipWorkspaceTemplate"`
 	}](w, r)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
-	board, err := s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, request.GitLab, request.Settings)
+	var board store.Board
+	if s.connectBoard == nil {
+		board, err = s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, request.GitLab, request.Settings)
+	} else {
+		board, err = s.connectBoard(r.Context(), r.PathValue("id"), request.Name, request.GitLab, request.Settings, request.SkipWorkspaceTemplate)
+	}
 	if err != nil {
 		WriteError(w, err)
 		return

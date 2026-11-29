@@ -27,6 +27,7 @@ type Server struct {
 	db                *store.Store
 	identity          provider.Identity
 	authorization     provider.Authorization
+	connectBoard      BoardConnector
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
 }

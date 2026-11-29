@@ -26,7 +26,7 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
         baseUrl: 'https://gitlab.example.test', projectId: '290', projectPath: 'commerce/events',
         credentialRef: 'env:GL_TOKEN', webhookSecretRef: 'env:GL_WEBHOOK',
       })
-      expect(input.settings.environments.UAT).toBe('UAT')
+      expect(input.settings?.environments.UAT).toBe('UAT')
       saved = true
       await route.fulfill({ status: 201, json: board })
     },

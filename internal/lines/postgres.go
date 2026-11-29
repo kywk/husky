@@ -88,54 +88,64 @@ func lockRevision(ctx context.Context, tx pgx.Tx, board store.Board, expected do
 func (s lineStore) replaceConfig(ctx context.Context, board store.Board, req configRequest) (View, error) {
 	var view View
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockRevision(ctx, tx, board, req.ExpectedRevision); err != nil {
-			return err
-		}
-		if err := validateTopology(req.Topology); err != nil {
-			return err
-		}
-		if err := store.ValidateBoardSuccessBranches(ctx, tx, board.ID, req.Topology.SuccessBranches()); err != nil {
-			return err
-		}
 		var err error
-		view, err = readView(ctx, tx, board)
-		if err != nil || reflect.DeepEqual(view.Topology, req.Topology) {
-			return err
-		}
-		nextStages, previousStages := req.Topology.stages(), view.Topology.stages()
-		for _, a := range view.Assignments {
-			key := a.Destination.stage()
-			if nextStages[key].Kind != previousStages[key].Kind {
-				return errStageInUse
-			}
-		}
-		for _, batch := range view.ReleaseBatches {
-			if batch.LineID == "default" && batch.StageID == "uat" && batch.ReleaseStageID == "release" {
-				continue
-			}
-			if nextStages[(Destination{LineID: batch.LineID, StageID: batch.StageID})].Kind != deploy ||
-				nextStages[(Destination{LineID: batch.LineID, StageID: batch.ReleaseStageID})].Kind != release {
-				return errStageInUse
-			}
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO deployment_line_configs (board_id, revision, topology) VALUES ($1, $2, $3)`,
-			board.ID, view.ConfigRevision+1, req.Topology); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE boards SET lines_revision = lines_revision + 1,
-			lines_config_revision = lines_config_revision + 1 WHERE id = $1`, board.ID); err != nil {
-			return err
-		}
-		if err := restoreLegacyPlacements(ctx, tx, board.ID, previousStages, nextStages); err != nil {
-			return err
-		}
-		if err := queueChangedStages(ctx, tx, view, req.Topology); err != nil {
-			return err
-		}
-		view, err = readView(ctx, tx, board)
+		view, err = UpdateConfigTx(ctx, tx, board, req.ExpectedRevision, req.Topology)
 		return err
 	})
 	return view, err
+}
+
+// CheckConfigRevisionTx locks the board and checks the expected deployment-line revision before a composed write.
+func CheckConfigRevisionTx(ctx context.Context, tx pgx.Tx, board store.Board, expected domain.Revision) error {
+	return lockRevision(ctx, tx, board, expected)
+}
+
+// UpdateConfigTx validates and replaces the board topology in the caller's transaction.
+func UpdateConfigTx(ctx context.Context, tx pgx.Tx, board store.Board, expected domain.Revision, topology Topology) (View, error) {
+	if err := lockRevision(ctx, tx, board, expected); err != nil {
+		return View{}, err
+	}
+	if err := validateTopology(topology); err != nil {
+		return View{}, err
+	}
+	if err := store.ValidateBoardSuccessBranches(ctx, tx, board.ID, topology.SuccessBranches()); err != nil {
+		return View{}, err
+	}
+	view, err := readView(ctx, tx, board)
+	if err != nil || reflect.DeepEqual(view.Topology, topology) {
+		return view, err
+	}
+	nextStages, previousStages := topology.stages(), view.Topology.stages()
+	for _, a := range view.Assignments {
+		key := a.Destination.stage()
+		if nextStages[key].Kind != previousStages[key].Kind {
+			return View{}, errStageInUse
+		}
+	}
+	for _, batch := range view.ReleaseBatches {
+		if batch.LineID == "default" && batch.StageID == "uat" && batch.ReleaseStageID == "release" {
+			continue
+		}
+		if nextStages[(Destination{LineID: batch.LineID, StageID: batch.StageID})].Kind != deploy ||
+			nextStages[(Destination{LineID: batch.LineID, StageID: batch.ReleaseStageID})].Kind != release {
+			return View{}, errStageInUse
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO deployment_line_configs (board_id, revision, topology) VALUES ($1, $2, $3)`,
+		board.ID, view.ConfigRevision+1, topology); err != nil {
+		return View{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE boards SET lines_revision = lines_revision + 1,
+		lines_config_revision = lines_config_revision + 1 WHERE id = $1`, board.ID); err != nil {
+		return View{}, err
+	}
+	if err := restoreLegacyPlacements(ctx, tx, board.ID, previousStages, nextStages); err != nil {
+		return View{}, err
+	}
+	if err := queueChangedStages(ctx, tx, view, topology); err != nil {
+		return View{}, err
+	}
+	return readView(ctx, tx, board)
 }
 
 func restoreLegacyPlacements(ctx context.Context, tx pgx.Tx, boardID string, previous, next map[Destination]Stage) error {

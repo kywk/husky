@@ -51,6 +51,17 @@ func (s *Store) IsWorkspaceMember(ctx context.Context, subjectID, workspaceID st
 	return isMember, err
 }
 
+func (s *Store) IsWorkspaceAdmin(ctx context.Context, subjectID, workspaceID string) (bool, error) {
+	if !uuidPattern.MatchString(workspaceID) {
+		return false, nil
+	}
+	var isAdmin bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM workspace_memberships WHERE workspace_id = $1 AND subject_id = $2 AND role = 'admin'
+	)`, workspaceID, subjectID).Scan(&isAdmin)
+	return isAdmin, err
+}
+
 func scanWorkspace(row pgx.Row) (Workspace, error) {
 	var workspace Workspace
 	err := row.Scan(&workspace.ID, &workspace.Name)
