@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"husky/internal/application"
 	"husky/internal/server"
@@ -56,5 +60,33 @@ func run(ctx context.Context) error {
 		return err
 	}
 	log.Printf("Husky API listening at %s", address)
-	return server.ListenAndServe(ctx, address, srv)
+	webDir := os.Getenv("HUSKY_BUNDLED_WEB_DIR")
+	if webDir == "" {
+		return server.ListenAndServe(ctx, address, srv)
+	}
+	index := filepath.Join(webDir, "index.html")
+	if _, err := os.Stat(index); err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	for _, prefix := range []string{"/api/", "/auth/", "/healthz"} {
+		mux.Handle(prefix, srv)
+	}
+	mux.Handle("GET /assets/", http.FileServer(http.Dir(webDir)))
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		http.ServeFile(w, r, index)
+	})
+	worker := server.NewWorker()
+	if err := application.RegisterJobs(worker, db); err != nil {
+		return err
+	}
+	group, ctx := errgroup.WithContext(ctx)
+	group.Go(func() error { return worker.Run(ctx) })
+	group.Go(func() error { return server.ListenAndServe(ctx, address, mux) })
+	return group.Wait()
 }

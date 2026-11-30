@@ -1,6 +1,6 @@
 # ID2 身分來源與環境交接
 
-`husky-lab` realm、`husky` confidential client、兩名受邀本機帳號與 `husky.login` 准入已在本機隔離的 Keycloak 26.0.8 驗證。平台用 `provision.py apply` 建立設定，重跑或使用 `check` 核對既有設定。[佈建與 CA 手冊](../../../lab/keycloak/README.md) · [API 環境範本](../../../lab/keycloak/oidc.env.example)
+`husky` realm、`husky` confidential client、兩名受邀本機帳號與 `husky.login` 准入已在本機隔離的 Keycloak 26.0.8 驗證。平台用 `provision.py apply` 建立設定，重跑或使用 `check` 核對既有設定。[佈建與 CA 手冊](../../../lab/keycloak/README.md) · [API 環境範本](../../../lab/keycloak/oidc.env.example)
 
 | 驗收 | 操作與預期 | 本機結果 |
 | --- | --- | --- |

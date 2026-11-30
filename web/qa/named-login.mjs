@@ -43,7 +43,7 @@ function loadConfig(values) {
   const base = httpsURL(values['base-url'], '--base-url')
   check(base.pathname.endsWith('/'), '--base-url 的部署路徑末尾須有 /')
   const issuer = httpsURL(values.issuer, '--issuer')
-  check(issuer.pathname.endsWith('/realms/husky-lab'), '--issuer 須指向 Keycloak 的 husky-lab realm')
+  check(/\/realms\/[A-Za-z0-9_-]+$/.test(issuer.pathname), '--issuer 須指向 Keycloak realm')
 
   let spki
   try {

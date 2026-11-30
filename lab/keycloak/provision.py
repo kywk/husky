@@ -16,7 +16,9 @@ from urllib.request import (HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Req
                             build_opener)
 
 
-REALM = "husky-lab"
+REALM = os.getenv("HUSKY_KEYCLOAK_REALM", "husky")
+if not re.fullmatch(r"[a-zA-Z0-9_-]+", REALM):
+    sys.exit("Keycloak realm 名稱僅允許英數、底線與連字號。")
 CLIENT = "husky"
 ROLE = "login"
 CLAIM = "husky_roles"
@@ -288,7 +290,7 @@ def discovery(issuer, context):
 
 def add_connection_args(parser):
     parser.add_argument("--server", required=True, help="Keycloak 管理 base URL，可含 Keycloak 子路徑")
-    parser.add_argument("--issuer", help="Keycloak 公開 issuer，預設為 <server>/realms/husky-lab")
+    parser.add_argument("--issuer", help="Keycloak 公開 issuer，預設為 <server>/realms/<realm>")
     parser.add_argument("--public-base-url", required=True, help="Husky 公開 HTTPS base URL，包含部署前綴")
     parser.add_argument("--ca-file", help="由維運提供的 PEM CA，保留系統 CA")
     parser.add_argument("--client-secret-file", required=True, help="Husky confidential client 的私有 secret 檔")
@@ -300,7 +302,7 @@ def connection(args):
     server = base_url(args.server, "Keycloak 管理端", allow_loopback_http=True)
     issuer = base_url(args.issuer or server + "/realms/" + REALM, "Keycloak issuer")
     if not issuer.endswith("/realms/" + REALM):
-        raise ValidationError("Keycloak issuer 需要以 /realms/husky-lab 結尾。")
+        raise ValidationError(f"Keycloak issuer 需要以 /realms/{REALM} 結尾。")
     return public_base, server, issuer, tls_context(args.ca_file)
 
 
@@ -327,7 +329,7 @@ def main():
 
     verify_realm(api, desired, client_secret)
     discovery(issuer, context)
-    print("husky-lab 已{}，client 准入與 OIDC discovery 核對通過。".format("建立" if created else "存在"))
+    print("{} 已{}，client 准入與 OIDC discovery 核對通過。".format(REALM, "建立" if created else "存在"))
 
 
 if __name__ == "__main__":

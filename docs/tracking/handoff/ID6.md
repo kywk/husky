@@ -7,7 +7,7 @@
 - PM 確認 ID5 部署版本、入口及隔離看板、UAT 候選與發版目標。下文 `BASE` 為部署網址含子路徑，例如 `https://<驗收主機>/husky`。在原瀏覽器設定檔開啟 `<BASE>/api/v1/workspaces` 並查看 HTTP 狀態，先確認已登入為 200、未登入為 401，後續沿用此請求。
 - 平台提供核准的測試端點與信任資料。LDAP／AD 需唯讀 federation、查詢範圍、bind 參照及 LDAPS／StartTLS 的 CA 與主機名稱。SSO 需測試應用、已註冊的回呼、HTTPS 信任 CA，以及 OIDC issuer／簽章信任或 SAML Entity ID／簽章憑證。記錄來源別名、實際准入規則及上游驗證事件的查閱方式。
 - 準備獲准的企業測試身分 A、B，有效但未獲准的 N，以及與 A 同顯示名或同 Email 的對照身分 L，優先使用 Keycloak 本機測試帳號。SSO broker 另備未連結的有效身分。指定上游停權、Husky 撤銷、稽核查閱及隔離來源中斷與復原的操作人員和窗口。
-- 依 ID2 的 broker 契約，realm `husky-lab` 的 client `husky` 以角色 `login` 控制准入，ID token 的 `husky_roles` 包含 `login`。SSO 身分須先依上游不可變 ID 核實並連結，在 Post Broker Flow 檢查准入。直連企業 OIDC 時由企業測試應用執行准入並提供同一 token claim。設定欄位、來源啟停及中斷操作見 ID2（`0549585`）的 `lab/keycloak/sources.md`。[實作計畫](../implementation-plan.md)
+- 依 ID2 的 broker 契約，realm `husky` 的 client `husky` 以角色 `login` 控制准入，ID token 的 `husky_roles` 包含 `login`。SSO 身分須先依上游不可變 ID 核實並連結，在 Post Broker Flow 檢查准入。直連企業 OIDC 時由企業測試應用執行准入並提供同一 token claim。設定欄位、來源啟停及中斷操作見 ID2（`0549585`）的 `lab/keycloak/sources.md`。[實作計畫](../implementation-plan.md)
 
 ## 驗收步驟
 

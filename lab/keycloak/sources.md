@@ -4,7 +4,7 @@
 
 ## LDAP／AD 唯讀 federation
 
-在 `husky-lab` 的 **User federation → Add LDAP providers** 依下表設定。先用企業測試目錄核對連線、來源使用者及憑證，完成後啟用 provider。
+在 `husky` 的 **User federation → Add LDAP providers** 依下表設定。先用企業測試目錄核對連線、來源使用者及憑證，完成後啟用 provider。
 
 | 欄位 | 範本值 |
 | --- | --- |
@@ -32,7 +32,7 @@
 | OIDC | 指定企業 HTTPS issuer，匯入核對過的 discovery。使用上游核發的 client ID 與 secret，啟用 Validate Signatures 與 Use JWKS URL。以 Keycloak 顯示的 `<issuer>/broker/<alias>/endpoint` 登記精確回呼。 |
 | SAML | 匯入核對過 entity ID、登入端點與簽章信任的 metadata，打開 Validate Signatures 與 Want Assertions Signed。使用穩定 NameID／Principal Attribute。向上游登記 `<issuer>/broker/<alias>/endpoint` 所對應的 ACS，從 `<issuer>/broker/<alias>/endpoint/descriptor` 取得 SP metadata。 |
 
-先在 Keycloak 準備經核實且無本機密碼的使用者，依上游穩定識別碼建立聯合身分連結。可使用 Admin REST `POST /admin/realms/husky-lab/users/{id}/federated-identity/{alias}`，帶 `identityProvider`、`userId`（上游穩定 ID）與 `userName`。逐人指派 `husky.login` 後啟用 provider。測試已連結有角色、已連結無角色、未連結三種帳號。停用時關閉該 provider，再清除該來源的 Keycloak 和 Husky 工作階段，並撤除對應准入角色。保留聯合身分連結供稽核。[Keycloak 26.0.8 身分 broker 指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html#_identity_broker)
+先在 Keycloak 準備經核實且無本機密碼的使用者，依上游穩定識別碼建立聯合身分連結。可使用 Admin REST `POST /admin/realms/husky/users/{id}/federated-identity/{alias}`，帶 `identityProvider`、`userId`（上游穩定 ID）與 `userName`。逐人指派 `husky.login` 後啟用 provider。測試已連結有角色、已連結無角色、未連結三種帳號。停用時關閉該 provider，再清除該來源的 Keycloak 和 Husky 工作階段，並撤除對應准入角色。保留聯合身分連結供稽核。[Keycloak 26.0.8 身分 broker 指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html#_identity_broker)
 
 直接使用企業 OIDC 時沿用 `oidc.env.example` 的 public base URL、issuer、confidential client、CA 與精確回呼／登出契約。企業 IdP 須限制可登入此 client 的人員。沿用 lab 的角色檢查時，ID token 必須在 `husky_roles` 提供 `login`；若企業 IdP 已在應用程式層強制准入，可省略 `HUSKY_OIDC_REQUIRED_ROLE`。使用獲准和未獲准帳號實測後切換。
 

@@ -84,7 +84,7 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 
 ### 具名登入
 
-1. 從部署入口或同事提供的深連結開啟 Husky。lab 入口為 `https://lab-masa.nanshan.com.tw/husky/`。點選「使用 SSO 登入」，在 Keycloak 使用維運人員核發的 Husky 帳號登入。若部署已啟用企業身分來源，可在身分提供者的登入畫面選用。
+1. 從部署入口或同事提供的深連結開啟 Husky。點選「使用 SSO 登入」，在 Keycloak 使用維運人員核發的 Husky 帳號登入。若部署已啟用企業身分來源，可在身分提供者的登入畫面選用。
 2. 登入後回到原頁，並可在畫面上核對自己的顯示名稱。重新整理會從目前的工作階段還原身分。若畫面回到「登入部署工作台」，從同一頁重新登入即可繼續。
 3. 每位獲准成員都有全域管理權，可直接切換現有工作區或新增工作區，並管理服務看板、部署樣板、卡片、UAT 與正式發版。操作仍須遵守工作區資源歸屬、修訂版與候選驗證條件。操作紀錄使用個人的 Husky 使用者 ID，可在樣板版本歷史等畫面核對。
 4. 使用完畢後點選「登出」。若 Keycloak 顯示登出確認頁，完成確認以結束身分提供者的工作階段。
@@ -120,7 +120,7 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 | `HUSKY_OIDC_CLIENT_ID` | 身分服務的 client ID。 |
 | `HUSKY_OIDC_CLIENT_SECRET_FILE` | API 程序可讀取的 client secret 檔案路徑。 |
 | `HUSKY_OIDC_CA_FILE` | 選填。將指定 PEM 憑證加入 API 連線的系統信任根。瀏覽器也須信任身分服務的憑證。 |
-| `HUSKY_OIDC_REQUIRED_ROLE` | lab-masa 設為 `login`，要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。由其他 issuer 對 client 執行准入政策時可省略。 |
+| `HUSKY_OIDC_REQUIRED_ROLE` | 可設為 `login`，要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。由其他 issuer 對 client 執行准入政策時可省略。 |
 | `HUSKY_SESSION_TTL` | 選填。絕對工作階段效期，預設與上限為 `1h`，可依停權時限設為 `30m` 等較短的值。 |
 
 在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入請求與回呼須抵達同一 API 行程，登入嘗試有效 10 分鐘。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
@@ -131,8 +131,8 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 
 ### 維運準備
 
-1. 記錄部署版本，備份路由、部署設定與資料庫，由維運人員安排切換與回切。使用 ID2 的 `lab/keycloak/provision.py apply` 佈建 `husky-lab` realm、`husky` client 與兩名具備 `husky.login` 角色的本機驗收帳號。回呼登記為 `https://lab-masa.nanshan.com.tw/husky/auth/callback`，登出返回入口 `/husky/`。[Keycloak 佈建手冊](../../lab/keycloak/README.md)
-2. API 設定 `HUSKY_AUTH_MODE=oidc`、`HUSKY_PUBLIC_BASE_URL=https://lab-masa.nanshan.com.tw/husky/`、`HUSKY_OIDC_ISSUER=https://lab-masa.nanshan.com.tw/keycloak/realms/husky-lab`、`HUSKY_OIDC_CLIENT_ID=husky`、`HUSKY_OIDC_REQUIRED_ROLE=login` 與 `HUSKY_SESSION_TTL=15m`。以 `HUSKY_OIDC_CLIENT_SECRET_FILE` 指向私有 client secret，以 `HUSKY_OIDC_CA_FILE` 指向信任 Keycloak HTTPS 的 PEM 憑證。具名模式移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN`，在私有檔保留切換前的有效開發 Token 以驗證拒絕行為。
+1. 記錄部署版本，備份路由、部署設定與資料庫，由維運人員安排切換與回切。使用 ID2 的 `lab/keycloak/provision.py apply` 佈建 專用 realm、`husky` client 與兩名具備 `husky.login` 角色的本機驗收帳號。回呼登記為 `https://deploy.example/husky/auth/callback`，登出返回入口 `/husky/`。[Keycloak 佈建手冊](../../lab/keycloak/README.md)
+2. API 設定 `HUSKY_AUTH_MODE=oidc`、`HUSKY_PUBLIC_BASE_URL=https://deploy.example/husky/`、`HUSKY_OIDC_ISSUER=https://id.example/realms/husky`、`HUSKY_OIDC_CLIENT_ID=husky`、`HUSKY_OIDC_REQUIRED_ROLE=login` 與 `HUSKY_SESSION_TTL=15m`。以 `HUSKY_OIDC_CLIENT_SECRET_FILE` 指向私有 client secret，以 `HUSKY_OIDC_CA_FILE` 指向信任 Keycloak HTTPS 的 PEM 憑證。具名模式移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN`，在私有檔保留切換前的有效開發 Token 以驗證拒絕行為。
 3. 確認 `/husky/healthz` 回 200，Keycloak issuer 和回呼經同一套 lab 路由可達。若切換失敗，保留本次資料與操作紀錄，再由維運人員回切已驗證的部署版本及設定。[切換契約](../tracking/implementation-plan.md#具名登入與全域管理)
 
 ### 執行瀏覽器驗收
@@ -147,8 +147,8 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 ```sh
 npm --prefix web ci
 PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm --prefix web run test:lab:login -- \
-  --base-url https://lab-masa.nanshan.com.tw/husky/ \
-  --issuer https://lab-masa.nanshan.com.tw/keycloak/realms/husky-lab \
+  --base-url https://deploy.example/husky/ \
+  --issuer https://id.example/realms/husky \
   --edge-cert "$HUSKY_ID5_EDGE_CERT" \
   --accounts-file "$HUSKY_ID5_ACCOUNTS_FILE" \
   --old-token-file "$HUSKY_ID5_OLD_TOKEN_FILE"

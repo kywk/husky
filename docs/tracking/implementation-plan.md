@@ -89,7 +89,7 @@ DL-09 與 Wave 1 平行準備樣板及分支契約。Wave 2 串入 repo 接入�
 
 | 邊界 | 實作契約 |
 | --- | --- |
-| 平台與身分提供者 | lab-masa 建立專用 `husky-lab` realm 與 confidential client，設定允許登入的對象、精確 callback 與登出網址。部署設定含 public base URL、issuer、client ID、secret 參照及信任 CA。Keycloak 管理本機密碼、重設及 MFA；LDAP 使用唯讀 federation 並驗證 LDAPS／StartTLS 憑證；上游 OIDC／SAML 由 broker 驗證。直接 OIDC 部署沿用同一契約。 |
+| 平台與身分提供者 | 在身分提供者建立專用 realm 與 confidential client，設定允許登入的對象、精確 callback 與登出網址。部署設定含 public base URL、issuer、client ID、secret 參照及信任 CA。Keycloak 管理本機密碼、重設及 MFA；LDAP 使用唯讀 federation 並驗證 LDAPS／StartTLS 憑證；上游 OIDC／SAML 由 broker 驗證。直接 OIDC 部署沿用同一契約。 |
 | Go API 與瀏覽器 | 在部署前綴提供 `GET auth/login`、`GET auth/callback`、`GET api/v1/session`、`POST auth/logout`。回呼由後端交換授權碼，使用 PKCE S256、一次性 state、nonce，驗證簽章、issuer、audience 及效期。只接受本部署內的返回路徑。React 以 session API 還原使用者，顯示姓名與登出入口。 |
 | 身分與工作階段 | PostgreSQL 保存使用者、具唯一約束的（issuer, subject）綁定，以及可撤銷、有絕對到期時間的 session。首次登入或併發回呼以交易建立同一使用者。瀏覽器僅持有隨機 session ID，資料庫保存其摘要；Cookie 設 Secure、HttpOnly、SameSite=Lax 與部署路徑。寫入請求驗證 CSRF。於 lab 切換前記錄停權時限，將上游撤銷／重新驗證及本地 session 最大效期納入計算與實測。 |
 | 授權與稽核 | 沿用 Identity 與 Authorization 邊界，將「已驗證的人員有全域管理權」集中為可替換政策。盤點 server、board、orchestration、release 直接判斷 DevelopmentAdmin 的分支，以及列表、摘要的 SQL 過濾與前端能力欄位。各入口依同一政策決定能否操作，操作紀錄使用本人的 subject ID。保留可注入的限制策略測試；本期不建立角色矩陣、群組同步或個人 GitLab 綁定。 |
@@ -99,4 +99,4 @@ DL-09 與 Wave 1 平行準備樣板及分支契約。Wave 2 串入 repo 接入�
 
 **企業來源交接。** 平台方提供測試目錄或 IdP、Husky 准入範圍、企業 CA、測試帳號與停權操作窗口。登入來源無法實測時分列模擬證據、已驗證來源與待驗項目；本機帳號驗收可先獨立完成。
 
-本機帳號的部署、整合版本與 AUTH 驗收結果已記入[具名登入整合紀錄](devlog/named-login.md)。企業來源實測條件見[ID6 交接](handoff/ID6.md)。
+本機帳號與 AUTH 驗收結果已記入[具名登入整合紀錄](devlog/named-login.md)。企業來源實測條件見[ID6 交接](handoff/ID6.md)。

@@ -1,6 +1,6 @@
 # Husky lab 身分來源
 
-`husky-lab` 是 Husky 專用的 Keycloak realm。`husky` 是 confidential OIDC client，使用授權碼、PKCE S256 與 `client_secret_basic`。管理員逐人授予 client role `husky.login`，Keycloak 才會發出授權碼。帳密、Keycloak 既有 SSO cookie 和 broker 回來的身分均須通過准入檢查。Husky API 另在已驗證的 ID token 檢查 `husky_roles`，其值為包含 `login` 的字串陣列。獲准者具有 Husky 全域管理權。[Keycloak 26.0.8 管理指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html)
+預設以 `husky` 為 Keycloak realm 名稱。佈建及驗證自訂名稱時設定 `HUSKY_KEYCLOAK_REALM`。`husky` 是 confidential OIDC client，使用授權碼、PKCE S256 與 `client_secret_basic`。管理員逐人授予 client role `husky.login`，Keycloak 才會發出授權碼。帳密、Keycloak 既有 SSO cookie 和 broker 回來的身分均須通過准入檢查。Husky API 另在已驗證的 ID token 檢查 `husky_roles`，其值為包含 `login` 的字串陣列。獲准者具有 Husky 全域管理權。[Keycloak 26.0.8 管理指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html)
 
 ## 佈建與重跑
 
@@ -13,7 +13,7 @@
 | 管理憑證 | 佈建程序讀取 `KC_BOOTSTRAP_ADMIN_USERNAME` 與 `KC_BOOTSTRAP_ADMIN_PASSWORD`。既有環境可改用 `--admin-token-file`，提供可建立 realm 及管理該 realm 的短效 Admin REST bearer token。 |
 | `--ca-file` | Keycloak 管理入口及 issuer 所需的 PEM 信任錨。公開 CA 已在系統信任庫時可省略。 |
 
-從專案根目錄執行。`KEYCLOAK_SERVER` 是管理入口的完整 base URL，可含 Keycloak 子路徑。`HUSKY_BASE_URL` 是瀏覽器實際使用的入口，例如 `https://husky.lab.example/husky/`。管理入口和公開入口不同時，以 `--issuer` 傳入公開的 `https://<idp-host>[/<idp-prefix>]/realms/husky-lab`。管理入口若透過本機 tunnel 可用 loopback HTTP，公開 issuer 仍使用 HTTPS。
+從專案根目錄執行。`KEYCLOAK_SERVER` 是管理入口的完整 base URL，可含 Keycloak 子路徑。`HUSKY_BASE_URL` 是瀏覽器實際使用的入口，例如 `https://husky.lab.example/husky/`。管理入口和公開入口不同時，以 `--issuer` 傳入公開的 `https://<idp-host>[/<idp-prefix>]/realms/husky`。管理入口若透過本機 tunnel 可用 loopback HTTP，公開 issuer 仍使用 HTTPS。
 
 ```sh
 python3 lab/keycloak/provision.py apply \
@@ -35,7 +35,7 @@ Realm 關閉公開註冊及自行寄送重設密碼信。管理員可使用 **Us
 | Husky base URL、登出回站 | `https://<husky-host>/husky/` |
 | 登入、回呼、登出 | `GET /husky/auth/login`、`GET /husky/auth/callback`、`POST /husky/auth/logout` |
 | 工作階段 API | `GET /husky/api/v1/session` |
-| OIDC issuer | `https://<idp-host>[/<idp-prefix>]/realms/husky-lab` |
+| OIDC issuer | `https://<idp-host>[/<idp-prefix>]/realms/husky` |
 | Discovery | `<issuer>/.well-known/openid-configuration` |
 
 回呼和登出回站各登記一個精確 URL。ID5 合併後，既有 TLS virtual host 把 `/husky/auth/` 交給 Go API，保留 query string。下例假設 Go API 在 upstream 根路徑註冊 `/auth/`。`/husky/api/v1/` 隨現有 API 路由轉送，Web 保有 `/husky/` 的 SPA 回退。
