@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, RotateCw } from 'lucide-react'
-import { useState } from 'react'
+import { RotateCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { api } from './api'
-import type { BoardSettings, BoardSummary, Environment } from './contracts'
+import type { BoardSettings, BoardSummary, ConnectBoard, Environment, GitLabProject } from './contracts'
 import { queries } from './queries'
-import { boardUrl, useBoard, useWorkspace, workspaceUrl } from './routes'
+import { boardUrl, useBoard, useWorkspace } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
 const environments = ['DEV', 'SIT', 'UAT'] as const
@@ -71,27 +71,44 @@ function SettingsFields({ settings = defaults, disabled }: { settings?: BoardSet
   </>
 }
 
-export function ConnectBoardPage() {
+export function ConnectBoardForm({ selection, onBack }: {
+  selection?: { project: GitLabProject; revision: number }
+  onBack?: () => void
+}) {
   const { workspace } = useWorkspace()
   const navigate = useNavigate()
   const client = useQueryClient()
   const [skipTemplate, setSkipTemplate] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const selectedProjectId = selection?.project.id
+  useEffect(() => {
+    if (selectedProjectId) heading.current?.focus()
+  }, [selectedProjectId])
   const templates = useQuery({ ...queries.templates(workspace.id), enabled: Boolean(workspace.canManageDeploymentTemplates) })
   const defaultTemplate = templates.data?.templates.find(({ templateId }) => templateId === templates.data.defaultTemplateId)
   const showSettings = skipTemplate || !workspace.canManageDeploymentTemplates || (templates.isSuccess && !defaultTemplate)
+  const waitingForTemplate = Boolean(selection && workspace.canManageDeploymentTemplates && !skipTemplate && !templates.isSuccess)
   const connect = useMutation({
-    mutationFn: (data: FormData) => api.connectBoard(workspace.id, {
-      name: field(data, 'name'),
-      gitlab: {
-        baseUrl: field(data, 'baseUrl'),
-        projectId: field(data, 'projectId'),
-        projectPath: field(data, 'projectPath'),
-        credentialRef: field(data, 'credentialRef'),
-        webhookSecretRef: field(data, 'webhookSecretRef') || undefined,
-      },
-      settings: showSettings ? settingsFrom(data) : undefined,
-      skipWorkspaceTemplate: skipTemplate || undefined,
-    }),
+    mutationFn: (data: FormData) => {
+      const source = selection ? {
+        workspaceGitLab: { projectId: selection.project.id, revision: selection.revision },
+      } : {
+        gitlab: {
+          baseUrl: field(data, 'baseUrl'),
+          projectId: field(data, 'projectId'),
+          projectPath: field(data, 'projectPath'),
+          credentialRef: field(data, 'credentialRef'),
+          webhookSecretRef: field(data, 'webhookSecretRef') || undefined,
+        },
+      }
+      const input: ConnectBoard = {
+        ...source,
+        name: field(data, 'name'),
+        settings: showSettings ? settingsFrom(data) : undefined,
+        skipWorkspaceTemplate: skipTemplate || undefined,
+      }
+      return api.connectBoard(workspace.id, input)
+    },
     onSuccess: (board) => {
       if (board.workspaceId !== workspace.id) throw new Error('API 回應的看板與目前工作區不符。')
       const queryKey = queries.boards(workspace.id).queryKey
@@ -100,22 +117,23 @@ export function ConnectBoardPage() {
       ])
       navigate(boardUrl(workspace.id, board.id))
       void client.invalidateQueries({ queryKey })
+      void client.invalidateQueries({ queryKey: ['workspace-gitlab-projects', workspace.id] })
     },
   })
 
-  return <section className="page-stack" aria-labelledby="connect-title">
-    <Link className="inline-link back-link" to={workspaceUrl(workspace.id)}>
-      <ArrowLeft size={16} aria-hidden="true" />服務看板
-    </Link>
-    <header className="standalone-heading">
-      <h1 id="connect-title">接入 GitLab 服務</h1>
-      <p>將 GitLab 專案綁定至 {workspace.name} 的部署看板。</p>
-    </header>
-    <form className="surface form settings-form" onSubmit={(event) => {
+  return <form method="post" className="surface form settings-form" aria-labelledby={selection ? 'gitlab-selected' : 'connect-title'}
+    onSubmit={(event) => {
       event.preventDefault()
-      if (!connect.isPending) connect.mutate(new FormData(event.currentTarget))
+      if (!connect.isPending && !waitingForTemplate) connect.mutate(new FormData(event.currentTarget))
     }}>
-      <fieldset disabled={connect.isPending}>
+      {selection ? <div className="section-stack gitlab-selection">
+        <div className="section-heading">
+          <h2 id="gitlab-selected" ref={heading} tabIndex={-1}>建立看板</h2>
+          <button type="button" className="button" disabled={connect.isPending} onClick={onBack}>更換專案</button>
+        </div>
+        <p className="muted">{selection.project.path}</p>
+        <label>看板名稱<input name="name" required maxLength={200} defaultValue={selection.project.name || selection.project.path} /></label>
+      </div> : <fieldset disabled={connect.isPending}>
         <legend>專案連線</legend>
         <div className="field-grid">
           <label>看板名稱<input name="name" required /></label>
@@ -127,8 +145,8 @@ export function ConnectBoardPage() {
           <label>Webhook 驗證參照<input name="webhookSecretRef" autoComplete="off" pattern="env:[A-Za-z_][A-Za-z0-9_]*"
             aria-describedby="credential-hint" /></label>
         </div>
-        <p id="credential-hint" className="muted">使用伺服器已配置的 `env:名稱` 參照。</p>
-      </fieldset>
+        <p id="credential-hint" className="muted">使用伺服器已配置的 <code>env:名稱</code> 參照。</p>
+      </fieldset>}
       {workspace.canManageDeploymentTemplates ? <fieldset disabled={connect.isPending}>
         <legend>部署設定來源</legend>
         <label>接入預設<select name="deploymentDefaults" value={skipTemplate ? 'custom' : 'workspace'}
@@ -141,14 +159,14 @@ export function ConnectBoardPage() {
         {templates.isError ? <LoadError error={templates.error} retry={() => void templates.refetch()} /> : null}
       </fieldset> : null}
       <div className={showSettings ? 'form' : undefined} hidden={!showSettings}>
-        <SettingsFields disabled={connect.isPending || !showSettings} />
+        <SettingsFields settings={selection ? { ...defaults, baseBranch: selection.project.defaultBranch || defaults.baseBranch } : defaults}
+          disabled={connect.isPending || !showSettings} />
       </div>
       {connect.error ? <Notice tone="danger">{connect.error.message}</Notice> : null}
-      <div className="form-actions"><button className="button primary" disabled={connect.isPending}>
+      <div className="form-actions"><button className="button primary" disabled={connect.isPending || waitingForTemplate}>
         {connect.isPending ? '接入中…' : '接入並建立看板'}
       </button></div>
     </form>
-  </section>
 }
 
 export function BoardSettingsPage() {

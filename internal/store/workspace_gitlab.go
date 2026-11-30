@@ -1,0 +1,246 @@
+package store
+
+import (
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"husky/internal/domain"
+)
+
+const gitLabTokenKeyEnv = "HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY"
+
+var (
+	ErrWorkspaceGitLabChanged = errors.New("workspace GitLab settings changed")
+	ErrGitLabTokenKey         = errors.New("GitLab token encryption key is missing or invalid")
+	ErrGitLabCredential       = errors.New("GitLab credential could not be read")
+	groupIdentifierPattern    = regexp.MustCompile(`^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$`)
+)
+
+type WorkspaceGitLab struct {
+	Connection
+	GroupIdentifier       string
+	IncludeSubgroups      bool
+	Revision              domain.Revision
+	accessTokenCiphertext []byte
+}
+
+func (config WorkspaceGitLab) Authentication() string {
+	switch {
+	case config.accessTokenCiphertext != nil:
+		return "token"
+	case config.CredentialRef != "":
+		return "environment"
+	default:
+		return "none"
+	}
+}
+
+type WorkspaceGitLabInput struct {
+	BaseURL          string          `json:"baseUrl"`
+	GroupIdentifier  string          `json:"groupIdentifier"`
+	IncludeSubgroups bool            `json:"includeSubgroups"`
+	Authentication   string          `json:"authentication"`
+	CredentialRef    string          `json:"credentialRef"`
+	AccessToken      string          `json:"accessToken"`
+	WebhookSecretRef string          `json:"webhookSecretRef"`
+	ExpectedRevision domain.Revision `json:"expectedRevision"`
+}
+
+const selectWorkspaceGitLab = `SELECT c.id, c.workspace_id, c.instance_id, i.base_url, c.credential_ref,
+	c.webhook_secret_ref, c.workspace_managed, g.group_identifier, g.include_subgroups, g.revision,
+	c.access_token_ciphertext
+	FROM workspace_gitlab_settings g JOIN connections c ON c.id = g.connection_id
+	JOIN provider_instances i ON i.id = g.instance_id WHERE g.workspace_id = $1`
+
+func (s *Store) WorkspaceGitLab(ctx context.Context, workspaceID string) (WorkspaceGitLab, error) {
+	return scanWorkspaceGitLab(s.pool.QueryRow(ctx, selectWorkspaceGitLab, workspaceID))
+}
+
+func scanWorkspaceGitLab(row pgx.Row) (WorkspaceGitLab, error) {
+	var config WorkspaceGitLab
+	err := row.Scan(&config.ID, &config.WorkspaceID, &config.Instance, &config.BaseURL, &config.CredentialRef,
+		&config.WebhookSecretRef, &config.WorkspaceManaged, &config.GroupIdentifier, &config.IncludeSubgroups,
+		&config.Revision, &config.accessTokenCiphertext)
+	return config, notFound(err)
+}
+
+func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, input WorkspaceGitLabInput) (WorkspaceGitLab, error) {
+	baseURL, err := normalizeGitLabURL(input.BaseURL)
+	if err != nil {
+		return WorkspaceGitLab{}, err
+	}
+	input.GroupIdentifier = strings.TrimSpace(input.GroupIdentifier)
+	if len(input.GroupIdentifier) > 1024 || (input.GroupIdentifier != "" && !groupIdentifierPattern.MatchString(input.GroupIdentifier)) {
+		return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 群組須為數字 ID 或完整路徑", ErrInvalid)
+	}
+	for part := range strings.SplitSeq(input.GroupIdentifier, "/") {
+		if part == "." || part == ".." {
+			return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 群組路徑無效", ErrInvalid)
+		}
+	}
+	if input.WebhookSecretRef != "" && !secretRefPattern.MatchString(input.WebhookSecretRef) {
+		return WorkspaceGitLab{}, fmt.Errorf("%w: Webhook 驗證參照須使用 env:NAME", ErrInvalid)
+	}
+	var ciphertext []byte
+	switch input.Authentication {
+	case "none":
+		if input.AccessToken != "" || input.CredentialRef != "" {
+			return WorkspaceGitLab{}, fmt.Errorf("%w: 請選擇對應的 GitLab 驗證方式", ErrInvalid)
+		}
+	case "environment":
+		if input.AccessToken != "" || !secretRefPattern.MatchString(input.CredentialRef) {
+			return WorkspaceGitLab{}, fmt.Errorf("%w: 權杖參照須使用 env:NAME", ErrInvalid)
+		}
+	case "token":
+		if input.CredentialRef != "" || len(input.AccessToken) > 4096 ||
+			strings.ContainsFunc(input.AccessToken, func(r rune) bool { return r < 33 || r > 126 }) {
+			return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab Access Token 格式無效", ErrInvalid)
+		}
+		if input.AccessToken != "" {
+			box, err := gitLabTokenCipher()
+			if err != nil {
+				return WorkspaceGitLab{}, err
+			}
+			ciphertext = box.Seal(nil, nil, []byte(input.AccessToken), tokenContext(workspaceID, baseURL))
+		}
+	default:
+		return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 驗證方式無效", ErrInvalid)
+	}
+	input.IncludeSubgroups = input.GroupIdentifier != "" && input.IncludeSubgroups
+
+	var config WorkspaceGitLab
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockWorkspace(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+		current, err := scanWorkspaceGitLab(tx.QueryRow(ctx, selectWorkspaceGitLab, workspaceID))
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if current.Revision != input.ExpectedRevision {
+			return ErrWorkspaceGitLabChanged
+		}
+		keepToken := input.Authentication == "token" && ciphertext == nil
+		if keepToken && (current.BaseURL != baseURL || current.accessTokenCiphertext == nil) {
+			return fmt.Errorf("%w: 請輸入此 GitLab 實例的 Access Token", ErrInvalid)
+		}
+		var instanceID, connectionID string
+		if err := registerGitLabInstance(ctx, tx, baseURL, &instanceID); err != nil {
+			return err
+		}
+		err = tx.QueryRow(ctx, `INSERT INTO connections
+			(workspace_id, instance_id, credential_ref, webhook_secret_ref, workspace_managed, access_token_ciphertext)
+			VALUES ($1, $2, $3, $4, true, $5)
+			ON CONFLICT (workspace_id, instance_id) WHERE workspace_managed DO UPDATE
+			SET credential_ref = EXCLUDED.credential_ref, webhook_secret_ref = EXCLUDED.webhook_secret_ref,
+			access_token_ciphertext = CASE WHEN $6 THEN connections.access_token_ciphertext ELSE EXCLUDED.access_token_ciphertext END
+			RETURNING id`, workspaceID, instanceID, input.CredentialRef, input.WebhookSecretRef, ciphertext, keepToken).Scan(&connectionID)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO workspace_gitlab_settings
+			(workspace_id, instance_id, connection_id, group_identifier, include_subgroups, revision)
+			VALUES ($1, $2, $3, $4, $5, 1)
+			ON CONFLICT (workspace_id) DO UPDATE
+			SET instance_id = EXCLUDED.instance_id, connection_id = EXCLUDED.connection_id,
+			group_identifier = EXCLUDED.group_identifier, include_subgroups = EXCLUDED.include_subgroups,
+			revision = workspace_gitlab_settings.revision + 1`, workspaceID, instanceID, connectionID, input.GroupIdentifier, input.IncludeSubgroups)
+		if err != nil {
+			return err
+		}
+		config, err = scanWorkspaceGitLab(tx.QueryRow(ctx, selectWorkspaceGitLab, workspaceID))
+		return err
+	})
+	return config, err
+}
+
+func lockWorkspace(ctx context.Context, tx pgx.Tx, workspaceID string) error {
+	var id string
+	return notFound(tx.QueryRow(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID).Scan(&id))
+}
+
+func gitLabTokenCipher() (cipher.AEAD, error) {
+	key, err := base64.StdEncoding.DecodeString(os.Getenv(gitLabTokenKeyEnv))
+	if err != nil || len(key) != 32 {
+		return nil, ErrGitLabTokenKey
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+func tokenContext(workspaceID, baseURL string) []byte {
+	return []byte("husky:gitlab:" + workspaceID + ":" + baseURL)
+}
+
+func (config WorkspaceGitLab) ResolveToken() (string, error) {
+	return resolveGitLabCredential(config.Connection, config.CredentialRef, config.accessTokenCiphertext)
+}
+
+// ResolveGitLabToken resolves the credential only for the connection's workspace and instance.
+func (s *Store) ResolveGitLabToken(ctx context.Context, connection Connection) (string, error) {
+	ref := connection.CredentialRef
+	var ciphertext []byte
+	if connection.WorkspaceManaged {
+		err := s.pool.QueryRow(ctx, `SELECT credential_ref, access_token_ciphertext FROM connections
+			WHERE id = $1 AND workspace_id = $2 AND instance_id = $3 AND workspace_managed`,
+			connection.ID, connection.WorkspaceID, connection.Instance).Scan(&ref, &ciphertext)
+		if err != nil {
+			return "", notFound(err)
+		}
+	}
+	return resolveGitLabCredential(connection, ref, ciphertext)
+}
+
+func resolveGitLabCredential(connection Connection, ref string, ciphertext []byte) (string, error) {
+	if ciphertext != nil {
+		box, err := gitLabTokenCipher()
+		if err != nil {
+			return "", err
+		}
+		token, err := box.Open(nil, nil, ciphertext, tokenContext(connection.WorkspaceID, connection.BaseURL))
+		if err != nil {
+			return "", ErrGitLabCredential
+		}
+		return string(token), nil
+	}
+	if connection.WorkspaceManaged && ref == "" {
+		return "", nil
+	}
+	token, err := ResolveSecretRef(ref)
+	if err != nil {
+		return "", ErrGitLabCredential
+	}
+	return token, nil
+}
+
+// RegisteredGitLabProjects only returns a link for boards in the current workspace.
+func (s *Store) RegisteredGitLabProjects(ctx context.Context, config WorkspaceGitLab, projectIDs []string) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.project_id, CASE WHEN b.workspace_id = $3 THEN b.id::text ELSE '' END
+		FROM repositories r JOIN boards b ON b.repository_id = r.id
+		WHERE r.instance_id = $1 AND r.project_id = ANY($2)`, config.Instance, projectIDs, config.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	registered := make(map[string]string)
+	for rows.Next() {
+		var id, boardID string
+		if err := rows.Scan(&id, &boardID); err != nil {
+			return nil, err
+		}
+		registered[id] = boardID
+	}
+	return registered, rows.Err()
+}

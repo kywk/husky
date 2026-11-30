@@ -13,7 +13,8 @@ import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
-const ConnectBoardPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.ConnectBoardPage })))
+const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
+const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
 const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
 const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
 const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
@@ -29,6 +30,7 @@ export function App({ account }: { account: ReactNode }) {
         <Route index element={<ServiceStart />} />
         <Route path="tickets/:ticketKey?" element={<TicketPage />} />
         <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />
+        <Route path="gitlab" element={<WorkspaceGitLabPage />} />
         <Route path="boards/new" element={<ConnectBoardPage />} />
         <Route path="boards/:boardId" element={<BoardLayout />}>
           <Route index element={<BoardPage />} />
@@ -122,11 +124,14 @@ function WorkspaceShell({ workspace, workspaces, account }: {
         {workspace.canManageDeploymentTemplates ? <NavLink className="side-link" to={`${base}/deployment-templates`}>
           <PanelsTopLeft size={17} aria-hidden="true" />部署樣板
         </NavLink> : null}
+        {workspace.canManageGitLab ? <NavLink className="side-link" to={`${base}/gitlab`}>
+          <Settings size={17} aria-hidden="true" />GitLab 設定
+        </NavLink> : null}
         <div className="side-section">
           <span>服務看板</span>
-          <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">
+          {workspace.canManageGitLab !== false ? <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">
             <Plus size={17} aria-hidden="true" />
-          </Link>
+          </Link> : null}
         </div>
         <div className="service-links">
           {visible.map((item) => <NavLink className="side-link" to={boardUrl(workspace.id, item.id)} key={item.id}>
@@ -158,9 +163,9 @@ function ServiceStart() {
   const { workspace, boards } = useWorkspace()
   if (boards[0]) return <Navigate replace to={boardUrl(workspace.id, boards[0].id)} />
   return <Empty title="此工作區尚無服務">
-    <Link className="button primary" to={`${workspaceUrl(workspace.id)}/boards/new`}>
+    {workspace.canManageGitLab !== false ? <Link className="button primary" to={`${workspaceUrl(workspace.id)}/boards/new`}>
       <Plus size={17} aria-hidden="true" />接入服務
-    </Link>
+    </Link> : null}
   </Empty>
 }
 

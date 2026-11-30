@@ -19,7 +19,7 @@
 
 | PostgreSQL 資料組 | 重要欄位、約束與用途 |
 | --- | --- |
-| 工作區、連線、repo、看板 | workspace ID、provider 端點與不可變 project ID、主要分支、工單分支比對規則、工單編號擷取規則。每個 repo 只接受一個活動看板控制部署；工作區查詢帶入授權範圍。憑證欄位只保存機密參照。 |
+| 工作區、連線、repo、看板 | workspace ID、provider 端點與不可變 project ID、主要分支、工單分支比對規則、工單編號擷取規則。每個 repo 只接受一個活動看板控制部署，工作區查詢帶入授權範圍。手動接入使用機密參照，工作區 GitLab 連線也支援加密儲存 Access Token。 |
 | 列表、卡片 | 列表保存看板、種類、位置、release key；卡片保存完整 branch ref、工單編號、分支最新 SHA、存在狀態、列表與順序。每個看板的活動分支卡唯一。看板修訂版用於移卡與排序的樂觀鎖。 |
 | 事件與工作佇列 | 來源、project ID、外部事件識別碼組成去重鍵。工作保存目標修訂版、首次與最後異動時間、到期時間、租約、嘗試次數及上次錯誤。依目標合併尚未開始的異動。 |
 | 組版與合併步驟 | 每個 run 保存來源列表、目標環境、基底與繼承 SHA，以及依序排列的卡片 ID、分支、固定 SHA。逐步紀錄結果、衝突檔案及候選 SHA；輸入清單自建立起固定。 |
@@ -35,6 +35,7 @@ Git 與 CI 的網路呼叫在資料庫交易外執行。worker 短交易領取�
 | 方法與資源 | 請求與主要回應 |
 | --- | --- |
 | GET /workspaces、GET /workspaces/{id}/boards | 只列出可見範圍。 |
+| GET／PUT /workspaces/{id}/gitlab、GET /workspaces/{id}/gitlab/projects | 全域管理員維護工作區 GitLab 設定及查詢該範圍的可見專案。透過既有看板建立端點送出選定的專案 ID 及工作區連線修訂版。 |
 | POST /workspaces、POST /workspaces/{id}/boards、PATCH /boards/{id}/settings | 具管理權的使用者建立工作區、綁定 GitLab project 與憑證參照、設定分支規則及環境映射。拒絕同 repo 重複接管。 |
 | POST /boards/{id}/environments/{env}/reconcile | 管理員要求重新核對目標，依 GitLab deployment 與實際產物證據更新環境狀態；無法證實則保持等待。 |
 | GET /boards/{id} | 列表與有序卡片、修訂版、UAT 最近成功與目前實況、各環境等待原因。 |

@@ -1,0 +1,53 @@
+.gitlab-settings .gitlab-checkbox {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: 2.75rem;
+  margin-block-start: .35rem;
+}
+
+.gitlab-checkbox input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  min-block-size: 0;
+  accent-color: var(--accent);
+}
+
+.gitlab-project-picker { justify-items: stretch; }
+.gitlab-project-picker[hidden] { display: none; }
+.gitlab-project-picker > .section-heading { margin-block-end: 0; }
+.gitlab-selection > label { inline-size: 100%; }
+
+.gitlab-source, .gitlab-project-name, .gitlab-selection {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.gitlab-source p { margin-block-start: .25rem; }
+.gitlab-empty-actions { margin-block-start: .7rem; }
+
+.gitlab-projects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block: 1px solid var(--border);
+}
+
+.gitlab-projects li, .gitlab-project-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.gitlab-projects li { padding-block: .65rem; }
+.gitlab-projects li + li { border-block-start: 1px solid var(--border); }
+.gitlab-projects li > :last-child { flex-shrink: 0; }
+.gitlab-project-name { display: grid; gap: .2rem; }
+.gitlab-project-name span { font-size: .82rem; }
+.gitlab-projects .button { min-block-size: 2.75rem; min-inline-size: 3rem; }
+
+@media (max-width: 480px) {
+  .gitlab-search { grid-template-columns: minmax(0, 1fr) auto; }
+  .gitlab-settings input, .gitlab-settings select, .gitlab-search input { font-size: 1rem; }
+}

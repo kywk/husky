@@ -12,12 +12,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"husky/internal/domain"
 )
 
 var secretRefPattern = regexp.MustCompile(`^env:[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Connection struct {
 	ID, WorkspaceID, Instance, BaseURL, CredentialRef, WebhookSecretRef string
+	WorkspaceManaged                                                    bool
 }
 
 type GitLabBinding struct {
@@ -26,6 +29,10 @@ type GitLabBinding struct {
 	ProjectPath      string `json:"projectPath"`
 	CredentialRef    string `json:"credentialRef"`
 	WebhookSecretRef string `json:"webhookSecretRef"`
+
+	WorkspaceConnectionID       string          `json:"-"`
+	WorkspaceConnectionRevision domain.Revision `json:"-"`
+	DefaultBranch               string          `json:"-"`
 }
 
 func (s *Store) ConnectionByID(ctx context.Context, id string) (Connection, error) {
@@ -33,9 +40,9 @@ func (s *Store) ConnectionByID(ctx context.Context, id string) (Connection, erro
 		return Connection{}, ErrNotFound
 	}
 	var conn Connection
-	err := s.pool.QueryRow(ctx, `SELECT c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref
+	err := s.pool.QueryRow(ctx, `SELECT c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref, c.workspace_managed
 		FROM connections c JOIN provider_instances i ON i.id = c.instance_id WHERE c.id = $1`, id).
-		Scan(&conn.ID, &conn.WorkspaceID, &conn.Instance, &conn.BaseURL, &conn.CredentialRef, &conn.WebhookSecretRef)
+		Scan(&conn.ID, &conn.WorkspaceID, &conn.Instance, &conn.BaseURL, &conn.CredentialRef, &conn.WebhookSecretRef, &conn.WorkspaceManaged)
 	return conn, notFound(err)
 }
 
@@ -60,7 +67,7 @@ func (gitlab GitLabBinding) normalized() (GitLabBinding, error) {
 	if err != nil || projectID <= 0 || strconv.FormatInt(projectID, 10) != gitlab.ProjectID {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.projectId must be a positive decimal ID string", ErrInvalid)
 	}
-	if !secretRefPattern.MatchString(gitlab.CredentialRef) {
+	if gitlab.WorkspaceConnectionID == "" && !secretRefPattern.MatchString(gitlab.CredentialRef) {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.credentialRef must use env:NAME", ErrInvalid)
 	}
 	if gitlab.WebhookSecretRef != "" && !secretRefPattern.MatchString(gitlab.WebhookSecretRef) {

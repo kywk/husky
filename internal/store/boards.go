@@ -32,7 +32,7 @@ const boardFrom = ` FROM boards b
 	JOIN provider_instances i ON i.id = r.instance_id`
 const boardSelect = `SELECT ` + boardFields + boardFrom
 const bindingSelect = `SELECT ` + boardFields + `,
-	c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref,
+	c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref, c.workspace_managed,
 	b.base_branch, b.ticket_branch_pattern, b.ticket_key_pattern,
 	b.scan_interval_seconds, b.debounce_seconds, b.debounce_max_seconds,
 	b.dev_environment, b.sit_environment, b.uat_environment, b.production_environment` + boardFrom + `
@@ -125,7 +125,11 @@ func CreateBoardTx(ctx context.Context, tx pgx.Tx, workspaceID, name string, git
 	if err != nil {
 		return Board{}, err
 	}
-	settings := patch.apply(defaultSettings())
+	defaults := defaultSettings()
+	if gitlab.DefaultBranch != "" {
+		defaults.BaseBranch = gitlab.DefaultBranch
+	}
+	settings := patch.apply(defaults)
 	if err := settings.validate(); err != nil {
 		return Board{}, err
 	}
@@ -149,18 +153,9 @@ func CreateBoardTx(ctx context.Context, tx pgx.Tx, workspaceID, name string, git
 }
 
 func createBoard(ctx context.Context, tx pgx.Tx, board *Board, gitlab GitLabBinding, settings Settings) error {
-	err := tx.QueryRow(ctx, `INSERT INTO provider_instances (provider, base_url) VALUES ($1, $2)
-		ON CONFLICT (provider, base_url) DO UPDATE SET base_url = EXCLUDED.base_url
-		RETURNING id`, board.Repository.Provider, gitlab.BaseURL).Scan(&board.Repository.Instance)
+	connectionID, err := boardConnection(ctx, tx, board, gitlab)
 	if err != nil {
-		return fmt.Errorf("register GitLab instance: %w", err)
-	}
-	var connectionID string
-	err = tx.QueryRow(ctx, `INSERT INTO connections (workspace_id, instance_id, credential_ref, webhook_secret_ref)
-		VALUES ($1, $2, $3, $4) RETURNING id`, board.WorkspaceID, board.Repository.Instance,
-		gitlab.CredentialRef, gitlab.WebhookSecretRef).Scan(&connectionID)
-	if err != nil {
-		return fmt.Errorf("register GitLab connection: %w", err)
+		return err
 	}
 	var repositoryID string
 	err = tx.QueryRow(ctx, `INSERT INTO repositories (workspace_id, instance_id, connection_id, project_id, project_path)
@@ -183,6 +178,36 @@ func createBoard(ctx context.Context, tx pgx.Tx, board *Board, gitlab GitLabBind
 	return err
 }
 
+func registerGitLabInstance(ctx context.Context, tx pgx.Tx, baseURL string, id *string) error {
+	return tx.QueryRow(ctx, `INSERT INTO provider_instances (provider, base_url) VALUES ('gitlab', $1)
+		ON CONFLICT (provider, base_url) DO UPDATE SET base_url = EXCLUDED.base_url RETURNING id`, baseURL).Scan(id)
+}
+
+func boardConnection(ctx context.Context, tx pgx.Tx, board *Board, gitlab GitLabBinding) (string, error) {
+	if gitlab.WorkspaceConnectionID != "" {
+		if err := lockWorkspace(ctx, tx, board.WorkspaceID); err != nil {
+			return "", err
+		}
+		var connectionID string
+		err := tx.QueryRow(ctx, `SELECT connection_id, instance_id FROM workspace_gitlab_settings
+			WHERE workspace_id = $1 AND connection_id = $2 AND revision = $3`,
+			board.WorkspaceID, gitlab.WorkspaceConnectionID, gitlab.WorkspaceConnectionRevision).
+			Scan(&connectionID, &board.Repository.Instance)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", ErrWorkspaceGitLabChanged
+		}
+		return connectionID, err
+	}
+	if err := registerGitLabInstance(ctx, tx, gitlab.BaseURL, &board.Repository.Instance); err != nil {
+		return "", fmt.Errorf("register GitLab instance: %w", err)
+	}
+	var connectionID string
+	err := tx.QueryRow(ctx, `INSERT INTO connections (workspace_id, instance_id, credential_ref, webhook_secret_ref)
+		VALUES ($1, $2, $3, $4) RETURNING id`, board.WorkspaceID, board.Repository.Instance,
+		gitlab.CredentialRef, gitlab.WebhookSecretRef).Scan(&connectionID)
+	return connectionID, err
+}
+
 func (board *Board) scanTargets() []any {
 	return []any{&board.ID, &board.WorkspaceID, &board.Name, &board.Revision,
 		&board.Repository.Provider, &board.Repository.Instance, &board.Repository.ProjectID, &board.Repository.Path}
@@ -200,7 +225,7 @@ func scanBinding(row pgx.Row) (Binding, error) {
 	settings := &binding.Settings
 	err := row.Scan(append(binding.Board.scanTargets(),
 		&connection.ID, &connection.WorkspaceID, &connection.Instance, &connection.BaseURL,
-		&connection.CredentialRef, &connection.WebhookSecretRef,
+		&connection.CredentialRef, &connection.WebhookSecretRef, &connection.WorkspaceManaged,
 		&settings.BaseBranch, &settings.TicketBranchPattern, &settings.TicketKeyPattern,
 		&settings.ScanIntervalSeconds, &settings.DebounceSeconds, &settings.DebounceMaxSeconds,
 		&settings.Environments.DEV, &settings.Environments.SIT, &settings.Environments.UAT, &settings.ProductionEnvironment)...)

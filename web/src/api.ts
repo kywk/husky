@@ -1,7 +1,7 @@
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
-  Run, RunHistoryPage, TicketEntry, Workspace,
+  GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
@@ -125,6 +125,7 @@ export async function logoutBrowserSession() {
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
 const workspacePath = (id: string) => `/workspaces/${segment(id)}`
+const workspaceGitLabPath = (id: string) => `${workspacePath(id)}/gitlab`
 const templatesPath = (id: string) => `${workspacePath(id)}/deployment-templates`
 const runPath = (boardId: string, id: string) => `${boardPath(boardId)}/deployment-lines/runs/${segment(id)}`
 const releasePath = (id: string) => `/releases/${segment(id)}`
@@ -143,6 +144,14 @@ async function submitCommand(path: string) {
 
 export const api = {
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
+  workspaceGitLab: (id: string, signal: AbortSignal) =>
+    request<WorkspaceGitLab>(workspaceGitLabPath(id), { signal }),
+  saveWorkspaceGitLab: (id: string, input: WorkspaceGitLabInput, signal: AbortSignal) =>
+    request<WorkspaceGitLab>(workspaceGitLabPath(id), { method: 'PUT', body: JSON.stringify(input), signal }),
+  workspaceGitLabProjects: (id: string, revision: number, search: string, cursor: string, signal: AbortSignal) => {
+    const params = new URLSearchParams({ revision: String(revision), search, cursor })
+    return request<GitLabProjectPage>(`${workspaceGitLabPath(id)}/projects?${params}`, { signal })
+  },
   boards: (workspaceId: string, signal: AbortSignal) =>
     request<BoardSummary[]>(`${workspacePath(workspaceId)}/boards`, { signal }),
   deploymentTemplates: (workspaceId: string, signal: AbortSignal) =>

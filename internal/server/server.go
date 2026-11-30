@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"husky/internal/gitlab"
 	"husky/internal/provider"
 	"husky/internal/store"
 )
@@ -33,6 +34,7 @@ type Server struct {
 	identity          provider.Identity
 	authorization     provider.Authorization
 	connectBoard      BoardConnector
+	workspaceGitLab   *gitlab.Client
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
 	namedGlobalAdmin  bool
@@ -63,6 +65,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		db:                db,
 		identity:          options.Identity,
 		authorization:     authorization,
+		workspaceGitLab:   gitlab.New(nil, nil, nil),
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
@@ -158,6 +161,15 @@ func WriteError(w http.ResponseWriter, err error) {
 		status, response.Code = http.StatusNotFound, "not_found"
 	case errors.Is(err, store.ErrRepoRegistered):
 		status, response.Code = http.StatusConflict, "repository_already_registered"
+	case errors.Is(err, store.ErrWorkspaceGitLabChanged):
+		status, response.Code = http.StatusConflict, "workspace_gitlab_changed"
+		response.Message = "工作區 GitLab 設定已更新，請重新載入後再試。"
+	case errors.Is(err, store.ErrGitLabTokenKey):
+		status, response.Code = http.StatusServiceUnavailable, "gitlab_token_key_unavailable"
+		response.Message = "伺服器尚未配置有效的 GitLab 權杖加密金鑰。"
+	case errors.Is(err, store.ErrGitLabCredential):
+		status, response.Code = http.StatusServiceUnavailable, "gitlab_credential_unavailable"
+		response.Message = "無法讀取 GitLab 權杖，請檢查伺服器設定或重新儲存權杖。"
 	case errors.Is(err, store.ErrReleasePublishing):
 		status, response.Code = http.StatusConflict, "release_publishing"
 	case errors.Is(err, store.ErrInvalid):

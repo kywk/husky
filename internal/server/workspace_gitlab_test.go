@@ -1,0 +1,130 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"husky/internal/server"
+	"husky/internal/store"
+	"husky/internal/templates"
+)
+
+func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
+	ctx, db := postgresStore(t)
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32)))
+	const originalToken = "glpat-workspace-test"
+	const rotatedToken = "glpat-rotated-test"
+	t.Setenv("HUSKY_TEST_WORKSPACE_GITLAB_TOKEN", "environment-token")
+	var expected atomic.Value
+	expected.Store(originalToken)
+	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("PRIVATE-TOKEN") != expected.Load().(string) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.EscapedPath() {
+		case "/gitlab/api/v4/groups/company%2Fplatform/projects":
+			query := r.URL.Query()
+			if query.Get("include_subgroups") != "true" || query.Get("with_shared") != "false" || query.Get("per_page") != "100" {
+				t.Errorf("unexpected group query %s", r.URL)
+			}
+			if r.Header.Get("PRIVATE-TOKEN") == "" {
+				io.WriteString(w, `[]`)
+				return
+			}
+			if query.Get("page") == "1" {
+				w.Header().Set("X-Next-Page", "2")
+				io.WriteString(w, `[{"id":17,"path_with_namespace":"company/platform/apps/payments","name":"Payments","default_branch":"trunk","visibility":"private"}]`)
+			} else {
+				io.WriteString(w, `[]`)
+			}
+		case "/gitlab/api/v4/groups/company%2Fplatform":
+			if r.URL.Query().Get("with_projects") != "false" {
+				t.Errorf("unexpected group detail query %s", r.URL)
+			}
+			io.WriteString(w, `{"id":21,"full_path":"company/platform"}`)
+		case "/gitlab/api/v4/projects/17":
+			io.WriteString(w, `{"id":17,"path_with_namespace":"company/platform/apps/payments","default_branch":"trunk","visibility":"private"}`)
+		case "/gitlab/api/v4/projects/18":
+			io.WriteString(w, `{"id":18,"path_with_namespace":"company/platform-other/payments","default_branch":"main"}`)
+		default:
+			t.Errorf("unexpected GitLab URL %s", r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(gitlab.Close)
+	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken, Identity: memberIdentity{}})
+	templates.RegisterRoutes(srv, db)
+	workspace := decode[store.Workspace](t, request(t, srv, "POST", "/api/v1/workspaces", adminToken, `{"name":"Platform"}`, 201))
+	path := "/api/v1/workspaces/" + workspace.ID
+	request(t, srv, "GET", path+"/gitlab", "member-a", "", 403)
+	request(t, srv, "GET", path+"/gitlab/projects?revision=1", "", "", 401)
+	configBody := func(revision int, token string) string {
+		return fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"token","accessToken":%q,"expectedRevision":%d}`, gitlab.URL+"/gitlab/", token, revision)
+	}
+	config := request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(0, originalToken), 200)
+	if strings.Contains(config, originalToken) || strings.Contains(config, "accessToken") {
+		t.Fatal("configuration response disclosed the access token")
+	}
+	page := request(t, srv, "GET", path+"/gitlab/projects?revision=1", adminToken, "", 200)
+	if !strings.Contains(page, `"id":"17"`) || !strings.Contains(page, `"nextCursor":"2"`) {
+		t.Fatalf("unexpected discovery page %s", page)
+	}
+	request(t, srv, "GET", path+"/gitlab/projects?revision=1&cursor=2", adminToken, "", 200)
+	create := func(id string, revision int) string {
+		return fmt.Sprintf(`{"name":"Payments","workspaceGitLab":{"projectId":%q,"revision":%d}}`, id, revision)
+	}
+	request(t, srv, "POST", path+"/boards", adminToken, create("18", 1), 400)
+	board := decode[store.Board](t, request(t, srv, "POST", path+"/boards", adminToken, create("17", 1), 201))
+	if board.Repository.ProjectID != "17" || board.Repository.Path != "company/platform/apps/payments" {
+		t.Fatalf("board was bound to the wrong project: %+v", board)
+	}
+	binding, err := db.BindingByBoard(ctx, board.ID)
+	if err != nil || binding.Settings.BaseBranch != "trunk" || !binding.Connection.WorkspaceManaged {
+		t.Fatalf("unexpected board binding: %+v, %v", binding, err)
+	}
+	var ciphertext []byte
+	if err := db.Pool().QueryRow(ctx, `SELECT access_token_ciphertext FROM connections WHERE id = $1`, binding.Connection.ID).
+		Scan(&ciphertext); err != nil || len(ciphertext) == 0 || bytes.Contains(ciphertext, []byte(originalToken)) {
+		t.Fatal("the access token was not stored as ciphertext")
+	}
+	request(t, srv, "POST", path+"/boards", adminToken, create("17", 1), 409)
+	page = request(t, srv, "GET", path+"/gitlab/projects?revision=1", adminToken, "", 200)
+	if !strings.Contains(page, `"registered":true`) || !strings.Contains(page, board.ID) {
+		t.Fatalf("existing board missing from project list: %s", page)
+	}
+	request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(1, ""), 200)
+	request(t, srv, "GET", path+"/gitlab/projects?revision=2", adminToken, "", 200)
+	request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(2, rotatedToken), 200)
+	request(t, srv, "POST", path+"/boards", adminToken, create("17", 2), 409)
+	if token, err := db.ResolveGitLabToken(ctx, binding.Connection); err != nil || token != rotatedToken {
+		t.Fatalf("existing board could not resolve rotated credential: %v", err)
+	}
+	expected.Store(rotatedToken)
+	request(t, srv, "GET", path+"/gitlab/projects?revision=3", adminToken, "", 200)
+	other := decode[store.Workspace](t, request(t, srv, "POST", "/api/v1/workspaces", adminToken, `{"name":"Other"}`, 201))
+	otherPath := "/api/v1/workspaces/" + other.ID
+	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=3", adminToken, "", 404)
+	environmentConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:HUSKY_TEST_WORKSPACE_GITLAB_TOKEN"}`, gitlab.URL+"/gitlab")
+	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, environmentConfig, 200)
+	expected.Store("environment-token")
+	page = request(t, srv, "GET", otherPath+"/gitlab/projects?revision=1", adminToken, "", 200)
+	if !strings.Contains(page, `"registered":true`) || strings.Contains(page, board.ID) {
+		t.Fatalf("other workspace got a link to the board: %s", page)
+	}
+	anonymousConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"none","expectedRevision":1}`, gitlab.URL+"/gitlab")
+	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, anonymousConfig, 200)
+	expected.Store("")
+	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=2", adminToken, "", 200)
+}

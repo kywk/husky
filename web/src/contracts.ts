@@ -2,6 +2,38 @@ export interface Workspace {
   id: string
   name: string
   canManageDeploymentTemplates?: boolean
+  canManageGitLab?: boolean
+}
+
+export interface WorkspaceGitLab {
+  baseUrl: string
+  groupIdentifier: string
+  includeSubgroups: boolean
+  authentication: 'none' | 'token' | 'environment'
+  credentialRef: string
+  webhookSecretRef: string
+  revision: number
+}
+
+export type WorkspaceGitLabInput = Omit<WorkspaceGitLab, 'revision'> & {
+  accessToken?: string
+  expectedRevision: number
+}
+
+export interface GitLabProject {
+  id: string
+  name: string
+  path: string
+  defaultBranch: string
+  visibility: string
+  archived: boolean
+  registered: boolean
+  boardId?: string
+}
+
+export interface GitLabProjectPage {
+  items: GitLabProject[]
+  nextCursor?: string
 }
 
 export interface Repository {
@@ -242,8 +274,12 @@ export interface BoardConfiguration extends BoardSettings {
   }
 }
 
-export interface ConnectBoard {
+export type ConnectBoard = {
   name: string
+  settings?: BoardSettings
+  skipWorkspaceTemplate?: boolean
+} & ({
+  workspaceGitLab?: never
   gitlab: {
     baseUrl: string
     projectId: string
@@ -251,9 +287,10 @@ export interface ConnectBoard {
     credentialRef: string
     webhookSecretRef?: string
   }
-  settings?: BoardSettings
-  skipWorkspaceTemplate?: boolean
-}
+} | {
+  gitlab?: never
+  workspaceGitLab: { projectId: string; revision: number }
+})
 
 export interface TicketRunProgress {
   runId?: string

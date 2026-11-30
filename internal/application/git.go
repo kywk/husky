@@ -34,7 +34,7 @@ func newGitExecutor(db *store.Store, repositories provider.Repository) *gitexec.
 		if err != nil {
 			return gitexec.Repository{}, err
 		}
-		token, err := store.ResolveSecretRef(binding.Connection.CredentialRef)
+		token, err := db.ResolveGitLabToken(ctx, binding.Connection)
 		if err != nil {
 			return gitexec.Repository{}, err
 		}

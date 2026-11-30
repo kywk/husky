@@ -1,0 +1,206 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"husky/internal/domain"
+	"husky/internal/gitlab"
+	"husky/internal/store"
+)
+
+type workspaceGitLabResponse struct {
+	BaseURL          string          `json:"baseUrl"`
+	GroupIdentifier  string          `json:"groupIdentifier"`
+	IncludeSubgroups bool            `json:"includeSubgroups"`
+	Authentication   string          `json:"authentication"`
+	CredentialRef    string          `json:"credentialRef"`
+	WebhookSecretRef string          `json:"webhookSecretRef"`
+	Revision         domain.Revision `json:"revision"`
+}
+
+func writeWorkspaceGitLab(w http.ResponseWriter, config store.WorkspaceGitLab) {
+	WriteJSON(w, http.StatusOK, workspaceGitLabResponse{
+		BaseURL: config.BaseURL, GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups,
+		Authentication: config.Authentication(), CredentialRef: config.CredentialRef,
+		WebhookSecretRef: config.WebhookSecretRef, Revision: config.Revision,
+	})
+}
+
+func (s *Server) getWorkspaceGitLab(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	workspace, err := s.Workspace(ctx, r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	config, err := s.db.WorkspaceGitLab(ctx, workspace.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		WriteError(w, err)
+		return
+	}
+	writeWorkspaceGitLab(w, config)
+}
+
+func (s *Server) saveWorkspaceGitLab(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	workspace, err := s.Workspace(ctx, r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	input, err := ReadJSON[store.WorkspaceGitLabInput](w, r)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	config, err := s.db.SaveWorkspaceGitLab(ctx, workspace.ID, input)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	writeWorkspaceGitLab(w, config)
+}
+
+func (s *Server) workspaceProjectScope(w http.ResponseWriter, r *http.Request, revision domain.Revision) (store.WorkspaceGitLab, gitlab.ProjectScope, bool) {
+	ctx := r.Context()
+	workspace, err := s.Workspace(ctx, r.PathValue("id"))
+	if err != nil {
+		WriteError(w, err)
+		return store.WorkspaceGitLab{}, gitlab.ProjectScope{}, false
+	}
+	config, err := s.db.WorkspaceGitLab(ctx, workspace.ID)
+	if err != nil {
+		WriteError(w, err)
+		return config, gitlab.ProjectScope{}, false
+	}
+	if config.Revision != revision {
+		WriteError(w, store.ErrWorkspaceGitLabChanged)
+		return config, gitlab.ProjectScope{}, false
+	}
+	token, err := config.ResolveToken()
+	if err != nil {
+		WriteError(w, err)
+		return config, gitlab.ProjectScope{}, false
+	}
+	return config, gitlab.ProjectScope{
+		BaseURL: config.BaseURL, AccessToken: token,
+		GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups,
+	}, true
+}
+
+type listedGitLabProject struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Path          string `json:"path"`
+	DefaultBranch string `json:"defaultBranch"`
+	Visibility    string `json:"visibility"`
+	Archived      bool   `json:"archived"`
+	Registered    bool   `json:"registered"`
+	BoardID       string `json:"boardId,omitempty"`
+}
+
+func (s *Server) listWorkspaceGitLabProjects(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	params := r.URL.Query()
+	revision, err := strconv.ParseInt(params.Get("revision"), 10, 64)
+	search, cursor := strings.TrimSpace(params.Get("search")), params.Get("cursor")
+	if err != nil || revision <= 0 || len(search) > 256 || len(cursor) > 19 {
+		WriteError(w, fmt.Errorf("%w: GitLab 專案查詢參數無效", store.ErrInvalid))
+		return
+	}
+	config, scope, ok := s.workspaceProjectScope(w, r, domain.Revision(revision))
+	if !ok {
+		return
+	}
+	projects, next, err := s.workspaceGitLab.ListProjects(ctx, scope, search, cursor)
+	if err != nil {
+		writeGitLabProjectError(w, err)
+		return
+	}
+	ids := make([]string, 0, len(projects))
+	for _, project := range projects {
+		ids = append(ids, project.ProjectID())
+	}
+	registered, err := s.db.RegisteredGitLabProjects(ctx, config, ids)
+	if err != nil {
+		WriteError(w, err)
+		return
+	}
+	items := make([]listedGitLabProject, 0, len(projects))
+	for _, project := range projects {
+		id := project.ProjectID()
+		boardID, exists := registered[id]
+		items = append(items, listedGitLabProject{
+			ID: id, Name: project.Name, Path: project.Path, DefaultBranch: project.DefaultBranch,
+			Visibility: project.Visibility, Archived: project.Archived, Registered: exists, BoardID: boardID,
+		})
+	}
+	WriteJSON(w, http.StatusOK, struct {
+		Items      []listedGitLabProject `json:"items"`
+		NextCursor string                `json:"nextCursor,omitempty"`
+	}{items, next})
+}
+
+type workspaceGitLabProject struct {
+	ProjectID string          `json:"projectId"`
+	Revision  domain.Revision `json:"revision"`
+}
+
+func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selection workspaceGitLabProject) (store.GitLabBinding, bool) {
+	id, err := strconv.ParseInt(selection.ProjectID, 10, 64)
+	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != selection.ProjectID || selection.Revision <= 0 {
+		WriteError(w, fmt.Errorf("%w: GitLab 專案 ID 或設定版本無效", store.ErrInvalid))
+		return store.GitLabBinding{}, false
+	}
+	config, scope, ok := s.workspaceProjectScope(w, r, selection.Revision)
+	if !ok {
+		return store.GitLabBinding{}, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	project, err := s.workspaceGitLab.ProjectInScope(ctx, scope, selection.ProjectID)
+	if err != nil {
+		writeGitLabProjectError(w, err)
+		return store.GitLabBinding{}, false
+	}
+	if project.Archived {
+		WriteError(w, fmt.Errorf("%w: GitLab 專案已封存", store.ErrInvalid))
+		return store.GitLabBinding{}, false
+	}
+	return store.GitLabBinding{
+		BaseURL: config.BaseURL, ProjectID: project.ProjectID(), ProjectPath: project.Path, DefaultBranch: project.DefaultBranch,
+		WorkspaceConnectionID: config.ID, WorkspaceConnectionRevision: config.Revision,
+	}, true
+}
+
+func writeGitLabProjectError(w http.ResponseWriter, err error) {
+	if errors.Is(err, gitlab.ErrProjectCursor) {
+		WriteError(w, fmt.Errorf("%w: GitLab 專案分頁參數無效", store.ErrInvalid))
+		return
+	}
+	if errors.Is(err, gitlab.ErrProjectOutsideGroup) {
+		WriteError(w, fmt.Errorf("%w: 此 GitLab 專案已不在設定的群組範圍內", store.ErrInvalid))
+		return
+	}
+	status := http.StatusBadGateway
+	message := "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"
+	var failure interface{ HTTPStatus() int }
+	if errors.As(err, &failure) {
+		switch failure.HTTPStatus() {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			message = "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"
+		case http.StatusNotFound:
+			message = "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。"
+		case http.StatusTooManyRequests:
+			status = http.StatusServiceUnavailable
+			message = "GitLab 暫時限制查詢頻率，請稍後重試。"
+		}
+	}
+	WriteJSON(w, status, errorResponse{Code: "gitlab_projects_unavailable", Message: message})
+}

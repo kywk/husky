@@ -24,9 +24,10 @@ const (
 )
 
 type Connection struct {
-	BaseURL      string
-	AccessToken  string
-	Environments map[domain.Environment]string
+	BaseURL        string
+	AccessToken    string
+	AllowAnonymous bool
+	Environments   map[domain.Environment]string
 }
 
 type ResolveRepository func(context.Context, domain.RepositoryID) (Connection, error)
@@ -72,7 +73,7 @@ func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return project{}, errors.New("invalid GitLab base URL")
 	}
-	if strings.TrimSpace(connection.AccessToken) == "" {
+	if !connection.AllowAnonymous && strings.TrimSpace(connection.AccessToken) == "" {
 		return project{}, errors.New("GitLab service token is unavailable")
 	}
 	return project{c.http, strings.TrimRight(base.String(), "/") + "/api/v4/projects/" + repo.ProjectID, repo.ProjectID, connection}, nil
@@ -86,6 +87,8 @@ type apiError struct {
 func (e *apiError) Error() string {
 	return fmt.Sprintf("GitLab API returned HTTP %d", e.status)
 }
+
+func (e *apiError) HTTPStatus() int { return e.status }
 
 func (p project) request(ctx context.Context, method, path string, query url.Values, input, output any) (http.Header, error) {
 	endpoint := p.api + path
@@ -104,7 +107,9 @@ func (p project) request(ctx context.Context, method, path string, query url.Val
 	if err != nil {
 		return nil, fmt.Errorf("prepare GitLab request: %w", err)
 	}
-	request.Header.Set("PRIVATE-TOKEN", p.connection.AccessToken)
+	if p.connection.AccessToken != "" {
+		request.Header.Set("PRIVATE-TOKEN", p.connection.AccessToken)
+	}
 	request.Header.Set("Accept", "application/json")
 	if input != nil {
 		request.Header.Set("Content-Type", "application/json")

@@ -11,7 +11,7 @@
 3. 在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
 4. 以 `POST /api/v1/workspaces` 傳入 `{"name":"Payments"}` 建立工作區，再使用回傳的 `id` 呼叫 `POST /api/v1/workspaces/{id}/boards`。`GET` 同一路徑可查看該工作區的可見看板。
 
-建立 GitLab 看板的請求範例
+手動接入 GitLab 看板的請求範例
 
 ```json
 {
@@ -40,11 +40,11 @@
 
 ## 管理員接入 GitLab
 
-具名登入模式開啟後，每位獲准登入的成員都能管理現有及後續新增的工作區、repo、樣板與部署。接入 repo 時使用該服務的 GitLab 憑證。
+具名登入模式開啟後，每位獲准登入的成員都能管理現有及後續新增的工作區、repo、樣板與部署。
 
-1. 準備自架 GitLab 的 repo、基底分支（預設 `main`）以及可辨識 DEV、SIT、UAT 部署結果的 CI/CD 流程。部署應可查得實際的 commit SHA、產物識別碼與部署結果。
-2. 在 workspace 新增看板，選擇 GitLab 連線與 repo。配置服務憑證，讓 Husky 可讀取工單分支、建立預覽、更新系統管理的分支、查詢 CI/CD 與執行約定的發版操作。依 repo 的保護規則允許正式發版更新 main。
-3. 設定分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 符合 `ticket/*`，擷取出的工單編號應為 `PAY-123`。同一 workspace 的服務應採用一致的工單編號。
+1. 從左側選取工作區，開啟「GitLab 設定」。輸入實例網址。可填群組的數字 ID 或完整路徑（如 `team/platform`），再決定是否列出子群組的專案。指定群組時，清單顯示該範圍擁有的專案。群組留空時會搜尋整個實例。
+2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
+3. 按「儲存並查看專案」，搜尋或載入更多專案，點「選取」後確認看板名稱與部署設定。沒有工作區樣板時，基底分支帶入 GitLab 的預設分支。也可從「接入服務」的「手動接入」為個別專案指定憑證。實際部署另需要觸發 CI/CD、寫入 Git ref 與更新保護分支的適當權限。可從看板「接入設定」調整工單分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 應擷取為 `PAY-123`。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
 5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
 6. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
@@ -103,7 +103,7 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 
 ### 使用工作台
 
-1. 從左側切換工作區及服務。選擇「接入服務」建立看板，輸入 GitLab Project ID、憑證參照及環境映射。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
+1. 從左側切換工作區及服務。選擇「接入服務」，從工作區的 GitLab 清單選取專案建立看板，也可手動接入。從「接入設定」修改分支規則或查看 webhook 路徑，並可送出環境核對要求。
 2. 從卡片標題、分支名稱或空白處拖曳，即可排序或跨欄移動。移到目標卡片的上半部或下半部，依插入線確認放置位置後放開。也可以用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。
 3. 從「組版紀錄」查看該服務各部署線的組版，使用「下一頁」往前查閱舊紀錄。點選組版編號可查看固定快照、合併步驟與部署嘗試，也能從「UAT 部署資訊」開啟相關組版。工單摘要的服務連結會定位活動卡片，正式發版連結會展開對應的封存快照。
 4. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版工作。顯示「可續作發版」時可重送同一批，顯示「需重新驗證」時需依新候選重新部署到 UAT 並完成驗收。

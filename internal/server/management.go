@@ -22,6 +22,7 @@ func (s *Server) SetBoardConnector(connect BoardConnector) {
 type workspaceResponse struct {
 	store.Workspace
 	CanManageDeploymentTemplates bool `json:"canManageDeploymentTemplates"`
+	CanManageGitLab              bool `json:"canManageGitLab"`
 }
 
 func (s *Server) registerManagement() {
@@ -29,6 +30,9 @@ func (s *Server) registerManagement() {
 	s.handleGlobalAdmin("POST /api/v1/workspaces", s.createWorkspace)
 	s.Handle("GET /api/v1/workspaces/{id}/boards", s.listBoards)
 	s.handleGlobalAdmin("POST /api/v1/workspaces/{id}/boards", s.createBoard)
+	s.handleGlobalAdmin("GET /api/v1/workspaces/{id}/gitlab", s.getWorkspaceGitLab)
+	s.handleGlobalAdmin("PUT /api/v1/workspaces/{id}/gitlab", s.saveWorkspaceGitLab)
+	s.handleGlobalAdmin("GET /api/v1/workspaces/{id}/gitlab/projects", s.listWorkspaceGitLabProjects)
 	s.Handle("GET /api/v1/boards/{id}/settings", s.getBoardSettings)
 	s.Handle("PATCH /api/v1/boards/{id}/settings", s.updateBoardSettings)
 }
@@ -64,7 +68,7 @@ func (s *Server) listWorkspaces(w http.ResponseWriter, r *http.Request) {
 				WriteError(w, err)
 				return
 			}
-			visible = append(visible, workspaceResponse{workspace, admin})
+			visible = append(visible, workspaceResponse{workspace, admin, s.hasGlobalAccess(subject)})
 		}
 	}
 	WriteJSON(w, http.StatusOK, visible)
@@ -83,7 +87,7 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, workspaceResponse{workspace, true})
+	WriteJSON(w, http.StatusCreated, workspaceResponse{workspace, true, true})
 }
 
 func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
@@ -97,20 +101,33 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	request, err := ReadJSON[struct {
-		Name                  string              `json:"name"`
-		GitLab                store.GitLabBinding `json:"gitlab"`
-		Settings              store.SettingsPatch `json:"settings"`
-		SkipWorkspaceTemplate bool                `json:"skipWorkspaceTemplate"`
+		Name                  string                  `json:"name"`
+		GitLab                *store.GitLabBinding    `json:"gitlab"`
+		WorkspaceGitLab       *workspaceGitLabProject `json:"workspaceGitLab"`
+		Settings              store.SettingsPatch     `json:"settings"`
+		SkipWorkspaceTemplate bool                    `json:"skipWorkspaceTemplate"`
 	}](w, r)
 	if err != nil {
 		WriteError(w, err)
 		return
 	}
+	if (request.GitLab == nil) == (request.WorkspaceGitLab == nil) {
+		WriteError(w, fmt.Errorf("%w: 請選擇一種 GitLab 接入方式", store.ErrInvalid))
+		return
+	}
+	binding := request.GitLab
+	if request.WorkspaceGitLab != nil {
+		gitlab, ok := s.projectBinding(w, r, *request.WorkspaceGitLab)
+		if !ok {
+			return
+		}
+		binding = &gitlab
+	}
 	var board store.Board
 	if s.connectBoard == nil {
-		board, err = s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, request.GitLab, request.Settings)
+		board, err = s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.Settings)
 	} else {
-		board, err = s.connectBoard(r.Context(), r.PathValue("id"), request.Name, request.GitLab, request.Settings, request.SkipWorkspaceTemplate)
+		board, err = s.connectBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.Settings, request.SkipWorkspaceTemplate)
 	}
 	if err != nil {
 		WriteError(w, err)
@@ -160,6 +177,7 @@ func writeSettings(w http.ResponseWriter, binding store.Binding) {
 		BaseURL          string `json:"baseUrl"`
 		CredentialRef    string `json:"credentialRef"`
 		WebhookSecretRef string `json:"webhookSecretRef,omitempty"`
+		WorkspaceManaged bool   `json:"workspaceManaged,omitempty"`
 	}
 	WriteJSON(w, http.StatusOK, struct {
 		store.Settings
@@ -171,6 +189,7 @@ func writeSettings(w http.ResponseWriter, binding store.Binding) {
 			BaseURL:          binding.Connection.BaseURL,
 			CredentialRef:    binding.Connection.CredentialRef,
 			WebhookSecretRef: binding.Connection.WebhookSecretRef,
+			WorkspaceManaged: binding.Connection.WorkspaceManaged,
 		},
 	})
 }

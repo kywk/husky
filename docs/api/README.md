@@ -17,6 +17,13 @@
 | `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | 工單摘要列陣列 |
 | `GET /api/v1/boards/payments/archives` | 200 | 封存快照陣列，最近發版者優先 |
 
+## 工作區 GitLab
+
+- `GET /api/v1/workspaces/{id}/gitlab` 回傳工作區連線。初始 `revision` 為 0，`baseUrl` 為空字串。回應提供驗證方式與參照，Access Token 欄位只接受寫入。
+- `PUT /api/v1/workspaces/{id}/gitlab` 儲存設定，例如 `{"expectedRevision":0,"baseUrl":"https://gitlab.example","groupIdentifier":"team/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:GITLAB_TOKEN","webhookSecretRef":"env:GITLAB_HOOK"}`。驗證方式也可填 `none`（公開存取）或 `token`（另傳 `accessToken`，沿用同一實例已儲存的權杖時可省略）。設定更新後回傳新 `revision`。
+- `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` 回傳 `items` 及選填的 `nextCursor`。可傳 `search`，下一頁另傳 `cursor`。專案的 `id` 是字串，`registered` 表示已接入。只有看板屬於當前工作區時才附上 `boardId`。
+- `POST /api/v1/workspaces/{id}/boards` 傳入 `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}`，即可使用工作區連線建立看板。原有的手動 `gitlab` 格式仍可使用。修訂過期回傳 409 `workspace_gitlab_changed`，已接入的專案回傳 409 `repository_already_registered`。
+
 ## 看板與移卡
 
 - `lists` 依 local、dev、sit、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
