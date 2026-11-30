@@ -270,3 +270,22 @@ test('長看板名稱在桌面與手機截斷並保留完整提示', async ({ pa
     expect(await heading.evaluate((node) => node.getBoundingClientRect().right <= innerWidth)).toBe(true)
   }
 })
+
+test('手機先顯示有工單的欄位，可跳到空欄或切回全欄', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page)
+  await signIn(page)
+  const filter = page.getByRole('checkbox', { name: '只看有工單' })
+  const emptyLane = page.locator('.kanban-column[data-kind="local"]')
+  await expect(filter).toBeChecked()
+  await expect(emptyLane).toBeHidden()
+  await expect(page.locator('.kanban .work-card').first()).toBeInViewport()
+  await page.getByText('前往欄位', { exact: true }).click()
+  await page.getByRole('button', { name: 'local 0 張' }).click()
+  await expect(emptyLane).toBeFocused()
+  await expect(filter).not.toBeChecked()
+  await filter.check()
+  await expect(emptyLane).toBeHidden()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(emptyLane).toBeVisible()
+})

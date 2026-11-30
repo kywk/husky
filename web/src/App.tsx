@@ -1,7 +1,8 @@
-import { shortName } from './displayText'
+import './shell.css'
+import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { Archive, Boxes, Menu, X, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
@@ -102,51 +103,72 @@ function WorkspaceShell({ workspace, workspaces, account }: {
   const navigate = useNavigate()
   const boards = useQuery(queries.boards(workspace.id))
   const [creating, setCreating] = useState(false)
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const navigationToggle = useRef<HTMLButtonElement>(null)
   const base = workspaceUrl(workspace.id)
   const visible = isUnavailable(boards.error) ? [] : (boards.data ?? [])
 
   return <div className="shell">
     <a className="skip-link" href="#main">跳至主要內容</a>
-    <aside className="sidebar">
-      <Brand />
-      <div className="workspace-select">
-        <label htmlFor="workspace">工作區</label>
-        <div className="select-row">
-          <select id="workspace" value={workspace.id}
-            onChange={(event) => navigate(workspaceUrl(event.target.value))}>
-            {workspaces.map((item) => <option key={item.id} value={item.id} title={item.name}>{shortName(item.name)}</option>)}
-          </select>
-          <button className="icon-button" type="button" aria-label="新增工作區" title="新增工作區"
-            onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true" /></button>
-        </div>
+    <aside className="sidebar workspace-rail" onKeyDown={(event) => {
+      if (event.key === 'Escape' && navigationOpen) {
+        setNavigationOpen(false)
+        navigationToggle.current?.focus()
+      }
+    }}>
+      <div className="rail-header">
+        <Brand />
+        <span className="rail-current" title={workspace.name}>{shortName(workspace.name)}</span>
+        <button className="icon-button rail-toggle" type="button" aria-controls="workspace-navigation"
+          ref={navigationToggle} aria-expanded={navigationOpen} aria-label={navigationOpen ? '收合導覽' : '展開導覽'}
+          onClick={() => setNavigationOpen(!navigationOpen)}>
+          {navigationOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+        </button>
       </div>
-      <nav aria-label="工作區導覽" className="side-nav">
-        <NavLink className="side-link" to={ticketUrl(workspace.id)}><Search size={17} aria-hidden="true" />工單摘要</NavLink>
-        {workspace.canManageDeploymentTemplates ? <NavLink className="side-link" to={`${base}/deployment-templates`}>
-          <PanelsTopLeft size={17} aria-hidden="true" />部署樣板
-        </NavLink> : null}
-        {workspace.canManageGitLab ? <NavLink className="side-link" to={`${base}/gitlab`}>
-          <Settings size={17} aria-hidden="true" />GitLab 設定
-        </NavLink> : null}
-        <div className="side-section">
-          <span>服務看板</span>
-          {workspace.canManageGitLab !== false ? <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">
-            <Plus size={17} aria-hidden="true" />
-          </Link> : null}
+      <div className="rail-body" id="workspace-navigation" data-open={navigationOpen}>
+        <div className="workspace-select">
+          <label htmlFor="workspace">工作區</label>
+          <div className="select-row">
+            <select id="workspace" value={workspace.id}
+              onChange={(event) => navigate(workspaceUrl(event.target.value))}>
+              {workspaces.map((item) => <option key={item.id} value={item.id} title={item.name}>{compactId(item.name)}</option>)}
+            </select>
+            <button className="icon-button" type="button" aria-label="新增工作區" title="新增工作區"
+              onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true" /></button>
+          </div>
         </div>
-        <div className="service-links">
-          {visible.map((item) => <NavLink className="side-link" to={boardUrl(workspace.id, item.id)} key={item.id}>
-            <GitBranch size={17} aria-hidden="true" /><span title={item.name || item.repository.path || item.repository.projectId}>{shortName(item.name || item.repository.path || item.repository.projectId)}</span>
-          </NavLink>)}
-        </div>
-        {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
-      </nav>
+        <nav aria-label="工作區導覽" className="side-nav" onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('a') && navigationOpen) {
+            setNavigationOpen(false)
+            navigationToggle.current?.focus()
+          }
+        }}>
+          <div className="side-section">
+            <span>服務看板</span>
+            {workspace.canManageGitLab !== false ? <Link className="icon-button" to={`${base}/boards/new`} aria-label="接入服務" title="接入服務">
+              <Plus size={17} aria-hidden="true" />
+            </Link> : null}
+          </div>
+          <div className="service-links">
+            {visible.map((item) => <NavLink className="side-link" to={boardUrl(workspace.id, item.id)} key={item.id}>
+              <GitBranch size={17} aria-hidden="true" /><span title={item.name || item.repository.path || item.repository.projectId}>{shortName(item.name || item.repository.path || item.repository.projectId)}</span>
+            </NavLink>)}
+          </div>
+          {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+          <div className="rail-tools">
+            <NavLink className="side-link" to={ticketUrl(workspace.id)}><Search size={17} aria-hidden="true" />工單摘要</NavLink>
+            {workspace.canManageDeploymentTemplates ? <NavLink className="side-link" to={`${base}/deployment-templates`}>
+              <PanelsTopLeft size={17} aria-hidden="true" />部署樣板
+            </NavLink> : null}
+            {workspace.canManageGitLab ? <NavLink className="side-link" to={`${base}/gitlab`}>
+              <Settings size={17} aria-hidden="true" />GitLab 設定
+            </NavLink> : null}
+          </div>
+        </nav>
+        <div className="rail-account">{account}</div>
+      </div>
     </aside>
     <main className="main" id="main" tabIndex={-1}>
-      <div className="workspace-bar">
-        <div className="inline-link"><Boxes size={16} aria-hidden="true" /><span title={workspace.name}>{shortName(workspace.name)}</span></div>
-        {account}
-      </div>
       <div className="content">
         {boards.isError ? <LoadError error={boards.error} retry={() => void boards.refetch()} /> : null}
         {boards.isPending ? <Loading label="讀取服務看板…" /> : null}
@@ -192,11 +214,9 @@ function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; bo
   const repository = board.repository.path || board.repository.projectId
   return <>
     <header className="board-heading">
-      <div className="breadcrumb"><Link to={workspaceUrl(workspaceId)}>服務看板</Link>
-        <ChevronRight size={14} aria-hidden="true" /><span title={name || repository}>{shortName(name || repository)}</span></div>
       <div className="board-title">
         <div className="repository-mark"><GitBranch size={25} aria-hidden="true" /></div>
-        <div><h1 title={name || repository.split('/').at(-1)}>{shortName(name || repository.split('/').at(-1) || '服務看板')}</h1><p>{repository}</p></div>
+        <div><h1 title={name || repository.split('/').at(-1)}>{shortName(name || repository.split('/').at(-1) || '服務看板')}</h1><p title={repository}>{shortName(repository)}</p></div>
       </div>
     </header>
     <nav className="tabs" aria-label="服務看板功能">

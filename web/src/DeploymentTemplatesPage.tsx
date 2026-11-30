@@ -1,4 +1,4 @@
-import { shortName } from './displayText'
+import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
@@ -69,7 +69,7 @@ export function DeploymentTemplatesPage() {
           setSaved('')
         }}>
           {catalog.data.templates.map(({ templateId, name }) => <option key={templateId} value={templateId} title={name}>
-            {shortName(name)}{catalog.data.defaultTemplateId === templateId ? '（接入預設）' : ''}
+            {compactId(name)}{catalog.data.defaultTemplateId === templateId ? '（接入預設）' : ''}
           </option>)}
         </select>
       </div>
@@ -252,7 +252,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
           setStatus('')
         }}>
           <option value="">選擇服務</option>
-          {boards.map(({ id, name, repository }) => <option value={id} key={id} title={name || repository.path || repository.projectId}>{shortName(name || repository.path || repository.projectId)}</option>)}
+          {boards.map(({ id, name, repository }) => <option value={id} key={id} title={name || repository.path || repository.projectId}>{compactId(name || repository.path || repository.projectId)}</option>)}
         </select></label>
         <button className="button primary" type="button" disabled={!board || !state.isSuccess || state.isFetching}
           onClick={() => {

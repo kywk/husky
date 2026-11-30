@@ -1,4 +1,4 @@
-import { compactId } from './displayText'
+import { compactId, shortName } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -18,12 +18,12 @@ export function TicketPage() {
   const { ticketKey = '' } = useParams()
   const query = useQuery(queries.ticket(workspace.id, ticketKey))
 
-  return <section className="page-stack" aria-labelledby="ticket-heading">
+  return <section className="page-stack ticket-lookup" aria-labelledby="ticket-heading">
     <header className="standalone-heading">
       <h1 id="ticket-heading">工單摘要</h1>
       <p>依工單編號查詢各服務的卡片、組版與正式發版紀錄。</p>
     </header>
-    <TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} />
+    <search><TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} /></search>
     {ticketKey ? query.isPending ? <Loading label="查詢工單…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : query.data?.length ? <TicketResults workspaceId={workspace.id} rows={query.data} />
@@ -58,7 +58,7 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
         const card = row.cardId ? `${board}?card=${encodeURIComponent(row.cardId)}` : board
         return <tr key={`${row.boardId}:${row.branchRef}`}>
           <th scope="row">
-            <Link className="inline-link" to={card}>{row.repository.path || row.repository.projectId}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+            <Link className="inline-link" to={card} title={row.repository.path || row.repository.projectId}>{shortName(row.repository.path || row.repository.projectId)}<ArrowUpRight size={14} aria-hidden="true" /></Link>
             <p className="branch">{row.branchRef}</p>
           </th>
           <td>{row.assignments?.length ? <ul className="ticket-assignments" role="list">

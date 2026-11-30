@@ -1,0 +1,31 @@
+.run-register thead th { background: #e9eeea; color: var(--ink); }
+.run-register tbody tr:hover > *, .run-register tbody tr:focus-within > * { background: #f3f7f4; }
+.run-register tbody th { position: sticky; inset-inline-start: 0; z-index: 1; }
+.run-register td time, .run-register th a { white-space: nowrap; }
+
+.archive > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .65rem;
+  list-style: none;
+}
+.archive > summary::-webkit-details-marker { display: none; }
+.archive > summary .muted { margin: 0; }
+.archive-tag, .archive-toggle { color: var(--accent); }
+.archive[open] .archive-toggle { transform: rotate(90deg); }
+.archive[open] > summary { margin-block-end: .75rem; border-block-end: 1px solid var(--border); }
+.settings-form.form > fieldset {
+  min-inline-size: 0;
+  border: 0;
+  border-block-start: 1px solid var(--border);
+  border-radius: 0;
+  padding: 1rem 0 .5rem;
+}
+.settings-form.form > fieldset > legend { padding-inline: 0 .7rem; color: var(--ink); }
+@media (max-width: 40rem) {
+  .archive > summary { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: .2rem; }
+  .archive > summary .muted { grid-column: 2; }
+  .archive-toggle { grid-column: 3; grid-row: 1 / 3; }
+  .run-register th, .run-register td { padding-inline: .65rem; }
+}

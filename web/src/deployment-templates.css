@@ -13,3 +13,18 @@
 .template-stages li { padding-block: .35rem; overflow-wrap: anywhere; }
 .template-stages li + li { border-block-start: 1px solid var(--border); }
 .template-stages li span { display: inline-block; margin-inline-start: .65rem; }
+
+.templates-page .template-selector {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  padding: .85rem 0;
+  border-block: 1px solid var(--border);
+}
+.template-selector select { flex: 0 1 24rem; min-inline-size: 0; max-inline-size: 100%; }
+.template-stages { padding-inline-start: 0; list-style-position: inside; }
+.template-stages li::marker { color: var(--accent); font-family: var(--mono); font-weight: 650; }
+.template-line { border-inline-start: 3px solid var(--accent); padding-inline-start: 1rem; }
+.template-line > h3 { margin-block-end: .45rem; }

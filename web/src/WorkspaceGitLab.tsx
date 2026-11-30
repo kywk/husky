@@ -1,5 +1,6 @@
 import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Settings } from 'lucide-react'
+import { shortName } from './displayText'
+import { ArrowLeft, ArrowRight, Search, Settings } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -188,7 +189,7 @@ function GitLabProjectPicker({ config, reload }: { config: WorkspaceGitLab; relo
           setSearch(String(new FormData(event.currentTarget).get('search') ?? '').trim())
         }}>
           <label>搜尋專案<input type="search" name="search" maxLength={128} placeholder="輸入專案名稱或路徑片段" /></label>
-          <button className="button" type="submit">搜尋</button>
+          <button className="button" type="submit"><Search size={16} aria-hidden="true" />搜尋</button>
         </form>
       </search>
       <div role="status">
@@ -201,13 +202,13 @@ function GitLabProjectPicker({ config, reload }: { config: WorkspaceGitLab; relo
       {items.length > 0 ? <ul className="gitlab-projects">
         {items.map((item) => <li key={item.id}>
           <div className="gitlab-project-name">
-            <strong>{item.name || item.path}</strong>
-            <span className="muted">{item.path}</span>
+            <strong title={item.name || item.path}>{shortName(item.name || item.path)}</strong>
+            <span className="muted" title={item.path}>{shortName(item.path)}</span>
           </div>
           {item.boardId ? <Link className="button" to={boardUrl(workspace.id, item.boardId)}>開啟看板</Link>
             : item.registered ? <span className="muted">已接入其他工作區</span>
               : item.archived ? <span className="muted">已封存</span>
-                : <button className="button" type="button" aria-label={`選取 ${item.path}`} onClick={() => setProject(item)}>選取</button>}
+                : <button className="button" type="button" aria-label={`選取 ${item.path}`} onClick={() => setProject(item)}>選取<ArrowRight size={15} aria-hidden="true" /></button>}
         </li>)}
       </ul> : null}
       {query.error ? <LoadError error={query.error} retry={settingsChanged(query.error) ? reload

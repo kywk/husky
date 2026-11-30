@@ -1,4 +1,6 @@
 import { compactId } from './displayText'
+import './operations.css'
+import { ChevronRight, Tag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import type { Archive } from './contracts'
@@ -28,8 +30,10 @@ export function ArchivePage() {
 function ArchiveRecord({ archive, expanded }: { archive: Archive; expanded: boolean }) {
   return <details className="surface archive" open={expanded || undefined}>
     <summary>
+      <Tag className="archive-tag" size={17} aria-hidden="true" />
       <strong>release/{archive.releaseKey} #{compactId(archive.runId)}</strong>
       <span className="muted"><Time value={archive.publishedAt} /></span>
+      <ChevronRight className="archive-toggle" size={17} aria-hidden="true" />
     </summary>
     <div className="archive-body">
       <dl className="facts">
@@ -44,7 +48,7 @@ function ArchiveRecord({ archive, expanded }: { archive: Archive; expanded: bool
           <div><dt>設定修訂版</dt><dd>{archive.approval.batch.configRevision}</dd></div>
         </> : null}
         <div><dt>{archive.approval.batch ? '驗收核准者' : 'UAT 核准者'}</dt><dd>{compactId(archive.approval.actorId)} · <Time value={archive.approval.approvedAt} /></dd></div>
-        <div><dt>發版操作者</dt><dd>{archive.publishedBy} · <Time value={archive.publishedAt} /></dd></div>
+        <div><dt>發版操作者</dt><dd>{compactId(archive.publishedBy)} · <Time value={archive.publishedAt} /></dd></div>
         <div><dt>部署 ID</dt><dd>{compactId(archive.deploymentId ?? '—')}</dd></div>
         <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>
       </dl>

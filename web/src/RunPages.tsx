@@ -2,6 +2,7 @@ import { compactId } from './displayText'
 import { CandidateDispatch } from './CandidateDispatch'
 import { RoutingReading } from './RoutingReading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import './operations.css'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
@@ -34,20 +35,20 @@ export function RunHistoryPage() {
       : runs.length === 0 ? <Empty title={cursor ? '這一頁沒有組版紀錄' : '尚無組版紀錄'}>
         {cursor ? null : '卡片進入部署欄位後，可在這裡查看組版與部署結果。'}
       </Empty>
-      : <div className="table-wrap" role="region" aria-labelledby="history-heading" tabIndex={0}>
+      : <div className="table-wrap run-register" role="region" aria-labelledby="history-heading" tabIndex={0}>
         <table>
           <thead><tr>
-            <th scope="col">組版</th><th scope="col">部署線／階段</th><th scope="col">目標</th><th scope="col">狀態</th>
+            <th scope="col">組版</th><th scope="col">狀態</th><th scope="col">部署線／階段</th><th scope="col">目標</th>
             <th scope="col">候選 SHA</th><th scope="col">建立時間</th><th scope="col">CI/CD</th>
           </tr></thead>
           <tbody>{runs.map((run) => <tr key={run.id}>
             <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{compactId(run.id)}</Link></th>
+            <td><RunBadge status={run.status} deploymentStatus={run.deploymentStatus} /></td>
             <td>{compactId(run.lineId)}／{compactId(run.stageId)}</td>
             <td>
               {run.targetEnvironment || run.environment}
               {run.releaseKey ? <div className="muted">release/{run.releaseKey}</div> : null}
             </td>
-            <td><RunBadge status={run.status} deploymentStatus={run.deploymentStatus} /></td>
             <td><Sha value={run.candidateSha} /></td>
             <td><Time value={run.createdAt} /></td>
             <td><PipelineLink pipeline={run.pipeline} /></td>
