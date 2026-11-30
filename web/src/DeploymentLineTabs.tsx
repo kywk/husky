@@ -1,3 +1,4 @@
+import { shortName } from './displayText'
 import { useId, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 
@@ -45,7 +46,9 @@ export function DeploymentLineTabs({ lines, active, onSelect, children }: {
         tabIndex={line.id === active ? 0 : -1}
         onClick={() => onSelect(line.id)}
         onKeyDown={(event) => navigate(event, index)}
-      >{line.name}</button>)}
+        title={line.name}
+        aria-label={line.name}
+      >{shortName(line.name)}</button>)}
     </div>
     {lines.map((line) => <div
       key={line.id}

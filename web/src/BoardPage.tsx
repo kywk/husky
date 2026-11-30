@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, ChevronRight, GitBranch, Info, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -341,10 +342,10 @@ export function BoardPage() {
                   })}><Info size={14} aria-hidden="true" />{target.name}</button> : null}
                 {column.legacyEnvironment ? <div className="column-status">
                   {current ? <Link to={runHref(current.runId)}><Badge tone="success">
-                    {batch ? 'UAT 現行' : '環境現行'} #{current.runId}
+                    {batch ? 'UAT 現行' : '環境現行'} #{compactId(current.runId)}
                   </Badge></Link> : null}
                   {active ? <Link to={runHref(active.runId)}><Badge tone={state?.state === 'unknown' ? 'warning' : 'info'}>
-                    #{active.runId} {state?.state === 'unknown' ? '待核對' : '部署中'}
+                    #{compactId(active.runId)} {state?.state === 'unknown' ? '待核對' : '部署中'}
                   </Badge></Link> : null}
                   {queued ? <Badge tone="info">修訂版 {queued.listRevision} 待組版</Badge> : null}
                   {run && run.id !== active?.runId && (run.id !== current?.runId || run.status === 'ref_sync_pending')

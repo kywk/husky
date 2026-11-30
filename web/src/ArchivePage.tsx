@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import type { Archive } from './contracts'
@@ -27,7 +28,7 @@ export function ArchivePage() {
 function ArchiveRecord({ archive, expanded }: { archive: Archive; expanded: boolean }) {
   return <details className="surface archive" open={expanded || undefined}>
     <summary>
-      <strong>release/{archive.releaseKey} #{archive.runId}</strong>
+      <strong>release/{archive.releaseKey} #{compactId(archive.runId)}</strong>
       <span className="muted"><Time value={archive.publishedAt} /></span>
     </summary>
     <div className="archive-body">
@@ -35,16 +36,16 @@ function ArchiveRecord({ archive, expanded }: { archive: Archive; expanded: bool
         <div><dt>基底 SHA</dt><dd><Sha value={archive.baseSha} full /></dd></div>
         <div><dt>候選 SHA</dt><dd><Sha value={archive.candidateSha} full /></dd></div>
         <div><dt>發版 main SHA</dt><dd><Sha value={archive.mainSha} full /></dd></div>
-        <div><dt>產物</dt><dd><code>{archive.artifactId}</code></dd></div>
+        <div><dt>產物</dt><dd><code title={archive.artifactId}>{compactId(archive.artifactId)}</code></dd></div>
         {archive.approval.batch ? <>
-          <div><dt>部署線</dt><dd>{archive.approval.batch.lineId}</dd></div>
-          <div><dt>發版階段</dt><dd>{archive.approval.batch.releaseStageId}</dd></div>
+          <div><dt>部署線</dt><dd>{compactId(archive.approval.batch.lineId)}</dd></div>
+          <div><dt>發版階段</dt><dd>{compactId(archive.approval.batch.releaseStageId)}</dd></div>
           <div><dt>驗收環境</dt><dd>{archive.approval.batch.verificationEnvironment}</dd></div>
           <div><dt>設定修訂版</dt><dd>{archive.approval.batch.configRevision}</dd></div>
         </> : null}
-        <div><dt>{archive.approval.batch ? '驗收核准者' : 'UAT 核准者'}</dt><dd>{archive.approval.actorId} · <Time value={archive.approval.approvedAt} /></dd></div>
+        <div><dt>{archive.approval.batch ? '驗收核准者' : 'UAT 核准者'}</dt><dd>{compactId(archive.approval.actorId)} · <Time value={archive.approval.approvedAt} /></dd></div>
         <div><dt>發版操作者</dt><dd>{archive.publishedBy} · <Time value={archive.publishedAt} /></dd></div>
-        <div><dt>部署 ID</dt><dd>{archive.deploymentId ?? '—'}</dd></div>
+        <div><dt>部署 ID</dt><dd>{compactId(archive.deploymentId ?? '—')}</dd></div>
         <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>
       </dl>
       <h3>納入工單</h3>

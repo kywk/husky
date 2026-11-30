@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -12,7 +13,7 @@ export function CandidateDispatch({ board, run }: { board: Board; run: Run }) {
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   return <section className="surface section-stack" aria-labelledby="dispatch-heading">
     <h3 id="dispatch-heading">以同一產物部署到其他目標</h3>
-    <p>沿用 <code>{run.artifactId}</code>，各目標可分別追蹤與重試。</p>
+    <p>沿用 <code>{compactId(run.artifactId ?? '—')}</code>，各目標可分別追蹤與重試。</p>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} />
       : config.isPending ? <Loading label="讀取部署目標…" />
       : <Targets key={config.data.revision} board={board} run={run} config={config.data} />}

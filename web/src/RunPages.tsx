@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { CandidateDispatch } from './CandidateDispatch'
 import { RoutingReading } from './RoutingReading'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -40,8 +41,8 @@ export function RunHistoryPage() {
             <th scope="col">候選 SHA</th><th scope="col">建立時間</th><th scope="col">CI/CD</th>
           </tr></thead>
           <tbody>{runs.map((run) => <tr key={run.id}>
-            <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{run.id}</Link></th>
-            <td>{run.lineId}／{run.stageId}</td>
+            <th scope="row"><Link to={runUrl(board.workspaceId, board.id, run.id)}>#{compactId(run.id)}</Link></th>
+            <td>{compactId(run.lineId)}／{compactId(run.stageId)}</td>
             <td>
               {run.targetEnvironment || run.environment}
               {run.releaseKey ? <div className="muted">release/{run.releaseKey}</div> : null}
@@ -92,7 +93,7 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
     </Link>
     <div className="section-heading">
       <div>
-        <div className="heading-with-state"><h2>組版 #{run.id}</h2>
+        <div className="heading-with-state"><h2>組版 #{compactId(run.id)}</h2>
           <RunBadge status={run.status} deploymentStatus={run.deployments.at(-1)?.status} />
         </div>
         <p>{run.releaseKey ? `release/${run.releaseKey} → ` : ''}{run.targetEnvironment || run.environment} · <Time value={run.createdAt} /></p>
@@ -120,7 +121,7 @@ function RunDetail({ board, runId }: { board: Board; runId: string }) {
         {run.snapshot.upstream ? <div>
           <dt>繼承版本</dt>
           <dd><Link to={runUrl(board.workspaceId, board.id, run.snapshot.upstream.runId)}>
-            組版 #{run.snapshot.upstream.runId}
+            組版 #{compactId(run.snapshot.upstream.runId)}
           </Link> · <Sha value={run.snapshot.upstream.sha} full /></dd>
         </div> : null}
       </dl>
@@ -173,15 +174,15 @@ function Attempt({ attempt }: { attempt: DeploymentAttempt }) {
     </div>
     {attempt.reason ? <p>{attempt.reason}</p> : null}
     <dl className="facts">
-      <div><dt>操作 ID</dt><dd><code>{attempt.operationId}</code></dd></div>
-      <div><dt>部署 ID</dt><dd>{evidence?.deploymentId ?? attempt.deploymentId ?? '—'}</dd></div>
+      <div><dt>操作 ID</dt><dd><code title={attempt.operationId}>{compactId(attempt.operationId)}</code></dd></div>
+      <div><dt>部署 ID</dt><dd>{compactId(evidence?.deploymentId ?? attempt.deploymentId ?? '—')}</dd></div>
       <div><dt>開始時間</dt><dd><Time value={attempt.startedAt} /></dd></div>
       <div><dt>結束時間</dt><dd><Time value={attempt.finishedAt} /></dd></div>
       {evidence ? <>
         <div><dt>確認部署時間</dt><dd><Time value={evidence.deployedAt} /></dd></div>
         <div><dt>部署環境</dt><dd>{evidence.environment}</dd></div>
         <div><dt>部署 SHA</dt><dd><Sha value={evidence.sha} full /></dd></div>
-        <div><dt>產物</dt><dd><code>{evidence.artifactId}</code></dd></div>
+        <div><dt>產物</dt><dd><code title={evidence.artifactId}>{compactId(evidence.artifactId)}</code></dd></div>
         {evidence.routing && <RoutingReading reading={evidence.routing} />}
       </> : null}
     </dl>

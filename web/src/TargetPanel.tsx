@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
@@ -41,7 +42,7 @@ export function TargetDialog({ target, title, board, data, onClose }: {
     const batch = run.listId && data.releaseBatches.find(({ id }) => id === run.listId)
     return <>
       <div className="meta-line">
-        {run.runId ? <Link to={href(run.runId)}>組版 #{run.runId}</Link> : null}
+        {run.runId ? <Link to={href(run.runId)}>組版 #{compactId(run.runId)}</Link> : null}
         <span>{origin(run.lineId, run.stageId)}</span>
         {batch ? <span>release/{batch.releaseKey}</span> : null}
         <StatusBadge value={runStatuses[run.status]} />
@@ -79,14 +80,14 @@ export function TargetDialog({ target, title, board, data, onClose }: {
             <div className="version-head">
               <h3>{runtime.state === 'unknown' ? '最近確認版本' : runtime.state === 'deploying' ? '先前確認版本' : '現行版本'}</h3>
               <Link to={href(runtime.current.runId)}>
-                {runtime.current.releaseKey ? `release/${runtime.current.releaseKey} ` : '組版 '}#{runtime.current.runId}
+                {runtime.current.releaseKey ? `release/${runtime.current.releaseKey} ` : '組版 '}#{compactId(runtime.current.runId)}
               </Link>
             </div>
             <dl className="version-details">
               <div><dt>來源</dt><dd>{origin(runtime.current.lineId, runtime.current.stageId)}</dd></div>
               <div><dt>候選 SHA</dt><dd><Sha value={runtime.current.sha} /></dd></div>
-              <div><dt>產物</dt><dd><code>{runtime.current.artifactId}</code></dd></div>
-              <div><dt>部署 ID</dt><dd><code>{runtime.current.deploymentId}</code></dd></div>
+              <div><dt>產物</dt><dd><code title={runtime.current.artifactId}>{compactId(runtime.current.artifactId)}</code></dd></div>
+              <div><dt>部署 ID</dt><dd><code title={runtime.current.deploymentId}>{compactId(runtime.current.deploymentId)}</code></dd></div>
               <div><dt>部署時間</dt><dd><Time value={runtime.current.deployedAt} /></dd></div>
               <div><dt>CI/CD</dt><dd><PipelineLink pipeline={runtime.current.pipeline} /></dd></div>
               {runtime.current.routing ? <RoutingReading reading={runtime.current.routing} /> : null}

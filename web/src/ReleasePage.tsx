@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
@@ -145,7 +146,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           </button>
         </> : <p className="muted">{verification} 確認部署此 release 的候選後，即可核准。</p>}
         {approvalReceipt ? <div role="status"><Notice tone="success">
-          已記錄組版 #{approvalReceipt.runId} 的{releaseScope ? '驗收核准' : ' UAT 核准'}。{approvalReceipt.actorId} · <Time value={approvalReceipt.approvedAt} />
+          已記錄組版 #{compactId(approvalReceipt.runId)} 的{releaseScope ? '驗收核准' : ' UAT 核准'}。{compactId(approvalReceipt.actorId)} · <Time value={approvalReceipt.approvedAt} />
         </Notice></div> : null}
       </section>
       <section className="surface section-stack" aria-labelledby="publish-heading">
@@ -156,7 +157,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
             <label className="candidate-select">符合目前 release 修訂版的候選
               <select value={candidate.runId} onChange={(event) => setSelection(event.target.value)}>
                 {candidates.map((item) => <option key={item.runId} value={item.runId}>
-                  組版 #{item.runId} · {item.artifactId}
+                  組版 #{compactId(item.runId)} · {compactId(item.artifactId)}
                 </option>)}
               </select>
             </label>
@@ -171,7 +172,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     {job.isError ? <LoadError error={job.error} retry={() => void job.refetch()} /> : null}
     {returnedJob && !job.isError && !work ? <Notice tone="danger">此發版工作無法開啟。</Notice> : null}
     {work ? <section className="surface section-stack" aria-labelledby="job-heading">
-      <div className="heading-with-state"><h3 id="job-heading">發版工作 #{work.id}</h3>
+      <div className="heading-with-state"><h3 id="job-heading">發版工作 #{compactId(work.id)}</h3>
         <StatusBadge value={jobStatuses[work.status]} />
       </div>
       <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
@@ -207,8 +208,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
 
 function CandidateDetails({ candidate, href }: { candidate: ReleaseCandidate; href: string }) {
   return <dl className="facts">
-    <div><dt>組版</dt><dd><Link to={href}>#{candidate.runId}</Link></dd></div>
+    <div><dt>組版</dt><dd><Link to={href}>#{compactId(candidate.runId)}</Link></dd></div>
     {candidate.sha ? <div><dt>候選 SHA</dt><dd><Sha value={candidate.sha} full /></dd></div> : null}
-    <div><dt>產物</dt><dd><code>{candidate.artifactId}</code></dd></div>
+    <div><dt>產物</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
   </dl>
 }

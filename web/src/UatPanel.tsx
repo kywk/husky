@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
 import { Link } from 'react-router'
@@ -50,7 +51,7 @@ export function EnvironmentPanel({ board, environment, origin }: {
         {active ? <div className="activity-row">
           <div>
             <span className="activity-label">{state?.state === 'unknown' ? '待核對批次' : '進行中批次'}</span>
-            <Link to={href(active.runId)}>{active.releaseKey ? `release/${active.releaseKey} ` : ''}#{active.runId}</Link>
+            <Link to={href(active.runId)}>{active.releaseKey ? `release/${active.releaseKey} ` : ''}#{compactId(active.runId)}</Link>
           </div>
           <div className="meta-line">
             <Sha value={active.candidateSha} /><Time value={active.startedAt} />
@@ -62,7 +63,7 @@ export function EnvironmentPanel({ board, environment, origin }: {
         {laterFailure ? <div className="activity-row">
           <div>
             <StatusBadge value={deploymentStatuses[failure.status]} />
-            <Link to={href(failure.runId)}>組版 #{failure.runId}</Link>
+            <Link to={href(failure.runId)}>組版 #{compactId(failure.runId)}</Link>
           </div>
           <div className="meta-line">
             {failure.reason ? <span>{failure.reason}</span> : null}
@@ -87,11 +88,11 @@ function Version({ label, version, href }: { label: string; version: DeploymentV
   return <div className="version-block">
     <div className="version-head">
       <h3>{label}</h3>
-      <Link to={href}>{version.releaseKey ? `release/${version.releaseKey} ` : ''}#{version.runId}</Link>
+      <Link to={href}>{version.releaseKey ? `release/${version.releaseKey} ` : ''}#{compactId(version.runId)}</Link>
     </div>
     <dl className="version-details">
       <div><dt>候選 SHA</dt><dd><Sha value={version.sha} /></dd></div>
-      <div><dt>產物</dt><dd><code>{version.artifactId}</code></dd></div>
+      <div><dt>產物</dt><dd><code title={version.artifactId}>{compactId(version.artifactId)}</code></dd></div>
       <div><dt>部署時間</dt><dd><Time value={version.deployedAt} /></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={version.pipeline} /></dd></div>
       {version.routing ? <RoutingReading reading={version.routing} /> : null}

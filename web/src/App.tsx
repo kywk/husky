@@ -1,3 +1,4 @@
+import { shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Boxes, ChevronRight, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
@@ -113,7 +114,7 @@ function WorkspaceShell({ workspace, workspaces, account }: {
         <div className="select-row">
           <select id="workspace" value={workspace.id}
             onChange={(event) => navigate(workspaceUrl(event.target.value))}>
-            {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            {workspaces.map((item) => <option key={item.id} value={item.id} title={item.name}>{shortName(item.name)}</option>)}
           </select>
           <button className="icon-button" type="button" aria-label="新增工作區" title="新增工作區"
             onClick={() => setCreating(true)}><Plus size={17} aria-hidden="true" /></button>
@@ -135,7 +136,7 @@ function WorkspaceShell({ workspace, workspaces, account }: {
         </div>
         <div className="service-links">
           {visible.map((item) => <NavLink className="side-link" to={boardUrl(workspace.id, item.id)} key={item.id}>
-            <GitBranch size={17} aria-hidden="true" /><span>{item.name || item.repository.path || item.repository.projectId}</span>
+            <GitBranch size={17} aria-hidden="true" /><span title={item.name || item.repository.path || item.repository.projectId}>{shortName(item.name || item.repository.path || item.repository.projectId)}</span>
           </NavLink>)}
         </div>
         {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
@@ -143,7 +144,7 @@ function WorkspaceShell({ workspace, workspaces, account }: {
     </aside>
     <main className="main" id="main" tabIndex={-1}>
       <div className="workspace-bar">
-        <div className="inline-link"><Boxes size={16} aria-hidden="true" /><span>{workspace.name}</span></div>
+        <div className="inline-link"><Boxes size={16} aria-hidden="true" /><span title={workspace.name}>{shortName(workspace.name)}</span></div>
         {account}
       </div>
       <div className="content">
@@ -192,10 +193,10 @@ function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; bo
   return <>
     <header className="board-heading">
       <div className="breadcrumb"><Link to={workspaceUrl(workspaceId)}>服務看板</Link>
-        <ChevronRight size={14} aria-hidden="true" /><span>{name || repository}</span></div>
+        <ChevronRight size={14} aria-hidden="true" /><span title={name || repository}>{shortName(name || repository)}</span></div>
       <div className="board-title">
         <div className="repository-mark"><GitBranch size={25} aria-hidden="true" /></div>
-        <div><h1>{name || repository.split('/').at(-1)}</h1><p>{repository}</p></div>
+        <div><h1 title={name || repository.split('/').at(-1)}>{shortName(name || repository.split('/').at(-1) || '服務看板')}</h1><p>{repository}</p></div>
       </div>
     </header>
     <nav className="tabs" aria-label="服務看板功能">

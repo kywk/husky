@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUpRight, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, CircleCheck, RotateCw, X } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { isUnavailable } from './api'
@@ -78,6 +78,7 @@ export function PipelineLink({ pipeline }: { pipeline?: Pipeline }) {
 export function Notice({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
   return <div className={`notice notice-${tone}`} role={tone === 'danger' ? 'alert' : undefined}>
     {tone === 'danger' || tone === 'warning' ? <AlertCircle size={18} aria-hidden="true" /> : null}
+    {tone === 'success' ? <CircleCheck size={18} aria-hidden="true" /> : null}
     <div>{children}</div>
   </div>
 }
@@ -97,7 +98,7 @@ export function LoadError({ error, retry }: { error: Error; retry?: () => void }
   const unavailable = isUnavailable(error)
   return <Notice tone="danger">
     <p>{unavailable ? '找不到此資料，或你的身分無法存取。' : error.message}</p>
-    {retry ? <button className="button" type="button" onClick={retry}>重新載入</button> : null}
+    {retry ? <button className="button" type="button" onClick={retry}><RotateCw size={15} aria-hidden="true" />重新載入</button> : null}
   </Notice>
 }
 

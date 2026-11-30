@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { Boxes, LockKeyhole, LogOut } from 'lucide-react'
@@ -91,7 +92,7 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
   return <App account={<div className="session-account">
     <div className="session-actions">
       <span className="session-name" role="group" aria-label="登入身分">
-        {session.user.displayName || session.user.email || session.user.id}
+        {compactId(session.user.displayName || session.user.email || session.user.id)}
       </span>
       <SignOutButton signOut={() => void signOut()} pending={pending} />
     </div>

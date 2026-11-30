@@ -252,3 +252,21 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await signIn(page, `${base}/runs/99`)
   await expect(page.getByRole('heading', { name: '組版無法開啟' })).toBeVisible()
 })
+
+test('長看板名稱在桌面與手機截斷並保留完整提示', async ({ page }) => {
+  const name = '跨區支付與清算服務'.repeat(8)
+  await mockApi(page, {
+    'GET /workspaces/commerce/boards': (route) => route.fulfill({
+      json: [{ id: deploying.id, name, repository: deploying.repository }],
+    }),
+  })
+  await signIn(page)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const heading = page.locator('.board-title h1')
+    await expect(heading).toHaveAttribute('title', name)
+    await expect(heading).toHaveText(name.slice(0, 29) + '...')
+    await expect(page.locator('.service-links a')).toHaveAttribute('href', base)
+    expect(await heading.evaluate((node) => node.getBoundingClientRect().right <= innerWidth)).toBe(true)
+  }
+})

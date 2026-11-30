@@ -1,3 +1,4 @@
+import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -111,13 +112,13 @@ function CandidateProof({ label, candidate, runHref }: {
   runHref: (id: string) => string
 }) {
   return <div className="cell-stack">
-    <strong>{label} · <Link to={runHref(candidate.runId)}>組版 #{candidate.runId}</Link></strong>
+    <strong>{label} · <Link to={runHref(candidate.runId)}>組版 #{compactId(candidate.runId)}</Link></strong>
     <dl className="facts">
       <div><dt>候選 SHA</dt><dd><Sha value={candidate.sha} full /></dd></div>
       <div><dt>工單 SHA</dt><dd><Sha value={candidate.cardSha} full /></dd></div>
-      <div><dt>產物</dt><dd><code>{candidate.artifactId}</code></dd></div>
+      <div><dt>產物</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
       <div><dt>部署時間</dt><dd><Time value={candidate.deployedAt} /></dd></div>
-      <div><dt>部署紀錄</dt><dd><code>{candidate.deploymentId}</code></dd></div>
+      <div><dt>部署紀錄</dt><dd><code title={candidate.deploymentId}>{compactId(candidate.deploymentId)}</code></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={candidate.pipeline} /></dd></div>
       {candidate.routing ? <RoutingReading reading={candidate.routing} /> : null}
     </dl>
@@ -135,7 +136,7 @@ function RunProgress({ run, cardId, runHref, showCandidateSHA }: {
   const failedHere = failure?.kind === 'card' && failure.cardId === cardId
   return <div className="cell-stack">
     <div className="heading-with-state">
-      <Link to={runHref(run.runId)}>組版 #{run.runId}</Link>
+      <Link to={runHref(run.runId)}>組版 #{compactId(run.runId)}</Link>
       {run.runStatus ? <StatusBadge value={runStatuses[run.runStatus]} /> : null}
     </div>
     {showCandidateSHA && run.candidateSha ? <span>候選 SHA <Sha value={run.candidateSha} /></span> : null}

@@ -696,3 +696,19 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: #
   .icon-button, .column-title .icon-button { min-inline-size: 2.5rem; min-block-size: 2.5rem; }
   .button, .side-link { min-block-size: 2.6rem; }
 }
+
+/* 讓長名稱在可用空間內收合，保留圖示與操作按鈕。 */
+.sidebar, .side-nav, .service-links, .service-links .side-link,
+.board-title > div, .workspace-bar > .inline-link { min-inline-size: 0; }
+.service-links .side-link { max-inline-size: min(100%, 17rem); }
+.service-links .side-link span, .board-title h1, .board-title p,
+.breadcrumb > span, .workspace-bar > .inline-link span {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.breadcrumb, .workspace-bar > .inline-link { flex-wrap: nowrap; }
+.breadcrumb > a { flex: none; }
+.workspace-bar > .inline-link { max-inline-size: 100%; }
+.board-heading { grid-template-columns: minmax(0, 1fr); }

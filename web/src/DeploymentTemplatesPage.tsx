@@ -1,5 +1,6 @@
+import { shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -67,8 +68,8 @@ export function DeploymentTemplatesPage() {
           setSelectedId(event.target.value)
           setSaved('')
         }}>
-          {catalog.data.templates.map(({ templateId, name }) => <option key={templateId} value={templateId}>
-            {name}{catalog.data.defaultTemplateId === templateId ? '（接入預設）' : ''}
+          {catalog.data.templates.map(({ templateId, name }) => <option key={templateId} value={templateId} title={name}>
+            {shortName(name)}{catalog.data.defaultTemplateId === templateId ? '（接入預設）' : ''}
           </option>)}
         </select>
       </div>
@@ -99,13 +100,13 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
   return <>
     <section className="surface form template-details">
       <div className="section-heading template-heading">
-        <div className="button-row"><h2>{latest.name}</h2>{isDefault ? <Badge tone="info">接入預設</Badge> : null}</div>
+        <div className="button-row"><h2 title={latest.name}>{shortName(latest.name)}</h2>{isDefault ? <Badge tone="info">接入預設</Badge> : null}</div>
         <div className="button-row">
           <button className="button" type="button" disabled={makeDefault.isPending}
             onClick={() => makeDefault.mutate(isDefault ? null : latest.templateId)}>
             {isDefault ? '清除接入預設' : '設為接入預設'}
           </button>
-          <button className="button" type="button" onClick={edit}>編輯最新版</button>
+          <button className="button" type="button" onClick={edit}><Pencil size={15} aria-hidden="true" />編輯最新版</button>
         </div>
       </div>
       <div role="status" className="template-feedback">{makeDefault.isSuccess ? <Notice tone="success">
@@ -120,7 +121,7 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
           {history.map(({ version, name }) => <option key={version} value={version}>v{version} · {name}</option>)}
           {versionNumber !== undefined && !selected ? <option value={versionNumber}>v{versionNumber}（暫時無法讀取）</option> : null}
         </select></label>
-        {selected ? <p className="muted"><Time value={selected.createdAt} /> · {selected.createdBy}</p> : null}
+        {selected ? <p className="muted"><Time value={selected.createdAt} /> · {shortName(selected.createdBy)}</p> : null}
       </div>
       {result.isPending ? <Loading label="讀取舊版本…" /> : null}
       {result.isError ? <LoadError error={result.error} retry={() => void result.refetch()} /> : null}
@@ -140,13 +141,13 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
       <div><dt>工單分支比對規則</dt><dd><code>{version.ticketBranchPattern}</code></dd></div>
     </dl>
     {version.lines.map((line) => <div className="template-line" key={line.id}>
-      <h3>{line.name} <code>{line.id}</code></h3>
+      <h3 title={line.name}>{shortName(line.name)}</h3>
       <ol className="template-stages">
         {line.stages.map((stage) => {
           const target = targets.get(stage.targetId ?? '')
           const upstream = targets.get(stage.upstreamTargetId ?? '')
           return <li key={stage.id}>
-            <strong>{stage.name}</strong> <code>{stage.id}</code>
+            <strong title={stage.name}>{shortName(stage.name)}</strong>
             {target ? <span>{target.name} · <code>{target.environment}</code>
               {target.successBranch ? <> → <code>{target.successBranch}</code></> : null}</span> : null}
             {upstream ? <span className="muted">繼承 {upstream.name}</span> : null}
@@ -251,7 +252,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
           setStatus('')
         }}>
           <option value="">選擇服務</option>
-          {boards.map(({ id, name, repository }) => <option value={id} key={id}>{name || repository.path || repository.projectId}</option>)}
+          {boards.map(({ id, name, repository }) => <option value={id} key={id} title={name || repository.path || repository.projectId}>{shortName(name || repository.path || repository.projectId)}</option>)}
         </select></label>
         <button className="button primary" type="button" disabled={!board || !state.isSuccess || state.isFetching}
           onClick={() => {

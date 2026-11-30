@@ -4,6 +4,8 @@
 
 部署在子路徑時，請從該路徑登入。以 `/husky/` 為例，健康檢查為 `GET /husky/healthz`，下文所有 `/api/v1/` 路徑均須加上 `/husky` 前綴。看板設定頁會顯示含前綴的 webhook 路徑。
 
+側欄以服務看板名稱導覽，部署樣板可依名稱選取。長名稱在清單內以省略號收合。
+
 ## 啟動開發環境與管理 API
 
 1. 準備 Go 1.25 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。

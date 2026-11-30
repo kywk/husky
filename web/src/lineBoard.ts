@@ -80,6 +80,18 @@ export function buildBoardColumns(board: Board, data: DeploymentLines) {
     entries: (localList?.cards ?? []).filter(({ id }) => !assigned.has(id)).map((card) => ({ card })),
   }
   const batches = [...data.releaseBatches].sort((a, b) => a.position - b.position)
+  const deployBatches = new Map<string, ReleaseBatch[]>()
+  const releaseBatches = new Map<string, ReleaseBatch[]>()
+  function indexBatch(index: Map<string, ReleaseBatch[]>, key: string, batch: ReleaseBatch) {
+    const group = index.get(key)
+    if (group) group.push(batch)
+    else index.set(key, [batch])
+  }
+  for (const batch of batches) {
+    const scope = batchScope(batch)
+    indexBatch(deployBatches, columnId(scope), batch)
+    indexBatch(releaseBatches, columnId({ lineId: scope.lineId, stageId: scope.releaseStageId }), batch)
+  }
   const byLine = new Map(data.lines.map((line) => [line.id, line.stages.flatMap((stage): BoardColumn[] => {
     const location = { lineId: line.id, stageId: stage.id }
     const batchStage = isReleaseBatchStage(line.id, stage)
@@ -93,19 +105,13 @@ export function buildBoardColumns(board: Board, data: DeploymentLines) {
         name: batch ? `release/${batch.releaseKey}` : stage.name,
         location: stage.kind !== 'release' && (!batchStage || batch) ? destination : undefined,
         entries: (entries.get(id) ?? []).sort((a, b) => a.assignment.position - b.assignment.position),
-        releaseBatches: stage.kind === 'release' ? batches.filter((item) => {
-          const scope = batchScope(item)
-          return scope.lineId === line.id && scope.releaseStageId === stage.id
-        }) : undefined,
+        releaseBatches: stage.kind === 'release' ? releaseBatches.get(id) ?? [] : undefined,
         legacyEnvironment: kind,
         legacyList: batch ? lists.get(batch.id) : kind && !batchStage
           ? board.lists.find((list) => list.kind === stage.id) : undefined,
       }
     }
-    const stageBatches = stage.kind === 'deploy' ? batches.filter((item) => {
-      const scope = batchScope(item)
-      return scope.lineId === line.id && scope.stageId === stage.id
-    }) : []
+    const stageBatches = stage.kind === 'deploy' ? deployBatches.get(columnId(location)) ?? [] : []
     return batchStage && stageBatches.length ? stageBatches.map(column) : [column(), ...stageBatches.map(column)]
   })]))
   return { local, byLine, sourceCards }
