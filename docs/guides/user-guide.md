@@ -51,6 +51,8 @@
 5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
 6. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
 
+建立看板前，Husky 會用工作區連線重新查核專案是否仍可讀取且位於設定的群組範圍。若訊息指出設定已更新或專案已移出群組，重新載入「GitLab 設定」並從最新清單選取專案。
+
 ## 開發者移卡與查看組版
 
 1. 選取工作區並切換至對應服務。第一次 push 後，可在只追蹤分支的 local 欄位找到卡片。若找不到，先查看看板上方的分支同步狀態，再核對 repo、分支比對規則及 webhook 送達紀錄。
