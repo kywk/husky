@@ -64,3 +64,5 @@
 ```
 
 Husky 比對部署目標、候選 SHA、pipeline 時間範圍與權重（0 至 10000 基點）。符合條件時，部署證據附帶 `routing.controller`、`receiptId`、`observedAt`、`weightBps`。來源為該 GitLab job 的產物；CI 整合負責向控制器讀回資料。這筆數值描述觀測時間點的路由設定。部署之後的調整及實際請求量須向控制器或監控系統查詢。
+
+發版復原原因碼、封存分頁／明細與設定錯誤的待實作介面見[改善契約](recovery-and-reads.md)。
