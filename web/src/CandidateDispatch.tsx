@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError } from './api'
-import type { Board, Run } from './contracts'
+import type { BoardSummary, Run } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 import { queries, runQueryKey } from './queries'
 import { runUrl } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
-export function CandidateDispatch({ board, run }: { board: Board; run: Run }) {
+export function CandidateDispatch({ board, run }: { board: BoardSummary; run: Run }) {
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   return <section className="surface section-stack" aria-labelledby="dispatch-heading">
     <h3 id="dispatch-heading">以同一產物部署到其他目標</h3>
@@ -20,7 +20,7 @@ export function CandidateDispatch({ board, run }: { board: Board; run: Run }) {
   </section>
 }
 
-function Targets({ board, run, config }: { board: Board; run: Run; config: DeploymentLines }) {
+function Targets({ board, run, config }: { board: BoardSummary; run: Run; config: DeploymentLines }) {
   const [selected, setSelected] = useState<string[]>([])
   const client = useQueryClient()
   const deploy = useMutation({
@@ -28,7 +28,7 @@ function Targets({ board, run, config }: { board: Board; run: Run; config: Deplo
     onSuccess: () => client.invalidateQueries({ queryKey: runQueryKey(board.workspaceId, board.id) }),
     onError: (error) => {
       if (error instanceof ApiError && error.code === 'revision_conflict') {
-        void client.invalidateQueries({ queryKey: queries.lines(board.workspaceId, board.id).queryKey })
+        void client.invalidateQueries({ queryKey: queries.lines(board.workspaceId, board.id).queryKey, exact: true })
       }
     },
   })

@@ -4,10 +4,10 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { api } from './api'
+import { api, isUnavailable } from './api'
 import type { BoardSettings, BoardSummary, ConnectBoard, Environment, GitLabProject } from './contracts'
 import { queries } from './queries'
-import { boardUrl, useBoard, useWorkspace } from './routes'
+import { boardUrl, useBoardSummary, useWorkspace } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
 const environments = ['DEV', 'SIT', 'UAT'] as const
@@ -171,7 +171,7 @@ export function ConnectBoardForm({ selection, onBack }: {
 }
 
 export function BoardSettingsPage() {
-  const { board, stale } = useBoard()
+  const board = useBoardSummary()
   const client = useQueryClient()
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const settingsKey = queries.settings(board.workspaceId, board.id)
@@ -185,14 +185,15 @@ export function BoardSettingsPage() {
   })
   const reconcile = useMutation({
     mutationFn: (env: Environment) => api.reconcile(board.id, env),
-    onSuccess: () => client.invalidateQueries({ queryKey: boardKey }),
+    onSuccess: () => client.invalidateQueries({ queryKey: boardKey, exact: true }),
   })
   const busy = save.isPending || reconcile.isPending
+  const reconcileDisabled = busy || config.isPending || isUnavailable(config.error)
   const settings = config.data
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy && !stale && !config.isError && settings) save.mutate(settingsFrom(new FormData(event.currentTarget)))
+    if (!busy && !config.isError && settings) save.mutate(settingsFrom(new FormData(event.currentTarget)))
   }
 
   return <section className="page-stack" aria-labelledby="settings-title">
@@ -205,10 +206,10 @@ export function BoardSettingsPage() {
         <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
         <div><dt>Webhook 路徑</dt><dd><code>{import.meta.env.BASE_URL}api/v1/hooks/gitlab/{settings.connection.id}</code></dd></div>
       </dl>
-      <SettingsFields settings={settings} disabled={busy || stale} />
+      <SettingsFields settings={settings} disabled={busy} />
       {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
       {save.isSuccess ? <div role="status"><Notice tone="success">已儲存接入設定。</Notice></div> : null}
-      <div className="form-actions"><button className="button primary" disabled={busy || stale}>
+      <div className="form-actions"><button className="button primary" disabled={busy}>
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
@@ -216,7 +217,7 @@ export function BoardSettingsPage() {
       <h3 id="reconcile-heading">核對環境部署</h3>
       <p className="muted">請求 Husky 以 GitLab 部署紀錄和產物證據核對目標環境。</p>
       <div className="button-row">
-        {environments.map((env) => <button className="button" type="button" disabled={busy || stale}
+        {environments.map((env) => <button className="button" type="button" disabled={reconcileDisabled}
           key={env} onClick={() => reconcile.mutate(env)}>
           <RotateCw size={16} aria-hidden="true" />
           {reconcile.isPending && reconcile.variables === env ? `正在要求核對 ${env}…` : `核對 ${env}`}

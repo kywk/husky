@@ -2,13 +2,13 @@ import './shell.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Boxes, Menu, X, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
 import { queries } from './queries'
-import { boardUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
+import { boardUrl, ticketUrl, useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardScope, WorkspaceScope } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 
@@ -35,10 +35,12 @@ export function App({ account }: { account: ReactNode }) {
         <Route path="gitlab" element={<WorkspaceGitLabPage />} />
         <Route path="boards/new" element={<ConnectBoardPage />} />
         <Route path="boards/:boardId" element={<BoardLayout />}>
-          <Route index element={<BoardPage />} />
+          <Route element={<BoardDataBoundary />}>
+            <Route index element={<BoardPage />} />
+            <Route path="releases/:releaseId" element={<ReleasePage />} />
+          </Route>
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
-          <Route path="releases/:releaseId" element={<ReleasePage />} />
           <Route path="archives" element={<ArchivePage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
           <Route path="lines/settings" element={<DeploymentLineSettingsPage />} />
@@ -195,28 +197,19 @@ function ServiceStart() {
 function BoardLayout() {
   const { boardId } = useParams()
   const { workspace, boards } = useWorkspace()
-  const summary = boards.find((board) => board.id === boardId)
+  const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回服務看板</Link></Empty>
   }
-  return <BoardBoundary key={summary.id} workspaceId={workspace.id} boardId={summary.id} name={summary.name} />
-}
 
-function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; boardId: string; name?: string }) {
-  const query = useQuery(queries.board(workspaceId, boardId))
-  const board = query.data
-  if (query.isPending) return <Loading label="讀取看板…" />
-  if (query.isError && (!board || isUnavailable(query.error))) {
-    return <LoadError error={query.error} retry={() => void query.refetch()} />
-  }
-  if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title="看板無法開啟" />
-  const base = boardUrl(workspaceId, boardId)
-  const repository = board.repository.path || board.repository.projectId
-  return <>
+  const base = boardUrl(workspace.id, summary.id)
+  const repository = summary.repository.path || summary.repository.projectId
+  const name = summary.name || repository.split('/').at(-1) || '服務看板'
+  return <Fragment key={summary.id}>
     <header className="board-heading">
       <div className="board-title">
         <div className="repository-mark"><GitBranch size={25} aria-hidden="true" /></div>
-        <div><h1 title={name || repository.split('/').at(-1)}>{shortName(name || repository.split('/').at(-1) || '服務看板')}</h1><p title={repository}>{shortName(repository)}</p></div>
+        <div><h1 title={name}>{shortName(name)}</h1><p title={repository}>{shortName(repository)}</p></div>
       </div>
     </header>
     <nav className="tabs" aria-label="服務看板功能">
@@ -226,10 +219,24 @@ function BoardBoundary({ workspaceId, boardId, name }: { workspaceId: string; bo
       <NavLink to={`${base}/lines/settings`}><Workflow size={17} aria-hidden="true" />部署線設定</NavLink>
       <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
-    {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
     <Suspense fallback={<Loading />}>
-      <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
+      <Outlet context={summary} />
     </Suspense>
+  </Fragment>
+}
+
+function BoardDataBoundary() {
+  const { workspaceId, id: boardId } = useBoardSummary()
+  const query = useQuery(queries.board(workspaceId, boardId))
+  const board = query.data
+  if (query.isPending) return <Loading label="讀取看板…" />
+  if (query.isError && (!board || isUnavailable(query.error))) {
+    return <LoadError error={query.error} retry={() => void query.refetch()} />
+  }
+  if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title="看板無法開啟" />
+  return <>
+    {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
+    <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
   </>
 }
 

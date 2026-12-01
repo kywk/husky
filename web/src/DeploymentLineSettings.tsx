@@ -8,7 +8,7 @@ import type {
 } from './deploymentLineContracts'
 import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { useBoard } from './routes'
+import { useBoardSummary } from './routes'
 import { LoadError, Loading, Notice } from './ui'
 
 import './deployment-flow.css'
@@ -138,7 +138,7 @@ function reorder<T>(items: T[], index: number, offset: number) {
 }
 
 export function DeploymentLineSettingsPage() {
-  const { board, stale } = useBoard()
+  const board = useBoardSummary()
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   const [draft, setDraft] = useState<Draft>()
@@ -181,7 +181,7 @@ export function DeploymentLineSettingsPage() {
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const busy = save.isPending || reloading
-  const locked = busy || config.isError || stale
+  const locked = busy || config.isError
   const usage = new Map<string, number>()
   for (const { lineId, stageId } of data.assignments) {
     const key = `${lineId}/${stageId}`

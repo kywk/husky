@@ -22,4 +22,5 @@ export interface BoardScope {
 }
 
 export const useWorkspace = () => useOutletContext<WorkspaceScope>()
+export const useBoardSummary = () => useOutletContext<BoardSummary>()
 export const useBoard = () => useOutletContext<BoardScope>()
