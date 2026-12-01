@@ -32,6 +32,8 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/runs/{id}", h.getRun)
 	srv.Handle("GET /api/v1/workspaces/{id}/tickets/{key}", h.getTicket)
 	srv.Handle("GET /api/v1/boards/{id}/archives", h.listArchives)
+	srv.Handle("GET /api/v1/boards/{id}/archives/page", h.listArchivePage)
+	srv.Handle("GET /api/v1/boards/{id}/archives/{archiveId}", h.getArchive)
 }
 
 func (h handler) getBoard(w http.ResponseWriter, r *http.Request) {

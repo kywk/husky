@@ -10,7 +10,9 @@
 | `POST /releases/{releaseListId}/publish` | `{"runId":"…","artifactId":"…","approvalId":"…"}` | `202` 與發版工作。省略 `approvalId` 時使用該候選與產物最近一次的核准。 |
 | `GET /releases/{releaseListId}/candidates` | | 配置批次的 `boardId`、`releaseListId`、`batch` 及符合目前批次內容的 `candidates`。驗收實體目標證據可對應同一候選時附帶 `current`。 |
 | `GET /publishes/{id}` | | `200` 與發版工作。`id` 使用發版回應的值。 |
-| `GET /boards/{boardId}/archives` | | 看板的封存清單。 |
+| `GET /boards/{boardId}/archives` | | 看板的完整封存快照陣列。 |
+| `GET /boards/{boardId}/archives/page` | 選填 `limit` 與 `cursor` | 封存摘要 `items`，有下一頁時附 `nextCursor`。 |
+| `GET /boards/{boardId}/archives/{archiveId}` | | 與完整清單相同格式的單筆快照。 |
 
 核准回應包含 `id`、`boardId`、`releaseListId`、`releaseKey`、`runId`、`sha`、`artifactId`、`actorId`、`approvedAt`。UAT 切換版本後仍保留先前核准。發版需比對同一 release 的列表內容、基底與核准證據。
 
@@ -30,3 +32,9 @@ GitLab 明確拒絕建立正式 pipeline 時，工作回到 `retryable`，`code`
 命令遇到 `409` 時依錯誤碼處理。`uat_not_current` 表示請求的候選與產物無法在現行 UAT 確認，`approval_required` 表示找不到對應核准，`candidate_changed` 表示候選過期，`release_publishing` 表示同 repo 已有另一發版工作，`release_archived` 表示該列表已封存。發版排程後才發現的漂移由發版狀態回報。對同一候選重送已完成的發版會回傳同一筆工作與封存 ID。
 
 封存的 `cards` 依核准時的組版順序保存，並附 `baseSha`、`candidateSha`、`mainSha`、`artifactId`、`approval`、`publishedBy`、`publishedAt`、`uatDeployment` 及配置正式部署時的 `productionDeployment`。頂層 `pipeline` 與 `deploymentId` 指向正式部署證據，僅快轉的 repo 則使用 UAT 證據。
+
+## 封存分頁
+
+摘要包括 `id`、`releaseKey`、`runId`、`publishedAt`，依發布時間由新到舊排列，同時發布時依 `id` 升冪排列。`limit` 預設為 25，可指定 1 至 100。取得 `nextCursor` 時，原樣傳入同一看板下次請求的 `cursor`。無資料回傳 `{"items":[]}`，末頁省略 `nextCursor`。
+
+展開或直接開啟一筆封存時，可依摘要或工單連結帶來的 `archiveId` 查詢完整快照。單筆明細沿用封存當時的欄位。三種查詢皆使用看板可見權限。無效的 `limit` 或 `cursor` 分別回傳 `400 invalid_limit` 或 `400 invalid_cursor`。查無指定快照、快照屬於其他看板或看板不可見時回傳 `404 not_found`。
