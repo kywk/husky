@@ -93,7 +93,7 @@ func (p project) lookupRef(ctx context.Context, ref string) (string, bool, error
 	_, err := p.request(ctx, http.MethodGet, "/repository/"+resource+"/"+url.PathEscape(name), nil, nil, &item)
 	if err != nil {
 		var failure *apiError
-		if errors.As(err, &failure) && failure.status == http.StatusNotFound && failure.message == "404 "+kind+" Not Found" {
+		if errors.As(err, &failure) && failure.status == http.StatusNotFound && failure.hasMessage("404 "+kind+" Not Found") {
 			return "", false, nil
 		}
 		return "", false, err

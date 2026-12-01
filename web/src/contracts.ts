@@ -387,6 +387,7 @@ export interface PublishJob extends Candidate {
   code?: string
   reason?: string
   mainSha?: string
+  pipeline?: Pipeline
   archiveId?: string
 }
 

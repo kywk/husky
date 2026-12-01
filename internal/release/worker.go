@@ -88,10 +88,7 @@ func (w *Worker) advance(ctx context.Context, j job) error {
 		}
 		return w.prepareProduction(ctx, target.repo, j)
 	case phaseDeploying:
-		if !j.productionTargetPinned() && target.productionEnvironment != j.candidate.ProductionEnvironment {
-			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
-		}
-		return w.deployProduction(ctx, target.repo, j)
+		return w.deployProduction(ctx, target, j)
 	case phaseArchiving:
 		if err := w.removePin(ctx, target.repo, j); err != nil {
 			return w.wait(ctx, j, "production_ref_cleanup", "已驗證正式部署，等待清理暫存分支。")
@@ -188,25 +185,37 @@ func (j job) productionEvidenceEnvironment() domain.Environment {
 	return domain.EnvPROD
 }
 
-func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID, j job) error {
+func (w *Worker) deployProduction(ctx context.Context, target target, j job) error {
 	last := &j.deployments[len(j.deployments)-1]
-	attempt, found, err := w.ci.LookupDeployment(ctx, repo, last.OperationID)
-	if err != nil || (found && attempt.OperationID != last.OperationID) {
-		return w.wait(ctx, j, "production_lookup_pending", "正式部署結果待核對。")
+	attempt, found, err := w.ci.LookupDeployment(ctx, target.repo, last.OperationID)
+	if err != nil {
+		return w.productionDispatchOutcome(ctx, j, err, "等待查詢正式部署結果。")
 	}
 	if !found {
-		if last.Pipeline != nil {
-			return w.wait(ctx, j, "production_lookup_pending", "等待核對已啟動的正式部署。")
+		if last.Pipeline != nil || last.DeploymentID != "" {
+			return w.productionDispatchOutcome(ctx, j, nil, "等待核對已啟動的正式部署。")
 		}
-		pipeline, err := w.ci.StartDeployment(ctx, repo, j.deploymentRequest(last.OperationID))
-		if err != nil {
-			return w.wait(ctx, j, "production_lookup_pending", "等待核對正式部署是否已啟動。")
+		if !j.productionTargetPinned() && target.productionEnvironment != j.candidate.ProductionEnvironment {
+			return w.pause(ctx, j, "production_settings_changed", "請恢復此發版原先指定的正式部署環境後重試。")
+		}
+		pipeline, err := w.ci.StartDeployment(ctx, target.repo, j.deploymentRequest(last.OperationID))
+		if err != nil || pipeline.ID == "" {
+			return w.productionDispatchOutcome(ctx, j, err, "等待核對 GitLab 是否已建立正式 pipeline。")
 		}
 		last.Status, last.Pipeline = domain.DeploymentDeploying, &pipeline
+		last.Reason = ""
 		return w.wait(ctx, j, "", "")
+	}
+	if attempt.OperationID != last.OperationID ||
+		(last.Pipeline != nil && attempt.Pipeline != nil && last.Pipeline.ID != attempt.Pipeline.ID) ||
+		(last.DeploymentID != "" && attempt.DeploymentID != "" && last.DeploymentID != attempt.DeploymentID) {
+		return w.productionDispatchOutcome(ctx, j, nil, "GitLab 回報的操作或部署識別不符，等待核對正式部署。")
 	}
 	if attempt.Pipeline == nil {
 		attempt.Pipeline = last.Pipeline
+	}
+	if attempt.DeploymentID == "" {
+		attempt.DeploymentID = last.DeploymentID
 	}
 	if attempt.StartedAt.IsZero() {
 		attempt.StartedAt = last.StartedAt
@@ -230,8 +239,24 @@ func (w *Worker) deployProduction(ctx context.Context, repo domain.RepositoryID,
 	case domain.DeploymentPending, domain.DeploymentDeploying:
 		return w.wait(ctx, j, "", "")
 	default:
-		return w.wait(ctx, j, "production_lookup_pending", "正式部署結果待核對。")
+		if last.Pipeline != nil {
+			return w.productionDispatchOutcome(ctx, j, nil, "已找到正式 pipeline，等待核對部署環境、候選 SHA 與產物。")
+		}
+		return w.productionDispatchOutcome(ctx, j, nil, "等待查回原派送操作的正式 pipeline。")
 	}
+}
+
+func (w *Worker) productionDispatchOutcome(ctx context.Context, j job, dispatchErr error, pendingReason string) error {
+	last := &j.deployments[len(j.deployments)-1]
+	var rejection provider.DispatchRejection
+	if errors.As(dispatchErr, &rejection) && rejection.Valid() && last.Pipeline == nil && last.DeploymentID == "" {
+		finished := time.Now()
+		last.Status, last.FinishedAt, last.Reason = domain.DeploymentCIFailed, &finished, rejection.Error()
+		return w.failDeployment(ctx, j, last.OperationID, "production_dispatch_rejected",
+			"GitLab 回報："+rejection.Error()+"。請修正 CI 設定後續作同一批發版。")
+	}
+	last.Status, last.Reason = domain.DeploymentUnknown, pendingReason
+	return w.wait(ctx, j, "production_lookup_pending", pendingReason)
 }
 
 func (w *Worker) failDeployment(ctx context.Context, j job, operationID, code, reason string) error {

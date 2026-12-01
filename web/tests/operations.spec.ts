@@ -92,7 +92,8 @@ const legacyCandidates = {
 }
 const publishPath = `${base}/releases/release-a`
 
-test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封存', async ({ page }) => {
+test('GitLab 明確拒絕後可續作同批發版，待核對時顯示 pipeline 並等待封存', async ({ page }) => {
+  test.setTimeout(60_000)
   const payloads: PublishInput[] = []
   let work: PublishJob = { ...candidate, id: 'job-3', releaseListId: 'release-a', boardId: 'payments', status: 'queued' }
   let board = readyBoard
@@ -109,8 +110,9 @@ test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封�
     'POST /releases/release-a/publish': async (route) => {
       payloads.push(route.request().postDataJSON() as PublishInput)
       if (payloads.length === 2) {
-        work = { ...work, status: 'succeeded', archiveId: 'archive-3', mainSha: version.sha }
-        board = { ...board, lists: board.lists.filter(({ id }) => id !== 'release-a') }
+        work = { ...work, status: 'publishing', code: 'production_lookup_pending',
+          reason: '已找到正式 pipeline，等待核對部署環境、候選 SHA 與產物。',
+          pipeline: { id: '82', url: 'https://gitlab.example.test/pipelines/82' } }
       }
       await route.fulfill({ status: 202, json: work })
     },
@@ -123,10 +125,20 @@ test('UAT 核准與發版鎖定相同產物，部分成功可續作並連回封�
   await page.getByRole('button', { name: '申請正式發版' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '確認正式發版' }).click()
   await expect(page.getByText('發版排隊中')).toBeVisible()
-  work = { ...work, status: 'retryable', mainSha: version.sha, reason: '正式部署待續作' }
+  work = { ...work, status: 'retryable', mainSha: version.sha, approvalId: 'approval-3',
+    code: 'production_dispatch_rejected', reason: 'GitLab 回報：CI 的 workflow 規則阻止建立 pipeline。請修正 CI 設定後續作同一批發版。' }
   await page.clock.fastForward(5_200)
+  await expect(page.getByText('可續作發版')).toBeVisible()
+  await expect(page.getByText('請修正 CI 設定', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '續作同一批發版' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '續作發版', exact: true }).click()
+  await expect(page.getByText('正式部署待核對')).toBeVisible()
+  await expect(page.getByText('等待核對部署環境、候選 SHA 與產物', { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pipeline #82' })).toHaveAttribute('href', 'https://gitlab.example.test/pipelines/82')
+  await expect(page.getByRole('button', { name: '續作同一批發版' })).toHaveCount(0)
+  work = { ...work, status: 'succeeded', code: undefined, reason: undefined, archiveId: 'archive-3' }
+  board = { ...board, lists: board.lists.filter(({ id }) => id !== 'release-a') }
+  await page.clock.fastForward(5_200)
   await expect(page.getByText('發版完成')).toBeVisible()
   await expect(page.getByRole('link', { name: '查看封存快照' })).toHaveAttribute('href', `${base}/archives?archive=archive-3`)
   expect(payloads).toEqual([

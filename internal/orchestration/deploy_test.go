@@ -259,7 +259,7 @@ func TestPostgresLostDispatchPreservesNewerIntent(t *testing.T) {
 	if len(f.runs()) != 1 || ci.starts != 1 || len(f.environments()[domain.EnvUAT].Queue) != 1 {
 		t.Fatal("claimed external operation was repeated or consumed the newer intent")
 	}
-	if _, claimed, err := f.store.ClaimedRequest(f.ctx, f.board.Repository.RepositoryID, opID); err != nil || !claimed {
+	if _, claimed, err := f.store.ClaimedDispatch(f.ctx, f.board.Repository.RepositoryID, opID); err != nil || !claimed {
 		t.Fatalf("dispatch state did not survive restart: claimed=%v err=%v", claimed, err)
 	}
 	f.success(ci, run)
@@ -382,13 +382,30 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	validate(body, "named-deployer", 403)
 	validate(body, "test-runner", 204)
 
+	rejection := provider.DispatchRejectedByWorkflow
+	saved, err := f.store.RecordDispatchRejection(f.ctx, badRepo, id, rejection)
+	check(t, err)
+	if saved {
+		t.Fatal("wrong project was allowed to record a rejection")
+	}
+	saved, err = f.store.RecordDispatchRejection(f.ctx, repo, id, rejection)
+	check(t, err)
+	if !saved {
+		t.Fatal("open deployment claim did not record its rejection")
+	}
+	validate(body, "test-runner", 403)
+	saved, err = f.store.RecordDispatchRejection(f.ctx, repo, id, provider.DispatchRejectedByJobRules)
+	check(t, err)
+	if saved {
+		t.Fatal("a later result overwrote the original rejection")
+	}
 	check(t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
 		return f.store.CloseDispatch(f.ctx, tx, f.board.ID, id)
 	}))
 	validate(body, "test-runner", 403)
-	got, claimed, err := f.store.ClaimedRequest(f.ctx, repo, id)
+	got, claimed, err := f.store.ClaimedDispatch(f.ctx, repo, id)
 	check(t, err)
-	if !claimed || got != req {
+	if !claimed || got.Request != req || got.Rejection != rejection {
 		t.Fatalf("closed operation lost its immutable claim: %+v claimed=%v", got, claimed)
 	}
 

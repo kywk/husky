@@ -128,22 +128,38 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 	return claimed, err
 }
 
-// ClaimedRequest returns the original request even after the attempt has closed.
-// The CI adapter uses it to verify any matched pipeline and deployment evidence.
-func (s *Store) ClaimedRequest(ctx context.Context, repo domain.RepositoryID, operationID string) (provider.DeploymentRequest, bool, error) {
-	var request provider.DeploymentRequest
+// ClaimedDispatch returns the immutable request and any rejection, including after closure.
+func (s *Store) ClaimedDispatch(ctx context.Context, repo domain.RepositoryID, operationID string) (provider.DispatchClaim, bool, error) {
+	var claim provider.DispatchClaim
+	request := &claim.Request
 	err := s.pool.QueryRow(ctx, `
 		SELECT d.operation_id, d.run_id::text, d.candidate_ref, d.candidate_sha, d.environment, d.artifact_id,
-		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END
+		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END, COALESCE(d.rejection_code, '')
 		  FROM boards b `+repositoryJoins+` JOIN orchestration_dispatches d ON d.board_id = b.id
 		 WHERE d.operation_id = $1 AND instance.provider = $2 AND instance.id::text = $3
 		   AND repo.project_id = $4 AND d.dispatch_started_at IS NOT NULL
 	`, operationID, repo.Provider, repo.Instance, repo.ProjectID).Scan(&request.OperationID, &request.RunID,
-		&request.CandidateRef, &request.CandidateSHA, &request.Environment, &request.ArtifactID, &request.TargetEnvironment)
+		&request.CandidateRef, &request.CandidateSHA, &request.Environment, &request.ArtifactID, &request.TargetEnvironment,
+		&claim.Rejection)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return provider.DeploymentRequest{}, false, nil
+		return provider.DispatchClaim{}, false, nil
 	}
-	return request, err == nil, err
+	return claim, err == nil, err
+}
+
+// RecordDispatchRejection writes only to the open claim for this repository and operation.
+func (s *Store) RecordDispatchRejection(ctx context.Context, repo domain.RepositoryID, operationID string, rejection provider.DispatchRejection) (bool, error) {
+	if !rejection.Valid() {
+		return false, errors.New("invalid CI dispatch rejection code")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE orchestration_dispatches d SET rejection_code = $5
+		  FROM boards b `+repositoryJoins+`
+		 WHERE d.board_id = b.id AND d.operation_id = $1
+		   AND instance.provider = $2 AND instance.id::text = $3 AND repo.project_id = $4
+		   AND d.dispatch_started_at IS NOT NULL AND d.closed_at IS NULL AND d.rejection_code IS NULL
+	`, operationID, repo.Provider, repo.Instance, repo.ProjectID, rejection)
+	return tag.RowsAffected() == 1, err
 }
 
 // WakePipeline is called within the durable inbox transaction. An early or

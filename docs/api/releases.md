@@ -16,7 +16,7 @@
 
 配置批次的核准另附 `batch`，保存線別、驗收與發版階段識別、設定修訂版、驗收目標與選填的正式目標。正式部署沿用同一候選和產物，並使用發版工作固定的目標。封存的 `approval.batch` 保留核准當時的設定識別。
 
-發版工作包含 `id`、`boardId`、`releaseListId`、`runId`、`artifactId`、`approvalId`、`status`、`requestedBy`、`requestedAt`。等待或失敗時可能附 `code` 與 `reason`。完成快轉後提供 `mainSha`，封存完成後提供 `archiveId`。
+發版工作包含 `id`、`boardId`、`releaseListId`、`runId`、`artifactId`、`approvalId`、`status`、`requestedBy`、`requestedAt`。等待或失敗時可能附 `code` 與 `reason`。完成快轉後提供 `mainSha`，找到正式 pipeline 後附 `pipeline`，封存完成後提供 `archiveId`。
 
 | 狀態 | 下一步 |
 | --- | --- |
@@ -24,6 +24,8 @@
 | `retryable` | 處理 `reason` 所列問題，再對同一 release 重送原本的 `runId` 與 `artifactId`。 |
 | `revalidation_required` | 依 `code` 核對變更。`main_changed` 表示基底漂移，`candidate_changed` 表示列表內容或發版設定變更。以新候選部署 UAT 後重新核准。 |
 | `succeeded` | 用 `archiveId` 在看板的封存清單開啟該批次。 |
+
+GitLab 明確拒絕建立正式 pipeline 時，工作回到 `retryable`，`code` 為 `production_dispatch_rejected`。重送沿用原核准、已快轉的 SHA 與產物，在同一工作內建立新嘗試。`publishing` 搭配 `production_lookup_pending` 表示仍在核對原操作，保留目標席位。此時重送只會回傳既有工作。
 
 命令遇到 `409` 時依錯誤碼處理。`uat_not_current` 表示請求的候選與產物無法在現行 UAT 確認，`approval_required` 表示找不到對應核准，`candidate_changed` 表示候選過期，`release_publishing` 表示同 repo 已有另一發版工作，`release_archived` 表示該列表已封存。發版排程後才發現的漂移由發版狀態回報。對同一候選重送已完成的發版會回傳同一筆工作與封存 ID。
 

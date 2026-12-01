@@ -107,6 +107,8 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 			WHERE b.name = 'Legacy board' AND s.next_scan_at <= now() AND s.last_successful_scan_at IS NULL`, "1"},
 		{"pinned dispatch", `SELECT environment || ':' || target_environment || ':' || candidate_ref FROM orchestration_dispatches
 			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL`, "SIT:stage/qa:refs/heads/preview/qas/legacy"},
+		{"previously claimed dispatch has unknown outcome", `SELECT count(*)::text FROM orchestration_dispatches
+			WHERE operation_id = 'legacy-qas' AND dispatch_started_at IS NOT NULL AND rejection_code IS NULL`, "1"},
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},
 		{"UAT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-reg'`, "UAT"},
 		{"approval proof", `SELECT uat_deployment->>'environment' FROM release_approvals`, "UAT"},
