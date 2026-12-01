@@ -10,9 +10,16 @@ import (
 	"time"
 
 	"husky/internal/domain"
-	"husky/internal/gitlab"
+	"husky/internal/provider"
 	"husky/internal/store"
 )
+
+// WorkspaceProjectCatalog lists visible projects and rechecks the selected project
+// against the current scope before creating a board.
+type WorkspaceProjectCatalog interface {
+	ListProjects(ctx context.Context, scope provider.ProjectScope, search, cursor string) ([]provider.Project, string, error)
+	ProjectInScope(ctx context.Context, scope provider.ProjectScope, id string) (provider.Project, error)
+}
 
 type workspaceGitLabResponse struct {
 	BaseURL          string          `json:"baseUrl"`
@@ -67,28 +74,34 @@ func (s *Server) saveWorkspaceGitLab(w http.ResponseWriter, r *http.Request) {
 	writeWorkspaceGitLab(w, config)
 }
 
-func (s *Server) workspaceProjectScope(w http.ResponseWriter, r *http.Request, revision domain.Revision) (store.WorkspaceGitLab, gitlab.ProjectScope, bool) {
+func (s *Server) workspaceProjectScope(w http.ResponseWriter, r *http.Request, revision domain.Revision) (store.WorkspaceGitLab, provider.ProjectScope, bool) {
 	ctx := r.Context()
 	workspace, err := s.Workspace(ctx, r.PathValue("id"))
 	if err != nil {
 		WriteError(w, err)
-		return store.WorkspaceGitLab{}, gitlab.ProjectScope{}, false
+		return store.WorkspaceGitLab{}, provider.ProjectScope{}, false
 	}
 	config, err := s.db.WorkspaceGitLab(ctx, workspace.ID)
 	if err != nil {
 		WriteError(w, err)
-		return config, gitlab.ProjectScope{}, false
+		return config, provider.ProjectScope{}, false
 	}
 	if config.Revision != revision {
 		WriteError(w, store.ErrWorkspaceGitLabChanged)
-		return config, gitlab.ProjectScope{}, false
+		return config, provider.ProjectScope{}, false
+	}
+	if s.projectCatalog == nil {
+		WriteJSON(w, http.StatusServiceUnavailable, errorResponse{
+			Code: "gitlab_projects_unavailable", Message: "伺服器尚未設定 GitLab 專案目錄。",
+		})
+		return config, provider.ProjectScope{}, false
 	}
 	token, err := config.ResolveToken()
 	if err != nil {
 		WriteError(w, err)
-		return config, gitlab.ProjectScope{}, false
+		return config, provider.ProjectScope{}, false
 	}
-	return config, gitlab.ProjectScope{
+	return config, provider.ProjectScope{
 		BaseURL: config.BaseURL, AccessToken: token,
 		GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups,
 	}, true
@@ -118,14 +131,14 @@ func (s *Server) listWorkspaceGitLabProjects(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	projects, next, err := s.workspaceGitLab.ListProjects(ctx, scope, search, cursor)
+	projects, next, err := s.projectCatalog.ListProjects(ctx, scope, search, cursor)
 	if err != nil {
 		writeGitLabProjectError(w, err)
 		return
 	}
 	ids := make([]string, 0, len(projects))
 	for _, project := range projects {
-		ids = append(ids, project.ProjectID())
+		ids = append(ids, project.ID)
 	}
 	registered, err := s.db.RegisteredGitLabProjects(ctx, config, ids)
 	if err != nil {
@@ -134,10 +147,9 @@ func (s *Server) listWorkspaceGitLabProjects(w http.ResponseWriter, r *http.Requ
 	}
 	items := make([]listedGitLabProject, 0, len(projects))
 	for _, project := range projects {
-		id := project.ProjectID()
-		boardID, exists := registered[id]
+		boardID, exists := registered[project.ID]
 		items = append(items, listedGitLabProject{
-			ID: id, Name: project.Name, Path: project.Path, DefaultBranch: project.DefaultBranch,
+			ID: project.ID, Name: project.Name, Path: project.Path, DefaultBranch: project.DefaultBranch,
 			Visibility: project.Visibility, Archived: project.Archived, Registered: exists, BoardID: boardID,
 		})
 	}
@@ -164,7 +176,7 @@ func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selectio
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	project, err := s.workspaceGitLab.ProjectInScope(ctx, scope, selection.ProjectID)
+	project, err := s.projectCatalog.ProjectInScope(ctx, scope, selection.ProjectID)
 	if err != nil {
 		writeGitLabProjectError(w, err)
 		return store.GitLabBinding{}, false
@@ -174,33 +186,30 @@ func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selectio
 		return store.GitLabBinding{}, false
 	}
 	return store.GitLabBinding{
-		BaseURL: config.BaseURL, ProjectID: project.ProjectID(), ProjectPath: project.Path, DefaultBranch: project.DefaultBranch,
+		BaseURL: config.BaseURL, ProjectID: project.ID, ProjectPath: project.Path, DefaultBranch: project.DefaultBranch,
 		WorkspaceConnectionID: config.ID, WorkspaceConnectionRevision: config.Revision,
 	}, true
 }
 
 func writeGitLabProjectError(w http.ResponseWriter, err error) {
-	if errors.Is(err, gitlab.ErrProjectCursor) {
+	status := http.StatusBadGateway
+	var message string
+	switch {
+	case errors.Is(err, provider.ErrProjectCursor):
 		WriteError(w, fmt.Errorf("%w: GitLab 專案分頁參數無效", store.ErrInvalid))
 		return
-	}
-	if errors.Is(err, gitlab.ErrProjectOutsideGroup) {
+	case errors.Is(err, provider.ErrProjectOutsideGroup):
 		WriteError(w, fmt.Errorf("%w: 此 GitLab 專案已不在設定的群組範圍內", store.ErrInvalid))
 		return
-	}
-	status := http.StatusBadGateway
-	message := "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"
-	var failure interface{ HTTPStatus() int }
-	if errors.As(err, &failure) {
-		switch failure.HTTPStatus() {
-		case http.StatusUnauthorized, http.StatusForbidden:
-			message = "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"
-		case http.StatusNotFound:
-			message = "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。"
-		case http.StatusTooManyRequests:
-			status = http.StatusServiceUnavailable
-			message = "GitLab 暫時限制查詢頻率，請稍後重試。"
-		}
+	case errors.Is(err, provider.ErrProjectAccessDenied):
+		message = "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"
+	case errors.Is(err, provider.ErrProjectNotFound):
+		message = "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。"
+	case errors.Is(err, provider.ErrProjectRateLimited):
+		status = http.StatusServiceUnavailable
+		message = "GitLab 暫時限制查詢頻率，請稍後重試。"
+	default:
+		message = "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"
 	}
 	WriteJSON(w, status, errorResponse{Code: "gitlab_projects_unavailable", Message: message})
 }
