@@ -11,7 +11,7 @@ import type {
 } from './deploymentTemplateContracts'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string) {
+  constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
     super(message)
     this.name = 'ApiError'
   }
@@ -68,7 +68,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}): Promise<
       : response.status === 401 ? '登入已失效，請重新登入。'
       : response.status === 403 ? '你的身分無法執行這項操作。'
       : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
-    throw new ApiError(response.status, message, code)
+    throw new ApiError(response.status, message, code, error?.details)
   }
   return response
 }

@@ -1,7 +1,9 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { DeploymentStage, DeploymentTarget, StageKind } from './deploymentLineContracts'
 import type { DeploymentTemplateDraft } from './deploymentTemplateContracts'
+import type { SuccessBranchOverlap } from './successBranchOverlap'
+import { Notice } from './ui'
 
 type Topology = Pick<DeploymentTemplateDraft, 'lines' | 'targets'>
 type TargetRow = DeploymentTarget & { key: string }
@@ -49,11 +51,19 @@ export function readTopology(draft: TopologyDraft): Topology {
   }
 }
 
-export function TemplateTopologyFields({ value, change, disabled }: {
+export function TemplateTopologyFields({ value, change, disabled, branchOverlap }: {
   value: TopologyDraft
   change: (draft: TopologyDraft) => void
   disabled: boolean
+  branchOverlap?: SuccessBranchOverlap
 }) {
+  const errorId = useId()
+  const errorSummary = useRef<HTMLDivElement>(null)
+  const errorMessage = branchOverlap?.message
+  useEffect(() => {
+    if (errorMessage) errorSummary.current?.focus()
+  }, [errorMessage])
+
   const sequence = useRef(0)
   const nextKey = () => `new-${++sequence.current}`
   const newStage = (): StageRow => ({ key: nextKey(), id: '', name: '', kind: 'tracking' })
@@ -74,9 +84,13 @@ export function TemplateTopologyFields({ value, change, disabled }: {
           ...value, targets: [...value.targets, { key: nextKey(), id: '', name: '', environment: '' }],
         })}><Plus size={16} aria-hidden="true" />新增目標</button>
       </div>
+      {errorMessage ? <div id={errorId} ref={errorSummary} tabIndex={-1}>
+        <Notice tone="danger">{errorMessage}</Notice>
+      </div> : null}
       {value.targets.map((target) => {
         const used = value.lines.some((line) => line.stages.some((stage) =>
           stage.targetKey === target.key || stage.upstreamKey === target.key))
+        const branchInvalid = branchOverlap?.targetIds.includes(target.id)
         return <fieldset disabled={disabled} key={target.key}>
           <legend>{target.name || '新部署目標'}</legend>
           <div className="field-grid">
@@ -86,7 +100,9 @@ export function TemplateTopologyFields({ value, change, disabled }: {
             <label>GitLab 環境<input required name="environment" value={target.environment} spellCheck={false}
               onChange={(event) => updateTarget({ ...target, environment: event.target.value })} /></label>
             <label>成功部署分支<input name="successBranch" value={target.successBranch ?? ''} spellCheck={false}
-              autoCapitalize="none" placeholder="deploy/staging"
+              autoCorrect="off" autoCapitalize="none" placeholder="deploy/staging"
+              aria-invalid={branchInvalid || undefined}
+              aria-describedby={branchInvalid ? errorId : undefined}
               onChange={(event) => updateTarget({ ...target, successBranch: event.target.value })} /></label>
           </div>
           <div className="settings-row-actions">

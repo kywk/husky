@@ -668,6 +668,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: #
 .settings-row-actions { justify-content: end; margin-block-start: .35rem; font-size: .8rem; }
 .settings-row-actions .icon-button { padding: .25rem; }
 .line-settings input[readonly] { color: var(--muted); background: var(--wash); }
+.line-settings input[aria-invalid="true"] { border-color: #85283b; }
 .line-settings legend { overflow-wrap: anywhere; max-inline-size: 100%; }
 .line-settings-group { padding: .95rem; }
 .stage-settings-list { display: grid; gap: .6rem; list-style: none; margin: .55rem 0 .65rem; padding: 0; }

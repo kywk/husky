@@ -183,6 +183,8 @@ PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm --prefix web run test:lab:login -- \
 
 使用獨立於基底、工單及其他部署目標的分支名稱，也要避開 `preview`、`husky` 和 `refs` 命名空間。正式發版目標沿用核准與基底快轉流程。
 
+兩個目標的成功部署分支不可同名，也不能有一個是另一個的上層路徑，例如 `deploy/staging` 與 `deploy/staging/qa`。儲存部署線或樣板時，衝突提示會列出兩個目標與分支，並保留草稿。改用不同路徑的分支名稱後即可再儲存。若套用時與進行中的部署分支衝突，可調整樣板的分支，儲存新版後再套用。
+
 ## 撤銷具名工作階段與停用帳號
 
 在維運終端載入目標部署的 `HUSKY_DATABASE_URL`。資料庫須已套用 migration 0017，連線帳號須能讀寫使用者與工作階段。從 `GET /api/v1/session` 的 `user.id` 或既有操作紀錄取得目標使用者 UUID。下例請替換成實際 UUID。
