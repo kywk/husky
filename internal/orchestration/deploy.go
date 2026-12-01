@@ -2,6 +2,7 @@ package orchestration
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -57,6 +58,11 @@ func (w *Worker) deploy(ctx context.Context, run runLease) error {
 		return ctx.Err()
 	}
 	if lookupErr != nil {
+		var rejection provider.DispatchRejection
+		if errors.As(lookupErr, &rejection) && rejection.Valid() && a.dispatched && a.pipeline.ID == "" && a.deploymentID == "" {
+			now := w.now()
+			return w.store.saveAttempt(ctx, run, a, domain.DeploymentCIFailed, a.pipeline, "", nil, rejection.Error(), now, now)
+		}
 		return w.saveUnknown(ctx, run, a, "等待核對 CI 與部署結果")
 	}
 	if !found {

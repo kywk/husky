@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,7 +33,8 @@ var ErrDispatchUncertain = errors.New("GitLab pipeline dispatch is unconfirmed; 
 // to POST. The claim survives any transport failure and worker restart.
 type DispatchGuard interface {
 	ClaimDispatch(ctx context.Context, repo domain.RepositoryID, request provider.DeploymentRequest) (bool, error)
-	ClaimedRequest(ctx context.Context, repo domain.RepositoryID, operationID string) (provider.DeploymentRequest, bool, error)
+	ClaimedDispatch(ctx context.Context, repo domain.RepositoryID, operationID string) (provider.DispatchClaim, bool, error)
+	RecordDispatchRejection(ctx context.Context, repo domain.RepositoryID, operationID string, rejection provider.DispatchRejection) (bool, error)
 }
 
 type CI struct {
@@ -86,6 +88,16 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	if !validDeploymentRequest(request) {
 		return domain.Pipeline{}, errors.New("invalid GitLab deployment request")
 	}
+	claim, claimed, err := c.guard.ClaimedDispatch(ctx, repo, request.OperationID)
+	if err != nil {
+		return domain.Pipeline{}, err
+	}
+	if claimed && !sameRequest(claim.Request, request) {
+		return domain.Pipeline{}, errors.New("claimed GitLab deployment does not match the request")
+	}
+	if claim.Rejection.Valid() {
+		return domain.Pipeline{}, claim.Rejection
+	}
 	p, err := c.client.project(ctx, repo)
 	if err != nil {
 		return domain.Pipeline{}, err
@@ -97,16 +109,12 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 			return domain.Pipeline{}, err
 		}
 	}
-	wanted, claimed, err := c.guard.ClaimedRequest(ctx, repo, request.OperationID)
-	if err != nil {
-		return domain.Pipeline{}, err
-	}
 	existing, err := p.findOperation(ctx, request.OperationID)
 	if err != nil {
 		return domain.Pipeline{}, err
 	}
 	if existing != nil {
-		if !claimed || !sameRequest(wanted, request) || !sameRequest(existing.request, request) ||
+		if !claimed || !sameRequest(existing.request, request) ||
 			existing.environment != environment || !existing.matchesCandidate() {
 			return domain.Pipeline{}, errors.New("existing GitLab pipeline conflicts with the deployment request")
 		}
@@ -146,6 +154,16 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	}{strings.TrimPrefix(request.CandidateRef, branchPrefix), variables}
 	var started pipeline
 	if _, err := p.request(ctx, http.MethodPost, "/pipeline", nil, input, &started); err != nil {
+		if rejection := pipelineRejection(err); rejection.Valid() {
+			// A crash or a failed write leaves the claim unresolved for lookup.
+			saved, saveErr := c.guard.RecordDispatchRejection(ctx, repo, request.OperationID, rejection)
+			if saveErr != nil {
+				return domain.Pipeline{}, fmt.Errorf("%w: save GitLab pipeline rejection: %w", ErrDispatchUncertain, saveErr)
+			}
+			if saved {
+				return domain.Pipeline{}, rejection
+			}
+		}
 		return domain.Pipeline{}, fmt.Errorf("%w: %w", ErrDispatchUncertain, err)
 	}
 	created := operation{pipeline: started, request: request}
@@ -155,13 +173,37 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	return started.link(), nil
 }
 
+func pipelineRejection(err error) provider.DispatchRejection {
+	var failure *apiError
+	if !errors.As(err, &failure) || failure.status != http.StatusBadRequest {
+		return ""
+	}
+	// These exact POST /pipeline validation errors come from GitLab's creation chain
+	// before persistence. Other responses cannot prove that the POST had no effect.
+	var messages map[string][]string
+	if json.Unmarshal(failure.message, &messages) != nil || len(messages) != 1 || len(messages["base"]) != 1 {
+		return ""
+	}
+	switch messages["base"][0] {
+	case "Pipeline filtered out by workflow rules.":
+		return provider.DispatchRejectedByWorkflow
+	case "The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs.":
+		return provider.DispatchRejectedByJobRules
+	default:
+		return ""
+	}
+}
+
 func (c *CI) LookupDeployment(ctx context.Context, repo domain.RepositoryID, operationID string) (domain.DeploymentAttempt, bool, error) {
 	if c.guard == nil || !validOperationID(operationID) {
 		return domain.DeploymentAttempt{}, false, errors.New("invalid GitLab operation lookup")
 	}
-	wanted, claimed, err := c.guard.ClaimedRequest(ctx, repo, operationID)
+	claim, claimed, err := c.guard.ClaimedDispatch(ctx, repo, operationID)
 	if err != nil {
 		return domain.DeploymentAttempt{}, false, err
+	}
+	if claim.Rejection.Valid() {
+		return domain.DeploymentAttempt{}, false, claim.Rejection
 	}
 	attempt := domain.DeploymentAttempt{OperationID: operationID, Status: domain.DeploymentUnknown}
 	p, err := c.client.project(ctx, repo)
@@ -185,7 +227,7 @@ func (c *CI) LookupDeployment(ctx context.Context, repo domain.RepositoryID, ope
 	}
 	link := ops.pipeline.link()
 	attempt.Pipeline, attempt.StartedAt = &link, ops.pipeline.CreatedAt
-	if !claimed || !ops.matchesCandidate() || !sameRequest(ops.request, wanted) {
+	if !claimed || !ops.matchesCandidate() || !sameRequest(ops.request, claim.Request) {
 		attempt.Reason = "GitLab pipeline does not match the deployment request"
 		return attempt, true, nil
 	}

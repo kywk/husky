@@ -81,7 +81,7 @@ func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project
 
 type apiError struct {
 	status  int
-	message string
+	message json.RawMessage
 }
 
 func (e *apiError) Error() string {
@@ -89,6 +89,11 @@ func (e *apiError) Error() string {
 }
 
 func (e *apiError) HTTPStatus() int { return e.status }
+
+func (e *apiError) hasMessage(want string) bool {
+	var message string
+	return json.Unmarshal(e.message, &message) == nil && message == want
+}
 
 func (p project) request(ctx context.Context, method, path string, query url.Values, input, output any) (http.Header, error) {
 	endpoint := p.api + path
@@ -121,9 +126,16 @@ func (p project) request(ctx context.Context, method, path string, query url.Val
 	defer response.Body.Close()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		var failure struct{ Message string }
-		_ = json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&failure)
-		return nil, &apiError{status: response.StatusCode, message: failure.Message}
+		const maxError = 4096
+		failure := &apiError{status: response.StatusCode}
+		data, err := io.ReadAll(io.LimitReader(response.Body, maxError+1))
+		if err == nil && len(data) <= maxError {
+			var body struct{ Message json.RawMessage }
+			if json.Unmarshal(data, &body) == nil {
+				failure.message = body.Message
+			}
+		}
+		return nil, failure
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxResponse+1))
 	if err != nil {

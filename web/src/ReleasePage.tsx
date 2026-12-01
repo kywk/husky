@@ -7,7 +7,7 @@ import { ApiError, api } from './api'
 import type { Board, Candidate, PublishInput, PublishStatus } from './contracts'
 import { queries } from './queries'
 import { boardUrl, runUrl, useBoard } from './routes'
-import { Dialog, Empty, LoadError, Loading, Notice, Sha, StatusBadge, Time, listName } from './ui'
+import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time, listName } from './ui'
 
 interface ReleaseCandidate extends Candidate {
   sha?: string
@@ -173,10 +173,12 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     {returnedJob && !job.isError && !work ? <Notice tone="danger">此發版工作無法開啟。</Notice> : null}
     {work ? <section className="surface section-stack" aria-labelledby="job-heading">
       <div className="heading-with-state"><h3 id="job-heading">發版工作 #{compactId(work.id)}</h3>
-        <StatusBadge value={jobStatuses[work.status]} />
+        <span role="status"><StatusBadge value={work.status === 'publishing' && work.code === 'production_lookup_pending'
+          ? ['正式部署待核對', 'warning'] : jobStatuses[work.status]} /></span>
       </div>
       <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
       {work.mainSha ? <p>main SHA <Sha value={work.mainSha} full /></p> : null}
+      {work.pipeline ? <p><PipelineLink pipeline={work.pipeline} /></p> : null}
       {validationMessage(work.code, verification) ? <Notice tone="warning">{validationMessage(work.code, verification)}</Notice> : null}
       {work.reason ? <p>{work.reason}</p> : null}
       {jobBusy ? <p className="muted">頁面開啟時會自動更新發版結果。</p> : null}

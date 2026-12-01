@@ -121,7 +121,11 @@ func TestWebhookVerification(t *testing.T) {
 	}
 }
 
-type guard struct{ request provider.DeploymentRequest }
+type guard struct {
+	request   provider.DeploymentRequest
+	rejection provider.DispatchRejection
+	writeErr  error
+}
 
 func (g *guard) ClaimDispatch(_ context.Context, _ domain.RepositoryID, request provider.DeploymentRequest) (bool, error) {
 	if g.request == request {
@@ -134,8 +138,75 @@ func (g *guard) ClaimDispatch(_ context.Context, _ domain.RepositoryID, request 
 	return true, nil
 }
 
-func (g *guard) ClaimedRequest(_ context.Context, _ domain.RepositoryID, id string) (provider.DeploymentRequest, bool, error) {
-	return g.request, g.request.OperationID == id, nil
+func (g *guard) ClaimedDispatch(_ context.Context, _ domain.RepositoryID, id string) (provider.DispatchClaim, bool, error) {
+	if g.request.OperationID != id {
+		return provider.DispatchClaim{}, false, nil
+	}
+	return provider.DispatchClaim{Request: g.request, Rejection: g.rejection}, true, nil
+}
+
+func (g *guard) RecordDispatchRejection(_ context.Context, _ domain.RepositoryID, id string, rejection provider.DispatchRejection) (bool, error) {
+	if g.writeErr != nil || g.request.OperationID != id || g.rejection != "" {
+		return false, g.writeErr
+	}
+	g.rejection = rejection
+	return true, nil
+}
+
+func TestDeploymentDispatchRejectionRequiresDurableGitLabValidation(t *testing.T) {
+	const workflowRejected = `{"message":{"base":["Pipeline filtered out by workflow rules."]}}`
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     string
+		writeErr error
+		want     provider.DispatchRejection
+	}{
+		{"workflow validation", 400, workflowRejected, nil, provider.DispatchRejectedByWorkflow},
+		{"jobs validation", 400, `{"message":{"base":["The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs."]}}`, nil, provider.DispatchRejectedByJobRules},
+		{"unrecognized base error", 400, `{"message":{"base":["Undefined error"]}}`, nil, ""},
+		{"generic HTTP error", 400, `{"message":"Bad Request"}`, nil, ""},
+		{"wrong HTTP status", 503, workflowRejected, nil, ""},
+		{"incomplete response", 400, workflowRejected[:len(workflowRejected)-1], nil, ""},
+		{"failed guard write", 400, workflowRejected, errors.New("database unavailable"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := provider.DeploymentRequest{OperationID: "op-reject", RunID: "run-1",
+				CandidateRef: "refs/heads/preview/production/p1", CandidateSHA: sha, Environment: domain.EnvPROD}
+			posts := 0
+			client := testClient(t, func(r *http.Request) (int, http.Header, string) {
+				switch strings.TrimPrefix(r.URL.EscapedPath(), "/gitlab/api/v4/projects/17") {
+				case "/pipelines":
+					return 200, nil, `[]`
+				case "/repository/branches/preview%2Fproduction%2Fp1":
+					return 200, nil, fmt.Sprintf(`{"name":"preview/production/p1","commit":{"id":%q}}`, sha)
+				case "/pipeline":
+					posts++
+					return tc.status, nil, tc.body
+				}
+				t.Fatalf("unexpected GitLab request %s", r.URL)
+				return 500, nil, ""
+			})
+			ledger := &guard{writeErr: tc.writeErr}
+			for range 2 {
+				_, err := NewCI(client, ledger).StartDeployment(t.Context(), repo, request)
+				if tc.want.Valid() && !errors.Is(err, tc.want) || !tc.want.Valid() && !errors.Is(err, ErrDispatchUncertain) {
+					t.Fatalf("dispatch error = %v, rejection = %q", err, string(tc.want))
+				}
+			}
+			attempt, found, err := NewCI(client, ledger).LookupDeployment(t.Context(), repo, request.OperationID)
+			if tc.want.Valid() {
+				if found || !errors.Is(err, tc.want) {
+					t.Fatalf("lookup did not replay the saved rejection: %+v, %v, %v", attempt, found, err)
+				}
+			} else if err != nil || !found || attempt.Status != domain.DeploymentUnknown {
+				t.Fatalf("lookup did not preserve uncertainty: %+v, %v, %v", attempt, found, err)
+			}
+			if posts != 1 || ledger.rejection != tc.want {
+				t.Fatalf("POSTs = %d, saved rejection = %q", posts, string(ledger.rejection))
+			}
+		})
+	}
 }
 
 func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
