@@ -134,7 +134,13 @@ export interface Board extends BoardSummary {
   revision: number
   lists: BoardList[]
   environments: Partial<Record<Environment, EnvironmentStatus>>
-  syncError?: string
+}
+
+export interface BoardSyncStatus {
+  lastScanAt?: string
+  lastSuccessfulScanAt?: string
+  scanError?: string
+  eventError?: string
 }
 
 export interface MoveCard {

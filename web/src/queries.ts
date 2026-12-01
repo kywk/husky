@@ -30,6 +30,11 @@ export const queries = {
     queryFn: ({ signal }) => api.board(boardId, signal),
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
+  boardSync: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'sync'],
+    queryFn: ({ signal }) => api.boardSync(boardId, signal),
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
   settings: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
     queryFn: ({ signal }) => api.boardSettings(boardId, signal),

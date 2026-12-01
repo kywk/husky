@@ -25,6 +25,39 @@ interface DropTarget {
 type PlacementChange = AssignmentChange | { cardId: string; localOrder: MoveCard }
 
 export function BoardPage() {
+  return <>
+    <BoardSyncNotice />
+    <BoardWorkspace />
+  </>
+}
+
+function BoardSyncNotice() {
+  const { board } = useBoard()
+  const { data, isError } = useQuery(queries.boardSync(board.workspaceId, board.id))
+  let notice: ReactNode = null
+
+  if (isError) {
+    notice = <Notice tone="warning">暫時無法確認分支同步狀態。</Notice>
+  } else if (data) {
+    const { scanError, eventError, lastSuccessfulScanAt } = data
+    if (scanError || eventError) {
+      notice = <Notice tone="warning">
+        <p><strong>分支同步異常</strong></p>
+        {scanError ? <p>分支巡檢失敗。{scanError}</p> : null}
+        {eventError ? <p>GitLab 事件處理失敗。{eventError}</p> : null}
+        <p>{lastSuccessfulScanAt
+          ? <>最後成功巡檢於 <Time value={lastSuccessfulScanAt} /></>
+          : '尚無成功巡檢紀錄。'}</p>
+      </Notice>
+    } else if (!lastSuccessfulScanAt) {
+      notice = <Notice tone="info">尚無成功巡檢紀錄。</Notice>
+    }
+  }
+
+  return <div role="status" aria-label="分支同步狀態" aria-atomic="true">{notice}</div>
+}
+
+function BoardWorkspace() {
   const { board, stale } = useBoard()
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
@@ -274,7 +307,6 @@ export function BoardPage() {
 
   const releaseHref = (id: string) => `${base}/releases/${encodeURIComponent(id)}`
   return <div className="page-stack board-workspace">
-    {board.syncError ? <Notice tone="warning">分支同步異常。{board.syncError}</Notice> : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
     {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
@@ -294,6 +326,7 @@ export function BoardPage() {
           <button className="button" type="button" aria-label="重新整理" title="重新整理" disabled={place.isPending || create.isPending} onClick={() => {
             void refresh()
             void runSummary.refetch()
+            void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
           }}><RefreshCw size={16} aria-hidden="true" /><span className="refresh-label">重新整理</span></button>
           {batchStage || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
             onClick={() => {
