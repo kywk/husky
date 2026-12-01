@@ -3,7 +3,6 @@ package board
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 
@@ -112,33 +111,16 @@ func readTicket(ctx context.Context, tx pgx.Tx, boards []store.Board, key string
 	if err != nil {
 		return nil, err
 	}
-	runs := orchestration.NewQueries(tx)
 	for _, board := range boards {
 		matches := matchesByBoard[board.ID]
-		if len(matches) == 0 {
-			continue
-		}
-		if err := readTicketAssignments(ctx, tx, board.ID, key, matches); err != nil {
-			return nil, err
-		}
 		for i := range matches {
-			entry := &matches[i]
-			entry.Repository = board.Repository
-			if entry.CardID == "" {
-				continue
-			}
-			run, err := runs.LatestCardRun(ctx, board.ID, entry.CardID)
-			switch {
-			case err == nil:
-				entry.setRun(entry.CardID, run)
-			case errors.Is(err, pgx.ErrNoRows):
-				// A new or local card may have no run yet.
-			default:
-				return nil, err
-			}
+			matches[i].Repository = board.Repository
 		}
 		slices.SortFunc(matches, func(a, b ticketEntry) int { return strings.Compare(a.BranchRef, b.BranchRef) })
 		entries = append(entries, matches...)
+	}
+	if err := readTicketProgress(ctx, tx, entries); err != nil {
+		return nil, err
 	}
 	return entries, nil
 }

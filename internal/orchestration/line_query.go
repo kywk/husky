@@ -64,6 +64,22 @@ type TargetRuntime struct {
 	Queue             []TargetRun             `json:"queue"`
 }
 
+const targetState = `CASE
+	WHEN p.operation_id IS NULL AND active_run.status = 'awaiting_reconciliation' THEN 'unknown'
+	WHEN active_run.id IS NOT NULL THEN 'deploying'
+	WHEN orchestration_target_unverified(b.id, t.target_environment) OR EXISTS (
+	    SELECT 1 FROM orchestration_targets legacy
+	    WHERE legacy.board_id=b.id AND legacy.target_environment=t.target_environment
+	      AND legacy.state='unknown') THEN 'unknown'
+	WHEN current.version IS NOT NULL THEN 'confirmed' ELSE 'empty' END`
+
+const targetStateJoins = `
+	LEFT JOIN orchestration_physical_versions current ON current.board_id = b.id AND current.target_environment = t.target_environment
+	LEFT JOIN orchestration_target_reservations p ON p.board_id = b.id AND p.target_environment = t.target_environment
+	LEFT JOIN orchestration_dispatches publish ON publish.operation_id = p.operation_id
+	LEFT JOIN orchestration_runs active_run ON active_run.id = COALESCE(p.run_id, publish.run_id)
+`
+
 func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (TargetRuntime, error) {
 	board, err := uuid(boardID)
 	if err != nil {
@@ -71,36 +87,25 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 	}
 	var target TargetRuntime
 	err = q.db.QueryRow(ctx, `
-		SELECT t.target_id, t.target_environment, CASE
-		       WHEN active.status = 'awaiting_reconciliation' THEN 'unknown'
-		       WHEN active.run IS NOT NULL THEN 'deploying'
-		       WHEN orchestration_target_unverified(b.id, t.target_environment) OR EXISTS (
-		           SELECT 1 FROM orchestration_targets legacy
-		           WHERE legacy.board_id=b.id AND legacy.target_environment=t.target_environment
-		             AND legacy.state='unknown') THEN 'unknown'
-		       WHEN current.version IS NOT NULL THEN 'confirmed' ELSE 'empty' END,
-		       current.version, active.run, latest.run, COALESCE(queue.items, '[]'::jsonb)
-		  FROM boards b JOIN orchestration_line_target_names t ON t.board_id = b.id AND t.config_revision = b.lines_config_revision
-		  LEFT JOIN orchestration_physical_versions current ON current.board_id = b.id AND current.target_environment = t.target_environment
-		  LEFT JOIN orchestration_target_reservations p ON p.board_id = b.id AND p.target_environment = t.target_environment
-		  LEFT JOIN orchestration_dispatches publish ON publish.operation_id = p.operation_id
-		  LEFT JOIN LATERAL (
-		      SELECT CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE r.status END AS status,
-		             jsonb_build_object('runId', r.id, 'listId', r.list_id, 'lineId', COALESCE(r.line_id, 'default'),
+		SELECT t.target_id, t.target_environment, `+targetState+`, current.version,
+		       CASE WHEN active_run.id IS NOT NULL THEN
+		           jsonb_build_object('runId', active_run.id, 'listId', active_run.list_id, 'lineId', COALESCE(active_run.line_id, 'default'),
 		                 'stageId', CASE WHEN p.operation_id IS NOT NULL THEN COALESCE(batch.release_stage_id, 'release')
-		                                 ELSE COALESCE(r.stage_id, lower(r.environment)) END,
-		                 'status', CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE r.status END,
-		                 'candidateSha', r.candidate_sha, 'reason', r.reason,
-		                 'pipeline', CASE WHEN attempt.pipeline_id <> '' THEN
-		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) AS run
-		        FROM orchestration_runs r
-		        LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (r.board_id, r.list_id)
-		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url, d.started_at FROM orchestration_dispatches a
-		            JOIN orchestration_deployments d USING (operation_id)
-		            WHERE a.run_id = r.id AND a.closed_at IS NULL AND a.target_environment = t.target_environment
-	            ORDER BY d.attempt_order DESC LIMIT 1) attempt ON true
-		       WHERE r.id = COALESCE(p.run_id, publish.run_id)
-		  ) active ON true
+		                                 ELSE COALESCE(active_run.stage_id, lower(active_run.environment)) END,
+		                 'status', CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE active_run.status END,
+		                 'candidateSha', active_run.candidate_sha, 'reason', active_run.reason,
+		                 'pipeline', CASE WHEN active_attempt.pipeline_id <> '' THEN
+		                     jsonb_build_object('id', active_attempt.pipeline_id, 'url', active_attempt.pipeline_url) END) END,
+		       latest.run, COALESCE(queue.items, '[]'::jsonb)
+		  FROM boards b JOIN orchestration_line_target_names t ON t.board_id = b.id AND t.config_revision = b.lines_config_revision
+		  `+targetStateJoins+`
+		  LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (active_run.board_id, active_run.list_id)
+		  LEFT JOIN LATERAL (
+		      SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a
+		      JOIN orchestration_deployments d USING (operation_id)
+		      WHERE a.run_id = active_run.id AND a.closed_at IS NULL AND a.target_environment = t.target_environment
+		      ORDER BY d.attempt_order DESC LIMIT 1
+		  ) active_attempt ON true
 		  LEFT JOIN LATERAL (
 	      SELECT jsonb_build_object('runId', r.id, 'lineId', COALESCE(r.line_id, 'default'),
 		                 'stageId', COALESCE(r.stage_id, lower(r.environment)), 'listId', r.list_id,
