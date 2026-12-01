@@ -5,11 +5,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import type { Archive } from './contracts'
 import { queries } from './queries'
-import { useBoard } from './routes'
+import { useBoardSummary } from './routes'
 import { Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 
 export function ArchivePage() {
-  const { board } = useBoard()
+  const board = useBoardSummary()
   const [search] = useSearchParams()
   const selected = search.get('archive')
   const query = useQuery(queries.archives(board.workspaceId, board.id))
