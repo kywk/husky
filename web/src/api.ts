@@ -1,5 +1,5 @@
 import type { ConfiguredReleaseCandidates,
-  Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
+  Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
@@ -161,6 +161,7 @@ export const api = {
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
   board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  boardSync: (id: string, signal: AbortSignal) => request<BoardSyncStatus>(`${boardPath(id)}/sync`, { signal }),
   deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
   targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
     `${boardPath(id)}/deployment-lines/targets/${segment(targetId)}/runtime`, { signal },
