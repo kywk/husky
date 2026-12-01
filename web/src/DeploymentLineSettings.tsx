@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api, isUnavailable } from './api'
 import type {
@@ -9,6 +9,7 @@ import type {
 import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { useBoard } from './routes'
+import { describeSuccessBranchOverlap } from './successBranchOverlap'
 import { LoadError, Loading, Notice } from './ui'
 
 import './deployment-flow.css'
@@ -148,6 +149,7 @@ export function DeploymentLineSettingsPage() {
   const [targetKey, setTargetKey] = useState('')
   const sequence = useRef(0)
   const errorSummary = useRef<HTMLDivElement>(null)
+  const errorId = useId()
   const [validationError, setValidationError] = useState('')
   const [revisionConflict, setRevisionConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -180,6 +182,7 @@ export function DeploymentLineSettingsPage() {
   const activeTarget = current.targets.find(target => target.key === targetKey) ?? current.targets[0]
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
+  const branchOverlap = outdated ? undefined : describeSuccessBranchOverlap(save.error, current.targets)
   const busy = save.isPending || reloading
   const locked = busy || config.isError || stale
   const usage = new Map<string, number>()
@@ -240,11 +243,24 @@ export function DeploymentLineSettingsPage() {
       requestAnimationFrame(() => errorSummary.current?.focus())
       return
     }
-    save.mutate(input, { onSuccess: () => {
-      setLineKey(`line-${activeLine?.id}`)
-      setStageKey(`stage-${activeStage?.id}`)
-      setTargetKey(activeTarget ? savedTargetKey(activeTarget.id) : '')
-    } })
+    save.mutate(input, {
+      onSuccess: () => {
+        setLineKey(`line-${activeLine?.id}`)
+        setStageKey(`stage-${activeStage?.id}`)
+        setTargetKey(activeTarget ? savedTargetKey(activeTarget.id) : '')
+      },
+      onError: (error) => {
+        const overlap = describeSuccessBranchOverlap(error, current.targets)
+        if (!overlap) return
+        const target = activeTarget && overlap.targetIds.includes(activeTarget.id)
+          ? activeTarget : current.targets.find(({ id }) => overlap.targetIds.includes(id))
+        if (target) {
+          setSection('targets')
+          setTargetKey(target.key)
+        }
+        requestAnimationFrame(() => errorSummary.current?.focus())
+      },
+    })
   }
 
   return <section className="page-stack" aria-labelledby="line-settings-title">
@@ -255,13 +271,13 @@ export function DeploymentLineSettingsPage() {
     </div>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
-      <div ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
+      <div id={errorId} ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
         {outdated ? <Notice tone="warning">
           看板上的部署線或指派已有更新。草稿仍在，請載入最新設定後重新編輯。
         </Notice> : null}
         {validationError ? <Notice tone="danger">{validationError}</Notice> : null}
         {save.error && !outdated ? <Notice tone="danger">{save.error instanceof ApiError && save.error.code === 'stage_in_use'
-          ? '仍有活動指派或發版批次使用這個階段。請先處理後再調整設定。' : save.error.message}</Notice> : null}
+          ? '仍有活動指派或發版批次使用這個階段。請先處理後再調整設定。' : branchOverlap?.message ?? save.error.message}</Notice> : null}
         {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
       </div>
       <div className="flow-switch" role="group" aria-label="設定項目">
@@ -371,6 +387,8 @@ export function DeploymentLineSettingsPage() {
         {current.targets.filter(t => t.key === activeTarget?.key).map((target) => {
           const inUse = current.lines.some((line) => line.stages.some((stage) =>
             stage.targetKey === target.key || stage.upstreamKey === target.key))
+          const branchInvalid = branchOverlap?.targetIds.includes(target.id)
+          const helpId = `success-branch-help-${target.key}`
           return <fieldset disabled={locked} key={target.key}>
             <legend>{target.name || '新部署目標'}</legend>
             <div className="field-grid three">
@@ -384,10 +402,11 @@ export function DeploymentLineSettingsPage() {
                 <label>成功部署分支（選填）
                   <input name="target-success-branch" value={target.successBranch ?? ''} placeholder="deploy/staging"
                     autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                    aria-describedby={`success-branch-help-${target.key}`}
+                    aria-invalid={branchInvalid || undefined}
+                    aria-describedby={branchInvalid ? `${helpId} ${errorId}` : helpId}
                     onChange={(event) => updateTarget(target.key, { successBranch: event.target.value })} />
                 </label>
-                <small className="muted" id={`success-branch-help-${target.key}`}>填寫 Git 短分支名。留空會沿用預設分支。</small>
+                <small className="muted" id={helpId}>填寫 Git 短分支名。留空會沿用預設分支。</small>
               </div>
             </div>
             <div className="settings-row-actions">

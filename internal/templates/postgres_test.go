@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,10 +88,23 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	invalid := sampleDraft("Invalid", "integration", "qa", "staging", "main")
 	apiCall[errorCode](t, srv, http.MethodPost, templatesPath, "alice", invalid, 400)
 	v1Draft := sampleDraft("Internal", "integration", "qa", "staging", "deploy/staging")
+	conflictingDraft := v1Draft
+	conflictingDraft.Targets = append(slices.Clone(v1Draft.Targets), lines.Target{
+		ID: "canary", Name: "Canary", Environment: "canary", SuccessBranch: "deploy/staging",
+	})
+	assertSuccessBranchOverlap(t, apiCall[branchOverlapResponse](t, srv, http.MethodPost, templatesPath, "alice", conflictingDraft, 400),
+		"canary", "deploy/staging", "qa", "deploy/staging")
 	v1 := apiCall[Version](t, srv, http.MethodPost, templatesPath, "alice", v1Draft, 201)
 	if v1.Version != 1 || v1.CreatedBy != "alice" || v1.Targets[0].SuccessBranch != "deploy/staging" {
 		t.Fatalf("unexpected first version: %+v", v1)
 	}
+	conflictingDraft.Targets[1].SuccessBranch = "deploy/staging/canary"
+	assertSuccessBranchOverlap(t, apiCall[branchOverlapResponse](t, srv, http.MethodPut, templatesPath+"/"+v1.TemplateID,
+		"alice", updateRequest{v1.Version, conflictingDraft}, 400), "canary", "deploy/staging/canary", "qa", "deploy/staging")
+	assertSuccessBranchOverlap(t, apiCall[branchOverlapResponse](t, srv, http.MethodPut, firstPath+"/lines", "alice", struct {
+		ExpectedRevision domain.Revision `json:"expectedRevision"`
+		lines.Topology
+	}{initial.Revision, conflictingDraft.Topology}, 400), "canary", "deploy/staging/canary", "qa", "deploy/staging")
 	listed := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200)
 	if listed.DefaultTemplateID == nil || *listed.DefaultTemplateID != v1.TemplateID || len(listed.Templates) != 1 {
 		t.Fatalf("catalog after creation: %+v", listed)
@@ -167,19 +182,29 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 		(board_id, environment, target_environment, created_at, snapshot, base_ref, preview_ref,
 		status, line_id, stage_id, target_id, config_revision, source_revision)
 		VALUES ($1,'staging','staging',now(),'{}','refs/heads/integration','refs/heads/preview/template-test',
-		'succeeded','internal','qa','qa',$2,$3) RETURNING id`, first.ID, firstView.ConfigRevision, firstView.Revision).Scan(&oldRun)
+		'deploying','internal','qa','qa',$2,$3) RETURNING id`, first.ID, firstView.ConfigRevision, firstView.Revision).Scan(&oldRun)
 	if err != nil {
 		t.Fatal(err)
 	}
 	firstView.Targets[0].Environment = "staging-repo-one"
 	firstView.Targets[0].SuccessBranch = "deploy/repo-one"
-	apiCall[lines.View](t, srv, http.MethodPut, firstPath+"/lines", "alice", struct {
+	changed := apiCall[lines.View](t, srv, http.MethodPut, firstPath+"/lines", "alice", struct {
 		ExpectedRevision domain.Revision `json:"expectedRevision"`
 		lines.Topology
 	}{firstView.Revision, firstView.Topology}, 200)
 	var pinned string
 	if err := db.Pool().QueryRow(ctx, `SELECT success_ref FROM orchestration_runs WHERE id = $1`, oldRun).Scan(&pinned); err != nil || pinned != "refs/heads/deploy/staging" {
 		t.Fatalf("old run destination changed: %q, %v", pinned, err)
+	}
+	canaryDraft := sampleDraft("Canary", "canary-base", "qa", "canary", "deploy/staging/canary")
+	canaryDraft.Targets[0].ID = "canary"
+	canaryDraft.Lines[0].Stages[0].TargetID = "canary"
+	canary := apiCall[Version](t, srv, http.MethodPost, templatesPath, "alice", canaryDraft, 201)
+	assertSuccessBranchOverlap(t, apiCall[branchOverlapResponse](t, srv, http.MethodPost, firstStatePath, "alice",
+		applyRequest{canary.TemplateID, canary.Version, changed.Revision}, 400), "canary", "deploy/staging/canary", "qa", "deploy/staging")
+	assertBranches(t, ctx, db, first.ID, v1.BaseBranch, v1.TicketBranchPattern)
+	if _, err := db.Pool().Exec(ctx, `UPDATE orchestration_runs SET status = 'succeeded' WHERE id = $1`, oldRun); err != nil {
+		t.Fatal(err)
 	}
 	otherView := apiCall[lines.View](t, srv, http.MethodGet, secondPath+"/lines", "alice", nil, 200)
 	if otherView.Targets[0].Environment != "staging" || otherView.Targets[0].SuccessBranch != "deploy/staging" {
@@ -225,7 +250,12 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	apiCall[errorCode](t, srv, http.MethodPost, otherStatePath, "bob", applyRequest{v1.TemplateID, 1, 1}, 404)
 	assertBranches(t, ctx, db, otherBoard.ID, "main", "ticket/*")
 	apiCall[errorCode](t, srv, http.MethodPut, templatesPath+"/default", "alice", map[string]any{"templateId": nil}, 204)
-	if cleared := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200); cleared.DefaultTemplateID != nil || len(cleared.Templates) != 1 {
+	cleared := apiCall[catalog](t, srv, http.MethodGet, templatesPath, "alice", nil, 200)
+	remainingVersions := make(map[string]int64, len(cleared.Templates))
+	for _, template := range cleared.Templates {
+		remainingVersions[template.TemplateID] = template.Version
+	}
+	if cleared.DefaultTemplateID != nil || !maps.Equal(remainingVersions, map[string]int64{v2.TemplateID: v2.Version, canary.TemplateID: canary.Version}) {
 		t.Fatalf("clearing the default changed template versions: %+v", cleared)
 	}
 }
@@ -253,6 +283,20 @@ type errorCode struct {
 	Code            string          `json:"code"`
 	CurrentVersion  int64           `json:"currentVersion"`
 	CurrentRevision domain.Revision `json:"currentRevision"`
+}
+
+type branchOverlapResponse struct {
+	Code    string            `json:"code"`
+	Message string            `json:"message"`
+	Details map[string]string `json:"details"`
+}
+
+func assertSuccessBranchOverlap(t *testing.T, got branchOverlapResponse, targetID, branch, otherTargetID, otherBranch string) {
+	t.Helper()
+	want := map[string]string{"targetId": targetID, "branch": branch, "otherTargetId": otherTargetID, "otherBranch": otherBranch}
+	if got.Code != "success_branch_overlap" || !maps.Equal(got.Details, want) || !strings.Contains(got.Message, "衝突") {
+		t.Fatalf("success branch overlap response = %+v, want details %+v", got, want)
+	}
 }
 
 func apiCall[T any](t *testing.T, srv http.Handler, method, path, token string, body any, status int) T {
