@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,6 +27,8 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	if lab == "" {
 		t.Skip("set HUSKY_TEST_GITLAB_CATALOG_QA_STATE to the shared QA lab state directory")
 	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
+	defer cancel()
 	qa := decode[struct {
 		GitLabURL string `json:"gitlab_url"`
 		TokenFile string `json:"provision_token_file"`
@@ -50,16 +53,16 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	dsn := url.URL{Scheme: "postgres", Host: net.JoinHostPort(pg.Host, strconv.Itoa(pg.Port)), Path: "/" + pg.Database,
 		User: url.UserPassword(pg.User, readQAFile(t, pg.PasswordFile)), RawQuery: "sslmode=disable"}
 	t.Setenv("HUSKY_TEST_DATABASE_URL", dsn.String())
-	ctx, db := postgresStore(t)
+	_, db := postgresStore(t)
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	token := readQAFile(t, qa.TokenFile)
 	t.Setenv("HUSKY_TEST_GITLAB_CATALOG_QA_TOKEN", token)
-	qaClient := &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+	qaClient := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	gitlabCall := func(method, path string, body any, status int) string {
+	gitlabCall := func(ctx context.Context, method, path string, body any, status int) string {
 		t.Helper()
 		var data []byte
 		if body != nil {
@@ -87,7 +90,7 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 		}
 		return string(response)
 	}
-	if user := decode[struct{ Username string }](t, gitlabCall("GET", "/user", nil, 200)); user.Username != qa.Namespace {
+	if user := decode[struct{ Username string }](t, gitlabCall(ctx, "GET", "/user", nil, 200)); user.Username != qa.Namespace {
 		t.Fatal("qa.json token does not belong to the QA provisioning account")
 	}
 	type group struct {
@@ -100,11 +103,11 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	}
 	slug := fmt.Sprintf("husky-fr8-%d", time.Now().UnixNano())
 	createGroup := func(name string) group {
-		return decode[group](t, gitlabCall("POST", "/groups", map[string]string{"name": name, "path": name, "visibility": "private"}, 201))
+		return decode[group](t, gitlabCall(ctx, "POST", "/groups", map[string]string{"name": name, "path": name, "visibility": "private"}, 201))
 	}
 	inside, outside := createGroup(slug), createGroup(slug+"-outside")
 	createProject := func(name string) project {
-		return decode[project](t, gitlabCall("POST", "/projects", map[string]any{
+		return decode[project](t, gitlabCall(ctx, "POST", "/projects", map[string]any{
 			"name": name, "namespace_id": inside.ID, "visibility": "private", "initialize_with_readme": true,
 			"default_branch": "trunk", "auto_devops_enabled": false, "shared_runners_enabled": false,
 		}, 201))
@@ -116,21 +119,24 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	srv := newServer(t, db, server.Options{Identity: memberIdentity{}, DevelopmentAdminEnabled: true,
 		DevelopmentAdminToken: adminToken, ProjectCatalog: adapter})
 	templates.RegisterRoutes(srv, db)
-	workspace := decode[store.Workspace](t, request(t, srv, "POST", "/api/v1/workspaces", adminToken, `{"name":"GitLab QA"}`, 201))
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv.ServeHTTP(w, r.WithContext(ctx))
+	})
+	workspace := decode[store.Workspace](t, request(t, handler, "POST", "/api/v1/workspaces", adminToken, `{"name":"GitLab QA"}`, 201))
 	path := "/api/v1/workspaces/" + workspace.ID
 	list, boards := path+"/gitlab/projects", path+"/boards"
 	configure := func(revision int) {
 		body := qaJSON(t, map[string]any{"baseUrl": qa.GitLabURL, "groupIdentifier": inside.Path, "authentication": "environment",
 			"credentialRef": "env:HUSKY_TEST_GITLAB_CATALOG_QA_TOKEN", "expectedRevision": revision})
-		request(t, srv, "PUT", path+"/gitlab", adminToken, string(body), 200)
+		request(t, handler, "PUT", path+"/gitlab", adminToken, string(body), 200)
 	}
 	selection := func(id, revision int) string {
 		return fmt.Sprintf(`{"name":"FR8 GitLab QA","workspaceGitLab":{"projectId":%q,"revision":%d}}`, strconv.Itoa(id), revision)
 	}
 	configure(0)
-	request(t, srv, "GET", list+"?revision=1", "", "", 401)
-	request(t, srv, "GET", list+"?revision=1", "member-a", "", 403)
-	request(t, srv, "POST", boards, "member-a", selection(moved.ID, 1), 403)
+	request(t, handler, "GET", list+"?revision=1", "", "", 401)
+	request(t, handler, "GET", list+"?revision=1", "member-a", "", 403)
+	request(t, handler, "POST", boards, "member-a", selection(moved.ID, 1), 403)
 	type page struct {
 		Items []struct {
 			ID, Path, DefaultBranch, BoardID string
@@ -140,7 +146,7 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	}
 	readPage := func(query string) page {
 		t.Helper()
-		return decode[page](t, request(t, srv, "GET", list+query, adminToken, "", 200))
+		return decode[page](t, request(t, handler, "GET", list+query, adminToken, "", 200))
 	}
 	first := readPage("?revision=1&search=catalog")
 	if len(first.Items) != 1 || first.Items[0].ID != strconv.Itoa(moved.ID) || first.Items[0].Path != moved.Path || first.NextCursor != "2" {
@@ -155,27 +161,34 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	}
 
 	projectPath := fmt.Sprintf("/projects/%d", moved.ID)
-	gitlabCall("PUT", projectPath+"/transfer?namespace="+strconv.Itoa(outside.ID), nil, 200)
-	for deadline := time.Now().Add(25 * time.Second); ; time.Sleep(350 * time.Millisecond) {
-		current := decode[project](t, gitlabCall("GET", projectPath, nil, 200))
+	transferCtx, cancelTransfer := context.WithTimeout(ctx, 90*time.Second)
+	defer cancelTransfer()
+	gitlabCall(transferCtx, "PUT", projectPath+"/transfer?namespace="+strconv.Itoa(outside.ID), nil, 200)
+	ticker := time.NewTicker(350 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		current := decode[project](t, gitlabCall(transferCtx, "GET", projectPath, nil, 200))
 		if strings.HasPrefix(current.Path, outside.Path+"/") {
 			break
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-transferCtx.Done():
 			t.Fatal("GitLab did not finish transferring the QA project")
+		case <-ticker.C:
 		}
 	}
-	if body := request(t, srv, "POST", boards, adminToken, selection(moved.ID, 1), 400); !strings.Contains(body, "已不在設定的群組範圍內") {
+	cancelTransfer()
+	if body := request(t, handler, "POST", boards, adminToken, selection(moved.ID, 1), 400); !strings.Contains(body, "已不在設定的群組範圍內") {
 		t.Fatalf("unexpected error for moved project: %s", body)
 	}
 	configure(1)
-	if body := request(t, srv, "POST", boards, adminToken, selection(kept.ID, 1), 409); !strings.Contains(body, "workspace_gitlab_changed") {
+	if body := request(t, handler, "POST", boards, adminToken, selection(kept.ID, 1), 409); !strings.Contains(body, "workspace_gitlab_changed") {
 		t.Fatalf("unexpected error for stale selection: %s", body)
 	}
-	if current := decode[[]store.Board](t, request(t, srv, "GET", boards, adminToken, "", 200)); len(current) != 0 {
+	if current := decode[[]store.Board](t, request(t, handler, "GET", boards, adminToken, "", 200)); len(current) != 0 {
 		t.Fatalf("rejected selections created boards: %+v", current)
 	}
-	board := decode[store.Board](t, request(t, srv, "POST", boards, adminToken, selection(kept.ID, 2), 201))
+	board := decode[store.Board](t, request(t, handler, "POST", boards, adminToken, selection(kept.ID, 2), 201))
 	if board.Repository.ProjectID != strconv.Itoa(kept.ID) || board.Repository.Path != kept.Path {
 		t.Fatalf("wrong repository in created board: %+v", board.Repository)
 	}
@@ -183,7 +196,7 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	if len(selected.Items) != 1 || !selected.Items[0].Registered || selected.Items[0].BoardID != board.ID || selected.Items[0].DefaultBranch != "trunk" {
 		t.Fatalf("unexpected registered project page: %+v", selected)
 	}
-	if body := request(t, srv, "POST", boards, adminToken, selection(kept.ID, 2), 409); !strings.Contains(body, "repository_already_registered") {
+	if body := request(t, handler, "POST", boards, adminToken, selection(kept.ID, 2), 409); !strings.Contains(body, "repository_already_registered") {
 		t.Fatalf("unexpected error for duplicate selection: %s", body)
 	}
 }
