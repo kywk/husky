@@ -155,6 +155,8 @@ func (g *guard) RecordDispatchRejection(_ context.Context, _ domain.RepositoryID
 
 func TestDeploymentDispatchRejectionRequiresDurableGitLabValidation(t *testing.T) {
 	const workflowRejected = `{"message":{"base":["Pipeline filtered out by workflow rules."]}}`
+	const qaWorkflowMessage = "The pipeline did not run. Review the workflow:rules configuration for the pipeline."
+	const qaWorkflowRejected = `{"message":{"base":["` + qaWorkflowMessage + `"]}}`
 	for _, tc := range []struct {
 		name     string
 		status   int
@@ -163,12 +165,16 @@ func TestDeploymentDispatchRejectionRequiresDurableGitLabValidation(t *testing.T
 		want     provider.DispatchRejection
 	}{
 		{"workflow validation", 400, workflowRejected, nil, provider.DispatchRejectedByWorkflow},
+		{"workflow validation in QA", 400, qaWorkflowRejected, nil, provider.DispatchRejectedByWorkflow},
 		{"jobs validation", 400, `{"message":{"base":["The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs."]}}`, nil, provider.DispatchRejectedByJobRules},
 		{"unrecognized base error", 400, `{"message":{"base":["Undefined error"]}}`, nil, ""},
 		{"generic HTTP error", 400, `{"message":"Bad Request"}`, nil, ""},
-		{"wrong HTTP status", 503, workflowRejected, nil, ""},
+		{"wrong HTTP status", 503, qaWorkflowRejected, nil, ""},
+		{"workflow text outside base", 400, `{"message":{"ref":["` + qaWorkflowMessage + `"]}}`, nil, ""},
+		{"workflow prefix with extra text", 400, `{"message":{"base":["` + qaWorkflowMessage + ` Additional details."]}}`, nil, ""},
+		{"mixed errors", 400, `{"message":{"base":["` + qaWorkflowMessage + `","Undefined error"]}}`, nil, ""},
 		{"incomplete response", 400, workflowRejected[:len(workflowRejected)-1], nil, ""},
-		{"failed guard write", 400, workflowRejected, errors.New("database unavailable"), ""},
+		{"failed guard write", 400, qaWorkflowRejected, errors.New("database unavailable"), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := provider.DeploymentRequest{OperationID: "op-reject", RunID: "run-1",

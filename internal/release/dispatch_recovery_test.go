@@ -272,7 +272,7 @@ func (p *productionGitLab) RoundTrip(r *http.Request) (*http.Response, error) {
 			TargetEnvironment: variables["HUSKY_ENVIRONMENT"], ArtifactID: variables["HUSKY_ARTIFACT_ID"]}
 		p.posts = append(p.posts, request)
 		if p.reject {
-			return respond(http.StatusBadRequest, json.RawMessage(`{"message":{"base":["Pipeline filtered out by workflow rules."]}}`))
+			return respond(http.StatusBadRequest, json.RawMessage(`{"message":{"base":["The pipeline did not run. Review the workflow:rules configuration for the pipeline."]}}`))
 		}
 		p.accepted, p.variables, p.pipelineID = request, input.Variables, len(p.posts)
 		if p.loseResponse {
