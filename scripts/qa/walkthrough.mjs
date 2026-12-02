@@ -51,13 +51,33 @@ try {
   stage = '從工單摘要開啟正式封存'
   await page.goBack()
   const release = results.getByRole('row').filter({ hasText: input.releaseProjectPath })
+  const archiveEndpoint = `/api/v1/boards/${encodeURIComponent(input.releaseBoardId)}/archives`
+  const snapshotEndpoint = `${archiveEndpoint}/${encodeURIComponent(input.archiveId)}`
+  const archiveReads = []
+  page.on('requestfinished', (request) => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'GET' && (path === archiveEndpoint || path.startsWith(`${archiveEndpoint}/`))) {
+      archiveReads.push(path)
+    }
+  })
   await release.getByRole('link', { name: `release/${input.releaseKey}`, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/archives\\?archive=${encodeURIComponent(input.archiveId)}$`))
   await expect(page.getByRole('heading', { name: '發版封存', exact: true })).toBeVisible()
-  const archive = page.locator('details[open]')
+  const archive = page.locator('.archive[open]')
   await expect(archive.getByText(input.mainSha, { exact: true }).first()).toBeVisible()
   await expect(archive.getByText(input.artifactId, { exact: true })).toBeVisible()
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint])
   await screenshot(page, 'archive')
+
+  stage = '回封存清單並展開快照'
+  await page.getByRole('link', { name: '回到封存清單', exact: true }).click()
+  const summary = page.locator('.archive > summary').filter({ hasText: `release/${input.releaseKey} #` })
+  await expect(summary).toBeVisible()
+  await expect(page.locator('.archive-body')).toHaveCount(0)
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`])
+  await summary.click()
+  await expect(archive.getByText(input.mainSha, { exact: true }).first()).toBeVisible()
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`, snapshotEndpoint])
 
   stage = '切換到另一個工作區'
   await page.getByLabel('工作區', { exact: true }).selectOption(input.otherWorkspaceId)

@@ -1,5 +1,5 @@
 import type { ConfiguredReleaseCandidates,
-  Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
+  Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettings, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
@@ -179,7 +179,12 @@ export const api = {
   run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
-  archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
+  archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(
+    `${boardPath(boardId)}/archives/page${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
+  archive: (boardId: string, archiveId: string, signal: AbortSignal) => request<Archive>(
+    `${boardPath(boardId)}/archives/${segment(archiveId)}`, { signal },
+  ),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
   releaseCandidates: (releaseId: string, signal: AbortSignal) =>
     request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),

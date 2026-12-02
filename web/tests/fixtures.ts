@@ -70,7 +70,7 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
       '/boards/payments/runs/summary': runSummary,
       '/boards/payments/environments/UAT/run-failure': { boardId: deploying.id, environment: 'UAT' },
       '/boards/payments/deployment-lines/runs/2': conflictRun,
-      '/boards/payments/archives': [],
+      '/boards/payments/archives/page': { items: [] },
     }
     const json = request.method() === 'GET' ? defaults[path] : undefined
     await route.fulfill(json === undefined
