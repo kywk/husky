@@ -4,9 +4,9 @@
 
 | 驗收 | 操作 | 預期 | 實際 |
 | --- | --- | --- | --- |
-| RR-08、AC-01 | 用 PostgreSQL 的獨立 schema，執行同一組 HTTP 搜尋、兩頁游標、空清單、選取及重複接入。GitLab adapter 接 GitLab HTTP fixture，替身實作目錄介面。 | 回應的 HTTP 狀態和 JSON 符合既有契約；成功選取後重複接入回 409。 | NOT_RUN，待另批驗收。 |
-| RR-08、AC-12 | 使用匿名、一般成員及開發管理員身分。GitLab 以 401、403、404、429、500 回應，再模擬專案移出群組及設定修訂更新。 | 授權及修訂失效的請求在呼叫目錄前被拒。移出範圍回 400，過期修訂回 `409 workspace_gitlab_changed`，看板清單仍為空。平台錯誤沿用原有繁中訊息及狀態。 | NOT_RUN，待另批驗收。 |
-| AC-01、AC-12 | 執行看板接入、工作區隔離、移卡及受限身分的查詢回歸。 | 保留憑證解析、建板與移卡。無權存取的 repo、組版、封存及摘要皆受資源授權保護。 | NOT_RUN，待另批驗收。 |
+| RR-08、AC-01 | 用 PostgreSQL 的獨立 schema，執行同一組 HTTP 搜尋、兩頁游標、空清單、選取及重複接入。GitLab adapter 接 GitLab HTTP fixture，替身實作目錄介面。 | 回應的 HTTP 狀態和 JSON 符合既有契約；成功選取後重複接入回 409。 | PASS，已納入 PostgreSQL 17 的 Go race 全套回歸。 |
+| RR-08、AC-12 | 使用匿名、一般成員及開發管理員身分。GitLab 以 401、403、404、429、500 回應，再模擬專案移出群組及設定修訂更新。 | 授權及修訂失效的請求在呼叫目錄前被拒。移出範圍回 400，過期修訂回 `409 workspace_gitlab_changed`，看板清單仍為空。平台錯誤沿用原有繁中訊息及狀態。 | PASS，已納入 PostgreSQL 17 的 Go race 全套回歸。 |
+| AC-01、AC-12 | 執行看板接入、工作區隔離、移卡及受限身分的查詢回歸。 | 保留憑證解析、建板與移卡。無權存取的 repo、組版、封存及摘要皆受資源授權保護。 | PASS，已納入 PostgreSQL 17 的 Go race 全套回歸。 |
 | RR-08、AC-01、AC-12 | 用正式 GitLab adapter 對共用 QA 的 FR8 專屬群組搜尋、翻頁及選取，將搜尋結果中的一個專案移到另一個專屬群組，再更新工作區修訂。 | 取得兩頁搜尋結果。移出的專案與過期修訂都被拒，且未建立看板。另一個專案可用最新修訂接入一次。 | PASS（66.91 秒）。兩頁各一筆，匿名與一般成員分別回 401、403。移出的專案回 400，過期修訂回 409，看板清單仍為空。最新修訂接入回 201，重複接入回 409。 |
 
 `internal/gitlab`、`internal/server` 的非 PostgreSQL 測試及 `cmd/api` 測試已通過。HTTP 契約案例見 [TestWorkspaceProjectCatalogContract](../../../internal/server/workspace_project_catalog_test.go)。

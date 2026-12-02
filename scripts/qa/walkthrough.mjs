@@ -28,9 +28,9 @@ try {
   await page.getByRole('button', { name: '登入', exact: true }).click()
   const info = page.getByRole('button', { name: 'UAT 部署資訊' })
   await info.click()
-  const uat = page.getByRole('region', { name: 'UAT 環境' })
-  await expect(uat.getByRole('heading', { name: 'UAT 現行', exact: true })).toBeVisible()
-  await expect(uat.getByRole('link', { name: `release/${input.releaseKey} #${input.runId}` })).toBeVisible()
+  const uat = page.getByRole('dialog', { name: 'UAT 部署資訊' })
+  await expect(uat.getByRole('heading', { name: /^(UAT 現行|現行版本)$/ })).toBeVisible()
+  await expect(uat.getByRole('link', { name: new RegExp(`^release/${input.releaseKey} #`) })).toHaveAttribute('href', `${releasePath}/runs/${input.runId}`)
   await expect(uat.getByText(input.artifactId, { exact: true })).toBeVisible()
   await screenshot(page, 'uat')
   await page.keyboard.press('Escape')
@@ -39,10 +39,10 @@ try {
   await page.getByRole('link', { name: '工單摘要', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
-  const results = page.getByRole('region', { name: '跨服務工單結果' })
+  const results = page.getByRole('region', { name: '共 3 筆服務分支' })
   await expect(results.getByText('共 3 筆服務分支')).toBeVisible()
   await screenshot(page, 'summary')
-  const sit = results.getByRole('row').filter({ hasText: input.sitProjectPath })
+  const sit = results.getByRole('row').filter({ has: page.getByTitle(input.sitProjectPath, { exact: true }) })
   await sit.getByRole('link', { name: /^組版 #/ }).click()
   await expect(page.getByText('t11-conflict.txt', { exact: true })).toBeVisible()
   await expect(page.getByText('本次組版尚無部署嘗試。')).toBeVisible()
@@ -50,7 +50,7 @@ try {
 
   stage = '從工單摘要開啟正式封存'
   await page.goBack()
-  const release = results.getByRole('row').filter({ hasText: input.releaseProjectPath })
+  const release = results.getByRole('row').filter({ has: page.getByTitle(input.releaseProjectPath, { exact: true }) })
   const archiveEndpoint = `/api/v1/boards/${encodeURIComponent(input.releaseBoardId)}/archives`
   const snapshotEndpoint = `${archiveEndpoint}/${encodeURIComponent(input.archiveId)}`
   const archiveReads = []

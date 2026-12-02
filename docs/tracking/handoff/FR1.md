@@ -1,6 +1,6 @@
 # FR1 正式發版復原
 
-`work/fr1` 已完成實作與本機驗證，可進入 wave 合併。PM 在最終整合提交上使用共用 `qa` 驗收真實 GitLab 與 Runner。
+`work/fr1` 已完成實作與本機驗證，已合入整合分支。共用 QA 以 GitLab CE 19.6.2 與專案 Runner 完成 RR-01、AC-09 實機驗收。
 
 Migration 0019 為原派送 claim 加入可空的 `rejection_code`。GitLab 的建立端點使用不保存驗證失敗 pipeline 的模式。Husky 只對該次 POST 明確回報的 workflow 過濾或 job 規則清空驗證結果保存原因碼。一般 HTTP 錯誤與缺失證據維持原 operation ID 和目標席位。 [GitLab 建立 pipeline 原始碼](https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/api/ci/pipelines.rb#L114-129)
 
@@ -36,7 +36,7 @@ PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm --prefix web test -- tests/operations.spe
 
 修正版以 qa 專案 10 和獨立測試 schema 直接驗證 GitLab adapter 與 PostgreSQL guard。第一筆 POST 的拒絕碼保存於原 claim，重建 adapter 後可讀回，重複啟動累計仍只有一筆 POST。以真實回應重播的 RR-01、RR-02 受控發版案例，以及錯誤 HTTP 狀態、混合訊息與 guard 寫入失敗案例也通過。單筆實機紀錄在本機 `/private/tmp/husky-fr1-rejection.XUEuWW/verified-live.log`。
 
-修正版的完整 RR-01、AC-09 實機流程待 PM 統一執行。從最終整合 checkout 使用已啟動並完成 `qa-config` 的預設 `qa`。腳本建立專用 GitLab 專案、Runner 與 PostgreSQL schema，並使用同一 API 別名的驗收鎖。測試結束回收本次 API、worker 與 Runner 容器。
+整合提交 `ed44545` 的 RR-01、AC-09 實機通過。專案 12 的原操作保存 `workflow_filtered`，worker 重啟並收到兩次續作後只新增一個操作。Runner 7 的 pipeline 8 與 deployment 8 核對原 SHA 及產物，封存一次；下一批也成功發版。紀錄為 `husky-fr1-8216ff5e6cbb-r1so8rk3/evidence.jsonl`。從最終整合 checkout 使用已啟動並完成 `qa-config` 的預設 `qa`。腳本建立專用 GitLab 專案、Runner 與 PostgreSQL schema，並使用同一 API 別名的驗收鎖。測試結束回收本次 API、worker 與 Runner 容器。
 
 ```sh
 python3 -B scripts/qa/fr1.py --revision HEAD
