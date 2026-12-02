@@ -121,7 +121,11 @@ func TestWebhookVerification(t *testing.T) {
 	}
 }
 
-type guard struct{ request provider.DeploymentRequest }
+type guard struct {
+	request   provider.DeploymentRequest
+	rejection provider.DispatchRejection
+	writeErr  error
+}
 
 func (g *guard) ClaimDispatch(_ context.Context, _ domain.RepositoryID, request provider.DeploymentRequest) (bool, error) {
 	if g.request == request {
@@ -134,8 +138,82 @@ func (g *guard) ClaimDispatch(_ context.Context, _ domain.RepositoryID, request 
 	return true, nil
 }
 
-func (g *guard) ClaimedRequest(_ context.Context, _ domain.RepositoryID, id string) (provider.DeploymentRequest, bool, error) {
-	return g.request, g.request.OperationID == id, nil
+func (g *guard) ClaimedDispatch(_ context.Context, _ domain.RepositoryID, id string) (provider.DispatchClaim, bool, error) {
+	if g.request.OperationID != id {
+		return provider.DispatchClaim{}, false, nil
+	}
+	return provider.DispatchClaim{Request: g.request, Rejection: g.rejection}, true, nil
+}
+
+func (g *guard) RecordDispatchRejection(_ context.Context, _ domain.RepositoryID, id string, rejection provider.DispatchRejection) (bool, error) {
+	if g.writeErr != nil || g.request.OperationID != id || g.rejection != "" {
+		return false, g.writeErr
+	}
+	g.rejection = rejection
+	return true, nil
+}
+
+func TestDeploymentDispatchRejectionRequiresDurableGitLabValidation(t *testing.T) {
+	const workflowRejected = `{"message":{"base":["Pipeline filtered out by workflow rules."]}}`
+	const qaWorkflowMessage = "The pipeline did not run. Review the workflow:rules configuration for the pipeline."
+	const qaWorkflowRejected = `{"message":{"base":["` + qaWorkflowMessage + `"]}}`
+	for _, tc := range []struct {
+		name     string
+		status   int
+		body     string
+		writeErr error
+		want     provider.DispatchRejection
+	}{
+		{"workflow validation", 400, workflowRejected, nil, provider.DispatchRejectedByWorkflow},
+		{"workflow validation in QA", 400, qaWorkflowRejected, nil, provider.DispatchRejectedByWorkflow},
+		{"jobs validation", 400, `{"message":{"base":["The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs."]}}`, nil, provider.DispatchRejectedByJobRules},
+		{"reference unavailable", 400, `{"message":{"base":["Reference not found"]}}`, nil, ""},
+		{"unrecognized base error", 400, `{"message":{"base":["Undefined error"]}}`, nil, ""},
+		{"generic HTTP error", 400, `{"message":"Bad Request"}`, nil, ""},
+		{"wrong HTTP status", 503, qaWorkflowRejected, nil, ""},
+		{"workflow text outside base", 400, `{"message":{"ref":["` + qaWorkflowMessage + `"]}}`, nil, ""},
+		{"workflow prefix with extra text", 400, `{"message":{"base":["` + qaWorkflowMessage + ` Additional details."]}}`, nil, ""},
+		{"mixed errors", 400, `{"message":{"base":["` + qaWorkflowMessage + `","Undefined error"]}}`, nil, ""},
+		{"incomplete response", 400, workflowRejected[:len(workflowRejected)-1], nil, ""},
+		{"failed guard write", 400, qaWorkflowRejected, errors.New("database unavailable"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := provider.DeploymentRequest{OperationID: "op-reject", RunID: "run-1",
+				CandidateRef: "refs/heads/preview/production/p1", CandidateSHA: sha, Environment: domain.EnvPROD}
+			posts := 0
+			client := testClient(t, func(r *http.Request) (int, http.Header, string) {
+				switch strings.TrimPrefix(r.URL.EscapedPath(), "/gitlab/api/v4/projects/17") {
+				case "/pipelines":
+					return 200, nil, `[]`
+				case "/repository/branches/preview%2Fproduction%2Fp1":
+					return 200, nil, fmt.Sprintf(`{"name":"preview/production/p1","commit":{"id":%q}}`, sha)
+				case "/pipeline":
+					posts++
+					return tc.status, nil, tc.body
+				}
+				t.Fatalf("unexpected GitLab request %s", r.URL)
+				return 500, nil, ""
+			})
+			ledger := &guard{writeErr: tc.writeErr}
+			for range 2 {
+				_, err := NewCI(client, ledger).StartDeployment(t.Context(), repo, request)
+				if tc.want.Valid() && !errors.Is(err, tc.want) || !tc.want.Valid() && !errors.Is(err, ErrDispatchUncertain) {
+					t.Fatalf("dispatch error = %v, rejection = %q", err, string(tc.want))
+				}
+			}
+			attempt, found, err := NewCI(client, ledger).LookupDeployment(t.Context(), repo, request.OperationID)
+			if tc.want.Valid() {
+				if found || !errors.Is(err, tc.want) {
+					t.Fatalf("lookup did not replay the saved rejection: %+v, %v, %v", attempt, found, err)
+				}
+			} else if err != nil || !found || attempt.Status != domain.DeploymentUnknown {
+				t.Fatalf("lookup did not preserve uncertainty: %+v, %v, %v", attempt, found, err)
+			}
+			if posts != 1 || ledger.rejection != tc.want {
+				t.Fatalf("POSTs = %d, saved rejection = %q", posts, string(ledger.rejection))
+			}
+		})
+	}
 }
 
 func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
@@ -156,7 +234,7 @@ func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
 				Ref       string
 				Variables []variable
 			}
-			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != "preview/release/v1/1" || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, legacyUATTarget}) {
+			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != request.CandidateRef || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, legacyUATTarget}) {
 				t.Fatalf("wire request: %+v, error: %v", wire, err)
 			}
 			return 503, nil, `{"message":"Unavailable"}`
@@ -198,9 +276,15 @@ func TestConfiguredTargetUsesPinnedGitLabEnvironment(t *testing.T) {
 		case "/repository/branches/preview%2Flines%2Frun-line":
 			return 200, nil, fmt.Sprintf(`{"name":"preview/lines/run-line","commit":{"id":%q}}`, sha)
 		case "/pipeline":
-			var body struct{ Variables []variable }
+			var body struct {
+				Ref       string
+				Variables []variable
+			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				t.Fatal(err)
+			}
+			if body.Ref != request.CandidateRef {
+				return 400, nil, `{"message":{"base":["Reference not found"]}}`
 			}
 			sent = body.Variables
 			return 201, nil, pipeline

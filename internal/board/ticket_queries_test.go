@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -9,6 +10,42 @@ import (
 
 	"husky/internal/store"
 )
+
+func TestPostgresTicketSummaryBatchesProgress(t *testing.T) {
+	for _, branches := range []int{1, 20} {
+		t.Run(fmt.Sprint(branches), func(t *testing.T) {
+			ctx, db := testStore(t)
+			fixture := seedTicketSummaryFixture(t, ctx, db, branches)
+			checkTicketSummaryFixture(t, fixture, branches)
+			visible := []store.Board{fixture.boards[0], fixture.boards[2]}
+			for _, test := range []struct {
+				key     string
+				queries int
+			}{
+				{"PAY-123", 5}, // Active branches with assignments and run history.
+				{"PAY-124", 5}, // Active branches with no run.
+				{"PAY-132", 1}, // Archive-only match.
+				{"PAY-999", 1}, // No match.
+			} {
+				for _, boards := range [][]store.Board{fixture.boards, visible} {
+					err := pgx.BeginTxFunc(ctx, db.Pool(), snapshotRead, func(tx pgx.Tx) error {
+						log := &ticketQueryLog{Tx: tx}
+						if _, err := readTicket(ctx, log, boards, test.key); err != nil {
+							return err
+						}
+						if got := len(log.queries); got != test.queries {
+							return fmt.Errorf("%s with %d visible repositories: %d queries, want %d", test.key, len(boards), got, test.queries)
+						}
+						return nil
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestTicketSummaryBatchesEmptyMatches(t *testing.T) {
 	boards := []store.Board{{ID: "first"}, {ID: "second"}, {ID: "third"}}

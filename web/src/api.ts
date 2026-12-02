@@ -1,5 +1,5 @@
 import type { ConfiguredReleaseCandidates,
-  Approval, Archive, Board, BoardConfiguration, BoardSettings, BoardSummary, Candidate, ConnectBoard,
+  Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettings, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
@@ -11,7 +11,7 @@ import type {
 } from './deploymentTemplateContracts'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string) {
+  constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
     super(message)
     this.name = 'ApiError'
   }
@@ -68,7 +68,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}): Promise<
       : response.status === 401 ? '登入已失效，請重新登入。'
       : response.status === 403 ? '你的身分無法執行這項操作。'
       : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
-    throw new ApiError(response.status, message, code)
+    throw new ApiError(response.status, message, code, error?.details)
   }
   return response
 }
@@ -161,6 +161,7 @@ export const api = {
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
   board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  boardSync: (id: string, signal: AbortSignal) => request<BoardSyncStatus>(`${boardPath(id)}/sync`, { signal }),
   deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
   targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
     `${boardPath(id)}/deployment-lines/targets/${segment(targetId)}/runtime`, { signal },
@@ -178,7 +179,12 @@ export const api = {
   run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
-  archives: (boardId: string, signal: AbortSignal) => request<Archive[]>(`${boardPath(boardId)}/archives`, { signal }),
+  archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(
+    `${boardPath(boardId)}/archives/page${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
+  archive: (boardId: string, archiveId: string, signal: AbortSignal) => request<Archive>(
+    `${boardPath(boardId)}/archives/${segment(archiveId)}`, { signal },
+  ),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
   releaseCandidates: (releaseId: string, signal: AbortSignal) =>
     request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),

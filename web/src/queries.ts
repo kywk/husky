@@ -30,6 +30,11 @@ export const queries = {
     queryFn: ({ signal }) => api.board(boardId, signal),
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
+  boardSync: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'sync'],
+    queryFn: ({ signal }) => api.boardSync(boardId, signal),
+    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+  }),
   settings: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
     queryFn: ({ signal }) => api.boardSettings(boardId, signal),
@@ -105,9 +110,19 @@ export const queries = {
     enabled: key.length > 0,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
-  archives: (workspaceId: string, boardId: string) => queryOptions({
-    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives'],
-    queryFn: ({ signal }) => api.archives(boardId, signal),
+  archivePage: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'page', cursor],
+    queryFn: ({ signal }) => api.archivePage(boardId, cursor, signal),
+    refetchOnWindowFocus: false,
+  }),
+  archive: (workspaceId: string, boardId: string, archiveId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'detail', archiveId],
+    queryFn: async ({ signal }) => {
+      const data = await api.archive(boardId, archiveId, signal)
+      if (data.id.toLowerCase() !== archiveId.toLowerCase()) throw new Error('API 回應的快照與指定的封存紀錄不符。')
+      return data
+    },
+    refetchOnWindowFocus: false,
   }),
   releaseCandidates: (workspaceId: string, boardId: string, releaseId: string, enabled: boolean) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'candidates'],

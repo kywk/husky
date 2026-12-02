@@ -6,9 +6,9 @@ import './operations.css'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
-import type { Board, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
-import { queries } from './queries'
-import { boardUrl, runUrl, useBoard } from './routes'
+import type { BoardSummary, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
+import { queries, runQueryKey } from './queries'
+import { boardUrl, runUrl, useBoardSummary } from './routes'
 import {
   Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time,
   deploymentStatuses, runStatuses, stepStatuses,
@@ -20,7 +20,7 @@ function RunBadge({ status, deploymentStatus }: { status: RunStatus; deploymentS
 }
 
 export function RunHistoryPage() {
-  const { board } = useBoard()
+  const board = useBoardSummary()
   const [search] = useSearchParams()
   const cursor = search.get('cursor') ?? ''
   const query = useQuery(queries.runHistory(board.workspaceId, board.id, cursor))
@@ -64,17 +64,16 @@ export function RunHistoryPage() {
 
 export function RunDetailPage() {
   const { runId } = useParams()
-  const { board } = useBoard()
+  const board = useBoardSummary()
   return runId ? <RunDetail key={runId} board={board} runId={runId} /> : null
 }
 
-function RunDetail({ board, runId }: { board: Board; runId: string }) {
-  const scope = queries.board(board.workspaceId, board.id)
+function RunDetail({ board, runId }: { board: BoardSummary; runId: string }) {
   const query = useQuery(queries.run(board.workspaceId, board.id, runId))
   const client = useQueryClient()
   const retry = useMutation({
     mutationFn: () => api.retryRun(board.id, runId),
-    onSuccess: () => client.invalidateQueries({ queryKey: scope.queryKey }),
+    onSuccess: () => client.invalidateQueries({ queryKey: runQueryKey(board.workspaceId, board.id) }),
   })
   if (query.isPending) return <Loading label="讀取組版明細…" />
   if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />

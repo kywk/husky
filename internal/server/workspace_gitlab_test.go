@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"husky/internal/gitlab"
 	"husky/internal/server"
 	"husky/internal/store"
 	"husky/internal/templates"
@@ -27,7 +28,7 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	t.Setenv("HUSKY_TEST_WORKSPACE_GITLAB_TOKEN", "environment-token")
 	var expected atomic.Value
 	expected.Store(originalToken)
-	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	platform := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("PRIVATE-TOKEN") != expected.Load().(string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -63,15 +64,16 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(gitlab.Close)
-	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken, Identity: memberIdentity{}})
+	t.Cleanup(platform.Close)
+	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken,
+		Identity: memberIdentity{}, ProjectCatalog: gitlab.New(platform.Client(), nil, nil)})
 	templates.RegisterRoutes(srv, db)
 	workspace := decode[store.Workspace](t, request(t, srv, "POST", "/api/v1/workspaces", adminToken, `{"name":"Platform"}`, 201))
 	path := "/api/v1/workspaces/" + workspace.ID
 	request(t, srv, "GET", path+"/gitlab", "member-a", "", 403)
 	request(t, srv, "GET", path+"/gitlab/projects?revision=1", "", "", 401)
 	configBody := func(revision int, token string) string {
-		return fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"token","accessToken":%q,"expectedRevision":%d}`, gitlab.URL+"/gitlab/", token, revision)
+		return fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"token","accessToken":%q,"expectedRevision":%d}`, platform.URL+"/gitlab/", token, revision)
 	}
 	config := request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(0, originalToken), 200)
 	if strings.Contains(config, originalToken) || strings.Contains(config, "accessToken") {
@@ -116,14 +118,14 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	other := decode[store.Workspace](t, request(t, srv, "POST", "/api/v1/workspaces", adminToken, `{"name":"Other"}`, 201))
 	otherPath := "/api/v1/workspaces/" + other.ID
 	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=3", adminToken, "", 404)
-	environmentConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:HUSKY_TEST_WORKSPACE_GITLAB_TOKEN"}`, gitlab.URL+"/gitlab")
+	environmentConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:HUSKY_TEST_WORKSPACE_GITLAB_TOKEN"}`, platform.URL+"/gitlab")
 	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, environmentConfig, 200)
 	expected.Store("environment-token")
 	page = request(t, srv, "GET", otherPath+"/gitlab/projects?revision=1", adminToken, "", 200)
 	if !strings.Contains(page, `"registered":true`) || strings.Contains(page, board.ID) {
 		t.Fatalf("other workspace got a link to the board: %s", page)
 	}
-	anonymousConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"none","expectedRevision":1}`, gitlab.URL+"/gitlab")
+	anonymousConfig := fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"company/platform","includeSubgroups":true,"authentication":"none","expectedRevision":1}`, platform.URL+"/gitlab")
 	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, anonymousConfig, 200)
 	expected.Store("")
 	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=2", adminToken, "", 200)

@@ -134,7 +134,13 @@ export interface Board extends BoardSummary {
   revision: number
   lists: BoardList[]
   environments: Partial<Record<Environment, EnvironmentStatus>>
-  syncError?: string
+}
+
+export interface BoardSyncStatus {
+  lastScanAt?: string
+  lastSuccessfulScanAt?: string
+  scanError?: string
+  eventError?: string
 }
 
 export interface MoveCard {
@@ -387,13 +393,23 @@ export interface PublishJob extends Candidate {
   code?: string
   reason?: string
   mainSha?: string
+  pipeline?: Pipeline
   archiveId?: string
 }
 
-export interface Archive {
+export interface ArchiveSummary {
   id: string
   releaseKey: string
   runId: string
+  publishedAt: string
+}
+
+export interface ArchiveSummaryPage {
+  items: ArchiveSummary[]
+  nextCursor?: string
+}
+
+export interface Archive extends ArchiveSummary {
   cards: CardSnapshot[] | null
   baseSha: string
   candidateSha: string
@@ -401,7 +417,6 @@ export interface Archive {
   artifactId: string
   approval: Approval
   publishedBy: string
-  publishedAt: string
   pipeline?: Pipeline
   deploymentId?: string
 }

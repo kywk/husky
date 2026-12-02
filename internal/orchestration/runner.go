@@ -69,7 +69,7 @@ func (s *Store) runnerValidation(tokens RunnerTokenSource) http.HandlerFunc {
 			SELECT `+repositoryColumns+`, d.run_id::text, d.candidate_ref, d.candidate_sha,
 			       d.target_environment, d.artifact_id
 			  FROM boards b `+repositoryJoins+` JOIN orchestration_dispatches d ON d.board_id = b.id
-			 WHERE d.operation_id = $1 AND d.dispatch_started_at IS NOT NULL AND d.closed_at IS NULL
+			 WHERE d.operation_id = $1 AND d.dispatch_started_at IS NOT NULL AND d.closed_at IS NULL AND d.rejection_code IS NULL
 		`, opID).Scan(&repo.Provider, &repo.Instance, &repo.ProjectID, &wanted.RunID,
 			&wanted.CandidateRef, &wanted.CandidateSHA, &wanted.Environment, &wanted.ArtifactID)
 		if err != nil {

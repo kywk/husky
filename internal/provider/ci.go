@@ -18,14 +18,44 @@ type DeploymentRequest struct {
 	ArtifactID        string // 派送既有候選或發版沿用已核准的產物時指定。
 }
 
+type DispatchClaim struct {
+	Request   DeploymentRequest
+	Rejection DispatchRejection
+}
+
+// DispatchRejection 證明平台未建立 pipeline，且結果已依原操作持久化。
+type DispatchRejection string
+
+const (
+	DispatchRejectedByWorkflow DispatchRejection = "workflow_filtered"
+	DispatchRejectedByJobRules DispatchRejection = "jobs_filtered"
+)
+
+func (r DispatchRejection) Valid() bool {
+	return r == DispatchRejectedByWorkflow || r == DispatchRejectedByJobRules
+}
+
+func (r DispatchRejection) Error() string {
+	switch r {
+	case DispatchRejectedByWorkflow:
+		return "CI 的 workflow 規則阻止建立 pipeline"
+	case DispatchRejectedByJobRules:
+		return "CI 規則未留下可執行的 job，無法建立 pipeline"
+	default:
+		return "CI 拒絕建立 pipeline"
+	}
+}
+
 type CI interface {
 	// StartDeployment 以 repo 與 OperationID 去重。同一識別碼須綁定同一份請求，
 	// runner 部署前須核對有效請求、候選 SHA 與目標環境。
+	// 明確未受理且已保存結果時回傳 DispatchRejection。
 	StartDeployment(ctx context.Context, repo domain.RepositoryID, request DeploymentRequest) (domain.Pipeline, error)
 
 	// LookupDeployment 以已保存的 OperationID 核對。只有確認外部操作未開始時，
 	// 才可回傳 found=false 且 err=nil。查到操作但結果未明時回傳 unknown。
 	// 只有證實預期 SHA 與產物部署至目標環境時，才回傳 succeeded 與 Evidence。
+	// 已保存明確未受理結果時，重播同一個 DispatchRejection。
 	LookupDeployment(ctx context.Context, repo domain.RepositoryID, operationID string) (attempt domain.DeploymentAttempt, found bool, err error)
 
 	// ObserveEnvironment 核對實際目標及產物。nil, nil 表示確認是首次部署前的空環境，

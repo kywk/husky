@@ -28,9 +28,9 @@ try {
   await page.getByRole('button', { name: '登入', exact: true }).click()
   const info = page.getByRole('button', { name: 'UAT 部署資訊' })
   await info.click()
-  const uat = page.getByRole('region', { name: 'UAT 環境' })
-  await expect(uat.getByRole('heading', { name: 'UAT 現行', exact: true })).toBeVisible()
-  await expect(uat.getByRole('link', { name: `release/${input.releaseKey} #${input.runId}` })).toBeVisible()
+  const uat = page.getByRole('dialog', { name: 'UAT 部署資訊' })
+  await expect(uat.getByRole('heading', { name: /^(UAT 現行|現行版本)$/ })).toBeVisible()
+  await expect(uat.getByRole('link', { name: new RegExp(`^release/${input.releaseKey} #`) })).toHaveAttribute('href', `${releasePath}/runs/${input.runId}`)
   await expect(uat.getByText(input.artifactId, { exact: true })).toBeVisible()
   await screenshot(page, 'uat')
   await page.keyboard.press('Escape')
@@ -39,10 +39,10 @@ try {
   await page.getByRole('link', { name: '工單摘要', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
-  const results = page.getByRole('region', { name: '跨服務工單結果' })
+  const results = page.getByRole('region', { name: '共 3 筆服務分支' })
   await expect(results.getByText('共 3 筆服務分支')).toBeVisible()
   await screenshot(page, 'summary')
-  const sit = results.getByRole('row').filter({ hasText: input.sitProjectPath })
+  const sit = results.getByRole('row').filter({ has: page.getByTitle(input.sitProjectPath, { exact: true }) })
   await sit.getByRole('link', { name: /^組版 #/ }).click()
   await expect(page.getByText('t11-conflict.txt', { exact: true })).toBeVisible()
   await expect(page.getByText('本次組版尚無部署嘗試。')).toBeVisible()
@@ -50,14 +50,34 @@ try {
 
   stage = '從工單摘要開啟正式封存'
   await page.goBack()
-  const release = results.getByRole('row').filter({ hasText: input.releaseProjectPath })
+  const release = results.getByRole('row').filter({ has: page.getByTitle(input.releaseProjectPath, { exact: true }) })
+  const archiveEndpoint = `/api/v1/boards/${encodeURIComponent(input.releaseBoardId)}/archives`
+  const snapshotEndpoint = `${archiveEndpoint}/${encodeURIComponent(input.archiveId)}`
+  const archiveReads = []
+  page.on('requestfinished', (request) => {
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'GET' && (path === archiveEndpoint || path.startsWith(`${archiveEndpoint}/`))) {
+      archiveReads.push(path)
+    }
+  })
   await release.getByRole('link', { name: `release/${input.releaseKey}`, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/archives\\?archive=${encodeURIComponent(input.archiveId)}$`))
   await expect(page.getByRole('heading', { name: '發版封存', exact: true })).toBeVisible()
-  const archive = page.locator('details[open]')
+  const archive = page.locator('.archive[open]')
   await expect(archive.getByText(input.mainSha, { exact: true }).first()).toBeVisible()
   await expect(archive.getByText(input.artifactId, { exact: true })).toBeVisible()
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint])
   await screenshot(page, 'archive')
+
+  stage = '回封存清單並展開快照'
+  await page.getByRole('link', { name: '回到封存清單', exact: true }).click()
+  const summary = page.locator('.archive > summary').filter({ hasText: `release/${input.releaseKey} #` })
+  await expect(summary).toBeVisible()
+  await expect(page.locator('.archive-body')).toHaveCount(0)
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`])
+  await summary.click()
+  await expect(archive.getByText(input.mainSha, { exact: true }).first()).toBeVisible()
+  await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`, snapshotEndpoint])
 
   stage = '切換到另一個工作區'
   await page.getByLabel('工作區', { exact: true }).selectOption(input.otherWorkspaceId)

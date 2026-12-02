@@ -8,6 +8,7 @@ import { ApiError, api, isUnavailable } from './api'
 import type { ApplyDeploymentTemplate, DeploymentTemplateDraft, DeploymentTemplateVersion } from './deploymentTemplateContracts'
 import { queries } from './queries'
 import { boardUrl, useWorkspace } from './routes'
+import { describeSuccessBranchOverlap } from './successBranchOverlap'
 import { TemplateTopologyFields, editTopology, readTopology } from './TemplateTopologyFields'
 import { Badge, Dialog, Empty, LoadError, Loading, Notice, Time } from './ui'
 import './deployment-templates.css'
@@ -180,6 +181,7 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
     },
   })
   const conflict = save.error instanceof ApiError && save.error.code === 'version_conflict'
+  const branchOverlap = describeSuccessBranchOverlap(save.error, topology.targets)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -206,8 +208,12 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
         <label>工單分支比對規則<input name="ticketBranchPattern" required defaultValue={base.ticketBranchPattern} spellCheck={false} /></label>
       </div>
     </fieldset>
-    <TemplateTopologyFields value={topology} change={setTopology} disabled={save.isPending} />
-    {save.error ? <Notice tone="danger">{conflict
+    <TemplateTopologyFields value={topology} disabled={save.isPending} branchOverlap={branchOverlap}
+      change={(draft) => {
+        setTopology(draft)
+        if (branchOverlap) save.reset()
+      }} />
+    {save.error && !branchOverlap ? <Notice tone="danger">{conflict
       ? '另一位管理者已儲存新版本。請保留需要的草稿內容，再取消編輯並開啟最新版。'
       : save.error.message}</Notice> : null}
     <div className="form-actions">
@@ -242,6 +248,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
   })
   const stale = apply.error instanceof ApiError && apply.error.code === 'revision_conflict'
   const activeAssignments = apply.error instanceof ApiError && apply.error.code === 'stage_in_use'
+  const branchOverlap = describeSuccessBranchOverlap(apply.error, version.targets)
 
   return <section className="surface form template-details">
     <h2>套用到既有看板</h2>
@@ -277,7 +284,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
         <p className="muted">看板修訂 {confirmation.expectedRevision}</p>
         {apply.error ? <Notice tone="danger">{stale ? '看板設定或指派已更新。請返回檢視最新設定後再套用。'
           : activeAssignments ? '仍有活動指派或發版批次使用將變更的階段。請先處理該階段再套用。'
-          : apply.error.message}</Notice> : null}
+          : branchOverlap?.message ?? apply.error.message}</Notice> : null}
         <div className="form-actions">
           <button className="button" type="button" disabled={apply.isPending} onClick={() => setConfirmation(undefined)}>
             {stale ? '返回檢視' : '取消'}

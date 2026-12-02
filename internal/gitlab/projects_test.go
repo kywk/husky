@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"testing"
+
+	"husky/internal/provider"
 )
 
 func TestListInstanceProjectsUsesKeysetWithoutSendingTokenToPaginationHost(t *testing.T) {
@@ -26,9 +28,9 @@ func TestListInstanceProjectsUsesKeysetWithoutSendingTokenToPaginationHost(t *te
 		}
 		return 200, nil, `[]`
 	})}, nil, nil)
-	scope := ProjectScope{BaseURL: "https://gitlab.example/gitlab", AccessToken: "test-token"}
+	scope := provider.ProjectScope{BaseURL: "https://gitlab.example/gitlab", AccessToken: "test-token"}
 	items, next, err := client.ListProjects(ctx, scope, "service name", "")
-	if err != nil || len(items) != 1 || items[0].ProjectID() != "9007199254740993" || next != items[0].ProjectID() {
+	if err != nil || len(items) != 1 || items[0].ID != "9007199254740993" || next != items[0].ID {
 		t.Fatalf("first page: %+v, next=%q, error=%v", items, next, err)
 	}
 	items, next, err = client.ListProjects(ctx, scope, "service name", next)

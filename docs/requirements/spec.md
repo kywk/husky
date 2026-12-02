@@ -107,7 +107,7 @@ AC-11 的部分可見情境與 AC-12 的限制策略沿用替身測試，作為�
 - 實體目標的成功部署分支可用 repo 內的合法分支名，例如 staging 對應 deploy/staging。環境顯示名稱、實體環境、Git 分支可各自配置。工作分支仍使用隔離的 preview；部署結果確認後，才以快照固定的分支名稱及 SHA 更新成功分支。預設保留既有 husky/dev、husky/sit、husky/release/<批次> 行為。拒絕與 main／基底分支、工單分支、preview 或其他不同目標相撞的寫入。正式 main 快轉只走核准流程。
 - 驗收以同一工作區的兩個 repo 套用同一樣板，再變更其中一個 repo 的環境與分支；實際部署至各自的分支，另一個 repo 與舊 run 不受影響。另一個 workspace 無法取得或套用該樣板。
 
-## 發版復原與查詢效能改善（規劃中）
+## 發版復原與查詢效能改善
 
 下列條件補充 AC-01、AC-07、AC-09 至 AC-12 與 DL-09。分批交付依[實作計畫](../tracking/implementation-plan.md)，介面與錯誤格式依[改善契約](../api/recovery-and-reads.md)。
 

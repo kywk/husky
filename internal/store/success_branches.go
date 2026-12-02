@@ -18,11 +18,25 @@ type TargetSuccessBranch struct {
 	SuccessBranch string `json:"successBranch,omitempty"`
 }
 
+// SuccessBranchOverlapError identifies two deployment targets that claim overlapping Git branches.
+type SuccessBranchOverlapError struct {
+	TargetID      string `json:"targetId"`
+	Branch        string `json:"branch"`
+	OtherTargetID string `json:"otherTargetId"`
+	OtherBranch   string `json:"otherBranch"`
+}
+
+func (e *SuccessBranchOverlapError) Error() string {
+	return fmt.Sprintf("部署目標「%s」的成功部署分支「%s」與「%s」的分支「%s」衝突。請改用不同路徑的分支名稱。",
+		e.TargetID, e.Branch, e.OtherTargetID, e.OtherBranch)
+}
+
+func (e *SuccessBranchOverlapError) Unwrap() error { return ErrInvalid }
+
 // ValidateSuccessBranches also works on a workspace template before any repo
 // is associated with it. Protect known ticket refs separately for a live repo.
 func ValidateSuccessBranches(targets []TargetSuccessBranch, base, ticketPattern string) error {
-	branches := make(map[string]string, len(targets))
-	for _, target := range targets {
+	for i, target := range targets {
 		branch := target.SuccessBranch
 		if branch == "" {
 			continue
@@ -30,12 +44,13 @@ func ValidateSuccessBranches(targets []TargetSuccessBranch, base, ticketPattern 
 		if err := branchref.ValidateSuccessBranch(branch, base, ticketPattern); err != nil {
 			return fmt.Errorf("%w: target %q: %v", ErrInvalid, target.ID, err)
 		}
-		for used, owner := range branches {
-			if branchref.Overlap(branch, used) {
-				return fmt.Errorf("%w: target %q successBranch %q overlaps target %q branch %q", ErrInvalid, target.ID, branch, owner, used)
+		for _, other := range targets[:i] {
+			if other.SuccessBranch != "" && branchref.Overlap(branch, other.SuccessBranch) {
+				return &SuccessBranchOverlapError{
+					TargetID: target.ID, Branch: branch, OtherTargetID: other.ID, OtherBranch: other.SuccessBranch,
+				}
 			}
 		}
-		branches[branch] = target.ID
 	}
 	return nil
 }
@@ -127,7 +142,13 @@ func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID strin
 				return fmt.Errorf("%w: target %q successBranch overlaps the base of an in-flight run", ErrInvalid, target.ID)
 			}
 			if target.conflictsWith(pinned, owner, environment) {
-				return fmt.Errorf("%w: target %q successBranch overlaps an in-flight run's branch %q", ErrInvalid, target.ID, strings.TrimPrefix(pinned, branchref.Heads))
+				branch := strings.TrimPrefix(pinned, branchref.Heads)
+				if owner != "" && owner != target.ID {
+					return &SuccessBranchOverlapError{
+						TargetID: target.ID, Branch: target.SuccessBranch, OtherTargetID: owner, OtherBranch: branch,
+					}
+				}
+				return fmt.Errorf("%w: target %q successBranch overlaps an in-flight run's branch %q", ErrInvalid, target.ID, branch)
 			}
 		}
 	}

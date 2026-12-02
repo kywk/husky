@@ -65,11 +65,12 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
       }],
       '/workspaces/ops/boards': [],
       '/boards/payments': deploying,
+      '/boards/payments/sync': { lastSuccessfulScanAt: '2026-12-02T00:00:00Z' },
       '/boards/payments/lines': lineView(),
       '/boards/payments/runs/summary': runSummary,
       '/boards/payments/environments/UAT/run-failure': { boardId: deploying.id, environment: 'UAT' },
       '/boards/payments/deployment-lines/runs/2': conflictRun,
-      '/boards/payments/archives': [],
+      '/boards/payments/archives/page': { items: [] },
     }
     const json = request.method() === 'GET' ? defaults[path] : undefined
     await route.fulfill(json === undefined

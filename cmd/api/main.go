@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"husky/internal/application"
+	"husky/internal/gitlab"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -48,6 +49,7 @@ func run(ctx context.Context) error {
 		}
 		options.NamedUsersAreGlobalAdmins = true
 	}
+	options.ProjectCatalog = gitlab.New(nil, nil, nil)
 	srv, err := server.New(db, options)
 	if err != nil {
 		return err

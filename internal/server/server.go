@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode"
 
-	"husky/internal/gitlab"
 	"husky/internal/provider"
 	"husky/internal/store"
 )
@@ -20,6 +19,7 @@ type Options struct {
 	Identity                provider.Identity
 	BrowserAuth             *BrowserAuth
 	Authorization           provider.Authorization
+	ProjectCatalog          WorkspaceProjectCatalog
 	DevelopmentAdminEnabled bool
 	DevelopmentAdminToken   string
 
@@ -34,7 +34,7 @@ type Server struct {
 	identity          provider.Identity
 	authorization     provider.Authorization
 	connectBoard      BoardConnector
-	workspaceGitLab   *gitlab.Client
+	projectCatalog    WorkspaceProjectCatalog
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
 	namedGlobalAdmin  bool
@@ -65,7 +65,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		db:                db,
 		identity:          options.Identity,
 		authorization:     authorization,
-		workspaceGitLab:   gitlab.New(nil, nil, nil),
+		projectCatalog:    options.ProjectCatalog,
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
@@ -144,13 +144,15 @@ func ListenAndServe(ctx context.Context, address string, handler http.Handler) e
 }
 
 type errorResponse struct {
-	Code    string `json:"code"`
-	Message string `json:"message,omitempty"`
+	Code    string                           `json:"code"`
+	Message string                           `json:"message,omitempty"`
+	Details *store.SuccessBranchOverlapError `json:"details,omitempty"`
 }
 
 func WriteError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	response := errorResponse{Code: "internal_error"}
+	var overlap *store.SuccessBranchOverlapError
 	switch {
 	case errors.Is(err, ErrUnauthenticated):
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -172,6 +174,9 @@ func WriteError(w http.ResponseWriter, err error) {
 		response.Message = "無法讀取 GitLab 權杖，請檢查伺服器設定或重新儲存權杖。"
 	case errors.Is(err, store.ErrReleasePublishing):
 		status, response.Code = http.StatusConflict, "release_publishing"
+	case errors.As(err, &overlap):
+		status, response.Code = http.StatusBadRequest, "success_branch_overlap"
+		response.Message, response.Details = overlap.Error(), overlap
 	case errors.Is(err, store.ErrInvalid):
 		status, response.Code = http.StatusBadRequest, "invalid_request"
 		response.Message = strings.TrimPrefix(err.Error(), store.ErrInvalid.Error()+": ")
