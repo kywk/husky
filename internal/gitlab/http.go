@@ -4,6 +4,7 @@ package gitlab
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,28 +28,59 @@ type Connection struct {
 	BaseURL        string
 	AccessToken    string
 	AllowAnonymous bool
+	SkipTLSVerify  bool
 	Environments   map[domain.Environment]string
 }
 
 type ResolveRepository func(context.Context, domain.RepositoryID) (Connection, error)
 
 type Client struct {
-	http       *http.Client
-	repository ResolveRepository
-	webhook    ResolveWebhook
+	http           *http.Client
+	httpSkipVerify *http.Client
+	repository     ResolveRepository
+	webhook        ResolveWebhook
 }
 
 func New(client *http.Client, repository ResolveRepository, webhook ResolveWebhook) *Client {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	transport := *client
-	if transport.Timeout == 0 {
-		transport.Timeout = requestTimeout
+	verified := *client
+	if verified.Timeout == 0 {
+		verified.Timeout = requestTimeout
 	}
 	// The service token belongs to the configured GitLab instance.
-	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{http: &transport, repository: repository, webhook: webhook}
+	verified.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{
+		http: &verified, httpSkipVerify: clientSkippingTLSVerification(verified),
+		repository: repository, webhook: webhook,
+	}
+}
+
+func clientSkippingTLSVerification(client http.Client) *http.Client {
+	base := client.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	transport, ok := base.(*http.Transport)
+	if !ok {
+		return nil
+	}
+	cloned := transport.Clone()
+	if cloned.TLSClientConfig == nil {
+		cloned.TLSClientConfig = &tls.Config{}
+	}
+	// Use a separate connection pool for the explicit per-connection exception.
+	cloned.TLSClientConfig.InsecureSkipVerify = true
+	client.Transport = cloned
+	return &client
+}
+
+func (c *Client) clientFor(skipTLSVerify bool) *http.Client {
+	if skipTLSVerify {
+		return c.httpSkipVerify
+	}
+	return c.http
 }
 
 type project struct {
@@ -76,7 +108,10 @@ func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project
 	if !connection.AllowAnonymous && strings.TrimSpace(connection.AccessToken) == "" {
 		return project{}, errors.New("GitLab service token is unavailable")
 	}
-	return project{c.http, strings.TrimRight(base.String(), "/") + "/api/v4/projects/" + repo.ProjectID, repo.ProjectID, connection}, nil
+	return project{
+		http: c.clientFor(connection.SkipTLSVerify), api: strings.TrimRight(base.String(), "/") + "/api/v4/projects/" + repo.ProjectID,
+		id: repo.ProjectID, connection: connection,
+	}, nil
 }
 
 type apiError struct {
@@ -96,6 +131,9 @@ func (e *apiError) hasMessage(want string) bool {
 }
 
 func (p project) request(ctx context.Context, method, path string, query url.Values, input, output any) (http.Header, error) {
+	if p.http == nil {
+		return nil, errors.New("GitLab TLS exception is unavailable with the configured HTTP transport")
+	}
 	endpoint := p.api + path
 	if len(query) != 0 {
 		endpoint += "?" + query.Encode()

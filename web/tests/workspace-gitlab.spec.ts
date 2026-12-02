@@ -17,7 +17,7 @@ const payments: GitLabProject = {
 test('儲存工作區 GitLab 連線後，搜尋並選取專案建立看板', async ({ page }) => {
   let config: WorkspaceGitLab = {
     baseUrl: '', groupIdentifier: '', includeSubgroups: false, authentication: 'none',
-    credentialRef: '', webhookSecretRef: '', revision: 0,
+    credentialRef: '', webhookSecretRef: '', skipTlsVerify: false, revision: 0,
   }
   await mockApi(page, {
     'GET /workspaces': (route) => route.fulfill({ json: [workspace] }),
@@ -28,6 +28,7 @@ test('儲存工作區 GitLab 連線後，搜尋並選取專案建立看板', asy
         baseUrl: 'https://gitlab.example.test',
         groupIdentifier: 'commerce/platform',
         includeSubgroups: true, authentication: 'token', accessToken: 'glpat-browser-test',
+        skipTlsVerify: true,
       })
       const { accessToken, expectedRevision, ...settings } = input
       config = { ...settings, revision: expectedRevision + 1 }
@@ -55,7 +56,12 @@ test('儲存工作區 GitLab 連線後，搜尋並選取專案建立看板', asy
   })
   await signIn(page, `${base}/boards/new`)
   await page.getByRole('link', { name: '設定 GitLab', exact: true }).click()
+  const skipTLSVerify = page.getByRole('checkbox', { name: '忽略 TLS 憑證驗證' })
+  await expect(skipTLSVerify).toBeDisabled()
   await page.getByLabel('GitLab 實例網址').fill('https://gitlab.example.test')
+  await expect(skipTLSVerify).not.toBeChecked()
+  await skipTLSVerify.press('Space')
+  await expect(skipTLSVerify).toBeChecked()
   await page.getByLabel('GitLab 群組（選填）').fill('commerce/platform')
   await page.getByLabel('包含子群組的專案').check()
   await page.getByLabel('驗證方式').selectOption('token')
@@ -70,9 +76,12 @@ test('儲存工作區 GitLab 連線後，搜尋並選取專案建立看板', asy
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('link', { name: '編輯 GitLab 設定' }).click()
+  await expect(skipTLSVerify).toBeChecked()
   await expect(page.getByLabel('GitLab Access Token', { exact: true })).toHaveValue('')
   await expect(page.getByPlaceholder('已設定')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await page.getByLabel('GitLab 實例網址').fill('https://other-gitlab.example.test')
+  await expect(skipTLSVerify).not.toBeChecked()
   await page.goBack()
   await page.getByRole('button', { name: '載入更多' }).click()
   await page.getByRole('button', { name: `選取 ${payments.path}` }).click()

@@ -2,9 +2,12 @@ package server_test
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +15,7 @@ import (
 	"testing"
 
 	"husky/internal/gitlab"
+	"husky/internal/gitlabsync"
 	"husky/internal/server"
 	"husky/internal/store"
 	"husky/internal/templates"
@@ -110,7 +114,7 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	request(t, srv, "GET", path+"/gitlab/projects?revision=2", adminToken, "", 200)
 	request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(2, rotatedToken), 200)
 	request(t, srv, "POST", path+"/boards", adminToken, create("17", 2), 409)
-	if token, err := db.ResolveGitLabToken(ctx, binding.Connection); err != nil || token != rotatedToken {
+	if access, err := db.ResolveGitLabAccess(ctx, binding.Connection); err != nil || access.Token != rotatedToken {
 		t.Fatalf("existing board could not resolve rotated credential: %v", err)
 	}
 	expected.Store(rotatedToken)
@@ -129,4 +133,86 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, anonymousConfig, 200)
 	expected.Store("")
 	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=2", adminToken, "", 200)
+}
+
+func TestWorkspaceGitLabTLSVerificationPostgres(t *testing.T) {
+	ctx, db := postgresStore(t)
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HUSKY_TEST_TLS_GITLAB_TOKEN", "tls-fixture-token")
+	platform := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("PRIVATE-TOKEN") != "tls-fixture-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v4/groups/team/projects":
+			io.WriteString(w, `[{"id":17,"path_with_namespace":"team/library","name":"Library","default_branch":"main"}]`)
+		case "/api/v4/groups/team":
+			io.WriteString(w, `{"full_path":"team"}`)
+		case "/api/v4/projects/17":
+			io.WriteString(w, `{"id":17,"path_with_namespace":"team/library","default_branch":"main"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	platform.Config.ErrorLog = log.New(io.Discard, "", 0)
+	platform.StartTLS()
+	t.Cleanup(platform.Close)
+
+	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken,
+		Identity: memberIdentity{}, ProjectCatalog: gitlab.New(nil, nil, nil)})
+	templates.RegisterRoutes(srv, db)
+	workspacePath := func(name string) string {
+		t.Helper()
+		workspace, err := db.CreateWorkspace(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/api/v1/workspaces/" + workspace.ID
+	}
+	httpsConfig := func(baseURL string, revision int, tlsField string) string {
+		return fmt.Sprintf(`{"baseUrl":%q,"groupIdentifier":"team","authentication":"environment",
+			"credentialRef":"env:HUSKY_TEST_TLS_GITLAB_TOKEN","expectedRevision":%d%s}`, baseURL, revision, tlsField)
+	}
+	checkConfig := func(path, baseURL string, revision int, tlsField string, want bool) {
+		t.Helper()
+		request(t, srv, "PUT", path+"/gitlab", adminToken, httpsConfig(baseURL, revision, tlsField), 200)
+		if got := request(t, srv, "GET", path+"/gitlab", adminToken, "", 200); !strings.Contains(got, fmt.Sprintf(`"skipTlsVerify":%t`, want)) {
+			t.Fatalf("unexpected TLS setting: %s", got)
+		}
+	}
+	projectList := func(path string, revision, status int) string {
+		t.Helper()
+		return request(t, srv, "GET", fmt.Sprintf("%s/gitlab/projects?revision=%d", path, revision), adminToken, "", status)
+	}
+
+	strict := workspacePath("Verify TLS")
+	optedIn := workspacePath("Skip TLS verification")
+	checkConfig(strict, platform.URL, 0, "", false)
+	checkConfig(optedIn, platform.URL, 0, `,"skipTlsVerify":true`, true)
+	projectList(optedIn, 1, 200)
+	if got := projectList(strict, 1, 502); !strings.Contains(got, "TLS 憑證驗證失敗") {
+		t.Fatalf("expected a TLS verification error for the other workspace: %s", got)
+	}
+
+	board := decode[store.Board](t, request(t, srv, "POST", optedIn+"/boards", adminToken,
+		`{"name":"Library","workspaceGitLab":{"projectId":"17","revision":1}}`, 201))
+	worker := gitlabsync.NewClient(db, nil)
+	checkConfig(optedIn, platform.URL, 1, "", true)
+	projectList(optedIn, 2, 200)
+	checkConfig(optedIn, platform.URL+"/different", 2, "", false)
+	if _, err := worker.GetRepository(ctx, board.Repository.RepositoryID); err != nil {
+		t.Fatalf("the linked board did not retain its connection policy: %v", err)
+	}
+
+	checkConfig(optedIn, platform.URL, 3, `,"skipTlsVerify":false`, false)
+	projectList(optedIn, 4, 502)
+	var certError *tls.CertificateVerificationError
+	if _, err := worker.GetRepository(ctx, board.Repository.RepositoryID); !errors.As(err, &certError) {
+		t.Fatalf("the linked board should verify TLS after opt-out: %v", err)
+	}
+	httpURL := strings.Replace(platform.URL, "https://", "http://", 1)
+	request(t, srv, "PUT", optedIn+"/gitlab", adminToken, httpsConfig(httpURL, 4, `,"skipTlsVerify":true`), 400)
 }

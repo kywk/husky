@@ -24,6 +24,8 @@ type Repository struct {
 	// HTTPToken authenticates Git requests to Remote. HTTPUsername defaults to oauth2.
 	HTTPToken    string
 	HTTPUsername string
+	// SkipTLSVerify applies to Git HTTPS requests for Remote.
+	SkipTLSVerify bool
 }
 
 // Executor builds and publishes Git candidates in per-operation checkouts.

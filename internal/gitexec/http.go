@@ -19,11 +19,15 @@ func gitHTTPConfig(repo Repository) (env, secrets []string, err error) {
 	if err != nil || endpoint.Hostname() == "" || endpoint.User != nil || strings.ContainsAny(repo.Remote, "?#") {
 		return nil, nil, errors.New("Git HTTP remote must be an absolute URL without credentials, query, or fragment")
 	}
+	env = []string{"GIT_CONFIG_KEY_0=http.followRedirects", "GIT_CONFIG_VALUE_0=false"}
+	if repo.SkipTLSVerify && endpoint.Scheme == "https" {
+		env = append(env, "GIT_SSL_NO_VERIFY=true")
+	}
 	if repo.HTTPToken == "" {
 		if repo.HTTPUsername != "" {
 			return nil, nil, errors.New("Git HTTP username requires a token")
 		}
-		return []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.followRedirects", "GIT_CONFIG_VALUE_0=false"}, nil, nil
+		return append(env, "GIT_CONFIG_COUNT=1"), nil, nil
 	}
 	username := repo.HTTPUsername
 	if username == "" {
@@ -33,11 +37,10 @@ func gitHTTPConfig(repo Repository) (env, secrets []string, err error) {
 		return nil, nil, errors.New("invalid Git HTTP username")
 	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(username + ":" + repo.HTTPToken))
-	return []string{
+	return append(env,
 		"GIT_CONFIG_COUNT=2",
-		"GIT_CONFIG_KEY_0=http.followRedirects", "GIT_CONFIG_VALUE_0=false",
-		"GIT_CONFIG_KEY_1=http." + endpoint.String() + ".extraHeader",
-		"GIT_CONFIG_VALUE_1=Authorization: Basic " + encoded,
+		"GIT_CONFIG_KEY_1=http."+endpoint.String()+".extraHeader",
+		"GIT_CONFIG_VALUE_1=Authorization: Basic "+encoded,
 		"GIT_ASKPASS=", "SSH_ASKPASS=",
-	}, []string{encoded, repo.HTTPToken, url.PathEscape(repo.HTTPToken), url.QueryEscape(repo.HTTPToken)}, nil
+	), []string{encoded, repo.HTTPToken, url.PathEscape(repo.HTTPToken), url.QueryEscape(repo.HTTPToken)}, nil
 }

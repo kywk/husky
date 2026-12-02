@@ -9,6 +9,7 @@ export interface WorkspaceGitLab {
   baseUrl: string
   groupIdentifier: string
   includeSubgroups: boolean
+  skipTlsVerify: boolean
   authentication: 'none' | 'token' | 'environment'
   credentialRef: string
   webhookSecretRef: string

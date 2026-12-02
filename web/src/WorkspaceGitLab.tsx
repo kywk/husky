@@ -41,12 +41,18 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
   const navigate = useNavigate()
   const [baseUrl, setBaseUrl] = useState(config.baseUrl)
   const [group, setGroup] = useState(config.groupIdentifier)
+  const [skipTLSVerify, setSkipTLSVerify] = useState(config.skipTlsVerify === true)
   const [authentication, setAuthentication] = useState(config.authentication)
   const [error, setError] = useState<Error>()
   const [saving, setSaving] = useState(false)
   const request = useRef<AbortController>(null)
   useEffect(() => () => request.current?.abort(), [])
   const keepsToken = config.authentication === 'token' && config.baseUrl === baseUrl.trim()
+
+  function changeBaseUrl(value: string) {
+    if (value.trim() !== baseUrl.trim()) setSkipTLSVerify(false)
+    setBaseUrl(value)
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -60,6 +66,7 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
       const updated = await api.saveWorkspaceGitLab(workspace.id, {
         baseUrl: baseUrl.trim(), groupIdentifier: group.trim(),
         includeSubgroups: form.has('includeSubgroups'), authentication,
+        skipTlsVerify: form.has('skipTlsVerify'),
         credentialRef: String(form.get('credentialRef') ?? '').trim(),
         webhookSecretRef: String(form.get('webhookSecretRef') ?? '').trim(),
         accessToken: String(form.get('accessToken') ?? '').trim() || undefined,
@@ -80,7 +87,7 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
     <fieldset disabled={saving}>
       <legend>實例與專案範圍</legend>
       <div className="field-grid">
-        <label>GitLab 實例網址<input name="baseUrl" type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)}
+        <label>GitLab 實例網址<input name="baseUrl" type="url" value={baseUrl} onChange={(event) => changeBaseUrl(event.target.value)}
           required placeholder="https://gitlab.example.com" spellCheck={false} /></label>
         <label>GitLab 群組（選填）<input name="groupIdentifier" value={group} onChange={(event) => setGroup(event.target.value)}
           maxLength={1024} placeholder="team/platform" spellCheck={false} aria-describedby="gitlab-group-hint" /></label>
@@ -88,6 +95,12 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
       <p className="muted" id="gitlab-group-hint">填入群組 ID 或完整路徑。留空會搜尋整個實例可存取的專案。</p>
       <label className="gitlab-checkbox"><input type="checkbox" name="includeSubgroups" disabled={!group.trim()}
         defaultChecked={config.includeSubgroups} />包含子群組的專案</label>
+      <label className="gitlab-checkbox">
+        <input type="checkbox" name="skipTlsVerify" checked={skipTLSVerify} onChange={(event) => setSkipTLSVerify(event.target.checked)}
+          disabled={!/^https:\/\//i.test(baseUrl.trim())} aria-describedby="gitlab-tls-hint" />
+        忽略 TLS 憑證驗證
+      </label>
+      <p className="muted" id="gitlab-tls-hint">啟用後會跳過伺服器憑證與名稱驗證。請用於受信任的內網 GitLab。</p>
     </fieldset>
     <fieldset disabled={saving}>
       <legend>身分驗證</legend>

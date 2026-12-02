@@ -29,7 +29,7 @@ func (p projectResponse) catalogProject() provider.Project {
 
 func (c *Client) instance(scope provider.ProjectScope) project {
 	return project{
-		http: c.http, api: strings.TrimRight(scope.BaseURL, "/") + "/api/v4",
+		http: c.clientFor(scope.SkipTLSVerify), api: strings.TrimRight(scope.BaseURL, "/") + "/api/v4",
 		connection: Connection{AccessToken: scope.AccessToken},
 	}
 }

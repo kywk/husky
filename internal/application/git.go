@@ -34,12 +34,13 @@ func newGitExecutor(db *store.Store, repositories provider.Repository) *gitexec.
 		if err != nil {
 			return gitexec.Repository{}, err
 		}
-		token, err := db.ResolveGitLabToken(ctx, binding.Connection)
+		access, err := db.ResolveGitLabAccess(ctx, binding.Connection)
 		if err != nil {
 			return gitexec.Repository{}, err
 		}
 		return gitexec.Repository{
-			Remote: remote, HTTPToken: token, BaseRef: "refs/heads/" + binding.Settings.BaseBranch,
+			Remote: remote, HTTPToken: access.Token, SkipTLSVerify: access.SkipTLSVerify,
+			BaseRef:             "refs/heads/" + binding.Settings.BaseBranch,
 			TicketBranchPattern: binding.Settings.TicketBranchPattern,
 			AuthorizeSuccessRef: func(ctx context.Context, update provider.RefUpdate) error {
 				return db.AuthorizeSuccessRef(ctx, binding.Board.ID, update)

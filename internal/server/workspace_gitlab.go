@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,6 +26,7 @@ type workspaceGitLabResponse struct {
 	BaseURL          string          `json:"baseUrl"`
 	GroupIdentifier  string          `json:"groupIdentifier"`
 	IncludeSubgroups bool            `json:"includeSubgroups"`
+	SkipTLSVerify    bool            `json:"skipTlsVerify"`
 	Authentication   string          `json:"authentication"`
 	CredentialRef    string          `json:"credentialRef"`
 	WebhookSecretRef string          `json:"webhookSecretRef"`
@@ -34,7 +36,7 @@ type workspaceGitLabResponse struct {
 func writeWorkspaceGitLab(w http.ResponseWriter, config store.WorkspaceGitLab) {
 	WriteJSON(w, http.StatusOK, workspaceGitLabResponse{
 		BaseURL: config.BaseURL, GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups,
-		Authentication: config.Authentication(), CredentialRef: config.CredentialRef,
+		SkipTLSVerify: config.SkipTLSVerify, Authentication: config.Authentication(), CredentialRef: config.CredentialRef,
 		WebhookSecretRef: config.WebhookSecretRef, Revision: config.Revision,
 	})
 }
@@ -103,7 +105,7 @@ func (s *Server) workspaceProjectScope(w http.ResponseWriter, r *http.Request, r
 	}
 	return config, provider.ProjectScope{
 		BaseURL: config.BaseURL, AccessToken: token,
-		GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups,
+		GroupIdentifier: config.GroupIdentifier, IncludeSubgroups: config.IncludeSubgroups, SkipTLSVerify: config.SkipTLSVerify,
 	}, true
 }
 
@@ -194,6 +196,7 @@ func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selectio
 func writeGitLabProjectError(w http.ResponseWriter, err error) {
 	status := http.StatusBadGateway
 	var message string
+	var certError *tls.CertificateVerificationError
 	switch {
 	case errors.Is(err, provider.ErrProjectCursor):
 		WriteError(w, fmt.Errorf("%w: GitLab 專案分頁參數無效", store.ErrInvalid))
@@ -208,6 +211,8 @@ func writeGitLabProjectError(w http.ResponseWriter, err error) {
 	case errors.Is(err, provider.ErrProjectRateLimited):
 		status = http.StatusServiceUnavailable
 		message = "GitLab 暫時限制查詢頻率，請稍後重試。"
+	case errors.As(err, &certError):
+		message = "GitLab 的 TLS 憑證驗證失敗。請確認憑證信任設定，或在受信任的內網連線啟用忽略驗證。"
 	default:
 		message = "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"
 	}

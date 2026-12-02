@@ -7,6 +7,7 @@ type ProjectScope struct {
 	AccessToken      string
 	GroupIdentifier  string
 	IncludeSubgroups bool
+	SkipTLSVerify    bool
 }
 
 type Project struct {

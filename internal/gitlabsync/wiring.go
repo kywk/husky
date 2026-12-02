@@ -21,13 +21,14 @@ func NewClient(db *store.Store, httpClient *http.Client) *gitlab.Client {
 		if err != nil {
 			return gitlab.Connection{}, err
 		}
-		token, err := db.ResolveGitLabToken(ctx, binding.Connection)
+		access, err := db.ResolveGitLabAccess(ctx, binding.Connection)
 		if err != nil {
 			return gitlab.Connection{}, err
 		}
 		environments := binding.Settings.Environments
 		return gitlab.Connection{
-			BaseURL: binding.Connection.BaseURL, AccessToken: token, AllowAnonymous: binding.Connection.WorkspaceManaged,
+			BaseURL: binding.Connection.BaseURL, AccessToken: access.Token,
+			AllowAnonymous: binding.Connection.WorkspaceManaged, SkipTLSVerify: access.SkipTLSVerify,
 			Environments: map[domain.Environment]string{
 				domain.EnvDEV: environments.DEV, domain.EnvSIT: environments.SIT, domain.EnvUAT: environments.UAT,
 				domain.EnvPROD: binding.Settings.ProductionEnvironment,

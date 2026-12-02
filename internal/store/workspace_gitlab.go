@@ -29,6 +29,7 @@ type WorkspaceGitLab struct {
 	Connection
 	GroupIdentifier       string
 	IncludeSubgroups      bool
+	SkipTLSVerify         bool
 	Revision              domain.Revision
 	accessTokenCiphertext []byte
 }
@@ -48,6 +49,7 @@ type WorkspaceGitLabInput struct {
 	BaseURL          string          `json:"baseUrl"`
 	GroupIdentifier  string          `json:"groupIdentifier"`
 	IncludeSubgroups bool            `json:"includeSubgroups"`
+	SkipTLSVerify    *bool           `json:"skipTlsVerify"`
 	Authentication   string          `json:"authentication"`
 	CredentialRef    string          `json:"credentialRef"`
 	AccessToken      string          `json:"accessToken"`
@@ -57,7 +59,7 @@ type WorkspaceGitLabInput struct {
 
 const selectWorkspaceGitLab = `SELECT c.id, c.workspace_id, c.instance_id, i.base_url, c.credential_ref,
 	c.webhook_secret_ref, c.workspace_managed, g.group_identifier, g.include_subgroups, g.revision,
-	c.access_token_ciphertext
+	c.access_token_ciphertext, c.skip_tls_verify
 	FROM workspace_gitlab_settings g JOIN connections c ON c.id = g.connection_id
 	JOIN provider_instances i ON i.id = g.instance_id WHERE g.workspace_id = $1`
 
@@ -69,7 +71,7 @@ func scanWorkspaceGitLab(row pgx.Row) (WorkspaceGitLab, error) {
 	var config WorkspaceGitLab
 	err := row.Scan(&config.ID, &config.WorkspaceID, &config.Instance, &config.BaseURL, &config.CredentialRef,
 		&config.WebhookSecretRef, &config.WorkspaceManaged, &config.GroupIdentifier, &config.IncludeSubgroups,
-		&config.Revision, &config.accessTokenCiphertext)
+		&config.Revision, &config.accessTokenCiphertext, &config.SkipTLSVerify)
 	return config, notFound(err)
 }
 
@@ -77,6 +79,9 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 	baseURL, err := normalizeGitLabURL(input.BaseURL)
 	if err != nil {
 		return WorkspaceGitLab{}, err
+	}
+	if input.SkipTLSVerify != nil && *input.SkipTLSVerify && !strings.HasPrefix(baseURL, "https://") {
+		return WorkspaceGitLab{}, fmt.Errorf("%w: 忽略 TLS 憑證驗證需要 HTTPS 的 GitLab 網址", ErrInvalid)
 	}
 	input.GroupIdentifier = strings.TrimSpace(input.GroupIdentifier)
 	if len(input.GroupIdentifier) > 1024 || (input.GroupIdentifier != "" && !groupIdentifierPattern.MatchString(input.GroupIdentifier)) {
@@ -133,17 +138,22 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 		if keepToken && (current.BaseURL != baseURL || current.accessTokenCiphertext == nil) {
 			return fmt.Errorf("%w: 請輸入此 GitLab 實例的 Access Token", ErrInvalid)
 		}
+		skipTLSVerify := current.BaseURL == baseURL && current.SkipTLSVerify
+		if input.SkipTLSVerify != nil {
+			skipTLSVerify = *input.SkipTLSVerify
+		}
 		var instanceID, connectionID string
 		if err := registerGitLabInstance(ctx, tx, baseURL, &instanceID); err != nil {
 			return err
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO connections
-			(workspace_id, instance_id, credential_ref, webhook_secret_ref, workspace_managed, access_token_ciphertext)
-			VALUES ($1, $2, $3, $4, true, $5)
+			(workspace_id, instance_id, credential_ref, webhook_secret_ref, workspace_managed, access_token_ciphertext, skip_tls_verify)
+			VALUES ($1, $2, $3, $4, true, $5, $6)
 			ON CONFLICT (workspace_id, instance_id) WHERE workspace_managed DO UPDATE
 			SET credential_ref = EXCLUDED.credential_ref, webhook_secret_ref = EXCLUDED.webhook_secret_ref,
-			access_token_ciphertext = CASE WHEN $6 THEN connections.access_token_ciphertext ELSE EXCLUDED.access_token_ciphertext END
-			RETURNING id`, workspaceID, instanceID, input.CredentialRef, input.WebhookSecretRef, ciphertext, keepToken).Scan(&connectionID)
+			access_token_ciphertext = CASE WHEN $7 THEN connections.access_token_ciphertext ELSE EXCLUDED.access_token_ciphertext END,
+			skip_tls_verify = EXCLUDED.skip_tls_verify
+			RETURNING id`, workspaceID, instanceID, input.CredentialRef, input.WebhookSecretRef, ciphertext, skipTLSVerify, keepToken).Scan(&connectionID)
 		if err != nil {
 			return err
 		}
@@ -188,19 +198,27 @@ func (config WorkspaceGitLab) ResolveToken() (string, error) {
 	return resolveGitLabCredential(config.Connection, config.CredentialRef, config.accessTokenCiphertext)
 }
 
-// ResolveGitLabToken resolves the credential only for the connection's workspace and instance.
-func (s *Store) ResolveGitLabToken(ctx context.Context, connection Connection) (string, error) {
+type GitLabAccess struct {
+	Token         string
+	SkipTLSVerify bool
+}
+
+// ResolveGitLabAccess reads the current credential and TLS policy for the same connection.
+func (s *Store) ResolveGitLabAccess(ctx context.Context, connection Connection) (GitLabAccess, error) {
+	var access GitLabAccess
 	ref := connection.CredentialRef
 	var ciphertext []byte
 	if connection.WorkspaceManaged {
-		err := s.pool.QueryRow(ctx, `SELECT credential_ref, access_token_ciphertext FROM connections
+		err := s.pool.QueryRow(ctx, `SELECT credential_ref, access_token_ciphertext, skip_tls_verify FROM connections
 			WHERE id = $1 AND workspace_id = $2 AND instance_id = $3 AND workspace_managed`,
-			connection.ID, connection.WorkspaceID, connection.Instance).Scan(&ref, &ciphertext)
+			connection.ID, connection.WorkspaceID, connection.Instance).Scan(&ref, &ciphertext, &access.SkipTLSVerify)
 		if err != nil {
-			return "", notFound(err)
+			return GitLabAccess{}, notFound(err)
 		}
 	}
-	return resolveGitLabCredential(connection, ref, ciphertext)
+	var err error
+	access.Token, err = resolveGitLabCredential(connection, ref, ciphertext)
+	return access, err
 }
 
 func resolveGitLabCredential(connection Connection, ref string, ciphertext []byte) (string, error) {

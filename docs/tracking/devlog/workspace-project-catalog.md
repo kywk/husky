@@ -13,6 +13,13 @@
 
 PM 初跑在 `POST /projects` 等待回應標頭時觸發 6 秒 client 逾時。重跑將 QA 佈建單次請求上限設為 45 秒，整案 context 設為 4 分鐘，移轉與輪詢合計最多 90 秒。實機案例使用 `husky-fr8-1796171201990859000` 及其 `-outside` 群組，測試專案 ID 為 4、5。 [初跑紀錄](/private/tmp/husky-fr9-live-catalog.log) · [實機重跑紀錄](/private/tmp/husky-fr8-live-catalog.6gQYap)
 
+## GitLab TLS 驗收
+
+| 驗收 | 操作與預期 | 實際 |
+| --- | --- | --- |
+| RR-08、AC-01、AC-12 | 兩個工作區使用同一台自簽 HTTPS GitLab。只有明確啟用的連線可讀取目錄、查核專案及接入看板。變更網址時預設驗證，原看板繼續使用原連線。 | PostgreSQL 與 HTTPS 替身驗收通過。取消原連線的勾選後，目錄及既有看板的 GitLab API 都恢復驗證。 |
+| AC-01 | 以鍵盤勾選、儲存並重開表單。修改 GitLab 網址時應清除勾選。使用 Git HTTPS 讀取同一份自簽憑證服務的 ref，應依連線設定驗證。 | Playwright 表單案例與 Git HTTPS 測試均通過。 |
+
 ## 在共用 QA 重跑
 
 待預設 QA 的 `qa.json` 可用後，在專案根目錄執行以下案例。測試以 `qa.json` 的佈建憑證建立兩個 `husky-fr8-*` 群組、兩個私有專案與獨立 PostgreSQL schema，並透過 Husky HTTP handler 驗證正式 GitLab adapter。測試要求 GitLab 每頁回傳一筆，以兩個專案確認真實的續頁游標。結束時回收 schema，保留 GitLab 群組和專案供查證。 [實機案例](../../../internal/server/workspace_project_catalog_gitlab_test.go) · [GitLab 專案移轉 API](https://docs.gitlab.com/api/projects/#transfer-a-project-to-a-new-namespace)
