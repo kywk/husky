@@ -164,6 +164,7 @@ func TestDeploymentDispatchRejectionRequiresDurableGitLabValidation(t *testing.T
 	}{
 		{"workflow validation", 400, workflowRejected, nil, provider.DispatchRejectedByWorkflow},
 		{"jobs validation", 400, `{"message":{"base":["The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs."]}}`, nil, provider.DispatchRejectedByJobRules},
+		{"reference unavailable", 400, `{"message":{"base":["Reference not found"]}}`, nil, ""},
 		{"unrecognized base error", 400, `{"message":{"base":["Undefined error"]}}`, nil, ""},
 		{"generic HTTP error", 400, `{"message":"Bad Request"}`, nil, ""},
 		{"wrong HTTP status", 503, workflowRejected, nil, ""},
@@ -227,7 +228,7 @@ func TestDeploymentDispatchSurvivesLostResponse(t *testing.T) {
 				Ref       string
 				Variables []variable
 			}
-			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != "preview/release/v1/1" || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, legacyUATTarget}) {
+			if err := json.NewDecoder(r.Body).Decode(&wire); err != nil || wire.Ref != request.CandidateRef || len(wire.Variables) != 4 || wire.Variables[3] != (variable{environmentVar, legacyUATTarget}) {
 				t.Fatalf("wire request: %+v, error: %v", wire, err)
 			}
 			return 503, nil, `{"message":"Unavailable"}`
@@ -269,9 +270,15 @@ func TestConfiguredTargetUsesPinnedGitLabEnvironment(t *testing.T) {
 		case "/repository/branches/preview%2Flines%2Frun-line":
 			return 200, nil, fmt.Sprintf(`{"name":"preview/lines/run-line","commit":{"id":%q}}`, sha)
 		case "/pipeline":
-			var body struct{ Variables []variable }
+			var body struct {
+				Ref       string
+				Variables []variable
+			}
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				t.Fatal(err)
+			}
+			if body.Ref != request.CandidateRef {
+				return 400, nil, `{"message":{"base":["Reference not found"]}}`
 			}
 			sent = body.Variables
 			return 201, nil, pipeline

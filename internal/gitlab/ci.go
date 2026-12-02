@@ -148,10 +148,11 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	if request.ArtifactID != "" {
 		variables = append(variables, variable{artifactVariable, request.ArtifactID})
 	}
+	// GitLab checks a qualified ref directly instead of resolving it through branch and tag names.
 	input := struct {
 		Ref       string     `json:"ref"`
 		Variables []variable `json:"variables"`
-	}{strings.TrimPrefix(request.CandidateRef, branchPrefix), variables}
+	}{request.CandidateRef, variables}
 	var started pipeline
 	if _, err := p.request(ctx, http.MethodPost, "/pipeline", nil, input, &started); err != nil {
 		if rejection := pipelineRejection(err); rejection.Valid() {
