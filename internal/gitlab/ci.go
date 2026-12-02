@@ -185,7 +185,8 @@ func pipelineRejection(err error) provider.DispatchRejection {
 		return ""
 	}
 	switch messages["base"][0] {
-	case "Pipeline filtered out by workflow rules.":
+	case "Pipeline filtered out by workflow rules.",
+		"The pipeline did not run. Review the workflow:rules configuration for the pipeline.":
 		return provider.DispatchRejectedByWorkflow
 	case "The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs.":
 		return provider.DispatchRejectedByJobRules

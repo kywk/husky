@@ -30,7 +30,13 @@ PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm --prefix web test -- tests/operations.spe
 
 ## 最終整合實機
 
-**RR-01、AC-09 實機為 NOT_RUN。** 從最終整合 checkout 使用已啟動並完成 `qa-config` 的預設 `qa`。腳本建立專用 GitLab 專案、Runner 與 PostgreSQL schema，並使用同一 API 別名的驗收鎖。測試結束回收本次 API、worker 與 Runner 容器。
+首輪整合提交 `d1e2e18` 在 GitLab 19.6.2 完成 UAT，但 RR-01 停在 `production_lookup_pending`。專案 3、schema `fr1_21e851f7637e` 的正式派送已有 claim，原因碼仍為空，目標席位保留。從 GitLab API 查得該操作有 0 筆 pipeline。
+
+隔離專案重現 GitLab 19.6.2 對 workflow 拒絕回傳 HTTP 400，`message.base` 只有 `The pipeline did not run. Review the workflow:rules configuration for the pipeline.`。舊 adapter 將這個回應判為待核對。修正後，新舊兩個已確認的完整訊息都對應 `workflow_filtered`，並經由原 claim 的條件寫入持久化。
+
+修正版以 qa 專案 10 和獨立測試 schema 直接驗證 GitLab adapter 與 PostgreSQL guard。第一筆 POST 的拒絕碼保存於原 claim，重建 adapter 後可讀回，重複啟動累計仍只有一筆 POST。以真實回應重播的 RR-01、RR-02 受控發版案例，以及錯誤 HTTP 狀態、混合訊息與 guard 寫入失敗案例也通過。單筆實機紀錄在本機 `/private/tmp/husky-fr1-rejection.XUEuWW/verified-live.log`。
+
+修正版的完整 RR-01、AC-09 實機流程待 PM 統一執行。從最終整合 checkout 使用已啟動並完成 `qa-config` 的預設 `qa`。腳本建立專用 GitLab 專案、Runner 與 PostgreSQL schema，並使用同一 API 別名的驗收鎖。測試結束回收本次 API、worker 與 Runner 容器。
 
 ```sh
 python3 -B scripts/qa/fr1.py --revision HEAD
