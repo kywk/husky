@@ -56,7 +56,7 @@ async function mockNamedSession(page: Page, initiallySignedIn = false) {
       '/boards/payments/lines': lineView(),
       '/boards/payments/runs/summary': runSummary,
       '/boards/payments/environments/UAT/run-failure': { boardId: deploying.id, environment: 'UAT' },
-      '/boards/payments/archives': [],
+      '/boards/payments/archives/page': { items: [] },
     }
     await route.fulfill(endpoints[path] !== undefined
       ? { json: endpoints[path] }
