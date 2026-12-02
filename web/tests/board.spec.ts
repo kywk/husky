@@ -257,7 +257,7 @@ test('長看板名稱在桌面與手機截斷並保留完整提示', async ({ pa
   const name = '跨區支付與清算服務'.repeat(8)
   await mockApi(page, {
     'GET /workspaces/commerce/boards': (route) => route.fulfill({
-      json: [{ id: deploying.id, name, repository: deploying.repository }],
+      json: [{ id: deploying.id, workspaceId: deploying.workspaceId, name, repository: deploying.repository }],
     }),
   })
   await signIn(page)

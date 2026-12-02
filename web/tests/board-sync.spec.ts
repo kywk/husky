@@ -3,10 +3,29 @@ import { deploying, lineView, mockApi, runSummary, signIn } from './fixtures'
 
 const lastSuccessfulScanAt = '2026-12-02T00:00:00Z'
 
-test('同步警示區分巡檢、事件及狀態讀取失敗，原卡仍可操作', async ({ page }) => {
+test('同步警示區分巡檢、事件及狀態讀取失敗，恢復後可移卡', async ({ page }) => {
   let response = { status: 200, json: {} }
+  let lines = lineView()
+  const cardId = 'card-pay-124'
+  const assignmentId = `assignment-${cardId}`
+  const destination = { lineId: 'default', stageId: 'uat', releaseListId: 'release-b' }
   await page.clock.install()
-  await mockApi(page, { 'GET /boards/payments/sync': (route) => route.fulfill(response) })
+  await mockApi(page, {
+    'GET /boards/payments/sync': (route) => route.fulfill(response),
+    'GET /boards/payments/lines': (route) => route.fulfill({ json: lines }),
+    'PATCH /boards/payments/lines/assignments': (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        expectedRevision: lines.revision, operation: 'move', assignmentId, cardId, destinations: [destination],
+      })
+      lines = {
+        ...lines, revision: lines.revision + 1,
+        assignments: lines.assignments.map((assignment) => assignment.id === assignmentId
+          ? { ...assignment, ...destination, position: 1 }
+          : assignment),
+      }
+      return route.fulfill({ json: lines })
+    },
+  })
   await signIn(page)
   const status = page.getByRole('status', { name: '分支同步狀態' })
   const card = page.getByRole('region', { name: 'release/20261205', exact: true }).getByRole('listitem')
@@ -41,6 +60,14 @@ test('同步警示區分巡檢、事件及狀態讀取失敗，原卡仍可操�
   await page.clock.fastForward(5_200)
   await expect(status).toBeEmpty()
   await expect(card).toContainText('PAY-124')
+
+  await card.getByRole('button', { name: '移動 PAY-124' }).click()
+  const dialog = page.getByRole('dialog', { name: '移動卡片' })
+  await dialog.getByLabel('目的欄位').selectOption('default/uat/release-b')
+  await dialog.getByRole('button', { name: '儲存位置' }).click()
+  await expect(card).toHaveCount(0)
+  const target = page.getByRole('region', { name: 'release/20261212', exact: true })
+  await expect(target.getByRole('listitem').last()).toContainText('PAY-124')
 })
 
 test('同步警示只屬於目前可存取的看板，離開看板頁停止查詢', async ({ page }) => {
