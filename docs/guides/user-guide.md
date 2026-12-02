@@ -30,9 +30,9 @@
 
 `projectId` 使用 GitLab 的數字 project ID，以字串傳入。將兩個 `env:` 參照所指的值放在 API 與 worker 的程序環境。管理員可用 `GET /api/v1/boards/{id}/settings` 取得設定及 `connection.id`。接上 GitLab webhook 時，使用 `/api/v1/hooks/gitlab/{connection.id}`。
 
-使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。看板與工作區樣板的 `baseBranch` 都使用 Git 短分支名，例如 `release/main`，並避開 `husky` 與 `preview` 命名空間。`ticketBranchPattern` 使用比對短分支名的 glob，`ticketKeyPattern` 使用 Go 正規表示式。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。環境映射可單獨更新，例如 `{"environments":{"UAT":"staging"}}`。
+使用 `PATCH /api/v1/boards/{id}/settings` 傳入要修改的欄位。看板與工作區樣板的 `baseBranch` 都使用 Git 短分支名，例如 `release/main`，並避開 `husky` 與 `preview` 命名空間。`ticketBranchPatterns` 接受一或多筆 glob，例如 `["ticket/*","hotfix/*"]`，任一規則符合即追蹤該分支。`ticketKeyPattern` 使用 Go 正規表示式擷取工單編號。`scanIntervalSeconds` 預設為 300，`debounceSeconds` 與 `debounceMaxSeconds` 預設為 10 與 60。
 
-更新 `ticketBranchPattern` 後，webhook 與巡檢依新規則建立卡片。既有活動卡片仍會更新 SHA，也會反映分支刪除或恢復。巡檢須讀完所有分頁並確認分支缺失，才會標記刪除。可從 `GET /api/v1/boards/{id}/sync` 查看同步錯誤與最近一次成功巡檢時間。
+更新分支規則後，webhook 與巡檢依新規則建立卡片。既有活動卡片仍會更新 SHA，也會反映分支刪除或恢復。巡檢須讀完所有分頁並確認分支缺失，才會標記刪除。可從 `GET /api/v1/boards/{id}/sync` 查看同步錯誤與最近一次成功巡檢時間。
 
 升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.md)更新。
 
@@ -46,12 +46,14 @@
 
 1. 從左側選取工作區，開啟「GitLab 設定」。輸入實例網址。可填群組的數字 ID 或完整路徑（如 `team/platform`），再決定是否列出子群組的專案。指定群組時，清單顯示該範圍擁有的專案。群組留空時會搜尋整個實例。
 2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
-3. 按「儲存並查看專案」，搜尋或載入更多專案，點「選取」後確認看板名稱與部署設定。沒有工作區樣板時，基底分支帶入 GitLab 的預設分支。也可從「接入服務」的「手動接入」為個別專案指定憑證。實際部署另需要觸發 CI/CD、寫入 Git ref 與更新保護分支的適當權限。可從看板「接入設定」調整工單分支比對規則及工單編號擷取規則。例如 `ticket/PAY-123-api` 應擷取為 `PAY-123`。
+3. 按「儲存並查看專案」，搜尋或載入更多專案，點「選取」後確認看板名稱與部署設定。沒有工作區樣板時，基底分支帶入 GitLab 的預設分支。接入時可新增多組分支規則，並在「GitLab 環境映射」新增、改名或移除階段。GitLab 環境名稱須與 CI/CD 定義一致，例如將「灰度驗證」對應至 `staging/blue`。保留預設 UAT 列會保留驗收批次與正式發版階段。全部移除可先使用追蹤階段。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
 5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
 6. 用一條符合規則的測試分支 push，確認 worker 將卡片加入 local。使用具有看板讀取權限的身分呼叫 `GET /api/v1/boards/{id}/sync`，查看最近的巡檢時間、最近成功時間和待重試錯誤。若既有環境已部署，先核對實際版本與基準。首次部署的空環境可由 main 起步。
 
 建立看板前，Husky 會用工作區連線重新查核專案是否仍可讀取且位於設定的群組範圍。若訊息指出設定已更新或專案已移出群組，重新載入「GitLab 設定」並從最新清單選取專案。
+
+建立後可從看板「接入設定」修改分支規則與工單編號擷取規則，例如由 `ticket/PAY-123-api` 擷取 `PAY-123`。「編輯部署目標」可調整 GitLab 環境，同一頁的「部署流程」可調整階段用途、順序與組版來源。要為個別專案指定憑證，可從「接入服務」選「手動接入」。實際部署需要相應的 CI/CD 觸發、Git ref 寫入與保護分支權限。
 
 工作區的 GitLab HTTPS 連線預設驗證伺服器憑證及名稱。使用自簽憑證的受信任內網 GitLab 時，可在「GitLab 設定」勾選「忽略 TLS 憑證驗證」並儲存。此設定套用至該連線的專案清單、GitLab API 與 Git 操作，取消勾選並儲存即可恢復驗證。
 

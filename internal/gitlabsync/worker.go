@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path"
 	"regexp"
 	"strings"
 	"sync"
@@ -121,7 +120,7 @@ func (w *Worker) process(ctx context.Context, work store.GitLabSyncWork) (lookup
 
 type branchRules struct {
 	base    string
-	glob    string
+	globs   []string
 	key     *regexp.Regexp
 	managed map[string]bool
 }
@@ -132,8 +131,7 @@ func (r branchRules) eligible(ref string) bool {
 }
 
 func (r branchRules) matches(ref string) bool {
-	match, _ := path.Match(r.glob, strings.TrimPrefix(ref, branchref.Heads))
-	return match
+	return branchref.MatchesTicketBranch(strings.TrimPrefix(ref, branchref.Heads), r.globs)
 }
 
 func (r branchRules) verifies(ref string, tracked bool) bool {
@@ -153,15 +151,16 @@ func (r branchRules) ticket(ref string) string {
 
 func (w *Worker) branchRules(ctx context.Context, binding store.Binding) (branchRules, error) {
 	settings := binding.Settings
-	if _, err := path.Match(settings.TicketBranchPattern, ""); err != nil {
-		return branchRules{}, fmt.Errorf("invalid GitLab ticket branch pattern: %w", err)
+	patterns := settings.TicketBranchPatterns()
+	if err := store.ValidateRepositoryBranches(settings.BaseBranch, patterns...); err != nil {
+		return branchRules{}, err
 	}
 	key, err := regexp.Compile(settings.TicketKeyPattern)
 	if err != nil {
 		return branchRules{}, fmt.Errorf("invalid GitLab ticket key pattern: %w", err)
 	}
 	managed, err := w.db.DeploymentSuccessRefs(ctx, binding.Board.ID)
-	return branchRules{base: settings.BaseBranch, glob: settings.TicketBranchPattern, key: key, managed: managed}, err
+	return branchRules{base: settings.BaseBranch, globs: patterns, key: key, managed: managed}, err
 }
 
 func (w *Worker) pushChanges(ctx context.Context, work store.GitLabSyncWork, rules branchRules) ([]store.GitLabBranchChange, error) {

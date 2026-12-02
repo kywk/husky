@@ -40,7 +40,7 @@ func TestPostgresPinnedSuccessBranchesUseRealGit(t *testing.T) {
 	repo := localRefRepository{bare: bare}
 	git := gitexec.New(func(context.Context, domain.RepositoryID) (gitexec.Repository, error) {
 		return gitexec.Repository{
-			Remote: bare, TicketBranchPattern: "ticket/*",
+			Remote: bare, TicketBranchPatterns: []string{"ticket/*"},
 			AuthorizeSuccessRef: func(ctx context.Context, update provider.RefUpdate) error {
 				return f.db.AuthorizeSuccessRef(ctx, f.board.ID, update)
 			},

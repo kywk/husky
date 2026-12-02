@@ -13,8 +13,9 @@ import (
 )
 
 type Configuration struct {
-	BaseBranch          string `json:"baseBranch"`
-	TicketBranchPattern string `json:"ticketBranchPattern"`
+	BaseBranch           string   `json:"baseBranch"`
+	TicketBranchPattern  string   `json:"ticketBranchPattern"`
+	TicketBranchPatterns []string `json:"ticketBranchPatterns,omitempty"`
 	lines.Topology
 }
 
@@ -73,17 +74,33 @@ func (draft *Draft) validate() error {
 	if draft.Name == "" || utf8.RuneCountInString(draft.Name) > 200 || strings.ContainsRune(draft.Name, 0) {
 		return invalid("name must be 1 to 200 characters")
 	}
-	return draft.Configuration.validate()
+	if err := draft.Configuration.validate(); err != nil {
+		return err
+	}
+	draft.TicketBranchPatterns = draft.branchPatterns()
+	draft.TicketBranchPattern = draft.TicketBranchPatterns[0]
+	return nil
 }
 
 func (config Configuration) validate() error {
-	if err := store.ValidateRepositoryBranches(config.BaseBranch, config.TicketBranchPattern); err != nil {
+	patterns := config.branchPatterns()
+	if len(patterns) == 0 {
+		return invalid("至少需要一組分支比對規則")
+	}
+	if err := store.ValidateRepositoryBranches(config.BaseBranch, patterns...); err != nil {
 		return err
 	}
 	if err := lines.ValidateTopology(config.Topology); err != nil {
 		return err
 	}
-	return lines.ValidateSuccessBranches(config.Topology, config.BaseBranch, config.TicketBranchPattern)
+	return lines.ValidateSuccessBranches(config.Topology, config.BaseBranch, patterns...)
+}
+
+func (config Configuration) branchPatterns() []string {
+	if config.TicketBranchPatterns != nil {
+		return config.TicketBranchPatterns
+	}
+	return []string{config.TicketBranchPattern}
 }
 
 func invalid(message string) error { return fmt.Errorf("%w: %s", store.ErrInvalid, message) }

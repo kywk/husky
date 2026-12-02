@@ -1,3 +1,5 @@
+import type { DeploymentTopology } from './deploymentLineContracts'
+
 export interface Workspace {
   id: string
   name: string
@@ -265,11 +267,16 @@ export interface EnvironmentRunFailure {
 export interface BoardSettings {
   baseBranch: string
   ticketBranchPattern: string
+  ticketBranchPatterns?: string[]
   ticketKeyPattern: string
   environments: Record<Environment, string>
   scanIntervalSeconds: number
   debounceSeconds: number
   debounceMaxSeconds: number
+}
+
+export type BoardSettingsPatch = Partial<Omit<BoardSettings, 'environments'>> & {
+  environments?: Partial<BoardSettings['environments']>
 }
 
 export interface BoardConfiguration extends BoardSettings {
@@ -283,7 +290,8 @@ export interface BoardConfiguration extends BoardSettings {
 
 export type ConnectBoard = {
   name: string
-  settings?: BoardSettings
+  settings?: BoardSettingsPatch
+  topology?: DeploymentTopology
   skipWorkspaceTemplate?: boolean
 } & ({
   workspaceGitLab?: never

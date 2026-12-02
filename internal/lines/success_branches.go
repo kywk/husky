@@ -16,7 +16,7 @@ func (t Topology) SuccessBranches() []store.TargetSuccessBranch {
 
 // ValidateSuccessBranches checks the shared topology and repo-branch rules for
 // both workspace templates and deployment lines.
-func ValidateSuccessBranches(t Topology, baseBranch, ticketPattern string) error {
+func ValidateSuccessBranches(t Topology, baseBranch string, ticketPatterns ...string) error {
 	branches := t.SuccessBranches()
 	if len(branches) == 0 {
 		return nil
@@ -32,5 +32,5 @@ func ValidateSuccessBranches(t Topology, baseBranch, ticketPattern string) error
 			}
 		}
 	}
-	return store.ValidateSuccessBranches(branches, baseBranch, ticketPattern)
+	return store.ValidateSuccessBranches(branches, baseBranch, ticketPatterns...)
 }

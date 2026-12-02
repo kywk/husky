@@ -136,11 +136,26 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	apiCall[errorCode](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
 		"name": "Collision", "gitlab": gitlabBinding("3"), "settings": map[string]string{"baseBranch": "deploy/staging"},
 	}, 400)
-	custom := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
-		"name": "Opted out", "gitlab": gitlabBinding("3"), "skipWorkspaceTemplate": true,
-		"settings": map[string]string{"baseBranch": "custom/main"},
-	}, 201)
-	assertBranches(t, ctx, db, custom.ID, "custom/main", "ticket/*")
+	customTopology := lines.Topology{
+		Lines: []lines.Line{{ID: "delivery", Name: "客製部署", Stages: []lines.Stage{
+			{ID: "sandbox", Name: "沙盒", Kind: "deploy", TargetID: "sandbox"},
+			{ID: "canary", Name: "灰度驗證", Kind: "deploy", TargetID: "canary"},
+		}}},
+		Targets: []lines.Target{{ID: "sandbox", Name: "沙盒", Environment: "internal/sandbox"},
+			{ID: "canary", Name: "灰度驗證", Environment: "staging/blue", SuccessBranch: "deploy/canary"}},
+	}
+	customInput := map[string]any{
+		"name": "Custom environments", "gitlab": gitlabBinding("3"), "topology": customTopology,
+		"settings": map[string]any{"baseBranch": "custom/main", "ticketBranchPatterns": []string{"ticket/*", "deploy/*"}},
+	}
+	apiCall[errorCode](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", customInput, 400)
+	customInput["settings"] = map[string]any{"baseBranch": "custom/main", "ticketBranchPatterns": []string{"ticket/*", "hotfix/*"}}
+	custom := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", customInput, 201)
+	assertBranches(t, ctx, db, custom.ID, "custom/main", "ticket/*", "hotfix/*")
+	customView := apiCall[lines.View](t, srv, http.MethodGet, base+"/boards/"+custom.ID+"/lines", "alice", nil, 200)
+	if len(customView.Lines) != 1 || customView.Lines[0].ID != "delivery" || !slices.Equal(customView.Targets, customTopology.Targets) {
+		t.Fatalf("custom topology was not persisted: %+v", customView.Topology)
+	}
 	if optedOut := apiCall[boardState](t, srv, http.MethodGet, base+"/boards/"+custom.ID+"/deployment-template", "alice", nil, 200); optedOut.Source != nil {
 		t.Fatalf("explicit opt out recorded a template: %+v", optedOut)
 	}
@@ -148,7 +163,7 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	templatePath := templatesPath + "/" + v1.TemplateID
 	// The new base equals the old success branch. Replacing both in one transaction is valid.
 	v2Draft := sampleDraft("Internal v2", "deploy/staging", "smoke", "stage-green", "deploy/green")
-	v2Draft.TicketBranchPattern = "change/*"
+	v2Draft.TicketBranchPatterns = []string{"change/*", "hotfix/*"}
 	v2 := apiCall[Version](t, srv, http.MethodPut, templatePath, "alice", updateRequest{1, v2Draft}, 200)
 	if v2.Version != 2 {
 		t.Fatalf("expected v2, got %+v", v2)
@@ -171,7 +186,7 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	latest := apiCall[store.Board](t, srv, http.MethodPost, workspacePath+"/boards", "test-admin", map[string]any{
 		"name": "Latest defaults", "gitlab": gitlabBinding("5"), "settings": map[string]string{"baseBranch": "custom/integration"},
 	}, 201)
-	assertBranches(t, ctx, db, latest.ID, "custom/integration", v2.TicketBranchPattern)
+	assertBranches(t, ctx, db, latest.ID, "custom/integration", v2.TicketBranchPatterns...)
 	latestState := apiCall[boardState](t, srv, http.MethodGet, base+"/boards/"+latest.ID+"/deployment-template", "alice", nil, 200)
 	if latestState.Source == nil || latestState.Source.Version != 2 {
 		t.Fatalf("new repo did not adopt the latest default: %+v", latestState)
@@ -239,7 +254,7 @@ func TestPostgresWorkspaceTemplates(t *testing.T) {
 	if updated.Source == nil || updated.Source.Version != 2 || updated.ConfigRevision <= secondApplied.ConfigRevision {
 		t.Fatalf("explicit v2 apply: %+v", updated)
 	}
-	assertBranches(t, ctx, db, second.ID, v2.BaseBranch, v2.TicketBranchPattern)
+	assertBranches(t, ctx, db, second.ID, v2.BaseBranch, v2.TicketBranchPatterns...)
 
 	apiCall[errorCode](t, srv, http.MethodGet, otherPath+"/deployment-templates/"+v1.TemplateID+"/versions", "bob", nil, 404)
 	apiCall[errorCode](t, srv, http.MethodPut, otherPath+"/deployment-templates/default", "bob", map[string]string{"templateId": v1.TemplateID}, 404)
@@ -271,11 +286,11 @@ func sampleDraft(name, base, stage, environment, branch string) Draft {
 	}}
 }
 
-func assertBranches(t *testing.T, ctx context.Context, db *store.Store, boardID, base, pattern string) {
+func assertBranches(t *testing.T, ctx context.Context, db *store.Store, boardID, base string, patterns ...string) {
 	t.Helper()
 	binding, err := db.BindingByBoard(ctx, boardID)
-	if err != nil || binding.Settings.BaseBranch != base || binding.Settings.TicketBranchPattern != pattern {
-		t.Fatalf("%s settings %+v, err %v, want %s and %s", boardID, binding.Settings, err, base, pattern)
+	if err != nil || binding.Settings.BaseBranch != base || !slices.Equal(binding.Settings.TicketBranchPatterns(), patterns) {
+		t.Fatalf("%s settings %+v, err %v, want %s and %q", boardID, binding.Settings, err, base, patterns)
 	}
 }
 

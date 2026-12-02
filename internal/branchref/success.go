@@ -13,7 +13,7 @@ func Overlap(a, b string) bool {
 
 // ValidateSuccessBranch checks a custom short name against Git syntax and the
 // namespaces owned by Husky, the release workflow, and ticket tracking.
-func ValidateSuccessBranch(branch, base, ticketPattern string) error {
+func ValidateSuccessBranch(branch, base string, ticketPatterns ...string) error {
 	if len(branch) > 1024 || !validShortName(branch) {
 		return fmt.Errorf("successBranch %q must be a short Git branch name", branch)
 	}
@@ -23,7 +23,10 @@ func ValidateSuccessBranch(branch, base, ticketPattern string) error {
 	if Overlap(branch, "main") || Overlap(branch, base) {
 		return fmt.Errorf("successBranch %q overlaps a protected base branch", branch)
 	}
-	if ticketPattern != "" {
+	for _, ticketPattern := range ticketPatterns {
+		if ticketPattern == "" {
+			continue
+		}
 		overlaps, err := ticketOverlap(ticketPattern, branch)
 		if err != nil {
 			return fmt.Errorf("invalid ticketBranchPattern: %w", err)
@@ -33,6 +36,16 @@ func ValidateSuccessBranch(branch, base, ticketPattern string) error {
 		}
 	}
 	return nil
+}
+
+// MatchesTicketBranch reports whether any configured glob matches a short branch name.
+func MatchesTicketBranch(branch string, patterns []string) bool {
+	for _, pattern := range patterns {
+		if match, _ := path.Match(pattern, branch); match {
+			return true
+		}
+	}
+	return false
 }
 
 func ticketOverlap(pattern, branch string) (bool, error) {

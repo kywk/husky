@@ -1,22 +1,24 @@
 import './operations.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { RotateCw } from 'lucide-react'
+import { BookOpen, Clock3, Layers, RotateCw, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { BoardSettings, BoardSummary, ConnectBoard, Environment, GitLabProject } from './contracts'
 import { queries } from './queries'
 import { boardUrl, useBoardSummary, useWorkspace } from './routes'
+import { BranchPatternFields, EnvironmentMappingFields, readBranchPatterns, readEnvironments } from './SettingsFields'
 import { LoadError, Loading, Notice } from './ui'
 
 const environments = ['DEV', 'SIT', 'UAT'] as const
 
-const defaults: BoardSettings = {
+type BranchSettings = Omit<BoardSettings, 'environments'>
+
+const defaults: BranchSettings = {
   baseBranch: 'main',
   ticketBranchPattern: 'ticket/*',
   ticketKeyPattern: '([A-Z][A-Z0-9]*-[0-9]+)',
-  environments: { DEV: 'DEV', SIT: 'SIT', UAT: 'UAT' },
   scanIntervalSeconds: 300,
   debounceSeconds: 10,
   debounceMaxSeconds: 60,
@@ -32,44 +34,30 @@ function field(data: FormData, name: string) {
   return String(data.get(name) ?? '').trim()
 }
 
-function settingsFrom(data: FormData): BoardSettings {
+function settingsFrom(data: FormData) {
   return {
     baseBranch: field(data, 'baseBranch'),
-    ticketBranchPattern: field(data, 'ticketBranchPattern'),
+    ticketBranchPatterns: readBranchPatterns(data),
     ticketKeyPattern: field(data, 'ticketKeyPattern'),
-    environments: {
-      DEV: field(data, 'DEV'),
-      SIT: field(data, 'SIT'),
-      UAT: field(data, 'UAT'),
-    },
     scanIntervalSeconds: Number(field(data, 'scanIntervalSeconds')),
     debounceSeconds: Number(field(data, 'debounceSeconds')),
     debounceMaxSeconds: Number(field(data, 'debounceMaxSeconds')),
   }
 }
 
-function SettingsFields({ settings = defaults, disabled }: { settings?: BoardSettings; disabled?: boolean }) {
-  return <>
-    <fieldset disabled={disabled}>
-      <legend>工單分支與排程</legend>
+function SettingsFields({ settings = defaults, disabled }: { settings?: BranchSettings; disabled?: boolean }) {
+  return <fieldset disabled={disabled}>
+      <legend><span className="settings-field-heading"><Clock3 size={16} aria-hidden="true" focusable="false" />工單分支與排程</span></legend>
       <div className="field-grid">
         <label>基底分支<input name="baseBranch" required defaultValue={settings.baseBranch} /></label>
-        <label>分支比對規則<input name="ticketBranchPattern" required defaultValue={settings.ticketBranchPattern} /></label>
-        <label className="full-field">工單編號擷取規則<input name="ticketKeyPattern" required
+        <label>工單編號擷取規則<input name="ticketKeyPattern" required
           defaultValue={settings.ticketKeyPattern} /></label>
+        <BranchPatternFields patterns={settings.ticketBranchPatterns ?? [settings.ticketBranchPattern]} />
         {intervals.map(([key, label]) => <label key={key}>{label}
           <input name={key} type="number" min={1} max={2147483647} step={1} required defaultValue={settings[key]} />
         </label>)}
       </div>
     </fieldset>
-    <fieldset disabled={disabled}>
-      <legend>GitLab 環境映射</legend>
-      <div className="field-grid three">
-        {environments.map((env) => <label key={env}>{env}<input name={env} required
-          defaultValue={settings.environments[env]} /></label>)}
-      </div>
-    </fieldset>
-  </>
 }
 
 export function ConnectBoardForm({ selection, onBack }: {
@@ -102,10 +90,12 @@ export function ConnectBoardForm({ selection, onBack }: {
           webhookSecretRef: field(data, 'webhookSecretRef') || undefined,
         },
       }
+      const mapping = showSettings ? readEnvironments(data) : undefined
       const input: ConnectBoard = {
         ...source,
         name: field(data, 'name'),
-        settings: showSettings ? settingsFrom(data) : undefined,
+        settings: mapping ? { ...settingsFrom(data), environments: mapping.environments } : undefined,
+        topology: mapping?.topology,
         skipWorkspaceTemplate: skipTemplate || undefined,
       }
       return api.connectBoard(workspace.id, input)
@@ -132,10 +122,10 @@ export function ConnectBoardForm({ selection, onBack }: {
           <h2 id="gitlab-selected" ref={heading} tabIndex={-1}>建立看板</h2>
           <button type="button" className="button" disabled={connect.isPending} onClick={onBack}>更換專案</button>
         </div>
-        <p className="muted">{selection.project.path}</p>
+        <p className="muted settings-field-heading"><BookOpen size={16} aria-hidden="true" focusable="false" />{selection.project.path}</p>
         <label>看板名稱<input name="name" required maxLength={200} defaultValue={selection.project.name || selection.project.path} /></label>
       </div> : <fieldset disabled={connect.isPending}>
-        <legend>專案連線</legend>
+        <legend><span className="settings-field-heading"><BookOpen size={16} aria-hidden="true" focusable="false" />專案連線</span></legend>
         <div className="field-grid">
           <label>看板名稱<input name="name" required /></label>
           <label>GitLab 實例<input name="baseUrl" type="url" required placeholder="https://gitlab.example.com" /></label>
@@ -149,7 +139,7 @@ export function ConnectBoardForm({ selection, onBack }: {
         <p id="credential-hint" className="muted">使用伺服器已配置的 <code>env:名稱</code> 參照。</p>
       </fieldset>}
       {workspace.canManageDeploymentTemplates ? <fieldset disabled={connect.isPending}>
-        <legend>部署設定來源</legend>
+        <legend><span className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />部署設定來源</span></legend>
         <label>接入預設<select name="deploymentDefaults" value={skipTemplate ? 'custom' : 'workspace'}
           onChange={(event) => setSkipTemplate(event.target.value === 'custom')}>
           <option value="workspace">{defaultTemplate ? `工作區樣板 · ${defaultTemplate.name}` : '工作區預設'}</option>
@@ -162,6 +152,7 @@ export function ConnectBoardForm({ selection, onBack }: {
       <div className={showSettings ? 'form' : undefined} hidden={!showSettings}>
         <SettingsFields settings={selection ? { ...defaults, baseBranch: selection.project.defaultBranch || defaults.baseBranch } : defaults}
           disabled={connect.isPending || !showSettings} />
+        <EnvironmentMappingFields disabled={connect.isPending || !showSettings} />
       </div>
       {connect.error ? <Notice tone="danger">{connect.error.message}</Notice> : null}
       <div className="form-actions"><button className="button primary" disabled={connect.isPending || waitingForTemplate}>
@@ -176,8 +167,9 @@ export function BoardSettingsPage() {
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const settingsKey = queries.settings(board.workspaceId, board.id)
   const config = useQuery(settingsKey)
+  const topology = useQuery(queries.lines(board.workspaceId, board.id))
   const save = useMutation({
-    mutationFn: (settings: BoardSettings) => api.updateBoardSettings(board.id, settings),
+    mutationFn: (settings: ReturnType<typeof settingsFrom>) => api.updateBoardSettings(board.id, settings),
     onSuccess: (updated) => {
       client.setQueryData(settingsKey.queryKey, updated)
       void client.invalidateQueries({ queryKey: boardKey, exact: true })
@@ -190,6 +182,14 @@ export function BoardSettingsPage() {
   const busy = save.isPending || reconcile.isPending
   const reconcileDisabled = busy || config.isPending || isUnavailable(config.error)
   const settings = config.data
+  const targets = topology.data?.targets ?? []
+  const defaultStages = topology.data?.lines.find(({ id }) => id === 'default')?.stages ?? []
+  const reconcileEnvironments = environments.filter((env) => {
+    if (!settings) return false
+    if (!topology.data) return isUnavailable(topology.error)
+    const stage = defaultStages.find(({ id, kind }) => id === env.toLowerCase() && kind === 'deploy')
+    return targets.some((target) => target.id === stage?.targetId && target.environment === settings.environments[env])
+  })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -213,11 +213,24 @@ export function BoardSettingsPage() {
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
-    <section className="surface settings-form section-stack" aria-labelledby="reconcile-heading">
+    <section className="surface settings-form section-stack" aria-labelledby="environment-heading">
+      <div className="section-heading">
+        <h3 id="environment-heading" className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />GitLab 環境映射</h3>
+        <Link className="button" to={`${boardUrl(board.workspaceId, board.id)}/lines/settings?section=targets`}>
+          <Settings2 size={16} aria-hidden="true" focusable="false" />編輯部署目標
+        </Link>
+      </div>
+      {topology.isPending ? <Loading label="讀取部署目標…" /> : null}
+      {topology.isError && !isUnavailable(topology.error) ? <LoadError error={topology.error} retry={() => void topology.refetch()} /> : null}
+      {targets.length ? <dl className="facts environment-facts">
+        {targets.map((target) => <div key={target.id}><dt>{target.name}</dt><dd><code>{target.environment}</code></dd></div>)}
+      </dl> : topology.isSuccess ? <p className="muted">尚未設定 GitLab 環境。</p> : null}
+    </section>
+    {reconcileEnvironments.length ? <section className="surface settings-form section-stack" aria-labelledby="reconcile-heading">
       <h3 id="reconcile-heading">核對環境部署</h3>
       <p className="muted">請求 Husky 以 GitLab 部署紀錄和產物證據核對目標環境。</p>
       <div className="button-row">
-        {environments.map((env) => <button className="button" type="button" disabled={reconcileDisabled}
+        {reconcileEnvironments.map((env) => <button className="button" type="button" disabled={reconcileDisabled}
           key={env} onClick={() => reconcile.mutate(env)}>
           <RotateCw size={16} aria-hidden="true" />
           {reconcile.isPending && reconcile.variables === env ? `正在要求核對 ${env}…` : `核對 ${env}`}
@@ -227,6 +240,6 @@ export function BoardSettingsPage() {
       {reconcile.isSuccess ? <div role="status"><Notice tone="success">
         已送出 {reconcile.variables} 核對要求。可在看板追蹤環境狀態。
       </Notice></div> : null}
-    </section>
+    </section> : null}
   </section>
 }

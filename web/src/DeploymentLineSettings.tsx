@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import type {
   DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
@@ -140,10 +141,11 @@ function reorder<T>(items: T[], index: number, offset: number) {
 
 export function DeploymentLineSettingsPage() {
   const board = useBoardSummary()
+  const [params] = useSearchParams()
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   const [draft, setDraft] = useState<Draft>()
-  const [section, setSection] = useState<'flow' | 'targets'>('flow')
+  const [section, setSection] = useState<'flow' | 'targets'>(params.get('section') === 'targets' ? 'targets' : 'flow')
   const [lineKey, setLineKey] = useState('')
   const [stageKey, setStageKey] = useState('')
   const [targetKey, setTargetKey] = useState('')

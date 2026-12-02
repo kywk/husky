@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Board, BoardConfiguration, ConnectBoard, PublishInput, PublishJob, Run } from '../src/contracts'
+import type { DeploymentTopology } from '../src/deploymentLineContracts'
 import { base, conflictRun, deploying, lineView, mockApi, signIn } from './fixtures'
 
 const settings: BoardConfiguration = {
@@ -10,13 +11,14 @@ const settings: BoardConfiguration = {
   scanIntervalSeconds: 300,
   debounceSeconds: 10,
   debounceMaxSeconds: 60,
-  environments: { DEV: 'dev', SIT: 'qa', UAT: 'uat' },
+  environments: { DEV: 'DEV', SIT: 'qa', UAT: 'UAT' },
 }
 
-test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async ({ page }) => {
+test('接入服務時設定多個分支規則與自訂環境，建立後可繼續編輯', async ({ page }) => {
   const board = { ...deploying, id: 'events', name: '事件服務',
     repository: { ...deploying.repository, projectId: '290', path: 'commerce/events' } }
   let saved = false
+  let topology: DeploymentTopology | undefined
   await mockApi(page, {
     'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: saved ? [board] : [] }),
     'POST /workspaces/commerce/boards': async (route) => {
@@ -26,19 +28,23 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
         baseUrl: 'https://gitlab.example.test', projectId: '290', projectPath: 'commerce/events',
         credentialRef: 'env:GL_TOKEN', webhookSecretRef: 'env:GL_WEBHOOK',
       })
-      expect(input.settings?.environments.UAT).toBe('UAT')
+      expect(input.settings?.ticketBranchPatterns).toEqual(['ticket/*', 'hotfix/*'])
+      expect(input.settings?.environments?.UAT).toBe('UAT')
+      expect(input.topology?.targets.map(({ environment }) => environment)).toEqual(['DEV', 'UAT', 'staging/blue'])
+      expect(input.topology?.lines[0].stages.map(({ name }) => name)).toEqual(['DEV', 'UAT', '灰度驗證', '正式發版'])
+      topology = input.topology
       saved = true
       await route.fulfill({ status: 201, json: board })
     },
     'GET /boards/events': (route) => route.fulfill({ json: board }),
-    'GET /boards/events/lines': (route) => route.fulfill({ json: lineView(board) }),
+    'GET /boards/events/lines': (route) => route.fulfill({ json: { ...lineView(board), ...topology, assignments: [] } }),
     'GET /boards/events/runs/summary': (route) => route.fulfill({ json: { boardId: board.id, lists: [] } }),
-    'GET /boards/events/settings': (route) => route.fulfill({ json: settings }),
+    'GET /boards/events/settings': (route) => route.fulfill({ json: { ...settings, ticketBranchPatterns: ['ticket/*', 'hotfix/*'] } }),
     'PATCH /boards/events/settings': async (route) => {
       const body = route.request().postDataJSON()
-      const { connection, ...patch } = settings
-      expect(body).toEqual({ ...patch, environments: { ...patch.environments, UAT: 'staging' } })
-      await route.fulfill({ json: { ...body, connection } })
+      const { connection, ticketBranchPattern, environments, ...patch } = settings
+      expect(body).toEqual({ ...patch, ticketBranchPatterns: ['ticket/*', 'incident/*'] })
+      await route.fulfill({ json: { ...settings, ...body } })
     },
     'POST /boards/events/environments/UAT/reconcile': async (route) => {
       expect(route.request().postData()).toBeNull()
@@ -57,16 +63,34 @@ test('以 Bearer 登入，使用 T02 格式接入服務及儲存設定', async (
   await page.getByLabel('GitLab 專案路徑').fill('commerce/events')
   await page.getByLabel('憑證參照').fill('env:GL_TOKEN')
   await page.getByLabel('Webhook 驗證參照').fill('env:GL_WEBHOOK')
+  const rules = page.getByRole('group', { name: '分支比對規則' })
+  await rules.getByRole('button', { name: '新增規則' }).press('Enter')
+  await expect(rules.getByLabel('規則 2', { exact: true })).toBeFocused()
+  await rules.getByLabel('規則 2', { exact: true }).fill('hotfix/*')
+  const mapping = page.getByRole('group', { name: 'GitLab 環境映射' })
+  await mapping.getByRole('button', { name: '移除環境 2' }).click()
+  await expect(mapping.getByRole('button', { name: '新增環境' })).toBeFocused()
+  await mapping.getByRole('button', { name: '新增環境' }).click()
+  await expect(mapping.getByLabel('階段名稱').last()).toBeFocused()
+  await mapping.getByLabel('階段名稱').last().fill('灰度驗證')
+  await mapping.getByLabel('GitLab 環境').last().fill('staging/blue')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   await page.getByRole('button', { name: '接入並建立看板' }).click()
   await expect(page.getByRole('heading', { name: '事件服務' })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('link', { name: '接入設定' }).click()
   await expect(page.getByLabel('基底分支')).toHaveValue('stable')
   await expect(page.getByText('/api/v1/hooks/gitlab/connection-events')).toBeVisible()
-  await page.getByLabel('UAT', { exact: true }).fill('staging')
+  await expect(rules.getByLabel('規則 2', { exact: true })).toHaveValue('hotfix/*')
+  await rules.getByLabel('規則 2', { exact: true }).fill('incident/*')
+  await expect(page.getByText('staging/blue', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '儲存設定' }).click()
   await expect(page.getByText('已儲存接入設定。')).toBeVisible()
   await page.getByRole('button', { name: '核對 UAT' }).click()
   await expect(page.getByText('已送出 UAT 核對要求。')).toBeVisible()
+  await page.getByRole('link', { name: '編輯部署目標' }).click()
+  await expect(page).toHaveURL(/\/lines\/settings\?section=targets$/)
   await page.getByRole('button', { name: '登出' }).click()
   await expect(page.getByRole('heading', { name: '登入部署工作台' })).toBeVisible()
   await expect(page.getByText('/api/v1/hooks/gitlab/connection-events')).toHaveCount(0)

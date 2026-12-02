@@ -18,7 +18,7 @@ import (
 )
 
 func TestScanBranchSelection(t *testing.T) {
-	rules := branchRules{base: "ticket/base", glob: "work/*", managed: map[string]bool{"refs/heads/work/published": true}}
+	rules := branchRules{base: "ticket/base", globs: []string{"work/*"}, managed: map[string]bool{"refs/heads/work/published": true}}
 	for _, tc := range []struct {
 		ref     string
 		tracked bool
@@ -140,6 +140,40 @@ func TestTrackedBranchesSurviveGlobChange(t *testing.T) {
 	forceDueGitLabScan(t, ctx, db, board)
 	runSync(t, ctx, worker)
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE branch_ref=$1 AND sha=$2 AND NOT branch_present`, tracked, newer)
+}
+
+func TestAdditionalBranchRulesRescheduleScan(t *testing.T) {
+	ctx, db := syncDatabase(t)
+	binding := addBoard(t, ctx, db, "1", store.SettingsPatch{})
+	board, repo := binding.Board.ID, binding.Board.Repository.RepositoryID
+	const hotfix = "refs/heads/hotfix/OPS-55"
+	remote := &branchProvider{refs: map[domain.RepositoryID]map[string]string{
+		repo: {hotfix: strings.Repeat("a", 40)},
+	}}
+	worker := NewWorker(db, remote, nil)
+	runSync(t, ctx, worker)
+	checkCount(t, ctx, db, 0, `SELECT count(*) FROM cards WHERE board_id=$1`, board)
+	forceDueGitLabScan(t, ctx, db, board)
+	old, err := db.ClaimGitLabSync(ctx, binding, false, time.Minute)
+	if err != nil || old == nil {
+		t.Fatalf("claim initial rules: %v", err)
+	}
+	var revision domain.Revision
+	if err := db.Pool().QueryRow(ctx, `SELECT lines_revision FROM boards WHERE id=$1`, board).Scan(&revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.UpdateBoardSettings(ctx, board, store.SettingsPatch{TicketBranchPatterns: []string{"ticket/*", "hotfix/*"}}); err != nil {
+		t.Fatal(err)
+	}
+	checkCount(t, ctx, db, 1, `SELECT count(*) FROM boards WHERE id=$1 AND lines_revision=$2`, board, revision+1)
+	if err = db.SaveGitLabScanPage(ctx, old, provider.BranchPage{}); err == nil || !strings.Contains(err.Error(), "branch rules changed") {
+		t.Fatalf("scan was not invalidated by an added rule: %v", err)
+	}
+	if err := db.FailGitLabSync(ctx, *old, err); err != nil {
+		t.Fatal(err)
+	}
+	runSync(t, ctx, worker)
+	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='OPS-55'`, board, hotfix)
 }
 
 func TestGitLabScanResumesVerifiedProgress(t *testing.T) {

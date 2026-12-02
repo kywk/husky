@@ -36,7 +36,7 @@ func TestCustomSuccessRefCASWithRealGit(t *testing.T) {
 	checks := 0
 	executor := gitexec.New(func(_ context.Context, _ domain.RepositoryID) (gitexec.Repository, error) {
 		return gitexec.Repository{
-			Remote: remote, BaseRef: "refs/heads/release/base", TicketBranchPattern: "ticket/*",
+			Remote: remote, BaseRef: "refs/heads/release/base", TicketBranchPatterns: []string{"ticket/*"},
 			AuthorizeSuccessRef: func(_ context.Context, update provider.RefUpdate) error {
 				checks++
 				if update != authorized {

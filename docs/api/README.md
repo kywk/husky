@@ -24,6 +24,7 @@
 - HTTPS GitLab 連線的 `skipTlsVerify` 預設為 `false`。設為 `true` 會略過該連線的伺服器憑證及名稱驗證。更新同一網址時省略此欄會沿用原值。
 - `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` 回傳 `items` 及選填的 `nextCursor`。可傳 `search`，下一頁另傳 `cursor`。專案的 `id` 是字串，`registered` 表示已接入。只有看板屬於當前工作區時才附上 `boardId`。
 - `POST /api/v1/workspaces/{id}/boards` 傳入 `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}`，即可使用工作區連線建立看板。原有的手動 `gitlab` 格式仍可使用。修訂過期回傳 409 `workspace_gitlab_changed`，已接入的專案回傳 409 `repository_already_registered`。
+- 接入時可用 `settings.ticketBranchPatterns` 設定多組 glob，並用 `topology` 設定自訂部署線和 GitLab 環境。看板設定 GET 回傳完整規則，PATCH 傳陣列可替換整組。相容的 `ticketBranchPattern` 讀寫第一筆。[接入拓撲與樣板](deployment-templates.md#接入新-repo)
 
 ## 看板與移卡
 

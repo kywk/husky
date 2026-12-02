@@ -8,12 +8,18 @@ import (
 	"io"
 	"net/http"
 
+	"husky/internal/domain"
 	"husky/internal/store"
 )
 
+type BoardConnectOptions struct {
+	Settings              store.SettingsPatch        `json:"settings"`
+	SkipWorkspaceTemplate bool                       `json:"skipWorkspaceTemplate"`
+	Topology              *domain.DeploymentTopology `json:"topology"`
+}
+
 // BoardConnector can add workspace defaults to the existing board creation endpoint.
-type BoardConnector func(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding,
-	settings store.SettingsPatch, skipWorkspaceTemplate bool) (store.Board, error)
+type BoardConnector func(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding, options BoardConnectOptions) (store.Board, error)
 
 func (s *Server) SetBoardConnector(connect BoardConnector) {
 	s.connectBoard = connect
@@ -101,11 +107,10 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	request, err := ReadJSON[struct {
-		Name                  string                  `json:"name"`
-		GitLab                *store.GitLabBinding    `json:"gitlab"`
-		WorkspaceGitLab       *workspaceGitLabProject `json:"workspaceGitLab"`
-		Settings              store.SettingsPatch     `json:"settings"`
-		SkipWorkspaceTemplate bool                    `json:"skipWorkspaceTemplate"`
+		Name            string                  `json:"name"`
+		GitLab          *store.GitLabBinding    `json:"gitlab"`
+		WorkspaceGitLab *workspaceGitLabProject `json:"workspaceGitLab"`
+		BoardConnectOptions
 	}](w, r)
 	if err != nil {
 		WriteError(w, err)
@@ -125,9 +130,13 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	var board store.Board
 	if s.connectBoard == nil {
+		if request.Topology != nil {
+			WriteError(w, fmt.Errorf("%w: 無法使用自訂部署線", store.ErrInvalid))
+			return
+		}
 		board, err = s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.Settings)
 	} else {
-		board, err = s.connectBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.Settings, request.SkipWorkspaceTemplate)
+		board, err = s.connectBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.BoardConnectOptions)
 	}
 	if err != nil {
 		WriteError(w, err)
@@ -181,9 +190,11 @@ func writeSettings(w http.ResponseWriter, binding store.Binding) {
 	}
 	WriteJSON(w, http.StatusOK, struct {
 		store.Settings
-		Connection connection `json:"connection"`
+		TicketBranchPatterns []string   `json:"ticketBranchPatterns"`
+		Connection           connection `json:"connection"`
 	}{
-		Settings: binding.Settings,
+		Settings:             binding.Settings,
+		TicketBranchPatterns: binding.Settings.TicketBranchPatterns(),
 		Connection: connection{
 			ID:               binding.Connection.ID,
 			BaseURL:          binding.Connection.BaseURL,

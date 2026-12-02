@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -14,14 +15,15 @@ import (
 )
 
 type Settings struct {
-	BaseBranch            string             `json:"baseBranch"`
-	TicketBranchPattern   string             `json:"ticketBranchPattern"`
-	TicketKeyPattern      string             `json:"ticketKeyPattern"`
-	ScanIntervalSeconds   int                `json:"scanIntervalSeconds"`
-	DebounceSeconds       int                `json:"debounceSeconds"`
-	DebounceMaxSeconds    int                `json:"debounceMaxSeconds"`
-	Environments          EnvironmentTargets `json:"environments"`
-	ProductionEnvironment string             `json:"productionEnvironment"`
+	BaseBranch                     string             `json:"baseBranch"`
+	TicketBranchPattern            string             `json:"ticketBranchPattern"`
+	AdditionalTicketBranchPatterns []string           `json:"-"`
+	TicketKeyPattern               string             `json:"ticketKeyPattern"`
+	ScanIntervalSeconds            int                `json:"scanIntervalSeconds"`
+	DebounceSeconds                int                `json:"debounceSeconds"`
+	DebounceMaxSeconds             int                `json:"debounceMaxSeconds"`
+	Environments                   EnvironmentTargets `json:"environments"`
+	ProductionEnvironment          string             `json:"productionEnvironment"`
 }
 
 type EnvironmentTargets struct {
@@ -31,13 +33,14 @@ type EnvironmentTargets struct {
 }
 
 type SettingsPatch struct {
-	BaseBranch            *string `json:"baseBranch"`
-	TicketBranchPattern   *string `json:"ticketBranchPattern"`
-	TicketKeyPattern      *string `json:"ticketKeyPattern"`
-	ScanIntervalSeconds   *int    `json:"scanIntervalSeconds"`
-	DebounceSeconds       *int    `json:"debounceSeconds"`
-	DebounceMaxSeconds    *int    `json:"debounceMaxSeconds"`
-	ProductionEnvironment *string `json:"productionEnvironment"`
+	BaseBranch            *string  `json:"baseBranch"`
+	TicketBranchPattern   *string  `json:"ticketBranchPattern"`
+	TicketBranchPatterns  []string `json:"ticketBranchPatterns"`
+	TicketKeyPattern      *string  `json:"ticketKeyPattern"`
+	ScanIntervalSeconds   *int     `json:"scanIntervalSeconds"`
+	DebounceSeconds       *int     `json:"debounceSeconds"`
+	DebounceMaxSeconds    *int     `json:"debounceMaxSeconds"`
+	ProductionEnvironment *string  `json:"productionEnvironment"`
 	Environments          struct {
 		DEV *string `json:"DEV"`
 		SIT *string `json:"SIT"`
@@ -47,13 +50,14 @@ type SettingsPatch struct {
 
 func defaultSettings() Settings {
 	return Settings{
-		BaseBranch:          "main",
-		TicketBranchPattern: "ticket/*",
-		TicketKeyPattern:    `([A-Z][A-Z0-9]*-[0-9]+)`,
-		ScanIntervalSeconds: 300,
-		DebounceSeconds:     10,
-		DebounceMaxSeconds:  60,
-		Environments:        EnvironmentTargets{DEV: "DEV", SIT: "SIT", UAT: "UAT"},
+		BaseBranch:                     "main",
+		TicketBranchPattern:            "ticket/*",
+		AdditionalTicketBranchPatterns: []string{},
+		TicketKeyPattern:               `([A-Z][A-Z0-9]*-[0-9]+)`,
+		ScanIntervalSeconds:            300,
+		DebounceSeconds:                10,
+		DebounceMaxSeconds:             60,
+		Environments:                   EnvironmentTargets{DEV: "DEV", SIT: "SIT", UAT: "UAT"},
 	}
 }
 
@@ -62,7 +66,8 @@ func (s *Store) UpdateBoardSettings(ctx context.Context, boardID string, patch S
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		binding, err = UpdateBoardSettingsTx(ctx, tx, boardID, patch)
-		if err == nil && (patch.BaseBranch != nil || patch.TicketBranchPattern != nil || patch.ProductionEnvironment != nil) {
+		if err == nil && (patch.BaseBranch != nil || patch.TicketBranchPattern != nil ||
+			patch.TicketBranchPatterns != nil || patch.ProductionEnvironment != nil) {
 			err = validateCurrentSuccessBranches(ctx, tx, boardID, binding.Settings)
 		}
 		return err
@@ -96,7 +101,7 @@ func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch
 			return Binding{}, ErrReleasePublishing
 		}
 	}
-	if updated == current.Settings {
+	if reflect.DeepEqual(updated, current.Settings) {
 		return current, nil
 	}
 	current.Settings = updated
@@ -104,14 +109,22 @@ func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch
 	_, err = tx.Exec(ctx, `UPDATE boards SET
 			base_branch = $1, ticket_branch_pattern = $2, ticket_key_pattern = $3,
 			scan_interval_seconds = $4, debounce_seconds = $5, debounce_max_seconds = $6,
-			dev_environment = $7, sit_environment = $8, uat_environment = $9, production_environment = $10
-			WHERE id = $11`, args...)
+			dev_environment = $7, sit_environment = $8, uat_environment = $9, production_environment = $10,
+			additional_ticket_branch_patterns = $11
+			WHERE id = $12`, args...)
 	return current, err
 }
 
 func (patch SettingsPatch) apply(settings Settings) Settings {
 	settings.BaseBranch = valueOr(settings.BaseBranch, patch.BaseBranch)
 	settings.TicketBranchPattern = valueOr(settings.TicketBranchPattern, patch.TicketBranchPattern)
+	switch {
+	case len(patch.TicketBranchPatterns) > 0:
+		settings.TicketBranchPattern = patch.TicketBranchPatterns[0]
+		settings.AdditionalTicketBranchPatterns = patch.TicketBranchPatterns[1:]
+	case patch.TicketBranchPatterns != nil:
+		settings.TicketBranchPattern = ""
+	}
 	settings.TicketKeyPattern = valueOr(settings.TicketKeyPattern, patch.TicketKeyPattern)
 	settings.ScanIntervalSeconds = valueOr(settings.ScanIntervalSeconds, patch.ScanIntervalSeconds)
 	settings.DebounceSeconds = valueOr(settings.DebounceSeconds, patch.DebounceSeconds)
@@ -131,7 +144,7 @@ func valueOr[T any](current T, replacement *T) T {
 }
 
 func (settings Settings) validate() error {
-	if err := ValidateRepositoryBranches(settings.BaseBranch, settings.TicketBranchPattern); err != nil {
+	if err := ValidateRepositoryBranches(settings.BaseBranch, settings.TicketBranchPatterns()...); err != nil {
 		return err
 	}
 	if _, err := regexp.Compile(settings.TicketKeyPattern); err != nil || !nonblank(settings.TicketKeyPattern) {
@@ -164,14 +177,20 @@ func (settings Settings) validate() error {
 }
 
 // ValidateRepositoryBranches checks the branch settings shared by boards and templates.
-func ValidateRepositoryBranches(baseBranch, ticketBranchPattern string) error {
+func ValidateRepositoryBranches(baseBranch string, ticketBranchPatterns ...string) error {
 	if err := branchref.ValidateBaseBranch(baseBranch); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	if _, err := path.Match(ticketBranchPattern, ""); err != nil || !nonblank(ticketBranchPattern) {
-		return fmt.Errorf("%w: ticketBranchPattern must be a glob", ErrInvalid)
+	for i, pattern := range ticketBranchPatterns {
+		if _, err := path.Match(pattern, ""); err != nil || !nonblank(pattern) {
+			return fmt.Errorf("%w: 第 %d 組分支比對規則須為有效的 glob", ErrInvalid, i+1)
+		}
 	}
 	return nil
+}
+
+func (settings Settings) TicketBranchPatterns() []string {
+	return append([]string{settings.TicketBranchPattern}, settings.AdditionalTicketBranchPatterns...)
 }
 
 func (settings Settings) values() []any {
@@ -179,6 +198,7 @@ func (settings Settings) values() []any {
 		settings.BaseBranch, settings.TicketBranchPattern, settings.TicketKeyPattern,
 		settings.ScanIntervalSeconds, settings.DebounceSeconds, settings.DebounceMaxSeconds,
 		settings.Environments.DEV, settings.Environments.SIT, settings.Environments.UAT, settings.ProductionEnvironment,
+		settings.AdditionalTicketBranchPatterns,
 	}
 }
 

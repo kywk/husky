@@ -1,0 +1,18 @@
+.settings-repeatable { display: grid; min-inline-size: 0; gap: .55rem; }
+.settings-field-heading { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700; }
+.settings-field-heading svg { flex: none; color: var(--muted); }
+.settings-repeatable p { margin: 0; font-size: .85rem; }
+.settings-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.environment-mapping-row { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.settings-input-row + .settings-input-row { padding-block-start: .55rem; border-block-start: 1px solid var(--border); }
+.settings-add { justify-self: start; }
+.settings-repeatable .settings-remove { min-inline-size: 2.75rem; min-block-size: 2.4rem; }
+.environment-facts { overflow-wrap: anywhere; }
+.template-branch-patterns { display: flex; flex-wrap: wrap; gap: .3rem .65rem; overflow-wrap: anywhere; }
+
+@media (max-width: 36rem) {
+  .environment-mapping-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .environment-mapping-row label:first-of-type { grid-column: 1 / -1; }
+  .settings-repeatable input { font-size: 1rem; }
+  .settings-repeatable .settings-add, .settings-repeatable .settings-remove { min-block-size: 2.75rem; }
+}

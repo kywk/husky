@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"path"
 	"sort"
 	"strings"
 	"time"
@@ -247,8 +246,9 @@ func releaseGitLabSync(ctx context.Context, tx pgx.Tx, boardID string) error {
 // need both locks use the same order.
 func lockGitLabBoard(ctx context.Context, tx pgx.Tx, boardID string) (Settings, error) {
 	var settings Settings
-	err := tx.QueryRow(ctx, `SELECT base_branch, ticket_branch_pattern, scan_interval_seconds FROM boards WHERE id = $1 FOR UPDATE`, boardID).
-		Scan(&settings.BaseBranch, &settings.TicketBranchPattern, &settings.ScanIntervalSeconds)
+	err := tx.QueryRow(ctx, `SELECT base_branch, ticket_branch_pattern, additional_ticket_branch_patterns,
+		scan_interval_seconds FROM boards WHERE id = $1 FOR UPDATE`, boardID).
+		Scan(&settings.BaseBranch, &settings.TicketBranchPattern, &settings.AdditionalTicketBranchPatterns, &settings.ScanIntervalSeconds)
 	return settings, err
 }
 
@@ -262,12 +262,13 @@ func applyGitLabBranches(ctx context.Context, tx pgx.Tx, boardID string, setting
 	}
 	modified := make(map[string]bool)
 	added := false
+	patterns := settings.TicketBranchPatterns()
 	for _, change := range changes {
 		branch, isBranch := strings.CutPrefix(change.Ref, branchref.Heads)
 		if !isBranch || branch == settings.BaseBranch || branchref.IsManagedBranch(change.Ref) || managed[change.Ref] {
 			continue
 		}
-		canCreate, _ := path.Match(settings.TicketBranchPattern, branch)
+		canCreate := branchref.MatchesTicketBranch(branch, patterns)
 		list, created, err := applyGitLabBranch(ctx, tx, boardID, now, change, canCreate)
 		if err != nil {
 			return err

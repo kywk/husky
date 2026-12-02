@@ -35,13 +35,13 @@ func (e *SuccessBranchOverlapError) Unwrap() error { return ErrInvalid }
 
 // ValidateSuccessBranches also works on a workspace template before any repo
 // is associated with it. Protect known ticket refs separately for a live repo.
-func ValidateSuccessBranches(targets []TargetSuccessBranch, base, ticketPattern string) error {
+func ValidateSuccessBranches(targets []TargetSuccessBranch, base string, ticketPatterns ...string) error {
 	for i, target := range targets {
 		branch := target.SuccessBranch
 		if branch == "" {
 			continue
 		}
-		if err := branchref.ValidateSuccessBranch(branch, base, ticketPattern); err != nil {
+		if err := branchref.ValidateSuccessBranch(branch, base, ticketPatterns...); err != nil {
 			return fmt.Errorf("%w: target %q: %v", ErrInvalid, target.ID, err)
 		}
 		for _, other := range targets[:i] {
@@ -59,8 +59,9 @@ func ValidateSuccessBranches(targets []TargetSuccessBranch, base, ticketPattern 
 // in-flight snapshots. The caller holds the board row lock.
 func ValidateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, targets []TargetSuccessBranch) error {
 	var settings Settings
-	if err := tx.QueryRow(ctx, `SELECT base_branch, ticket_branch_pattern, production_environment FROM boards WHERE id = $1`, boardID).
-		Scan(&settings.BaseBranch, &settings.TicketBranchPattern, &settings.ProductionEnvironment); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT base_branch, ticket_branch_pattern, additional_ticket_branch_patterns,
+		production_environment FROM boards WHERE id = $1`, boardID).
+		Scan(&settings.BaseBranch, &settings.TicketBranchPattern, &settings.AdditionalTicketBranchPatterns, &settings.ProductionEnvironment); err != nil {
 		return err
 	}
 	return validateBoardSuccessBranches(ctx, tx, boardID, targets, settings)
@@ -85,7 +86,7 @@ func currentSuccessBranches(ctx context.Context, q rowQueryer, boardID string) (
 }
 
 func validateBoardSuccessBranches(ctx context.Context, tx pgx.Tx, boardID string, targets []TargetSuccessBranch, settings Settings) error {
-	if err := ValidateSuccessBranches(targets, settings.BaseBranch, settings.TicketBranchPattern); err != nil {
+	if err := ValidateSuccessBranches(targets, settings.BaseBranch, settings.TicketBranchPatterns()...); err != nil {
 		return err
 	}
 	refs := make([]string, 0, len(targets))
@@ -123,6 +124,7 @@ func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID strin
 		return err
 	}
 	defer rows.Close()
+	ticketPatterns := settings.TicketBranchPatterns()
 	for rows.Next() {
 		var pinned, base, owner, environment string
 		if err := rows.Scan(&pinned, &base, &owner, &environment); err != nil {
@@ -130,7 +132,7 @@ func validatePinnedSuccessBranches(ctx context.Context, tx pgx.Tx, boardID strin
 		}
 		if !strings.HasPrefix(pinned, branchref.Heads+"husky/") {
 			branch := strings.TrimPrefix(pinned, branchref.Heads)
-			if err := branchref.ValidateSuccessBranch(branch, settings.BaseBranch, settings.TicketBranchPattern); err != nil {
+			if err := branchref.ValidateSuccessBranch(branch, settings.BaseBranch, ticketPatterns...); err != nil {
 				return fmt.Errorf("%w: in-flight run: %v", ErrInvalid, err)
 			}
 		}

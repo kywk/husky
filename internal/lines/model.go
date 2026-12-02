@@ -18,31 +18,10 @@ const (
 
 var stableID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
-type Topology struct {
-	Lines   []Line   `json:"lines"`
-	Targets []Target `json:"targets"`
-}
-
-type Line struct {
-	ID     string  `json:"id"`
-	Name   string  `json:"name"`
-	Stages []Stage `json:"stages"`
-}
-
-type Stage struct {
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Kind             string `json:"kind"`
-	TargetID         string `json:"targetId,omitempty"`
-	UpstreamTargetID string `json:"upstreamTargetId,omitempty"`
-}
-
-type Target struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Environment   string `json:"environment"`
-	SuccessBranch string `json:"successBranch,omitempty"`
-}
+type Topology domain.DeploymentTopology
+type Line = domain.DeploymentLine
+type Stage = domain.DeploymentStage
+type Target = domain.DeploymentTarget
 
 type Destination struct {
 	LineID        string `json:"lineId"`

@@ -1,5 +1,5 @@
 import type { ConfiguredReleaseCandidates,
-  Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettings, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
+  Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
@@ -203,7 +203,7 @@ export const api = {
   },
   applyDeploymentTemplate: (boardId: string, input: ApplyDeploymentTemplate) =>
     write<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, 'POST', input),
-  updateBoardSettings: (id: string, settings: BoardSettings) =>
+  updateBoardSettings: (id: string, settings: BoardSettingsPatch) =>
     write<BoardConfiguration>(`${boardPath(id)}/settings`, 'PATCH', settings),
   reconcile: (id: string, env: Environment) =>
     submitCommand(`${boardPath(id)}/environments/${env}/reconcile`),

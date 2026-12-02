@@ -27,9 +27,9 @@ func RegisterRoutes(srv *server.Server, db *store.Store) {
 	srv.Handle("GET "+workspacePath+"/{templateID}/versions", h.history)
 	srv.Handle("GET "+boardPath, h.boardState)
 	srv.Handle("POST "+boardPath, h.apply)
-	srv.SetBoardConnector(func(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding, patch store.SettingsPatch, skip bool) (store.Board, error) {
+	srv.SetBoardConnector(func(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding, options server.BoardConnectOptions) (store.Board, error) {
 		actor, _ := server.SubjectFromContext(ctx)
-		return h.store.connectBoard(ctx, workspaceID, name, gitlab, patch, skip, actor.ID)
+		return h.store.connectBoard(ctx, workspaceID, name, gitlab, options, actor.ID)
 	})
 }
 

@@ -16,7 +16,7 @@
 {
   "name": "內測部署",
   "baseBranch": "integration",
-  "ticketBranchPattern": "ticket/*",
+  "ticketBranchPatterns": ["ticket/*", "hotfix/*"],
   "lines": [{
     "id": "internal",
     "name": "內測",
@@ -26,11 +26,11 @@
 }
 ```
 
-部署線與目標使用[部署線設定契約](deployment-lines.md)。`environment` 是 GitLab 實體環境，`name` 是顯示名稱。`successBranch` 可填合法的 Git 短分支名，空值使用該目標的預設成功分支。正式發版目標沿用核准流程。`baseBranch` 是組版基底短分支名，`ticketBranchPattern` 使用 Go `path.Match` 的 glob 比對工單分支。寫入會拒絕無效拓撲、無效分支名稱及相撞的成功部署分支。
+部署線與目標使用[部署線設定契約](deployment-lines.md)。`environment` 是 GitLab 實體環境，`name` 是顯示名稱。`successBranch` 可填合法的 Git 短分支名，空值使用該目標的預設成功分支。正式發版目標沿用核准流程。`baseBranch` 是組版基底短分支名。`ticketBranchPatterns` 至少須有一筆 Go `path.Match` glob，符合任一筆即可。單筆欄位 `ticketBranchPattern` 仍可用於舊版請求，讀取時回傳第一筆。寫入會拒絕無效拓撲、無效分支名稱及和任一工單規則衝突的成功部署分支。
 
 ## 接入新 repo
 
-`POST /api/v1/workspaces/{workspaceId}/boards` 會從同一工作區的接入預設複製最新版，在建立看板的同一筆交易中保存獨立設定與樣板版本來源。如果沒有接入預設，使用 Husky 內建設定。請求可用 `skipWorkspaceTemplate: true` 直接採用內建設定。明確傳入的 `settings.baseBranch` 或 `settings.ticketBranchPattern` 優先於樣板預設，合併後的設定須通過分支驗證。接入的 GitLab 憑證參照、工單編號擷取規則及排程設定維持原有的請求契約。
+`POST /api/v1/workspaces/{workspaceId}/boards` 會從同一工作區的接入預設複製最新版，在建立看板的同一筆交易中保存獨立設定與樣板版本來源。如果沒有接入預設，使用 Husky 內建設定。請求可用 `skipWorkspaceTemplate: true` 直接採用內建設定。明確傳入的 `settings.baseBranch` 或 `settings.ticketBranchPatterns` 優先於樣板預設，合併後的設定須通過分支驗證。接入可傳入 `topology` 物件，包含 `lines` 與 `targets`。Husky 會在同一筆交易建立自訂部署線與環境，並使用請求提供的接入設定。接入的 GitLab 憑證參照、工單編號擷取規則及排程設定維持原有的請求契約。
 
 ## 套用既有看板
 

@@ -23,6 +23,11 @@ export interface DeploymentTarget {
   successBranch?: string
 }
 
+export interface DeploymentTopology {
+  lines: DeploymentLine[]
+  targets: DeploymentTarget[]
+}
+
 export interface ReleaseBatch {
   id: string
   releaseKey: string
@@ -66,21 +71,17 @@ export interface DeploymentAssignment extends AssignmentLocation {
   position: number
 }
 
-export interface DeploymentLines {
+export interface DeploymentLines extends DeploymentTopology {
   boardId: string
   revision: number
   configRevision: number
   localListId: string
-  lines: DeploymentLine[]
-  targets: DeploymentTarget[]
   releaseBatches: ReleaseBatch[]
   assignments: DeploymentAssignment[]
 }
 
-export interface DeploymentLineSettings {
+export interface DeploymentLineSettings extends DeploymentTopology {
   expectedRevision: number
-  lines: DeploymentLine[]
-  targets: DeploymentTarget[]
 }
 
 type AssignmentDestination = AssignmentLocation & { beforeAssignmentId?: string }

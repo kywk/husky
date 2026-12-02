@@ -1,11 +1,10 @@
-import type { DeploymentLine, DeploymentTarget } from './deploymentLineContracts'
+import type { DeploymentTopology } from './deploymentLineContracts'
 
-export interface DeploymentTemplateDraft {
+export interface DeploymentTemplateDraft extends DeploymentTopology {
   name: string
   baseBranch: string
   ticketBranchPattern: string
-  lines: DeploymentLine[]
-  targets: DeploymentTarget[]
+  ticketBranchPatterns?: string[]
 }
 
 export interface DeploymentTemplateVersion extends DeploymentTemplateDraft {

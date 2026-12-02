@@ -16,9 +16,10 @@ func TestDraftValidatesRepositoryBranchesAndTopologyTogether(t *testing.T) {
 		{"full base ref", func(d *Draft) { d.BaseBranch = "refs/heads/main" }},
 		{"husky base branch", func(d *Draft) { d.BaseBranch = "husky/dev" }},
 		{"preview base branch", func(d *Draft) { d.BaseBranch = "preview/lines/run" }},
-		{"ticket glob", func(d *Draft) { d.TicketBranchPattern = "work/[" }},
+		{"ticket glob", func(d *Draft) { d.TicketBranchPatterns = []string{"work/*", "change/["} }},
+		{"empty ticket globs", func(d *Draft) { d.TicketBranchPatterns = []string{} }},
 		{"success branch overlaps base", func(d *Draft) { d.BaseBranch = "deploy/staging" }},
-		{"success branch overlaps ticket", func(d *Draft) { d.TicketBranchPattern = "deploy/*" }},
+		{"success branch overlaps ticket", func(d *Draft) { d.TicketBranchPatterns = []string{"work/*", "deploy/*"} }},
 		{"missing target", func(d *Draft) { d.Targets = []lines.Target{} }},
 		{"cyclic upstream", func(d *Draft) { d.Lines[0].Stages[0].UpstreamTargetID = "qa" }},
 	} {

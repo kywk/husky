@@ -9,6 +9,7 @@ import type { ApplyDeploymentTemplate, DeploymentTemplateDraft, DeploymentTempla
 import { queries } from './queries'
 import { boardUrl, useWorkspace } from './routes'
 import { describeSuccessBranchOverlap } from './successBranchOverlap'
+import { BranchPatternFields, readBranchPatterns } from './SettingsFields'
 import { TemplateTopologyFields, editTopology, readTopology } from './TemplateTopologyFields'
 import { Badge, Dialog, Empty, LoadError, Loading, Notice, Time } from './ui'
 import './deployment-templates.css'
@@ -139,7 +140,9 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
   return <>
     <dl className="facts template-facts">
       <div><dt>基底分支</dt><dd><code>{version.baseBranch}</code></dd></div>
-      <div><dt>工單分支比對規則</dt><dd><code>{version.ticketBranchPattern}</code></dd></div>
+      <div><dt>工單分支比對規則</dt><dd className="template-branch-patterns">
+        {(version.ticketBranchPatterns ?? [version.ticketBranchPattern]).map((pattern, index) => <code key={index}>{pattern}</code>)}
+      </dd></div>
     </dl>
     {version.lines.map((line) => <div className="template-line" key={line.id}>
       <h3 title={line.name}>{shortName(line.name)}</h3>
@@ -187,10 +190,12 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
     event.preventDefault()
     if (save.isPending || conflict) return
     const form = new FormData(event.currentTarget)
+    const patterns = readBranchPatterns(form)
     save.mutate({
       name: String(form.get('name')).trim(),
       baseBranch: String(form.get('baseBranch')).trim(),
-      ticketBranchPattern: String(form.get('ticketBranchPattern')).trim(),
+      ticketBranchPattern: patterns[0],
+      ticketBranchPatterns: patterns,
       ...readTopology(topology),
     })
   }
@@ -205,7 +210,7 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
       <div className="field-grid">
         <label className="full-field">樣板名稱<input name="name" required maxLength={200} defaultValue={base.name} /></label>
         <label>基底分支<input name="baseBranch" required defaultValue={base.baseBranch} spellCheck={false} /></label>
-        <label>工單分支比對規則<input name="ticketBranchPattern" required defaultValue={base.ticketBranchPattern} spellCheck={false} /></label>
+        <BranchPatternFields patterns={base.ticketBranchPatterns ?? [base.ticketBranchPattern]} />
       </div>
     </fieldset>
     <TemplateTopologyFields value={topology} disabled={save.isPending} branchOverlap={branchOverlap}

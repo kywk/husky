@@ -156,6 +156,9 @@ func insertVersion(ctx context.Context, tx pgx.Tx, workspaceID, templateID, acto
 func scanVersion(row pgx.Row) (Version, error) {
 	var v Version
 	err := row.Scan(&v.TemplateID, &v.WorkspaceID, &v.Version, &v.Name, &v.Configuration, &v.CreatedBy, &v.CreatedAt)
+	if err == nil {
+		v.TicketBranchPatterns = v.branchPatterns()
+	}
 	return v, notFound(err)
 }
 

@@ -18,7 +18,7 @@ func (repo Repository) checkSuccessUpdate(ctx context.Context, update provider.R
 	isTargetRef := targetRef && target != "" && !strings.Contains(target, "/")
 	if !isFixedRef(update.Ref) && !isTargetRef {
 		base := strings.TrimPrefix(repo.BaseRef, branchref.Heads)
-		if err := branchref.ValidateSuccessBranch(name, base, repo.TicketBranchPattern); err != nil {
+		if err := branchref.ValidateSuccessBranch(name, base, repo.TicketBranchPatterns...); err != nil {
 			return err
 		}
 	}

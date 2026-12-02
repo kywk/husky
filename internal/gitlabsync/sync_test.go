@@ -49,17 +49,18 @@ func (p *branchProvider) LookupRef(ctx context.Context, repo domain.RepositoryID
 func TestGitLabSyncPostgreSQL(t *testing.T) {
 	ctx, db := syncDatabase(t)
 	board := addBoard(t, ctx, db, "1", store.SettingsPatch{})
-	glob, key := "task/*", `KEY_([0-9]+)`
-	custom := addBoard(t, ctx, db, "2", store.SettingsPatch{TicketBranchPattern: &glob, TicketKeyPattern: &key})
+	key := `KEY_([0-9]+)`
+	custom := addBoard(t, ctx, db, "2", store.SettingsPatch{TicketBranchPatterns: []string{"task/*", "fix/*"}, TicketKeyPattern: &key})
 	repo, customRepo := board.Board.Repository.RepositoryID, custom.Board.Repository.RepositoryID
 	const tracked = "refs/heads/ticket/PAY-42-api"
 	const archived = "refs/heads/ticket/PAY-43-api"
 	const customRef = "refs/heads/task/KEY_123"
+	const customFix = "refs/heads/fix/KEY_456"
 	const discovered = "refs/heads/ticket/no-key"
 	sha, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	remote := &branchProvider{refs: map[domain.RepositoryID]map[string]string{
 		repo:       {tracked: sha, archived: sha, "refs/heads/husky/dev": newer},
-		customRepo: {customRef: sha, tracked: newer},
+		customRepo: {customRef: sha, customFix: sha, tracked: newer},
 	}}
 	worker := NewWorker(db, remote, nil)
 	srv, err := server.New(db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: "sync-test-admin"})
@@ -85,7 +86,8 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 	}
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='PAY-42' AND branch_present`, board.Board.ID, tracked)
 	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='123'`, custom.Board.ID, customRef)
-	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1`, custom.Board.ID)
+	checkCount(t, ctx, db, 1, `SELECT count(*) FROM cards WHERE board_id=$1 AND branch_ref=$2 AND ticket_key='456'`, custom.Board.ID, customFix)
+	checkCount(t, ctx, db, 2, `SELECT count(*) FROM cards WHERE board_id=$1`, custom.Board.ID)
 	checkCount(t, ctx, db, 0, `SELECT count(*) FROM rebuild_intents`)
 
 	execSync(t, ctx, db, `UPDATE cards SET list_id=(SELECT id FROM board_lists WHERE board_id=$1 AND kind='dev'), position=0 WHERE board_id=$1 AND branch_ref=$2`, board.Board.ID, tracked)
@@ -104,7 +106,7 @@ func TestGitLabSyncPostgreSQL(t *testing.T) {
 	remote.refs[repo][discovered] = newer
 	remote.list = func(_ context.Context, id domain.RepositoryID, cursor string) (provider.BranchPage, error) {
 		if id != repo {
-			return provider.BranchPage{Branches: []provider.Branch{{Ref: customRef, SHA: sha}}}, nil
+			return provider.BranchPage{Branches: []provider.Branch{{Ref: customRef, SHA: sha}, {Ref: customFix, SHA: sha}}}, nil
 		}
 		if cursor == "" {
 			return provider.BranchPage{Branches: []provider.Branch{{Ref: discovered, SHA: newer}}, NextCursor: "second"}, nil

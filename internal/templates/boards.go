@@ -9,10 +9,11 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/lines"
+	"husky/internal/server"
 	"husky/internal/store"
 )
 
-func (s templateStore) connectBoard(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding, patch store.SettingsPatch, skip bool, actor string) (store.Board, error) {
+func (s templateStore) connectBoard(ctx context.Context, workspaceID, name string, gitlab store.GitLabBinding, options server.BoardConnectOptions, actor string) (store.Board, error) {
 	workspace, err := parseID(workspaceID)
 	if err != nil {
 		return store.Board{}, err
@@ -20,7 +21,8 @@ func (s templateStore) connectBoard(ctx context.Context, workspaceID, name strin
 	var board store.Board
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var version Version
-		if !skip {
+		patch := options.Settings
+		if !options.SkipWorkspaceTemplate && options.Topology == nil {
 			var err error
 			version, err = defaultVersion(ctx, tx, workspace)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -31,21 +33,22 @@ func (s templateStore) connectBoard(ctx context.Context, workspaceID, name strin
 			if patch.BaseBranch == nil {
 				patch.BaseBranch = &version.BaseBranch
 			}
-			if patch.TicketBranchPattern == nil {
-				patch.TicketBranchPattern = &version.TicketBranchPattern
-			}
-			if err := lines.ValidateSuccessBranches(version.Topology, *patch.BaseBranch, *patch.TicketBranchPattern); err != nil {
-				return err
+			if patch.TicketBranchPattern == nil && patch.TicketBranchPatterns == nil {
+				patch.TicketBranchPatterns = version.branchPatterns()
 			}
 		}
 		var err error
 		board, err = store.CreateBoardTx(ctx, tx, workspaceID, name, gitlab, patch)
-		if err != nil || version.Version == 0 {
+		if err != nil || (version.Version == 0 && options.Topology == nil) {
 			return err
 		}
+		topology := version.Topology
+		if options.Topology != nil {
+			topology = lines.Topology(*options.Topology)
+		}
 		// DL1 initializes a just-inserted board at revision 1 before any other writer can observe it.
-		view, err := lines.UpdateConfigTx(ctx, tx, board, 1, version.Topology)
-		if err != nil {
+		view, err := lines.UpdateConfigTx(ctx, tx, board, 1, topology)
+		if err != nil || version.Version == 0 {
 			return err
 		}
 		return recordApplication(ctx, tx, board, view.Revision, view.ConfigRevision, version, actor)
@@ -81,7 +84,7 @@ func (s templateStore) apply(ctx context.Context, board store.Board, request app
 			return err
 		}
 		if _, err := store.UpdateBoardSettingsTx(ctx, tx, board.ID, store.SettingsPatch{
-			BaseBranch: &version.BaseBranch, TicketBranchPattern: &version.TicketBranchPattern,
+			BaseBranch: &version.BaseBranch, TicketBranchPatterns: version.branchPatterns(),
 		}); err != nil {
 			return err
 		}

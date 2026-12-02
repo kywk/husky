@@ -35,7 +35,7 @@ const bindingSelect = `SELECT ` + boardFields + `,
 	c.id, c.workspace_id, i.id, i.base_url, c.credential_ref, c.webhook_secret_ref, c.workspace_managed,
 	b.base_branch, b.ticket_branch_pattern, b.ticket_key_pattern,
 	b.scan_interval_seconds, b.debounce_seconds, b.debounce_max_seconds,
-	b.dev_environment, b.sit_environment, b.uat_environment, b.production_environment` + boardFrom + `
+	b.dev_environment, b.sit_environment, b.uat_environment, b.production_environment, b.additional_ticket_branch_patterns` + boardFrom + `
 	JOIN connections c ON c.id = r.connection_id`
 
 func (s *Store) ListBoards(ctx context.Context, workspaceID string) ([]Board, error) {
@@ -167,8 +167,8 @@ func createBoard(ctx context.Context, tx pgx.Tx, board *Board, gitlab GitLabBind
 	args := append([]any{board.WorkspaceID, repositoryID, board.Name}, settings.values()...)
 	err = tx.QueryRow(ctx, `INSERT INTO boards (workspace_id, repository_id, name, base_branch, ticket_branch_pattern,
 		ticket_key_pattern, scan_interval_seconds, debounce_seconds, debounce_max_seconds,
-		dev_environment, sit_environment, uat_environment, production_environment)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		dev_environment, sit_environment, uat_environment, production_environment, additional_ticket_branch_patterns)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING id, revision`, args...).Scan(&board.ID, &board.Revision)
 	if err != nil {
 		return fmt.Errorf("create board: %w", err)
@@ -228,6 +228,7 @@ func scanBinding(row pgx.Row) (Binding, error) {
 		&connection.CredentialRef, &connection.WebhookSecretRef, &connection.WorkspaceManaged,
 		&settings.BaseBranch, &settings.TicketBranchPattern, &settings.TicketKeyPattern,
 		&settings.ScanIntervalSeconds, &settings.DebounceSeconds, &settings.DebounceMaxSeconds,
-		&settings.Environments.DEV, &settings.Environments.SIT, &settings.Environments.UAT, &settings.ProductionEnvironment)...)
+		&settings.Environments.DEV, &settings.Environments.SIT, &settings.Environments.UAT, &settings.ProductionEnvironment,
+		&settings.AdditionalTicketBranchPatterns)...)
 	return binding, err
 }
