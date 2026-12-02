@@ -268,7 +268,7 @@ func (p *productionGitLab) RoundTrip(r *http.Request) (*http.Response, error) {
 			variables[variable.Key] = variable.Value
 		}
 		request := provider.DeploymentRequest{OperationID: variables["HUSKY_OPERATION_ID"], RunID: variables["HUSKY_RUN_ID"],
-			CandidateRef: "refs/heads/" + input.Ref, CandidateSHA: variables["HUSKY_CANDIDATE_SHA"],
+			CandidateRef: input.Ref, CandidateSHA: variables["HUSKY_CANDIDATE_SHA"],
 			TargetEnvironment: variables["HUSKY_ENVIRONMENT"], ArtifactID: variables["HUSKY_ARTIFACT_ID"]}
 		p.posts = append(p.posts, request)
 		if p.reject {
