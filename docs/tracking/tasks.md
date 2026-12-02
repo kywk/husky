@@ -86,16 +86,16 @@ UX1 已完成本機驗收。前端正式建置、26 項 Playwright 回歸與桌�
 
 ## 發版復原與查詢改善分工
 
-批次 0 的[開工交接](handoff/FR0.md)已備妥。任務狀態「可開工」代表技術相依已解除，實際交付順序依[實作計畫](implementation-plan.md)。每項任務由該列主責交付程式、對應驗收與紀錄。
+批次 0 的[開工交接](handoff/FR0.md)已完成。FR1–FR8 的實作已合併至 `d1e2e18`。各批交付順序見[實作計畫](implementation-plan.md#發版復原與查詢改善交付計畫)。本機驗收、量測與 PM 待補的實機證據見 [FR9 交接](handoff/FR9.md)。
 
 | 任務 | 批次／主責 | 前置任務與目前狀態 | 交付與驗收 |
 | --- | --- | --- | --- |
-| [FR1](handoff/FR1.md) | 1／GitLab、orchestration、release | 已實作，受控驗證通過，待最終整合實機驗收 | guard 遷移、明確拒絕判別與續作，驗 RR-01、02 及 AC-09。 |
-| FR2 | 2／看板前端 | 可開工 | 串接同步狀態，驗 RR-03 及 AC-10。 |
-| [FR3](handoff/FR3.md) | 2／board、orchestration 查詢 | 已實作，待整合 | 固定資料集基準、批次讀取與授權結果比對，驗 RR-04 及 AC-11、12。 |
-| FR4 | 2／前端路由與快取 | 可開工 | 路由資料依賴盤點、拆分訂閱，驗 RR-05 及 AC-03。與 FR2 對齊看板頁掛載位置。 |
-| FR5 | 3／board API、PostgreSQL | 可開工 | 封存摘要分頁、明細與舊契約，驗 RR-06 API 與 AC-10、12。 |
-| FR6 | 3／封存前端 | 已交付於 `work/fr6` | 封存分頁、按需展開、既有深連結與 RR-05、06 驗收。[量測與交接](devlog/FR6.md) |
-| FR7 | 4／store、管理畫面 | 可開工 | 統一分支衝突格式與繁中提示，驗 RR-07、DL-09。 |
-| FR8 | 4／server、GitLab adapter、cmd/api | 可開工 | 查詢介面與組裝、平台與替身合約對照，驗 RR-08 及 AC-01、12。 |
-| FR9 | 4／整合與交接 | 待 FR1–FR8 | 整理各批證據；驗收同批續作後下一批發版、工單連回封存、巡檢恢復後移卡，以及使用指南。 |
+| [FR1](handoff/FR1.md) | 1／GitLab、orchestration、release | 已整合，受控驗收通過，真實 GitLab／Runner 待 PM | guard 遷移、判別明確拒絕、同批續作與下一批發版，涵蓋 RR-01、RR-02、AC-09。 |
+| [FR2](devlog/fr2-board-sync.md) | 2／看板前端 | 已整合，瀏覽器與 PostgreSQL 驗收通過 | 顯示同步狀態與恢復，涵蓋 RR-03、AC-10。 |
+| [FR3](handoff/FR3.md) | 2／board、orchestration 查詢 | 已整合，固定資料集量測與授權比對通過 | 工單摘要批次讀取及回應比對，涵蓋 RR-04、AC-11、AC-12。 |
+| [FR4](devlog/FR4.md) | 2／前端路由與快取 | 已整合，瀏覽器驗收通過 | 訂閱隨路由掛載，涵蓋 RR-05、AC-03。 |
+| [FR5](handoff/FR5.md) | 3／board API、PostgreSQL | 已整合，PostgreSQL 驗收通過 | 封存摘要分頁、明細與舊契約，涵蓋 RR-06、AC-10、AC-12。 |
+| [FR6](devlog/FR6.md) | 3／封存前端 | 已整合，瀏覽器驗收與量測完成 | 封存分頁、按需展開與既有深連結，涵蓋 RR-05、RR-06。 |
+| [FR7](handoff/FR7.md) | 4／store、管理畫面 | 已整合，瀏覽器與 PostgreSQL 驗收通過 | 結構化分支衝突與繁中提示，涵蓋 RR-07、DL-09。 |
+| [FR8](handoff/FR8.md) | 4／server、GitLab adapter、cmd/api | 已整合，受控契約驗收通過，真實 GitLab 待 PM | 專案目錄注入、搜尋與重新查核，涵蓋 RR-08、AC-01、AC-12。 |
+| [FR9](handoff/FR9.md) | 4／整合與交接 | 本機整合驗收完成，真實 GitLab／Runner 待 PM | 正式建置、完整瀏覽器回歸、巡檢恢復後移卡與工單直達封存。彙整同批續作後下一批發版、各 RR 量測與操作指南。 |
