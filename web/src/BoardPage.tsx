@@ -13,7 +13,7 @@ import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
+import { boardLineSettingsUrl, boardUrl, runUrl, useBoard } from './routes'
 import { TargetDialog } from './TargetPanel'
 import { Badge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
@@ -492,7 +492,7 @@ function BoardWorkspace() {
             const releaseStage = column.stage?.kind === 'release'
             const localColumn = column.id === local.id
             const count = column.releaseBatches?.length ?? column.entries.length
-            const settings = localColumn ? `${base}/settings` : lineSettingsUrl(board.workspaceId, board.id,
+            const settings = localColumn ? `${base}/settings` : boardLineSettingsUrl(board.workspaceId, board.id,
               target ? { target: target.id } : { line: activeLine.id, stage: column.stage?.id })
             return <section className="kanban-column" key={column.id} aria-labelledby={id} tabIndex={-1} data-empty={!column.entries.length}
               data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}

@@ -12,7 +12,7 @@ export const boardName = ({ name, repository }: BoardSummary) =>
   name || repository.path?.split('/').at(-1) || repository.projectId || '服務看板'
 export const boardEnvironmentsUrl = (workspaceId: string, boardId: string, targetId?: string) =>
   `${boardUrl(workspaceId, boardId)}/environments${targetId ? `?${new URLSearchParams({ target: targetId })}` : ''}`
-export const lineSettingsUrl = (workspaceId: string, boardId: string, selection?: { target?: string; line?: string; stage?: string }) => {
+export const boardLineSettingsUrl = (workspaceId: string, boardId: string, selection?: { target?: string; line?: string; stage?: string }) => {
   const params = new URLSearchParams()
   if (selection?.target) {
     params.set('section', 'targets')

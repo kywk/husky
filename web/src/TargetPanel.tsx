@@ -9,7 +9,7 @@ import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentL
 import { compactId } from './displayText'
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
-import { lineSettingsUrl, runUrl } from './routes'
+import { boardLineSettingsUrl, runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
 import { TargetArtifactDownloads } from './TargetArtifactPanel'
 import { TargetWebhooks } from './TargetWebhooks'
@@ -140,7 +140,7 @@ export function TargetDetails({ target, board, data, renderVersion }: {
   const deployment = <div className="section-stack target-details">
     <div className="button-row">
       {!loadLegacy ? <p className="target-environment">GitLab 環境 <code>{target.environment}</code></p> : null}
-      <Link className="button" to={lineSettingsUrl(board.workspaceId, board.id, { target: target.id })}>
+      <Link className="button" to={boardLineSettingsUrl(board.workspaceId, board.id, { target: target.id })}>
         {target.name} 環境設定
       </Link>
     </div>
