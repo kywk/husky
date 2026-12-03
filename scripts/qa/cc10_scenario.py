@@ -201,10 +201,12 @@ WHERE board_id = '{scope}'
         self.evidence.record("CC09 已核對合併失敗、部署失敗與成功的條件投遞", ac=["CC-AC09"],
                              events=rows, deliveries=histories)
 
-    def set_webhook_pause(self, image, paused):
+    def set_webhook_pause(self, image, paused, *, snapshot=None):
         self.lab.stop_service("worker")
+        stopped = snapshot() if snapshot is not None else None
         self.lab.app_env["HUSKY_WEBHOOK_PAUSED"] = str(paused).lower()
         self.lab.launch(image, "worker", ["--network", self.lab.network])
+        return stopped
 
     def rollback(self, image, board, success, endpoints, pending, download, downloaded):
         operation = success["deployments"][0]["operationId"]
@@ -228,6 +230,15 @@ WHERE board_id = '{scope}'
 
     def verify_external_delivery(self, image, board, endpoints, pending):
         self.set_webhook_pause(image, False)
+        schema = self.lab.schema
+        delivery = str(UUID(pending["retry"][0]["id"]))
+
+        def retry_statuses():
+            return json.loads(self.lab.sql(f"""
+SELECT COALESCE(json_agg(http_status ORDER BY attempt_number), '[]'::json)
+FROM {schema}.deployment_webhook_attempts
+WHERE delivery_id = '{delivery}'
+"""))
 
         def observe():
             histories = self.histories(board, endpoints)
@@ -242,32 +253,35 @@ WHERE board_id = '{scope}'
         def isolated_failure():
             histories = observe()
             retry = histories["retry"][0]
-            if (retry["state"] == "retrying" and retry.get("lastHttpStatus") == 503 and
-                    all(histories[name][0]["state"] == "delivered" for name in EVENTS)):
+            others_delivered = all(histories[name][0]["state"] == "delivered" for name in EVENTS)
+            if others_delivered and retry["state"] in {"retrying", "delivered"}:
+                require(retry_statuses()[:1] == [503], "CC09 原投遞的首筆嘗試應回 503")
                 return retry
             return None
 
-        retrying = wait_for("CC09 單一端點 503，其他端點已送達", isolated_failure, self.timeout)
-        self.set_webhook_pause(image, True)
-        require(observe()["retry"] == [retrying], "暫停外送後已排定的重試被改寫")
+        retry = wait_for("CC09 單一端點 503，其他端點已送達", isolated_failure, self.timeout)
+        stopped = self.set_webhook_pause(image, True, snapshot=observe)
+        stopped_retry = stopped["retry"][0]
+        # The retry may finish while Docker stops the active worker.
+        require(stopped_retry == retry or (retry["state"] == "retrying" and stopped_retry["state"] == "delivered"),
+                "停止 worker 時原投遞狀態出現非預期變化")
+        require(observe() == stopped, "暫停外送後已排定的重試被改寫")
         self.set_webhook_pause(image, False)
 
         def delivered():
             histories = observe()
-            return histories if histories["retry"][0]["state"] == "delivered" else None
+            if all(histories[name][0]["state"] == "delivered" for name in (*EVENTS, "retry")):
+                return histories
+            return None
 
         histories = wait_for("CC09 核准接收端已收到各條件事件", delivered, self.timeout)
-        schema = self.lab.schema
-        delivery = str(UUID(histories["retry"][0]["id"]))
-        attempts = json.loads(self.lab.sql(f"""
-SELECT json_agg(http_status ORDER BY attempt_number) FROM {schema}.deployment_webhook_attempts
-WHERE delivery_id = '{delivery}'
-"""))
-        require(len(attempts) == 2 and attempts[0] == 503 and 200 <= attempts[1] < 300
-                and all(items[0]["attemptCount"] == 1 for name, items in histories.items()
-                        if name not in {"disabled", "retry"}), "CC09 未重試原投遞或其他端點受故障影響")
+        attempts = retry_statuses()
+        require(len(attempts) == 2 and attempts[0] == 503 and attempts[1] is not None and 200 <= attempts[1] < 300
+                and histories["retry"][0]["attemptCount"] == 2
+                and all(histories[name][0]["attemptCount"] == 1 for name in EVENTS),
+                "CC09 未重試原投遞或其他端點受故障影響")
         self.evidence.record("CC09 接收端先回 503 再收到同一投遞", delivery_id=delivery,
-                             http_statuses=attempts, deliveries=histories)
+                             http_statuses=attempts, state_at_pause=stopped_retry["state"], deliveries=histories)
 
     def exercise(self, board, image):
         config_revision = self.configure(board)
