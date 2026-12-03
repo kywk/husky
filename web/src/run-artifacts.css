@@ -9,15 +9,15 @@
 .artifact-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; }
 .artifact-toolbar > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .artifact-toolbar h3, .artifact-toolbar p { margin: 0; }
-.artifact-tabs {
+.target-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: .5rem;
   margin-block-end: 1rem;
-  overflow-x: auto;
   border-block-end: 1px solid var(--border);
 }
 
-.artifact-tabs button {
+.target-tabs button {
   position: relative;
   display: inline-flex;
   flex: none;
@@ -31,8 +31,8 @@
   cursor: pointer;
 }
 
-.artifact-tabs button:focus-visible { outline-offset: -3px; }
-.artifact-tabs button[aria-selected="true"]::after {
+.target-tabs button:focus-visible { outline-offset: -3px; }
+.target-tabs button[aria-selected="true"]::after {
   content: '';
   position: absolute;
   inset: auto 0 0;

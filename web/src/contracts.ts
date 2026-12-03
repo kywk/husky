@@ -280,6 +280,7 @@ export type BoardSettingsPatch = Partial<Omit<BoardSettings, 'environments'>> & 
 }
 
 export interface BoardConfiguration extends BoardSettings {
+  productionEnvironment?: string
   connection: {
     id: string
     baseUrl: string

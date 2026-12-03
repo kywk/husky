@@ -15,6 +15,7 @@ import (
 	"husky/internal/server"
 	"husky/internal/store"
 	"husky/internal/templates"
+	"husky/internal/webhooks"
 )
 
 func RegisterRoutes(srv *server.Server, db *store.Store) error {
@@ -39,7 +40,7 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 		return err
 	}
 	attachments.RegisterRoutes(srv)
-	return nil
+	return webhooks.RegisterRoutes(srv, db)
 }
 
 func RegisterJobs(process *server.Worker, db *store.Store) error {
@@ -62,6 +63,9 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 		return err
 	}
 	if err := controlcenter.RegisterJobs(process, db); err != nil {
+		return err
+	}
+	if err := webhooks.RegisterWorker(process, db); err != nil {
 		return err
 	}
 	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)

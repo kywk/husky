@@ -142,6 +142,12 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 4. 從「組版紀錄」查看各部署線的固定快照、合併步驟與部署嘗試，使用「下一頁」查閱舊紀錄。從「發版封存」可追溯正式版本。工單摘要的服務連結會定位活動卡片，正式發版連結會展開對應的封存快照。切回「看板」時會重新取得卡片順序與部署資訊。
 5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版結果與處置說明。
 
+### 設定外部 Webhook
+
+1. 從看板欄首開啟部署目標並切到「外部 Webhook」，或從「部署線設定 → 部署目標」選取已儲存的目標。舊版正式環境若另有設定，可從同一頁的「正式部署的外部 Webhook」進入。
+2. 按「新增 Webhook」，填寫名稱、平台允許的 HTTPS URL 與簽章金鑰參照，勾選至少一個事件再儲存。同一實體目標可新增多個端點，各端點都能獨立啟用。若其他操作者已更新設定，畫面會保留草稿，供比對後再次儲存。
+3. 點「投遞紀錄」可查結果、嘗試次數、HTTP 狀態及下次重試時間。仍在使用中的端點修訂若投遞失敗，可按「重試投遞」。移除端點後，展開「已移除的端點」查閱其投遞歷史。 [平台設定與接收端驗章](../tracking/handoff/CC09.md#平台設定及回切)
+
 ### 部署 OIDC 具名登入
 
 在身分服務建立 confidential client，啟用 Authorization Code、PKCE S256 與 `client_secret_basic`，並限制此 client 的登入資格。以 `https://deploy.example/husky/` 為例，註冊回呼網址 `https://deploy.example/husky/auth/callback` 與登出返回網址 `https://deploy.example/husky/`。

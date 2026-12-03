@@ -14,6 +14,7 @@ import type { CardComment, CardCommentInput, CardDetail, CardMergeRequestPage, C
 import type {
   CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
+import type { TargetWebhookEndpoints, WebhookDelivery, WebhookDeliveryPage, WebhookEndpoint, WebhookEndpointInput } from './webhookContracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
@@ -309,4 +310,23 @@ export const api = {
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
   publish: (releaseId: string, input: PublishInput) =>
     write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
+}
+
+export function targetWebhookApi(boardId: string, targetId: string) {
+  const path = `${boardPath(boardId)}/deployment-lines/targets/${segment(targetId)}/webhooks`
+  const endpoint = (id: string) => `${path}/${segment(id)}`
+  return {
+    list: (signal: AbortSignal) => request<TargetWebhookEndpoints>(`${path}?includeDeleted=true`, { signal }),
+    create: (input: WebhookEndpointInput) => write<WebhookEndpoint>(path, 'POST', input),
+    update: (id: string, expectedRevision: number, input: WebhookEndpointInput) =>
+      write<WebhookEndpoint>(endpoint(id), 'PUT', { ...input, expectedRevision }),
+    remove: async (id: string, revision: number) => {
+      await fetchApi(`${endpoint(id)}?expectedRevision=${revision}`, { method: 'DELETE' })
+    },
+    deliveries: (id: string, cursor: string, signal: AbortSignal) => request<WebhookDeliveryPage>(
+      `${endpoint(id)}/deliveries${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+    ),
+    retry: (id: string, deliveryId: string) =>
+      write<WebhookDelivery>(`${endpoint(id)}/deliveries/${segment(deliveryId)}/retry`, 'POST'),
+  }
 }

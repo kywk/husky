@@ -1,19 +1,63 @@
-import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
-import { RadioTower } from 'lucide-react'
-import { useId } from 'react'
-import type { ReactNode } from 'react'
+import { Download, RadioTower, Webhook } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from './api'
 import type { Board, BoardSummary } from './contracts'
 import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentLineContracts'
+import { compactId } from './displayText'
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
 import { lineSettingsUrl, runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
-import { TargetArtifactDownloads, TargetArtifactTabs } from './TargetArtifactPanel'
+import { TargetArtifactDownloads } from './TargetArtifactPanel'
+import { TargetWebhooks } from './TargetWebhooks'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
+
+const targetTabs = [
+  { id: 'deployment', title: '部署紀錄', Icon: RadioTower },
+  { id: 'artifacts', title: '產物下載', Icon: Download },
+  { id: 'webhooks', title: '外部 Webhook', Icon: Webhook },
+] as const
+
+type TargetTab = (typeof targetTabs)[number]['id']
+
+function TargetTabs(panels: Record<TargetTab, ReactNode>) {
+  const [active, setActive] = useState<TargetTab>('deployment')
+  const uid = useId()
+  const tabs = useRef<HTMLDivElement>(null)
+  const nativeFocus = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'focusGroup')
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (nativeFocus) return
+    const count = targetTabs.length
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+      : event.key === 'ArrowLeft' ? (index + count - 1) % count
+      : event.key === 'ArrowRight' ? (index + 1) % count : undefined
+    if (next === undefined) return
+    event.preventDefault()
+    tabs.current?.querySelectorAll('button')[next]?.focus()
+  }
+
+  return <>
+    <div className="target-tabs" role="tablist" aria-label="部署目標" ref={tabs}
+      {...(nativeFocus ? { focusgroup: 'tablist nomemory' } : {})}>
+      {targetTabs.map(({ id, title, Icon }, index) => <button key={id} id={`${uid}-${id}-tab`} type="button" role="tab"
+        aria-controls={`${uid}-${id}-panel`} aria-selected={id === active}
+        tabIndex={nativeFocus ? undefined : id === active ? 0 : -1}
+        {...(nativeFocus && id === active ? { focusgroupstart: '' } : {})}
+        onClick={() => setActive(id)} onKeyDown={(event) => moveFocus(event, index)}>
+        <Icon size={16} aria-hidden="true" />{title}
+      </button>)}
+    </div>
+    {targetTabs.map(({ id }) => <div key={id} id={`${uid}-${id}-panel`} role="tabpanel"
+      aria-labelledby={`${uid}-${id}-tab`} hidden={active !== id} tabIndex={active === id ? 0 : undefined}>
+      {id === 'deployment' || id === active ? panels[id] : null}
+    </div>)}
+  </>
+}
 
 export function TargetDialog({ target, title, board, data, onClose }: {
   target: DeploymentTarget
@@ -154,9 +198,7 @@ export function TargetDetails({ target, board, data, renderVersion }: {
       </div>
     </section> : null}
   </div>
-
-  return <TargetArtifactTabs key={`${target.id}/${target.environment}`} artifacts={loadState ??
-    <TargetArtifactDownloads board={board} targetId={target.id} environment={target.environment} runs={artifactRuns} />}>
-    {deployment}
-  </TargetArtifactTabs>
+  return <TargetTabs key={`${board.workspaceId}/${board.id}/${target.id}/${target.environment}`} deployment={deployment}
+    artifacts={loadState ?? <TargetArtifactDownloads board={board} targetId={target.id} environment={target.environment} runs={artifactRuns} />}
+    webhooks={<TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={target.id} />} />
 }

@@ -1,46 +1,8 @@
-import { Download, RadioTower } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useState } from 'react'
 import type { BoardSummary } from './contracts'
 import { compactId } from './displayText'
 import { RunArtifactPanel } from './RunArtifacts'
 import { Sha } from './ui'
-
-const panels = ['deployment', 'artifacts'] as const
-
-export function TargetArtifactTabs({ children, artifacts }: { children: ReactNode; artifacts: ReactNode }) {
-  const [active, setActive] = useState<(typeof panels)[number]>('deployment')
-  const uid = useId()
-  const tabs = useRef<HTMLDivElement>(null)
-  const nativeFocus = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'focusGroup')
-
-  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (nativeFocus) return
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? panels.length - 1
-      : event.key === 'ArrowLeft' ? (index + panels.length - 1) % panels.length
-      : event.key === 'ArrowRight' ? (index + 1) % panels.length : undefined
-    if (next === undefined) return
-    event.preventDefault()
-    tabs.current?.querySelectorAll('button')[next]?.focus()
-  }
-
-  return <>
-    <div className="artifact-tabs" role="tablist" aria-label="部署目標" ref={tabs}
-      {...(nativeFocus ? { focusgroup: 'tablist nomemory' } : {})}>
-      {panels.map((panel, index) => <button key={panel} id={`${uid}-${panel}`} type="button" role="tab"
-        aria-selected={panel === active} tabIndex={nativeFocus ? undefined : panel === active ? 0 : -1}
-        {...(nativeFocus && panel === active ? { focusgroupstart: '' } : {})}
-        onClick={() => setActive(panel)} onKeyDown={(event) => moveFocus(event, index)}>
-        {panel === 'deployment' ? <><RadioTower size={16} aria-hidden="true" />部署紀錄</>
-          : <><Download size={16} aria-hidden="true" />產物下載</>}
-      </button>)}
-    </div>
-    <div role="tabpanel" aria-labelledby={`${uid}-deployment`} hidden={active !== 'deployment'}
-      tabIndex={active === 'deployment' ? 0 : undefined}>{children}</div>
-    <div role="tabpanel" aria-labelledby={`${uid}-artifacts`} hidden={active !== 'artifacts'}
-      tabIndex={active === 'artifacts' ? 0 : undefined}>{active === 'artifacts' ? artifacts : null}</div>
-  </>
-}
 
 export type ArtifactRunChoice = { runId: string; label: string; sha?: string; releaseKey?: string }
 
