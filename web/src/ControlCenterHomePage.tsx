@@ -99,7 +99,7 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
       <div className="cc-dialog">
         {resetOverview ? <Notice tone="warning">
           <p>{resetMessage ?? '目前無法存取這份工單清單。請重新載入資料。'}</p>
-          <button className="button cc-control" type="button" onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
+          <button className="button cc-control" type="button" autoFocus onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
             取得最新總覽
           </button>
         </Notice> : <>

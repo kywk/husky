@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
@@ -19,11 +19,16 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
   const options = ticketIndexQuery(workspaceId, differentOnly)
   const query = useInfiniteQuery(options)
   const issue = snapshotIssue(query.error)
+  const refresh = useRef<HTMLButtonElement>(null)
   const pages = issue || isUnavailable(query.error) ? undefined : query.data?.pages
   const first = pages?.[0]
   const rows = pages?.flatMap(({ items }) => items) ?? []
   const next = () => void query.fetchNextPage({ cancelRefetch: false })
   const reload = () => void client.resetQueries({ queryKey: options.queryKey, exact: true })
+
+  useEffect(() => {
+    if (issue) refresh.current?.focus({ preventScroll: true })
+  }, [issue])
 
   return <section className="cc-page" aria-labelledby="cc-progress-title">
     <header className="cc-intro">
@@ -38,13 +43,13 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
             <input type="checkbox" checked={differentOnly} onChange={(event) => setDifferentOnly(event.target.checked)} />
             只看進度不同
           </label>
-          <MatrixRefresh busy={query.isFetching} onClick={reload}>重新載入主單</MatrixRefresh>
+          <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>重新載入主單</MatrixRefresh>
         </div>
       </div>
       {query.isPending ? <Loading label="讀取跨服務開發進度…" /> : null}
       {issue ? <Notice tone="warning">{issue}</Notice>
         : query.isError ? <LoadError error={query.error} retry={first ? next : undefined} /> : null}
-      {first ? rows.length ? <MatrixTable label="跨服務開發進度" variant="progress" rowLabel="主單號／工單" columns={first.columns}>
+      {first ? rows.length ? <MatrixTable label="跨服務開發進度矩陣" variant="progress" rowLabel="主單號／工單" columns={first.columns}>
         {rows.map((row) => <ProgressRow key={row.ticketKey} row={row} columns={first.columns} workspaceId={workspaceId} />)}
       </MatrixTable> : <Empty title={differentOnly ? '目前沒有進度不同的主單' : '此工作區尚無主單'} /> : null}
       {first && (query.hasNextPage || rows.length > first.items.length)
@@ -117,10 +122,10 @@ function ProgressService({ slot, scope, showTarget }: { slot: Placement; scope: 
   const target = showTarget && targetId ? <small>{targetId}</small> : null
   if (branches.length === 1) {
     return <Link className="cc-service-chip" to={branchUrl(scope, service, branches[0])}
-      title={`${repo} · ${branchName(branches[0])}`}>{label}{target}</Link>
+      title={`${repo} · ${branchName(branches[0])}`}>{label}{target ? <> {target}</> : null}</Link>
   }
   return <details className="cc-service-branches">
-    <summary className="cc-service-chip" title={repo}>{label}{target}
+    <summary className="cc-service-chip" title={repo}>{label}{target ? <> {target}</> : null}{' '}
       <small>{branches.length} 個分支</small>
     </summary>
     <ul className="cc-branch-links">
