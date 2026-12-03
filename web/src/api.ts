@@ -9,6 +9,7 @@ import type {
 import type {
   ApplyDeploymentTemplate, BoardTemplateState, DeploymentTemplateCatalog, DeploymentTemplateDraft, DeploymentTemplateVersion,
 } from './deploymentTemplateContracts'
+import type { RunArtifactPage } from './artifactContracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
@@ -128,6 +129,7 @@ const workspacePath = (id: string) => `/workspaces/${segment(id)}`
 const workspaceGitLabPath = (id: string) => `${workspacePath(id)}/gitlab`
 const templatesPath = (id: string) => `${workspacePath(id)}/deployment-templates`
 const runPath = (boardId: string, id: string) => `${boardPath(boardId)}/deployment-lines/runs/${segment(id)}`
+const artifactsPath = (boardId: string, runId: string) => `${boardPath(boardId)}/runs/${segment(runId)}/artifacts`
 const releasePath = (id: string) => `/releases/${segment(id)}`
 const linesPath = (id: string) => `${boardPath(id)}/lines`
 
@@ -177,6 +179,14 @@ export const api = {
   environmentRunFailure: (boardId: string, environment: Environment, signal: AbortSignal) =>
     request<EnvironmentRunFailure>(`${boardPath(boardId)}/environments/${environment}/run-failure`, { signal }),
   run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),
+  runArtifacts: (boardId: string, runId: string, targetId: string | undefined, cursor: string, signal: AbortSignal) => {
+    const params = new URLSearchParams()
+    if (targetId) params.set('targetId', targetId)
+    if (cursor) params.set('cursor', cursor)
+    return request<RunArtifactPage>(`${artifactsPath(boardId, runId)}?${params}`, { signal })
+  },
+  downloadArtifact: (boardId: string, runId: string, artifactId: string, signal: AbortSignal) =>
+    fetchApi(`${artifactsPath(boardId, runId)}/${segment(artifactId)}/download`, { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(

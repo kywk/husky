@@ -9,6 +9,7 @@ import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
 import { runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
+import { TargetArtifactDownloads, TargetArtifactTabs } from './TargetArtifactPanel'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
@@ -27,6 +28,14 @@ export function TargetDialog({ target, title, board, data, onClose }: {
   const physicalEnvironment = runtime && !query.isError ? runtime.targetEnvironment : missing && environment ? undefined : target.environment
   const latest = runtime?.latest && runtime.latest.runId !== runtime.active?.runId && runtime.latest.runId !== runtime.current?.runId
     ? runtime.latest : undefined
+  const legacy = missing && environment ? board.environments[environment] : undefined
+  const current = runtime?.current ?? legacy?.current ?? legacy?.lastSuccessful
+  const active = runtime?.active ?? legacy?.active
+  const artifactRuns = [
+    current ? { ...current, label: (runtime?.state ?? legacy?.state) === 'confirmed' ? '現行版本' : '最近確認版本' } : undefined,
+    active?.runId ? { runId: active.runId, label: '進行中', sha: active.candidateSha } : undefined,
+    latest?.runId ? { runId: latest.runId, label: '最近執行', sha: latest.candidateSha } : undefined,
+  ]
 
   function origin(lineId: string, stageId: string) {
     const line = data.lines.find(({ id }) => id === lineId)
@@ -56,7 +65,7 @@ export function TargetDialog({ target, title, board, data, onClose }: {
     </>
   }
 
-  return <Dialog title={title} onClose={onClose}>
+  const deployment = <>
     {physicalEnvironment ? <p className="target-environment">GitLab 環境 <code>{physicalEnvironment}</code></p> : null}
     {query.isPending ? <Loading label="讀取部署目標…" /> : null}
     {missing && environment ? <EnvironmentPanel board={board} environment={environment}
@@ -112,5 +121,11 @@ export function TargetDialog({ target, title, board, data, onClose }: {
         </div>
       </div>
     </section> : null}
+  </>
+  return <Dialog title={title} onClose={onClose}>
+    <TargetArtifactTabs key={target.id} artifacts={query.isPending ? <Loading label="讀取部署目標…" />
+      : query.isError && !missing ? <LoadError error={query.error} retry={() => void query.refetch()} />
+      : <TargetArtifactDownloads board={board} targetId={target.id} environment={physicalEnvironment ?? target.environment}
+        runs={artifactRuns} />}>{deployment}</TargetArtifactTabs>
   </Dialog>
 }

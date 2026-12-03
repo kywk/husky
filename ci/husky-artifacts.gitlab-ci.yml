@@ -1,0 +1,8 @@
+# Include this file and extend the hidden job from the configured deployment job.
+# Jobs with an existing after_script can append it using !reference.
+.husky-artifact-receipt:
+  id_tokens:
+    HUSKY_ARTIFACT_ID_TOKEN:
+      aud: $HUSKY_ARTIFACT_AUDIENCE
+  after_script:
+    - python3 ci/upload-husky-artifacts.py
