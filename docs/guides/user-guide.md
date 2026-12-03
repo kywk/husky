@@ -96,6 +96,14 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 - 某個目標失敗時，從該目標的執行明細重試。CI 回報不明時，重試會再次查詢原操作。固定分支待同步時，重試會補寫該次部署的 SHA。
 - 接入自訂目標時，GitLab CI 使用 `HUSKY_ENVIRONMENT` 指定實體環境。收到 `HUSKY_ARTIFACT_ID` 時，部署 job 須取得該識別碼指向的既有產物並回報實際 SHA 與 digest。 [部署線執行 API](../api/deployment-line-runtime.md) · [GitLab Pipelines API](https://docs.gitlab.com/api/pipelines/#create-a-new-pipeline)
 
+### 下載 CI 回傳的產物
+
+1. 開啟服務看板的部署目標，切到「產物下載」，選擇環境的現行版本或最近執行。也可從「組版紀錄」開啟組版明細，再展開「產物下載」。組版明細會列出此 run 各目標的收件紀錄。
+2. 核對目標、候選 SHA 及 Pipeline／Job，點選附件的「下載」。可將畫面上的 SHA-256 與 `shasum -a 256 <檔案>` 的結果比對。收件時間和保存期限會隨附件顯示。
+3. CI 剛結束時可按「重新整理附件」。舊組版可能只有部署用的產物識別碼，附件區會顯示空清單。過期附件保留收件紀錄與 SHA-256。實際部署結果可在「部署紀錄」核對。
+
+管理員在目標的 CI/CD 設定填入 GitLab 部署 Job 完整名稱與 repo 相對檔案路徑，並在同一個 job 載入 CI 範本。檔案預設最多 100 MiB、保存 30 天。 [Runner 設定與重驗](../tracking/handoff/CC08.md) · [CI 範本](../../ci/husky-artifacts.gitlab-ci.yml)
+
 ## 使用 Web 部署工作台
 
 ### 具名登入

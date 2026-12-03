@@ -3,6 +3,7 @@ package application
 import (
 	"os"
 
+	"husky/internal/artifacts"
 	"husky/internal/board"
 	"husky/internal/gitlab"
 	"husky/internal/gitlabsync"
@@ -27,6 +28,11 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 		return err
 	}
 	orchestration.RegisterRoutes(srv, runs, source)
+	attachments, err := artifacts.FromEnvironment(db.Pool(), gitlab.NewArtifactRunner(client))
+	if err != nil {
+		return err
+	}
+	attachments.RegisterRoutes(srv)
 	return nil
 }
 
@@ -40,6 +46,13 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 		return err
 	}
 	if err := orchestration.RegisterJobs(process, engine, 0); err != nil {
+		return err
+	}
+	attachments, err := artifacts.FromEnvironment(db.Pool(), nil)
+	if err != nil {
+		return err
+	}
+	if err := attachments.RegisterCleanup(process); err != nil {
 		return err
 	}
 	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)
