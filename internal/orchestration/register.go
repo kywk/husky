@@ -28,6 +28,7 @@ func RegisterJobs(runtime *server.Worker, worker *Worker, poll time.Duration) er
 		{"deployment-line-schedule", worker.ScheduleLine, 4},
 		{"orchestration-runs", worker.Step, 4},
 		{"orchestration-observe", worker.Observe, 1},
+		{"control-center-observe", worker.ObservePhysicalTarget, 2},
 	} {
 		if err := runtime.RegisterJob(job.name, func(ctx context.Context) error {
 			var group sync.WaitGroup

@@ -29,6 +29,8 @@ func (s *Store) claimObservation(ctx context.Context, now, until time.Time) (obs
 			   AND (t.observation_lease_until IS NULL OR t.observation_lease_until <= $1)
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
+			   AND NOT EXISTS (SELECT 1 FROM control_center_target_observations o
+			                    WHERE o.board_id = b.id AND o.target_environment = t.target_environment AND o.lease_until > $1)
 			 ORDER BY t.observation_at, b.id, t.environment
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(append(obs.fields(), &obs.env, &obs.target)...)
@@ -78,43 +80,11 @@ type observedEnvironment struct {
 
 func resolveObservation(ctx context.Context, tx pgx.Tx, boardID string, env domain.Environment,
 	target string, evidence *domain.DeploymentEvidence, observeErr error) (observedEnvironment, error) {
-	result := observedEnvironment{state: domain.EnvironmentUnknown, reason: "等待核對環境部署與產物"}
-	if observeErr != nil {
-		return result, nil
+	if evidence != nil && evidence.Environment != env {
+		return observedEnvironment{state: domain.EnvironmentUnknown, reason: "等待核對環境部署與產物"}, nil
 	}
-	if evidence == nil {
-		var previouslyDeployed bool
-		err := tx.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM orchestration_versions
-			                WHERE board_id = $1 AND target_environment = $2)
-		`, boardID, target).Scan(&previouslyDeployed)
-		if err == nil && !previouslyDeployed {
-			return observedEnvironment{state: domain.EnvironmentEmpty}, nil
-		}
-		return result, err
-	}
-	if evidence.Environment != env || evidence.DeploymentID == "" || evidence.SHA == "" ||
-		evidence.ArtifactID == "" || evidence.Pipeline.ID == "" || evidence.DeployedAt.IsZero() {
-		return result, nil
-	}
-
-	var operationID string
-	err := tx.QueryRow(ctx, `
-		SELECT v.operation_id FROM orchestration_physical_versions v
-		 WHERE v.board_id = $1 AND v.deployment_id = $2
-		   AND v.version->>'sha' = $3 AND v.version->>'artifactId' = $4
-		   AND v.version->'pipeline'->>'id' = $5 AND (v.version->>'deployedAt')::timestamptz = $6 AND v.target_environment = $7
-		 LIMIT 1
-	`, boardID, evidence.DeploymentID, evidence.SHA, evidence.ArtifactID, evidence.Pipeline.ID,
-		dbTime(evidence.DeployedAt), target).Scan(&operationID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		result.reason = "實際部署尚未對應至 Husky 組版"
-		return result, nil
-	}
-	if err != nil {
-		return result, err
-	}
-	return observedEnvironment{state: domain.EnvironmentConfirmed, current: &operationID}, nil
+	// Legacy adapters normalize the reply to the requested logical role.
+	return resolvePhysicalObservation(ctx, tx, boardID, target, evidence, observeErr, true, false)
 }
 
 func (s *Store) finishObservation(ctx context.Context, obs observation, evidence *domain.DeploymentEvidence,
@@ -137,6 +107,9 @@ func (s *Store) finishObservation(ctx context.Context, obs observation, evidence
 		}
 		result, err := resolveObservation(ctx, tx, obs.boardID, obs.env, obs.target, evidence, observeErr)
 		if err != nil {
+			return err
+		}
+		if err := recordPhysicalObservation(ctx, tx, obs.boardID, obs.target, result, now, "legacy"); err != nil {
 			return err
 		}
 		var next *time.Time

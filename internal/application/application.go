@@ -5,6 +5,7 @@ import (
 
 	"husky/internal/artifacts"
 	"husky/internal/board"
+	"husky/internal/controlcenter"
 	"husky/internal/gitlab"
 	"husky/internal/gitlabsync"
 	"husky/internal/lines"
@@ -20,6 +21,7 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	client := gitlabsync.NewClient(db, nil)
 	gitlabsync.RegisterRoutes(srv, db, client)
 	board.Register(srv, db)
+	controlcenter.RegisterRoutes(srv, db)
 	templates.RegisterRoutes(srv, db)
 	lines.RegisterRoutes(srv, db)
 	release.RegisterRoutes(srv, release.NewStore(db, runs))
@@ -53,6 +55,9 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 		return err
 	}
 	if err := attachments.RegisterCleanup(process); err != nil {
+		return err
+	}
+	if err := controlcenter.RegisterJobs(process, db); err != nil {
 		return err
 	}
 	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)

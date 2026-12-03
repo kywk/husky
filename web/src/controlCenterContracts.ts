@@ -1,0 +1,146 @@
+import type { Repository } from './contracts'
+
+export interface TicketRef {
+  ticketKey: string
+  title?: string
+}
+
+export interface Column {
+  id: string
+  label: string
+  kind: 'local' | 'role' | 'environment' | 'target'
+  role?: 'DEV' | 'SIT' | 'UAT' | 'PROD'
+  environment?: string
+  boardId?: string
+  targetId?: string
+}
+
+export interface Version {
+  runId: string
+  candidateId: string
+  operationId: string
+  sha: string
+  artifactId: string
+  pipelineId: string
+  deploymentId: string
+  deployedAt: string
+  label?: string
+}
+
+export interface Failure {
+  runId: string
+  operationId: string
+  status: 'ci_failed' | 'deployment_failed'
+  at: string
+  reason?: string
+}
+
+export interface Target {
+  targetId: string
+  name: string
+  environment: string
+  state: 'empty' | 'confirmed' | 'deploying' | 'unknown'
+  current: Version | null
+  lastSuccessful: Version | null
+  latestFailure?: Failure
+}
+
+export interface Cell {
+  columnId: string
+  coverage: 'complete' | 'partial' | 'unknown' | 'unconfigured'
+  totalTickets: number | null
+  preview: TicketRef[]
+  targets: Target[]
+}
+
+export interface Service {
+  boardId: string
+  name: string
+  repository: Repository
+}
+
+export interface OverviewRow extends Service {
+  cells: Cell[]
+}
+
+export interface Warning {
+  kind: 'merge_conflict'
+  boardId: string
+  cardId: string
+  branchRef: string
+  ticketKey?: string
+  runId: string
+  stepOrdinal: number
+  lineId?: string
+  stageId?: string
+}
+
+export interface MatrixSnapshot {
+  workspaceId: string
+  snapshotId: string
+  asOf: string
+  expiresAt: string
+  columns: Column[]
+}
+
+export interface Overview extends MatrixSnapshot {
+  totals: { boards: number; tickets: number }
+  rows: OverviewRow[]
+  warnings: Warning[]
+}
+
+export interface CellTicketPage {
+  workspaceId: string
+  boardId: string
+  columnId: string
+  targetId?: string
+  snapshotId: string
+  totalTickets: number
+  items: TicketRef[]
+  nextCursor?: string
+}
+
+export interface Position {
+  columnId: string
+  targetId?: string
+  lineId?: string
+  stageId?: string
+  version?: Version
+}
+
+export interface BranchProgress {
+  cardId?: string
+  branchRef: string
+  state: 'local' | 'confirmed' | 'not_current' | 'unknown'
+  positions: Position[]
+}
+
+export interface ServiceProgress extends Service {
+  branches: BranchProgress[]
+}
+
+export interface TicketRow extends TicketRef {
+  different: boolean
+  services: ServiceProgress[]
+}
+
+export interface TicketIndexPage extends MatrixSnapshot {
+  totalTickets: number
+  items: TicketRow[]
+  nextCursor?: string
+}
+
+export interface SnapshotPageQuery {
+  snapshotId?: string
+  cursor?: string
+  limit?: number
+}
+
+export interface CellTicketQuery extends SnapshotPageQuery {
+  snapshotId: string
+  targetId?: string
+}
+
+export interface TicketIndexQuery extends SnapshotPageQuery {
+  differentOnly?: boolean
+}
