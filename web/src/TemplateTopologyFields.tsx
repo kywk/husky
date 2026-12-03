@@ -39,8 +39,8 @@ export function editTopology(topology: Topology): TopologyDraft {
 export function readTopology(draft: TopologyDraft): Topology {
   const ids = new Map(draft.targets.map(({ key, id }) => [key, id]))
   return {
-    targets: draft.targets.map(({ id, name, environment, successBranch }) => ({
-      id, name: name.trim(), environment: environment.trim(), successBranch: successBranch?.trim() || undefined,
+    targets: draft.targets.map(({ id, name, environment, successBranch, ci }) => ({
+      id, name: name.trim(), environment: environment.trim(), successBranch: successBranch?.trim() || undefined, ci,
     })),
     lines: draft.lines.map(({ id, name, stages }) => ({
       id, name: name.trim(), stages: stages.map(({ id, name, kind, targetKey, upstreamKey }) => ({

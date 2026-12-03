@@ -11,13 +11,13 @@ import (
 	"husky/internal/store"
 )
 
-const approvalFields = `id, board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, approved_at, uat_deployment`
+const approvalFields = `id, board_id, list_id, release_key, run_id, candidate_sha, artifact_id, actor_id, approved_at, uat_deployment, target_configs`
 
 func scanApproval(row pgx.Row) (Approval, domain.DeploymentEvidence, error) {
 	var approval Approval
 	var evidence domain.DeploymentEvidence
 	err := row.Scan(&approval.ID, &approval.BoardID, &approval.ReleaseListID, &approval.ReleaseKey, &approval.RunID,
-		&approval.SHA, &approval.ArtifactID, &approval.ActorID, &approval.ApprovedAt, &evidence)
+		&approval.SHA, &approval.ArtifactID, &approval.ActorID, &approval.ApprovedAt, &evidence, &approval.Targets)
 	return approval, evidence, err
 }
 
@@ -43,15 +43,28 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 		if err != nil {
 			return err
 		}
+		_, targets, err := readApprovalTargets(ctx, tx, boardID, list, run.ID)
+		if err != nil {
+			return err
+		}
+		if !matchesVerificationConfig(run, targets.Verification) {
+			return errCandidateChanged
+		}
+		if run.TargetConfig != nil {
+			targets.Verification = run.TargetConfig
+		}
 		approval, _, err = scanApproval(tx.QueryRow(ctx, `INSERT INTO release_approvals (
-			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,uat_deployment
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,uat_deployment,target_configs
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO NOTHING
-		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence))
+		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence, targets))
 		if errors.Is(err, pgx.ErrNoRows) {
 			approval, _, err = scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
 				WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND actor_id=$5`,
 				boardID, list.ID, run.ID, selection.ArtifactID, actor))
+		}
+		if err == nil && !approval.Targets.compatible(targets) {
+			return errCandidateChanged
 		}
 		approval.Batch = binding
 		return err
@@ -124,9 +137,19 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 		successfulEvidence(run, evidence) == nil {
 		return job{}, errCandidateChanged
 	}
-	baseRef, production, err := readPublishTarget(ctx, tx, boardID, binding)
+	baseRef, targets, err := readApprovalTargets(ctx, tx, boardID, list, run.ID)
 	if err != nil {
 		return job{}, err
+	}
+	if !matchesVerificationConfig(run, targets.Verification) || !approval.Targets.compatible(targets) {
+		return job{}, errCandidateChanged
+	}
+	if approval.Targets == nil {
+		approval.Targets = targets
+	}
+	var production string
+	if approval.Targets.Production != nil {
+		production = approval.Targets.Production.Environment
 	}
 	approval.Batch = binding
 	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}

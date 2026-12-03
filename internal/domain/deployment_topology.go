@@ -20,8 +20,9 @@ type DeploymentStage struct {
 }
 
 type DeploymentTarget struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Environment   string `json:"environment"`
-	SuccessBranch string `json:"successBranch,omitempty"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Environment   string    `json:"environment"`
+	SuccessBranch string    `json:"successBranch,omitempty"`
+	CI            *TargetCI `json:"ci,omitempty"`
 }

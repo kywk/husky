@@ -43,12 +43,13 @@ func (q *Queries) RunBoardID(ctx context.Context, runID string) (string, error) 
 	return boardID, err
 }
 
+const runTargetID = `COALESCE(r.target_id, (SELECT t.target_id FROM orchestration_line_target_names t
+	                WHERE t.board_id = r.board_id AND t.config_revision = COALESCE(r.config_revision, 1)
+	                  AND t.target_environment = r.target_environment LIMIT 1), lower(r.environment))`
+
 const runOriginProjection = `
 	       COALESCE(r.line_id, 'default'), COALESCE(r.stage_id, lower(r.environment)),
-	       COALESCE(r.target_id, (SELECT t.target_id FROM orchestration_line_target_names t
-	                WHERE t.board_id = r.board_id AND t.config_revision = COALESCE(r.config_revision, 1)
-	                  AND t.target_environment = r.target_environment LIMIT 1), lower(r.environment)),
-	       r.target_environment
+	       ` + runTargetID + `, r.target_environment
 `
 
 const runProjection = `
@@ -79,7 +80,7 @@ const runProjection = `
 	          SELECT d.evidence->>'artifactId' FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
 	           WHERE request.run_id = r.id AND NOT request.publication AND d.status = 'succeeded'
 	           ORDER BY d.attempt_order DESC LIMIT 1
-	       ), '')
+	       ), ''), r.target_config
 	  FROM orchestration_runs r
 `
 
@@ -88,7 +89,7 @@ func scanRun(row pgx.Row) (domain.Run, error) {
 	err := row.Scan(&run.ID, &run.BoardID, &run.ListID, &run.ReleaseKey, &run.Environment,
 		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.SuccessRef, &run.CandidateSHA, &run.Status, &run.Reason,
 		&run.Steps, &run.Deployments, &run.LineID, &run.StageID, &run.TargetID,
-		&run.TargetEnvironment, &run.ConfigurationRevision, &run.CandidateID, &run.ArtifactID)
+		&run.TargetEnvironment, &run.ConfigurationRevision, &run.CandidateID, &run.ArtifactID, &run.TargetConfig)
 	return run, err
 }
 

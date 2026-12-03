@@ -1,7 +1,7 @@
 import './board-workspace.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, Plus, RadioTower, RefreshCw, Ticket } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, Plus, RadioTower, RefreshCw, Settings2, Ticket } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -13,8 +13,9 @@ import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { boardUrl, runUrl, useBoard } from './routes'
+import { boardEnvironmentsUrl, boardUrl, runUrl, useBoard } from './routes'
 import { TargetDialog } from './TargetPanel'
+import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Badge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
 interface DropTarget {
@@ -78,6 +79,7 @@ function BoardWorkspace() {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
   const [targetDialog, setTargetDialog] = useState<{ id: string; title: string }>()
+  const [settingsTargetId, setSettingsTargetId] = useState<string>()
   const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
 
@@ -174,6 +176,7 @@ function BoardWorkspace() {
   const uatTarget = batchStage?.targetId ? targets.get(batchStage.targetId) : undefined
   const uatState = uatTarget?.id === 'uat' ? board.environments.UAT?.state : undefined
   const openedTarget = targetDialog && targets.get(targetDialog.id)
+  const settingsTarget = settingsTargetId ? targets.get(settingsTargetId) : undefined
   const groups = data.lines.map((line) => ({ line, columns: (byLine.get(line.id) ?? []).filter((column) => column.location) }))
   const hasDestinations = groups.some(({ columns }) => columns.length)
   const locked = stale || lines.isError || place.isPending || create.isPending
@@ -402,11 +405,15 @@ function BoardWorkspace() {
                     <ChevronRight size={17} aria-hidden="true" />
                   </Link> : null}
                 </div>
-                {column.id === local.id ? <p className="column-note">所有部署線共用的收件區</p> : null}
+                {column.id === local.id ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>LOCAL 分支追蹤</Link></p> : null}
                 {target ? <button className="target-button" type="button" aria-haspopup="dialog"
                   aria-label={`查看 ${column.name} 的部署目標 ${target.name}`} onClick={() => setTargetDialog({
                     id: target.id, title: `${target.name} 部署資訊`,
                   })}><RadioTower size={14} aria-hidden="true" /><span title={target.name}>{shortName(target.name)}</span>{batch ? ' 驗收批次' : ''}</button> : null}
+                {target ? <button className="target-button" type="button" aria-haspopup="dialog"
+                  aria-label={`${column.name} 欄位設定`} onClick={() => setSettingsTargetId(target.id)}>
+                  <Settings2 size={14} aria-hidden="true" />欄位設定
+                </button> : null}
                 {column.legacyEnvironment ? <div className="column-status">
                   {current ? <Link to={runHref(current.runId)}><Badge tone="success">
                     {batch ? 'UAT 現行' : '環境現行'} #{compactId(current.runId)}
@@ -456,6 +463,8 @@ function BoardWorkspace() {
       onClose={() => setCreating(undefined)} onCreate={(input) => create.mutate(input)} /> : null}
     {openedTarget && targetDialog ? <TargetDialog key={openedTarget.id} target={openedTarget} title={targetDialog.title}
       board={board} data={data} onClose={() => setTargetDialog(undefined)} /> : null}
+    {settingsTarget ? <TargetSettingsDialog key={settingsTarget.id} target={settingsTarget} board={board} data={data}
+      onClose={() => setSettingsTargetId(undefined)} /> : null}
   </div>
 }
 

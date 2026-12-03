@@ -18,6 +18,12 @@
 
 多目標派送會在同一筆交易檢查設定修訂、目標及候選是否已有成功的部署證據。每個候選與目標組合只建立一筆派送 run，重送相同目標會回傳既有 run。已確認失敗的派送用自己的 run ID 重試，會在既有候選與產物下新增一次嘗試。尚無確定結果的派送重試會喚醒核對。正式發版目標由既有核准、main 快轉與封存流程處理。
 
+## CI 設定快照
+
+新組版與候選派送的 `Run.targetConfig` 保存 `targetId`、`environment`、`successRef`、`configurationRevision` 與有效 `ci`。原始候選及後續目的地各有自己的設定修訂版。建立於 migration 0024 前的 run 可能省略此欄，並沿用既有部署協定。正式部署完成封存後，其實體目標的 `current.archiveId` 可連到該筆正式發版封存。
+
+Husky 觸發 GitLab pipeline 時，以 `HUSKY_TARGET_CONFIG` 傳遞同一份 JSON。部署 Job 有指定名稱時，另傳 `HUSKY_DEPLOYMENT_JOB` 供 CI 的 `rules` 選擇 Job。Job 可從 JSON 的 `ci.artifactPaths` 讀取路徑。成功核對需要符合該 Job 的 GitLab deployment、候選 SHA、實體環境、pipeline 及 `husky-deployment.json`。GitLab 回報失敗且未見指定 Job 啟動時可判定部署前 CI 失敗。 [Deployments API](https://docs.gitlab.com/api/deployments/) · [Jobs API](https://docs.gitlab.com/api/jobs/)
+
 ## DL1、DL2、DL4 協調
 
 DL3 重用 `orchestration_runs`、merge steps、dispatch guard 與部署證據。DL4 可在同一個看板交易使用 `orchestration.NewQueries(tx).TargetRuntime(ctx, boardID, targetID)`、`GetRun` 與 `ListLineRuns(ctx, boardID, orchestration.LineRunFilter{…})`。`domain.Run` 含上述欄位。`run.ListID` 在自訂驗收批次保存批次 UUID，`run.ReleaseKey` 沿用批次識別。工作樹在 `/private/tmp/husky-lines-engine`。

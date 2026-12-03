@@ -74,6 +74,7 @@ function ArchiveDetail({ archiveId, standalone = false }: { archiveId: string; s
 }
 
 function ArchiveSnapshot({ archive }: { archive: Archive }) {
+  const production = archive.approval.targetConfigs?.production
   return <div className="archive-body">
     <dl className="facts">
       <div><dt>基底 SHA</dt><dd><Sha value={archive.baseSha} full /></dd></div>
@@ -90,6 +91,11 @@ function ArchiveSnapshot({ archive }: { archive: Archive }) {
       <div><dt>發版操作者</dt><dd>{compactId(archive.publishedBy)} · <Time value={archive.publishedAt} /></dd></div>
       <div><dt>部署 ID</dt><dd>{compactId(archive.deploymentId ?? '—')}</dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>
+      {production ? <>
+        <div><dt>正式部署目標</dt><dd><code>{production.environment}</code></dd></div>
+        <div><dt>正式目標設定修訂版</dt><dd>{production.configurationRevision ?? '—'}</dd></div>
+        {production.ci.deploymentJob ? <div><dt>正式部署 Job</dt><dd><code>{production.ci.deploymentJob}</code></dd></div> : null}
+      </> : null}
     </dl>
     <h3>納入工單</h3>
     {archive.cards?.length ? <ol className="archive-cards">

@@ -1,7 +1,7 @@
 import './shell.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, Menu, X, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
+import { Archive, Boxes, Menu, X, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, RadioTower, Search, Settings, Workflow } from 'lucide-react'
 import { Fragment, lazy, Suspense, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
@@ -14,6 +14,7 @@ import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const EnvironmentsPage = lazy(() => import('./EnvironmentsPage').then((module) => ({ default: module.EnvironmentsPage })))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
 const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
 const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
@@ -40,6 +41,7 @@ export function App({ account }: { account: ReactNode }) {
             <Route path="releases/:releaseId" element={<ReleasePage />} />
           </Route>
           <Route path="runs" element={<RunHistoryPage />} />
+          <Route path="environments" element={<EnvironmentsPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
@@ -214,6 +216,7 @@ function BoardLayout() {
     </header>
     <nav className="tabs" aria-label="服務看板功能">
       <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
+      <NavLink to={`${base}/environments`}><RadioTower size={17} aria-hidden="true" />環境部署</NavLink>
       <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
       <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
       <NavLink to={`${base}/lines/settings`}><Workflow size={17} aria-hidden="true" />部署線設定</NavLink>

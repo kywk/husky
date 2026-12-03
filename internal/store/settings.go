@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/branchref"
+	"husky/internal/domain"
 )
 
 type Settings struct {
@@ -104,6 +105,8 @@ func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch
 	if reflect.DeepEqual(updated, current.Settings) {
 		return current, nil
 	}
+	mappingChanged := updated.Environments != current.Settings.Environments ||
+		updated.ProductionEnvironment != current.Settings.ProductionEnvironment
 	current.Settings = updated
 	args := append(current.Settings.values(), boardID)
 	_, err = tx.Exec(ctx, `UPDATE boards SET
@@ -112,7 +115,20 @@ func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch
 			dev_environment = $7, sit_environment = $8, uat_environment = $9, production_environment = $10,
 			additional_ticket_branch_patterns = $11
 			WHERE id = $12`, args...)
-	return current, err
+	if err != nil {
+		return Binding{}, err
+	}
+	if mappingChanged {
+		var topology domain.DeploymentTopology
+		if err := tx.QueryRow(ctx, `SELECT c.topology FROM boards b JOIN deployment_line_configs c
+			ON (c.board_id, c.revision) = (b.id, b.lines_config_revision) WHERE b.id = $1`, boardID).Scan(&topology); err != nil {
+			return Binding{}, err
+		}
+		if err := topology.ValidateTargetCI(updated.ProductionEnvironment); err != nil {
+			return Binding{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+		}
+	}
+	return current, nil
 }
 
 func (patch SettingsPatch) apply(settings Settings) Settings {

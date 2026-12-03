@@ -27,13 +27,13 @@ func (s *Store) activeAttempt(ctx context.Context, run runLease) (attempt, error
 		SELECT request.operation_id, request.run_id::text, request.candidate_ref, request.candidate_sha,
 		       request.environment, request.artifact_id, request.target_environment, d.status, d.pipeline_id,
 		       d.pipeline_url, d.deployment_id, request.dispatch_started_at IS NOT NULL,
-		       CASE WHEN request.explicit_target THEN request.target_environment ELSE '' END
+		       CASE WHEN request.explicit_target THEN request.target_environment ELSE '' END, request.target_config
 		  FROM orchestration_dispatches request JOIN orchestration_deployments d USING (operation_id)
 		 WHERE request.board_id = $1 AND request.run_id = $2 AND request.environment = $3 AND NOT request.publication
 		 ORDER BY d.attempt_order DESC LIMIT 1
 	`, run.boardID, run.id, run.env).Scan(&a.request.OperationID, &a.request.RunID, &a.request.CandidateRef,
 		&a.request.CandidateSHA, &a.request.Environment, &a.request.ArtifactID, &a.target,
-		&a.status, &a.pipeline.ID, &a.pipeline.URL, &a.deploymentID, &a.dispatched, &a.request.TargetEnvironment)
+		&a.status, &a.pipeline.ID, &a.pipeline.URL, &a.deploymentID, &a.dispatched, &a.request.TargetEnvironment, &a.request.TargetConfig)
 	return a, err
 }
 
@@ -139,6 +139,19 @@ func (s *Store) checkRunDispatch(ctx context.Context, run runLease, a attempt, n
 		if production {
 			return closeUnstartedRun(ctx, tx, run, a, now, domain.RunBlocked, "正式部署目標須經發版核准")
 		}
+		if run.lineID == "" {
+			var target string
+			if err := tx.QueryRow(ctx, `SELECT target_environment FROM orchestration_targets WHERE board_id = $1 AND environment = $2`,
+				run.boardID, run.env).Scan(&target); err != nil {
+				return err
+			}
+			if target != a.target {
+				if err := requeueAfterUpstreamChange(ctx, tx, run, now); err != nil {
+					return err
+				}
+				return closeUnstartedRun(ctx, tx, run, a, now, domain.RunSuperseded, "GitLab 環境映射已變更")
+			}
+		}
 		reason, stale, err := runDispatchUpstream(ctx, tx, run.id)
 		if err != nil {
 			return err
@@ -236,7 +249,7 @@ func (s *Store) saveAttempt(ctx context.Context, run runLease, a attempt, status
 		`, run.boardID, run.env, run.id).Scan(&target); err != nil {
 			return err
 		}
-		if status == domain.DeploymentSucceeded && target != a.target {
+		if status == domain.DeploymentSucceeded && target != a.target && a.request.TargetConfig == nil {
 			status, evidence, reason = domain.DeploymentUnknown, nil, "環境映射已變更，等待核對部署目標"
 			next = now.Add(time.Second)
 		}
@@ -264,9 +277,10 @@ func (s *Store) saveAttempt(ctx context.Context, run runLease, a attempt, status
 			   SET state = CASE WHEN state = 'unknown' AND $3 = 'deploying' THEN 'unknown' ELSE $3 END,
 			       current_operation_id = CASE WHEN $3 = 'confirmed' THEN $4 ELSE current_operation_id END,
 			       last_success_operation_id = CASE WHEN $3 = 'confirmed' THEN $4 ELSE last_success_operation_id END,
+			       observed_target = CASE WHEN $3 = 'confirmed' THEN $6 ELSE observed_target END,
 			       observation_reason = CASE WHEN state = 'unknown' AND $3 = 'deploying' THEN observation_reason ELSE $5 END
 			 WHERE board_id = $1 AND environment = $2
-		`, run.boardID, run.env, envState, a.request.OperationID, reason)
+		`, run.boardID, run.env, envState, a.request.OperationID, reason, a.target)
 		if err != nil {
 			return err
 		}
@@ -304,6 +318,11 @@ func (s *Store) reconcileFailure(ctx context.Context, run runLease, a attempt, e
 			`, run.id, retry, result.reason)
 			return err
 		}
+		if target != a.target && a.status == domain.DeploymentFailed {
+			if err := observeLegacyAliases(ctx, tx, run.boardID, a.target, now); err != nil {
+				return err
+			}
+		}
 		_, err = tx.Exec(ctx, `
 			UPDATE orchestration_environments
 			   SET state = $3, current_operation_id = $4, observed_target = $5, observation_at = NULL, observation_reason = ''
@@ -315,6 +334,9 @@ func (s *Store) reconcileFailure(ctx context.Context, run runLease, a attempt, e
 		reason := "部署執行失敗"
 		if a.status == domain.DeploymentCIFailed {
 			reason = "CI 執行失敗"
+		}
+		if target != a.target {
+			return stopRun(ctx, tx, run, domain.RunSuperseded, "GitLab 環境映射已變更", &now)
 		}
 		return stopRun(ctx, tx, run, domain.RunFailed, reason, &now)
 	})

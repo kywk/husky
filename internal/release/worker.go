@@ -171,15 +171,23 @@ func (j job) deploymentRequest(operationID string) provider.DeploymentRequest {
 	if j.productionTargetPinned() {
 		request.TargetEnvironment = j.candidate.ProductionEnvironment
 	}
+	if targets := j.candidate.Approval.Targets; targets != nil && targets.Production != nil {
+		request.TargetConfig = targets.Production
+	}
 	return request
 }
 
 func (j job) productionTargetPinned() bool {
+	return j.candidate.Approval.Targets != nil && j.candidate.Approval.Targets.Production != nil ||
+		j.productionTargetIsConfiguredBatch()
+}
+
+func (j job) productionTargetIsConfiguredBatch() bool {
 	return j.candidate.Approval.Batch != nil && j.candidate.Approval.Batch.ProductionTargetID != ""
 }
 
 func (j job) productionEvidenceEnvironment() domain.Environment {
-	if j.productionTargetPinned() {
+	if j.productionTargetIsConfiguredBatch() {
 		return domain.Environment(j.candidate.ProductionEnvironment)
 	}
 	return domain.EnvPROD

@@ -32,6 +32,23 @@
 
 `PUT /api/v1/boards/{boardID}/lines` 請求結構為 `{"expectedRevision":4,"lines":[…],"targets":[…]}`，兩個陣列均為完整替換。至少保留一條線及各線至少一個階段。ID 使用 `[a-z0-9][a-z0-9_-]{0,63}`。線與目標 ID 在看板內唯一，階段 ID 在線內唯一，實體環境名稱在同一設定版內唯一。名稱與環境須有文字。組版相依的目標圖須無環。仍有活動指派或自訂發版批次的階段須保留原用途與 ID。預設線中的 `dev`、`sit`、`uat` 保留為部署用途，`release` 保留為正式發版用途。實質變更建立下一個 `configRevision`，並遞增 `revision`。
 
+### 實體目標 CI 設定
+
+`targets[].ci` 可省略。現有目標按 ID 保留已儲存的 CI 設定，新目標使用其用途的預設。提交 `ci` 時須提供下列完整欄位。
+
+```json
+{
+  "triggerMode": "manual",
+  "deploymentJob": "deploy: sit",
+  "artifactPaths": ["dist/release-manifest.json"]
+}
+```
+
+- 一般目標可選 `after_merge` 或 `manual`，預設 `after_merge`。切換為 `manual` 時，儲存交易移除該目標的待排自動意圖，卡片位置仍由指派管理。
+- 正式目標使用 `approval_only`。正式目標由發版階段綁定或看板的舊式正式環境映射決定。
+- `deploymentJob` 使用 GitLab Job 完整名稱，也可設定為 `null` 以沿用原部署核對。設定 `artifactPaths` 時須指定 Job。路徑為 repo 內相對檔案路徑，重複項依首次出現順序合併，空陣列表示沒有收集路徑。
+- `ci:null`、缺欄、不合用途的觸發方式或無效路徑回 `400 invalid_request`。可提交適用的預設觸發方式、`deploymentJob:null` 與 `artifactPaths:[]` 清除自訂值。多使用者提交舊修訂時回 `409 revision_conflict` 及 `currentRevision`。
+
 ## 更新指派
 
 `PATCH /api/v1/boards/{boardID}/lines/assignments` 接受下列物件。
