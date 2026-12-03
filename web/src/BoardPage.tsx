@@ -13,8 +13,9 @@ import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
+import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
 import { TargetDialog } from './TargetPanel'
+import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Badge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
 interface DropTarget {
@@ -101,6 +102,7 @@ function BoardWorkspace() {
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
   const [targetDialog, setTargetDialog] = useState<{ id: string; title: string }>()
+  const [settingsTargetId, setSettingsTargetId] = useState<string>()
   const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
 
@@ -257,6 +259,7 @@ function BoardWorkspace() {
   const uatTarget = batchStage?.targetId ? targets.get(batchStage.targetId) : undefined
   const uatState = uatTarget?.id === 'uat' ? board.environments.UAT?.state : undefined
   const openedTarget = targetDialog && targets.get(targetDialog.id)
+  const settingsTarget = settingsTargetId ? targets.get(settingsTargetId) : undefined
   const groups = data.lines.map((line) => ({ line, columns: (byLine.get(line.id) ?? []).filter((column) => column.location) }))
   const hasDestinations = groups.some(({ columns }) => columns.length)
   const locked = stale || lines.isError || place.isPending || create.isPending
@@ -492,7 +495,7 @@ function BoardWorkspace() {
             const localColumn = column.id === local.id
             const count = column.releaseBatches?.length ?? column.entries.length
             const settings = localColumn ? `${base}/settings` : lineSettingsUrl(board.workspaceId, board.id,
-              target ? { target: target.id } : { line: activeLine.id, stage: column.stage?.id })
+              { line: activeLine.id, stage: column.stage?.id })
             return <section className="kanban-column" key={column.id} aria-labelledby={id} tabIndex={-1} data-empty={!column.entries.length}
               data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}
               onDragOver={(event) => dragOver(event, column)} onDrop={(event) => drop(event, column)}
@@ -507,14 +510,17 @@ function BoardWorkspace() {
                     {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : shortName(column.name)}
                   </h3>
                   <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
-                  <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
+                  {target ? <button className="icon-button column-settings" type="button" aria-haspopup="dialog"
+                    aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={() => setSettingsTargetId(target.id)}>
                     <Settings2 size={16} aria-hidden="true" />
-                  </Link>
+                  </button> : <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
+                    <Settings2 size={16} aria-hidden="true" />
+                  </Link>}
                   {batch ? <Link className="icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
                     <ChevronRight size={17} aria-hidden="true" />
                   </Link> : null}
                 </div>
-                {column.id === local.id ? <p className="column-note">所有部署線共用的收件區</p> : null}
+                {column.id === local.id ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>LOCAL 分支追蹤</Link></p> : null}
                 {target ? <button className="target-button" type="button" aria-haspopup="dialog"
                   aria-label={`查看 ${column.name} 的部署目標 ${target.name}`} onClick={() => setTargetDialog({
                     id: target.id, title: `${target.name} 部署資訊`,
@@ -570,6 +576,8 @@ function BoardWorkspace() {
       onClose={() => setCreating(undefined)} onCreate={(input) => create.mutate(input)} /> : null}
     {openedTarget && targetDialog ? <TargetDialog key={openedTarget.id} target={openedTarget} title={targetDialog.title}
       board={board} data={data} onClose={() => setTargetDialog(undefined)} /> : null}
+    {settingsTarget ? <TargetSettingsDialog key={settingsTarget.id} target={settingsTarget} board={board} data={data}
+      onClose={() => setSettingsTargetId(undefined)} /> : null}
   </div>
 }
 

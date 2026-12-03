@@ -108,12 +108,23 @@ func UpdateConfigTx(ctx context.Context, tx pgx.Tx, board store.Board, expected 
 	if err := validateTopology(topology); err != nil {
 		return View{}, err
 	}
+	view, err := readView(ctx, tx, board)
+	if err != nil {
+		return View{}, err
+	}
+	topology.Targets = inheritTargetCI(topology.Targets, view.Targets)
+	var production string
+	if err := tx.QueryRow(ctx, `SELECT production_environment FROM boards WHERE id = $1`, board.ID).Scan(&production); err != nil {
+		return View{}, err
+	}
+	if err := validateTargetCI(topology, production); err != nil {
+		return View{}, err
+	}
 	if err := store.ValidateBoardSuccessBranches(ctx, tx, board.ID, topology.SuccessBranches()); err != nil {
 		return View{}, err
 	}
-	view, err := readView(ctx, tx, board)
-	if err != nil || reflect.DeepEqual(view.Topology, topology) {
-		return view, err
+	if reflect.DeepEqual(view.Topology, topology) {
+		return view, nil
 	}
 	nextStages, previousStages := topology.stages(), view.Topology.stages()
 	if err := validateStageUsage(view, previousStages, nextStages); err != nil {
@@ -156,6 +167,21 @@ func validateStageUsage(view View, previous, next map[Destination]Stage) error {
 	return nil
 }
 
+func inheritTargetCI(next, previous []Target) []Target {
+	configured := make(map[string]*domain.TargetCI, len(previous))
+	for _, target := range previous {
+		configured[target.ID] = target.CI
+	}
+	targets := make([]Target, len(next))
+	copy(targets, next)
+	for i, target := range targets {
+		if target.CI == nil {
+			targets[i].CI = configured[target.ID]
+		}
+	}
+	return targets
+}
+
 func restoreLegacyPlacements(ctx context.Context, tx pgx.Tx, boardID string, previous, next map[Destination]Stage) error {
 	var stages []string
 	for _, stageID := range []string{"dev", "sit", "uat"} {
@@ -177,11 +203,20 @@ func restoreLegacyPlacements(ctx context.Context, tx pgx.Tx, boardID string, pre
 func queueChangedStages(ctx context.Context, tx pgx.Tx, view View, next Topology) error {
 	previousStages, nextStages := view.Topology.stages(), next.stages()
 	previousTargets, nextTargets := view.Topology.environments(), next.environments()
+	previousManual := make(map[string]bool, len(view.Targets))
+	nextManual := make(map[string]bool, len(next.Targets))
+	for _, target := range view.Targets {
+		previousManual[target.ID] = target.CI != nil && target.CI.TriggerMode == domain.TriggerManual
+	}
+	for _, target := range next.Targets {
+		nextManual[target.ID] = target.CI != nil && target.CI.TriggerMode == domain.TriggerManual
+	}
 	changed := make(map[Destination]bool)
 	for _, a := range view.Assignments {
 		key := a.Destination.stage()
 		before, after := previousStages[key], nextStages[key]
-		if after.Kind == deploy && (before.TargetID != after.TargetID || before.UpstreamTargetID != after.UpstreamTargetID ||
+		if after.Kind == deploy && !nextManual[after.TargetID] && (previousManual[before.TargetID] ||
+			before.TargetID != after.TargetID || before.UpstreamTargetID != after.UpstreamTargetID ||
 			previousTargets[before.TargetID] != nextTargets[after.TargetID] ||
 			previousTargets[before.UpstreamTargetID] != nextTargets[after.UpstreamTargetID]) {
 			changed[a.Destination] = true

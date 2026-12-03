@@ -1,0 +1,58 @@
+.target-settings {
+  --ink: #193448;
+  --muted: #526a7a;
+  --border: #d5e0e6;
+  --accent: #276c94;
+  --accent-dark: #112c42;
+  --focus: #276c94;
+  color: var(--ink);
+}
+
+dialog:has(.target-settings) {
+  inline-size: min(43rem, calc(100% - 2rem));
+}
+
+.target-settings h2 {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.target-settings fieldset {
+  align-items: start;
+  border: 0;
+  padding: 0;
+}
+
+.target-settings input, .target-settings select,
+.target-settings .button, .environment-controls .button, .environment-controls select {
+  min-block-size: 2.5rem;
+}
+
+.target-field { display: grid; gap: .32rem; min-inline-size: 0; }
+.target-field p { font-size: .8125rem; }
+.target-field textarea {
+  inline-size: 100%;
+  padding: .5rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: .42rem;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-size: .875rem;
+  resize: vertical;
+}
+.target-settings input[aria-invalid="true"], .target-field textarea[aria-invalid="true"] {
+  border-color: #a53636;
+}
+.target-settings .form-actions { align-items: center; }
+.target-settings output { margin-inline-end: auto; }
+.environment-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
+.environment-controls label { display: grid; gap: .25rem; max-inline-size: 100%; font-size: .875rem; font-weight: 650; }
+.environment-controls select { inline-size: min(100%, 22rem); min-inline-size: 11rem; }
+.target-record-links { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-start: .75rem; }
+
+@media (max-width: 38.75rem) {
+  .target-settings .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .target-settings input, .target-settings select, .target-settings textarea { font-size: 1rem; }
+}

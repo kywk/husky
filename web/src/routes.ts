@@ -12,6 +12,12 @@ export const boardName = ({ name, repository }: BoardSummary) =>
   name || repository.path?.split('/').at(-1) || repository.projectId || '服務看板'
 export const boardEnvironmentsUrl = (workspaceId: string, boardId: string, targetId?: string) =>
   `${boardUrl(workspaceId, boardId)}/environments${targetId ? `?${new URLSearchParams({ target: targetId })}` : ''}`
+export const runHistoryUrl = (workspaceId: string, boardId: string, targetId?: string, cursor?: string) => {
+  const params = new URLSearchParams()
+  if (targetId) params.set('target', targetId)
+  if (cursor) params.set('cursor', cursor)
+  return `${boardUrl(workspaceId, boardId)}/runs${params.size ? `?${params}` : ''}`
+}
 export const lineSettingsUrl = (workspaceId: string, boardId: string, selection?: { target?: string; line?: string; stage?: string }) => {
   const params = new URLSearchParams()
   if (selection?.target) {

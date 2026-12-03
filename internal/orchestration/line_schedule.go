@@ -43,6 +43,7 @@ func (s *Store) feedLegacyIntent(ctx context.Context, now time.Time) error {
 			       i.first_changed_at, i.last_changed_at, i.ready_at
 			  FROM deployment_line_rebuild_intents i
 			  JOIN orchestration_legacy_bindings legacy USING (board_id, line_id, stage_id)
+			  JOIN deployment_line_automatic_stages auto USING (board_id, line_id, stage_id)
 			  JOIN boards b ON b.id = i.board_id JOIN board_lists l ON l.id = legacy.list_id
 			 WHERE i.ready_at <= $1 AND i.release_list_id IS NOT DISTINCT FROM legacy.release_list_id
 			 ORDER BY i.ready_at, i.first_changed_at, l.id LIMIT 1 FOR UPDATE OF b SKIP LOCKED

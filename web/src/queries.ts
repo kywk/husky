@@ -75,10 +75,10 @@ export const queries = {
     },
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
-  runHistory: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
-    queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor],
+  runHistory: (workspaceId: string, boardId: string, cursor: string, targetId = '') => queryOptions({
+    queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor, targetId],
     queryFn: async ({ signal }) => {
-      const data = await api.runHistory(boardId, cursor, signal)
+      const data = await api.runHistory(boardId, cursor, signal, targetId)
       if (data.boardId !== boardId) throw new Error('API 回應的組版紀錄與目前看板不符。')
       return data
     },

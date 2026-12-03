@@ -323,7 +323,8 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	run := f.buildNext(list)
 	id := run.Deployments[0].OperationID
 	req := provider.DeploymentRequest{OperationID: id, RunID: run.ID, CandidateRef: run.PreviewRef,
-		CandidateSHA: run.CandidateSHA, Environment: domain.EnvUAT}
+		CandidateSHA: run.CandidateSHA, Environment: domain.EnvUAT,
+		TargetEnvironment: run.TargetEnvironment, TargetConfig: run.TargetConfig}
 	repo := f.board.Repository.RepositoryID
 	srv, err := server.New(f.db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: "test-admin"})
 	check(t, err)
@@ -353,6 +354,16 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	check(t, err)
 	if claimed {
 		t.Fatal("changed artifact was allowed to claim")
+	}
+	tamperedConfig := *req.TargetConfig
+	job := "different-job"
+	tamperedConfig.CI.DeploymentJob = &job
+	bad = req
+	bad.TargetConfig = &tamperedConfig
+	claimed, err = f.store.ClaimDispatch(f.ctx, repo, bad)
+	check(t, err)
+	if claimed {
+		t.Fatal("changed target CI was allowed to claim")
 	}
 	badRepo := repo
 	badRepo.ProjectID = "43"

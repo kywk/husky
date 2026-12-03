@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, RadioTower, Webhook } from 'lucide-react'
+import { Download, RadioTower, Settings2, Webhook } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -9,7 +9,7 @@ import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentL
 import { compactId } from './displayText'
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
-import { lineSettingsUrl, runUrl } from './routes'
+import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runHistoryUrl, runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
 import { TargetArtifactDownloads } from './TargetArtifactPanel'
 import { TargetWebhooks } from './TargetWebhooks'
@@ -71,10 +71,11 @@ export function TargetDialog({ target, title, board, data, onClose }: {
   </Dialog>
 }
 
-export function TargetDetails({ target, board, data, renderVersion }: {
+export function TargetDetails({ target, board, data, onSettings, renderVersion }: {
   target: DeploymentTarget
   board: BoardSummary
   data: DeploymentLines
+  onSettings?: () => void
   renderVersion?: (runId: string, sha: string) => ReactNode
 }) {
   const query = useQuery(queries.target(board.workspaceId, board.id, target.id))
@@ -140,8 +141,16 @@ export function TargetDetails({ target, board, data, renderVersion }: {
   const deployment = <div className="section-stack target-details">
     <div className="button-row">
       {!loadLegacy ? <p className="target-environment">GitLab 環境 <code>{target.environment}</code></p> : null}
+      {onSettings ? <button type="button" className="button" aria-haspopup="dialog" onClick={onSettings}>
+        <Settings2 size={16} aria-hidden="true" />環境設定
+      </button> : <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, target.id)}>
+        環境部署紀錄
+      </Link>}
       <Link className="button" to={lineSettingsUrl(board.workspaceId, board.id, { target: target.id })}>
-        {target.name} 環境設定
+        發佈線的實體目標設定
+      </Link>
+      <Link className="button" to={runHistoryUrl(board.workspaceId, board.id, target.id)}>
+        查看此目標的組版紀錄
       </Link>
     </div>
     {loadState ?? (missing ? legacyBoard && legacyMatches && environment
@@ -174,6 +183,9 @@ export function TargetDetails({ target, board, data, renderVersion }: {
               <div><dt>部署 ID</dt><dd><code title={runtime.current.deploymentId}>{compactId(runtime.current.deploymentId)}</code></dd></div>
               <div><dt>部署時間</dt><dd><Time value={runtime.current.deployedAt} /></dd></div>
               <div><dt>CI/CD</dt><dd><PipelineLink pipeline={runtime.current.pipeline} /></dd></div>
+              {runtime.current.archiveId ? <div><dt>發版封存</dt><dd><Link to={`${boardUrl(board.workspaceId, board.id)}/archives?archive=${encodeURIComponent(runtime.current.archiveId)}`}>
+                查看封存快照
+              </Link></dd></div> : null}
               {runtime.current.routing ? <RoutingReading reading={runtime.current.routing} /> : null}
             </dl>
             {renderVersion?.(runtime.current.runId, runtime.current.sha)}

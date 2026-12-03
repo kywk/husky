@@ -71,7 +71,7 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 		}
 		request := provider.DeploymentRequest{
 			OperationID: operationID, RunID: run.id, CandidateRef: run.previewRef, CandidateSHA: run.candidate,
-			Environment: run.env, TargetEnvironment: run.target, ArtifactID: run.artifact,
+			Environment: run.env, TargetEnvironment: run.target, ArtifactID: run.artifact, TargetConfig: run.targetConfig,
 		}
 		if err := registerRunAttempt(ctx, tx, run.boardID, request, now); err != nil {
 			return err

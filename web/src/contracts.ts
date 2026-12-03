@@ -1,4 +1,4 @@
-import type { DeploymentTopology } from './deploymentLineContracts'
+import type { DeploymentTopology, TargetConfig } from './deploymentLineContracts'
 
 export interface Workspace {
   id: string
@@ -204,6 +204,7 @@ export interface Run {
   targetId?: string
   targetEnvironment?: string
   configurationRevision?: number
+  targetConfig?: TargetConfig
   candidateId?: string
   artifactId?: string
   id: string
@@ -273,6 +274,7 @@ export interface BoardSettings {
   scanIntervalSeconds: number
   debounceSeconds: number
   debounceMaxSeconds: number
+  productionEnvironment?: string
 }
 
 export type BoardSettingsPatch = Partial<Omit<BoardSettings, 'environments'>> & {
@@ -386,6 +388,7 @@ export interface Approval extends Candidate {
   approvedAt: string
   sha: string
   batch?: ReleaseBatchBinding
+  targetConfigs?: { verification: TargetConfig; production?: TargetConfig }
 }
 
 export interface PublishInput extends Candidate {

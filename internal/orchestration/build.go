@@ -26,6 +26,7 @@ type runLease struct {
 	releaseKey    string
 	previewRef    string
 	successRef    string
+	targetConfig  *domain.TargetConfig
 	candidate     string
 	snapshot      domain.RunSnapshot
 	fixedExpected *string
@@ -65,10 +66,11 @@ func (s *Store) claimRun(ctx context.Context, now, until time.Time) (runLease, e
 			 RETURNING lease_generation, COALESCE(list_id::text, ''), status, environment, release_key, preview_ref,
 			           success_ref, candidate_sha, snapshot, fixed_ref_expected_sha, COALESCE(line_id, ''), COALESCE(stage_id, ''),
 			           COALESCE(config_revision, 0), artifact_id, candidate_run_id IS NOT NULL,
-			           EXISTS (SELECT 1 FROM orchestration_dispatches d WHERE d.run_id = orchestration_runs.id AND NOT d.publication)
+			           EXISTS (SELECT 1 FROM orchestration_dispatches d WHERE d.run_id = orchestration_runs.id AND NOT d.publication),
+			           target_config
 		`, run.id, until, now).Scan(&run.generation, &run.listID, &run.status, &run.env, &run.releaseKey,
 			&run.previewRef, &run.successRef, &run.candidate, &run.snapshot, &run.fixedExpected, &run.lineID, &run.stageID,
-			&run.configVersion, &run.artifact, &run.fromCandidate, &run.priorAttempt)
+			&run.configVersion, &run.artifact, &run.fromCandidate, &run.priorAttempt, &run.targetConfig)
 		if err != nil {
 			return err
 		}
@@ -316,9 +318,9 @@ func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Ti
 	}
 	request := provider.DeploymentRequest{
 		OperationID: operationID, RunID: run.id, CandidateRef: run.previewRef,
-		CandidateSHA: run.candidate, Environment: run.env,
+		CandidateSHA: run.candidate, Environment: run.env, TargetConfig: run.targetConfig,
 	}
-	if shared {
+	if shared || run.targetConfig != nil {
 		request.TargetEnvironment = run.target
 	}
 	if err := registerRunAttempt(ctx, tx, run.boardID, request, now); err != nil {

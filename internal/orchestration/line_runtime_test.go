@@ -183,6 +183,29 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	f, ci, _ := deploymentFixture(t)
 	source := confirmedLineRun(f, ci)
 	sourceID, artifact := source.ID, source.ArtifactID
+	changeJob := func(job string) {
+		t.Helper()
+		check(t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
+			_, err := tx.Exec(f.ctx, `
+				INSERT INTO deployment_line_configs (board_id, revision, topology)
+				SELECT b.id, c.revision + 1, jsonb_set(c.topology, '{targets}', (
+				    SELECT jsonb_agg(CASE WHEN target->>'id' IN ('east', 'west') THEN target || jsonb_build_object(
+				        'ci', jsonb_build_object('triggerMode', 'manual', 'deploymentJob', $2::text,
+				                                 'artifactPaths', jsonb_build_array('dist/app'))) ELSE target END ORDER BY ordinal)
+				    FROM jsonb_array_elements(c.topology->'targets') WITH ORDINALITY AS t(target, ordinal)
+				)) FROM boards b JOIN deployment_line_configs c ON (c.board_id, c.revision) = (b.id, b.lines_config_revision)
+				WHERE b.id = $1
+			`, f.board.ID, job)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(f.ctx, `UPDATE boards SET lines_revision = lines_revision + 1,
+				lines_config_revision = lines_config_revision + 1 WHERE id = $1`, f.board.ID)
+			return err
+		}))
+	}
+	const pinnedJob = "deploy: verified"
+	changeJob(pinnedJob)
 	var revision domain.Revision
 	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT lines_revision FROM boards WHERE id = $1`, f.board.ID).Scan(&revision))
 	_, err := f.store.fanout(f.ctx, f.board.ID, sourceID, fanoutRequest{ExpectedRevision: revision, TargetIDs: []string{"east", "live"}}, f.now)
@@ -196,11 +219,15 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	check(t, err)
 	for i, run := range requested {
 		if run.ID != duplicate[i].ID || run.Status != domain.RunQueued || run.CandidateSHA != source.CandidateSHA ||
-			run.CandidateID != source.ID || run.ArtifactID != artifact || run.Snapshot.Cards[0].SHA != source.Snapshot.Cards[0].SHA {
+			run.CandidateID != source.ID || run.ArtifactID != artifact || run.Snapshot.Cards[0].SHA != source.Snapshot.Cards[0].SHA ||
+			run.TargetConfig == nil || run.TargetConfig.CI.JobName() != pinnedJob || run.TargetConfig.CI.TriggerMode != domain.TriggerManual ||
+			run.TargetConfig.ConfigurationRevision == source.TargetConfig.ConfigurationRevision ||
+			run.TargetConfig.SuccessRef != run.SuccessRef {
 			t.Fatalf("fan-out recomposed the candidate or did not deduplicate: %+v", run)
 		}
 	}
 	east, west := requested[0].ID, requested[1].ID
+	changeJob("deploy: updated")
 	check(t, f.work.ScheduleLine(f.ctx))
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(4)
@@ -215,6 +242,12 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	check(t, f.store.RetryRun(f.ctx, f.board.ID, west, f.now))
 	check(t, f.work.ScheduleLine(f.ctx))
 	f.phase(2)
+	retried := f.run(west)
+	claim, claimed, err := f.store.ClaimedDispatch(f.ctx, f.board.Repository.RepositoryID, retried.Deployments[1].OperationID)
+	check(t, err)
+	if !claimed || !claim.Request.TargetConfig.Equal(requested[1].TargetConfig) || claim.Request.ArtifactID != artifact {
+		t.Fatalf("retry changed the frozen deployment request: %+v", claim)
+	}
 	f.now = f.now.Add(5 * time.Second)
 	wrongArtifact := "sha256:" + strings.Repeat("b", 64)
 	recordLineEvidence(f, ci, west, wrongArtifact)

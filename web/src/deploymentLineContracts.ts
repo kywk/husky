@@ -1,6 +1,21 @@
 import type { Candidate, Pipeline, RoutingObservation, RunStatus } from './contracts'
 
 export type StageKind = 'tracking' | 'deploy' | 'release'
+export type TriggerMode = 'after_merge' | 'manual' | 'approval_only'
+
+export interface TargetCI {
+  triggerMode: TriggerMode
+  deploymentJob: string | null
+  artifactPaths: string[]
+}
+
+export interface TargetConfig {
+  targetId: string
+  environment: string
+  successRef?: string
+  configurationRevision?: number
+  ci: TargetCI
+}
 
 export interface DeploymentStage {
   id: string
@@ -21,6 +36,7 @@ export interface DeploymentTarget {
   name: string
   environment: string
   successBranch?: string
+  ci?: TargetCI
 }
 
 export interface DeploymentTopology {
@@ -104,6 +120,7 @@ export interface TargetVersion {
   deploymentId: string
   deployedAt: string
   routing?: RoutingObservation
+  archiveId?: string
 }
 
 export interface TargetRun {

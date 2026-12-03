@@ -18,6 +18,8 @@
 
 配置批次的核准另附 `batch`，保存線別、驗收與發版階段識別、設定修訂版、驗收目標與選填的正式目標。正式部署沿用同一候選和產物，並使用發版工作固定的目標。封存的 `approval.batch` 保留核准當時的設定識別。
 
+新核准的 `targetConfigs.verification` 與選填的 `targetConfigs.production` 保存該次目標及 CI 快照。預設批次也會採用發版階段所綁定的正式目標。階段未綁定時沿用看板的正式環境映射。建立發版工作與快轉前都會比對驗收及正式目標的有效設定。快轉前發生不相容變更時，提交回 `409 candidate_changed`，已排程的工作進入 `revalidation_required`。快轉後的部署核對與續作使用原核准及快照，封存亦保存這份核准。
+
 發版工作包含 `id`、`boardId`、`releaseListId`、`runId`、`artifactId`、`approvalId`、`status`、`requestedBy`、`requestedAt`。等待或失敗時可能附 `code` 與 `reason`。完成快轉後提供 `mainSha`，找到正式 pipeline 後附 `pipeline`，封存完成後提供 `archiveId`。
 
 | 狀態 | 下一步 |

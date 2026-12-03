@@ -236,9 +236,12 @@ export const api = {
   runSummary: (boardId: string, signal: AbortSignal) => request<BoardRunSummary>(
     `${boardPath(boardId)}/runs/summary`, { signal },
   ),
-  runHistory: (boardId: string, cursor: string, signal: AbortSignal) => request<RunHistoryPage>(
-    `${boardPath(boardId)}/runs/history${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
-  ),
+  runHistory: (boardId: string, cursor: string, signal: AbortSignal, targetId = '') => {
+    const query = new URLSearchParams()
+    if (cursor) query.set('cursor', cursor)
+    if (targetId) query.set('targetId', targetId)
+    return request<RunHistoryPage>(`${boardPath(boardId)}/runs/history${query.size ? `?${query}` : ''}`, { signal })
+  },
   environmentRunFailure: (boardId: string, environment: Environment, signal: AbortSignal) =>
     request<EnvironmentRunFailure>(`${boardPath(boardId)}/environments/${environment}/run-failure`, { signal }),
   run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),

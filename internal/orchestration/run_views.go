@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/store"
 )
 
 type CardStepSummary struct {
@@ -94,6 +96,13 @@ type RunHistoryPage struct {
 }
 
 func (q *Queries) RunHistory(ctx context.Context, boardID, cursor string, limit int) (RunHistoryPage, error) {
+	return q.RunHistoryForTarget(ctx, boardID, "", cursor, limit)
+}
+
+func (q *Queries) RunHistoryForTarget(ctx context.Context, boardID, targetID, cursor string, limit int) (RunHistoryPage, error) {
+	if targetID != "" && !lineIdentifier.MatchString(targetID) {
+		return RunHistoryPage{}, fmt.Errorf("%w: invalid targetId", store.ErrInvalid)
+	}
 	board, err := uuid(boardID)
 	if err != nil {
 		return RunHistoryPage{}, err
@@ -101,13 +110,14 @@ func (q *Queries) RunHistory(ctx context.Context, boardID, cursor string, limit 
 	predicate := ""
 	args := []any{board, limit + 1}
 	if cursor != "" {
-		// The encoded board UUID, timestamp, and run UUID fit in this bound.
-		if len(cursor) > 160 {
+		// The encoded board UUID, timestamp, run UUID and optional target fit in this bound.
+		if len(cursor) > 256 {
 			return RunHistoryPage{}, ErrInvalidHistoryCursor
 		}
 		decoded, err := base64.RawURLEncoding.DecodeString(cursor)
 		parts := strings.Split(string(decoded), "|")
-		if err != nil || len(parts) != 3 || parts[0] != board.String() {
+		if err != nil || (targetID == "" && len(parts) != 3) ||
+			(targetID != "" && (len(parts) != 4 || parts[3] != targetID)) || parts[0] != board.String() {
 			return RunHistoryPage{}, ErrInvalidHistoryCursor
 		}
 		createdAt, timeErr := time.Parse(time.RFC3339Nano, parts[1])
@@ -118,11 +128,15 @@ func (q *Queries) RunHistory(ctx context.Context, boardID, cursor string, limit 
 		predicate = " AND (created_at, id) < ($3, $4)"
 		args = append(args, createdAt, id)
 	}
+	if targetID != "" {
+		predicate += fmt.Sprintf(" AND "+runTargetID+" = $%d", len(args)+1)
+		args = append(args, targetID)
+	}
 	rows, err := q.db.Query(ctx, `
 		WITH page AS MATERIALIZED (
 			SELECT id, board_id, list_id, release_key, environment, line_id, stage_id, target_id,
 			       target_environment, config_revision, created_at, candidate_sha, status
-			FROM orchestration_runs WHERE board_id = $1`+predicate+`
+			FROM orchestration_runs r WHERE board_id = $1`+predicate+`
 			ORDER BY created_at DESC, id DESC LIMIT $2
 		)
 		SELECT r.id::text, COALESCE(r.list_id::text, ''), r.release_key, r.environment,
@@ -155,6 +169,9 @@ func (q *Queries) RunHistory(ctx context.Context, boardID, cursor string, limit 
 		page.Items = items[:limit]
 		last := items[limit-1]
 		value := page.BoardID + "|" + last.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + last.ID
+		if targetID != "" {
+			value += "|" + targetID
+		}
 		page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(value))
 	}
 	return page, nil

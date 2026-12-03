@@ -101,6 +101,10 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 			FROM deployment_line_release_batches batch JOIN board_lists l ON (l.board_id, l.id) = (batch.board_id, batch.list_id)`,
 			"v1:default:uat:release"},
 		{"historical run provenance", `SELECT count(*)::text FROM orchestration_runs WHERE config_revision IS NULL`, "2"},
+		{"historical runs and dispatches use the legacy CI protocol", `SELECT CONCAT(
+			(SELECT count(*) FROM orchestration_runs WHERE target_config IS NULL), ':',
+			(SELECT count(*) FROM orchestration_dispatches WHERE target_config IS NULL), ':',
+			(SELECT count(*) FROM release_approvals WHERE target_configs IS NULL))`, "2:2:1"},
 		{"no retroactive webhook delivery", `SELECT concat_ws(':', (SELECT count(*) FROM deployment_webhook_endpoints),
 			(SELECT count(*) FROM deployment_webhook_events), (SELECT count(*) FROM deployment_webhook_deliveries))`, "0:0:0"},
 		{"open ref sync", `SELECT concat_ws(':', environment, preview_ref, success_ref, fixed_ref_expected_sha)

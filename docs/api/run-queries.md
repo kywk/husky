@@ -5,7 +5,7 @@
 | 方法與路徑 | 用途 |
 | --- | --- |
 | `GET /boards/{boardId}/runs/summary` | 看板輪詢目前活動的傳統列表及卡片組版狀態。 |
-| `GET /boards/{boardId}/runs/history?limit=25&cursor=…` | 逐頁查詢全部組版，包含傳統看板以及配置部署線。 |
+| `GET /boards/{boardId}/runs/history?limit=25&cursor=…&targetId=…` | 逐頁查詢傳統看板以及配置部署線的組版，可用穩定的目標 ID 篩選。 |
 | `GET /boards/{boardId}/deployment-lines/runs/{runId}` | 開啟單筆完整組版明細，包含快照、合併步驟及各次部署證據。 |
 | `GET /boards/{boardId}/environments/{env}/run-failure` | 傳統目標對話框所需的最近一次部署失敗。 |
 | `GET /releases/{releaseListId}/legacy-candidates` | 查詢傳統 release 當前欄位修訂版的 UAT 候選。 |
@@ -21,7 +21,7 @@
 回應為 `{ "boardId": "…", "items": […], "nextCursor": "…" }`。每筆包含 `id`、`createdAt`、`status`、`environment`、`lineId`、`stageId`、`targetId`、`targetEnvironment`，並依資料附帶 `listId`、`releaseKey`、`candidateSha`、`deploymentStatus` 與 `pipeline`。來源與目標依該次組版記錄，傳統組版使用預設部署線。部署狀態與 pipeline 取自最後一次非正式發布的部署嘗試。
 
 - `limit` 預設為 25，接受 1 至 100 的整數，超出範圍或格式錯誤回傳 `400 invalid_limit`。
-- 首頁省略 `cursor`。後續頁原樣傳入上一頁的 `nextCursor`。游標綁定同一看板，格式錯誤或用於其他看板回傳 `400 invalid_cursor`。
+- 首頁省略 `cursor`。後續頁原樣傳入上一頁的 `nextCursor`。游標綁定看板及選填的 `targetId`，格式錯誤或範圍不符回傳 `400 invalid_cursor`。
 - 依 `createdAt DESC, id DESC` 排列，下一頁從上一頁最後一筆之後開始。同時間建立的紀錄依 ID 區分。返回最新紀錄時重新讀取首頁。最後一頁省略 `nextCursor`。
 - 快照、合併步驟及完整嘗試與證據可經明細路徑取得。明細與重試路徑同時檢查看板與組版 ID。
 
