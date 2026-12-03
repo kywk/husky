@@ -93,7 +93,7 @@
 .workspace-name { overflow-wrap: anywhere; }
 .workspace-heading h1, .workspace-page-title { font-size: 1.375rem; color: var(--ink); font-weight: 700; }
 .workspace-heading .board-title code { font-size: .75rem; color: var(--muted); }
-.settings-service { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
+.settings-service { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; white-space: nowrap; }
 .settings-service select { min-block-size: 2.5rem; min-inline-size: 0; max-inline-size: 14rem; }
 .shell .main:focus { outline: none; }
 .shell .content { padding-inline: clamp(1rem, 2.4vw, 2.25rem); }
@@ -112,6 +112,7 @@
 .workspace-home-intro img { display: block; inline-size: clamp(4.5rem, 13vw, 10rem); block-size: auto; mix-blend-mode: multiply; }
 .workspace-services { padding: 1rem; }
 .workspace-services h2 { margin-block-end: .5rem; }
+.workspace-services .link-list { justify-items: stretch; gap: 0; }
 .workspace-services a {
   display: flex;
   align-items: center;
@@ -128,6 +129,7 @@
 @media (max-width: 760px) {
   .shell.workspace-shell {
     grid-template-columns: minmax(0, 1fr);
+    align-content: start;
     --utility-bottom: max(.625rem, env(safe-area-inset-bottom));
   }
   .shell .workspace-rail {

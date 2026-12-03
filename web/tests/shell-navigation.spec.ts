@@ -97,7 +97,7 @@ test('品牌登入在深連結保留子路徑、查詢與錨點，Logo 回目前
   await expect(menu(page).getByRole('link', { name: commerce.name })).toHaveAttribute('aria-current', 'true')
   await menu(page).getByRole('link', { name: '發佈線設定' }).click()
   await expect(page).toHaveURL(new URL(`${prefix}${cmsPath}/lines/settings`, page.url()).href)
-  const services = page.getByLabel('服務', { exact: true })
+  const services = page.getByRole('combobox', { name: '服務', exact: true })
   expect(await services.evaluate((element) => element.getBoundingClientRect().height)).toBe(40)
   await services.selectOption(staff.id)
   await expect(page).toHaveURL(new URL(`${prefix}${boardPath(commerce.id, staff.id)}/lines/settings`, page.url()).href)
@@ -253,3 +253,37 @@ for (const native of [true, false]) {
     await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
   })
 }
+
+test.describe('手機觸控', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('導覽在自身區域捲動，點選其他工作區時整頁維持在視窗內', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockControlCenter(page, 'a', {
+      [`GET ${workspacePath(commerce.id)}/boards`]: (route) => route.fulfill({
+        json: [cms, { ...staff, name: '跨區客服與後台維運服務' }],
+      }),
+    })
+    await page.goto(prefix + workspacePath(commerce.id))
+    await expect(rail(page).getByRole('link', { name: '跨區客服與後台維運服務' })).toBeVisible()
+    const railScroll = await rail(page).evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+      return element.scrollLeft
+    })
+    expect(railScroll).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    const sidebar = await page.getByRole('complementary').boundingBox()
+    const header = await page.getByRole('banner').boundingBox()
+    expect(header?.y).toBeCloseTo(sidebar!.y + sidebar!.height, 0)
+
+    await toggle(page).tap()
+    await expect(toggle(page)).toHaveCSS('transition-duration', '0s')
+    await expect(menu(page)).toBeVisible()
+    await page.getByRole('heading', { name: '環境部署總覽' }).tap()
+    await expect(menu(page)).toBeHidden()
+    await toggle(page).tap()
+    await menu(page).getByRole('link', { name: identity.name }).tap()
+    await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  })
+})
