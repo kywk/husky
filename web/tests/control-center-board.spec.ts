@@ -1,12 +1,15 @@
 import { expect, test } from '@playwright/test'
+import type { CardDetail } from '../src/cardDetailContracts'
 import type { Board, BoardConfiguration, Card, Run } from '../src/contracts'
 import type { AssignmentChange, DeploymentLineSettings, TargetRuntime } from '../src/deploymentLineContracts'
+import { runUrl, ticketUrl } from '../src/routes'
 import { loadControlCenterCC01 } from './control-center-fixture'
 import { base, lineView, mockApi, signIn } from './fixtures'
 
 const fixture = loadControlCenterCC01()
 const staff = fixture.workspaces[0].boards.find(({ name }) => name === 'Staff')!
 const staffBase = `/workspaces/${staff.workspaceId}/boards/${staff.id}`
+const prefix = process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky' : ''
 const dev = staff.targets.find(({ id }) => id === 'dev')!
 const confirmed = dev.current!
 const localCard = staff.cards.find(({ ticketKey }) => ticketKey === 'COM-241')!
@@ -33,6 +36,8 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   let runtimeReads = 0
   const writes: AssignmentChange[] = []
   const upstream = { runId: 'staff-upstream', sha: '1'.repeat(40), deploymentId: 'upstream-42' }
+  const scope = { boardId: staff.id, cardId: localCard.id }
+  const cardPath = `/boards/${scope.boardId}/cards/${scope.cardId}`
   function run(id: string, ids: string[], sha: string, inherit?: typeof upstream): Run {
     return {
       id, boardId: staff.id, environment: 'DEV', listId: 'dev', createdAt: confirmed.deployedAt,
@@ -44,6 +49,18 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   await mockApi(page, {
     'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [staff] }),
     [`GET /boards/${staff.id}`]: (route) => route.fulfill({ json: board }),
+    [`GET ${cardPath}`]: (route) => {
+      const detail: CardDetail = {
+        ...scope, repository: staff.repository, branchRef: localCard.branchRef, ticketKey: localCard.ticketKey,
+        archived: false, positions: [], conflicts: { items: [] },
+        assignments: lines.assignments.filter(({ cardId }) => cardId === scope.cardId)
+          .map((assignment) => ({ ...assignment, lineName: '預設', stageName: 'DEV' })),
+      }
+      return route.fulfill({ json: detail })
+    },
+    [`GET ${cardPath}/comments`]: (route) => route.fulfill({ json: { ...scope, items: [] } }),
+    [`GET ${cardPath}/incoming-merge-requests`]: (route) =>
+      route.fulfill({ json: { ...scope, items: [], provider: 'gitlab', state: 'ready', fetchedAt: confirmed.deployedAt } }),
     [`GET /boards/${staff.id}/sync`]: (route) => route.fulfill({ json: { lastSuccessfulScanAt: confirmed.deployedAt } }),
     [`GET /boards/${staff.id}/runs/summary`]: (route) => route.fulfill({ json: { boardId: staff.id, lists: [] } }),
     [`GET /boards/${staff.id}/runs/history`]: (route) => route.fulfill({ json: { boardId: staff.id, items: [] } }),
@@ -75,7 +92,7 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
     [`GET /boards/${staff.id}/deployment-lines/runs/${upstream.runId}`]: (route) =>
       route.fulfill({ json: run(upstream.runId, confirmed.cardIds.slice(-1), upstream.sha) }),
   })
-  await signIn(page, staffBase)
+  await signIn(page, prefix + staffBase)
   await expect(page.getByRole('heading', { name: 'Staff' })).toBeVisible()
   await expect(page.getByText(staff.repository.path!, { exact: true })).toBeVisible()
   const tabs = page.getByRole('navigation', { name: '服務看板功能' })
@@ -89,11 +106,17 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   await tabs.getByRole('link', { name: '看板', exact: true }).click()
   const local = page.getByRole('region', { name: 'local', exact: true })
   const card = local.locator('.work-card').filter({ hasText: localCard.ticketKey })
+  const detail = page.getByRole('dialog', { name: /工單詳情/ })
+  const detailButton = { name: `開啟 ${localCard.ticketKey} 詳情`, exact: true }
   await card.locator('.branch').dblclick()
-  await expect(page.getByRole('dialog')).toContainText(localCard.branchRef)
-  await expect(page).toHaveURL(new RegExp(`card=${localCard.id}.*detail=1`))
+  await expect(detail.getByText(localCard.branchRef, { exact: true })).toBeVisible()
+  await expect(detail.getByText('還沒有留言。')).toBeVisible()
+  await expect(detail.getByRole('link', { name: '查看工單的部署進度' }))
+    .toHaveAttribute('href', prefix + ticketUrl(staff.workspaceId, localCard.ticketKey))
+  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('line') === 'default' &&
+    searchParams.get('card') === localCard.id && searchParams.get('detail') === '1')
   await page.keyboard.press('Escape')
-  await expect(card.getByRole('button', { name: `${localCard.ticketKey} 詳情` })).toBeFocused()
+  await expect(card.getByRole('button', detailButton)).toBeFocused()
 
   await page.evaluate(() => window.scrollTo(0, 0))
   const transfer = await page.evaluateHandle(() => new DataTransfer())
@@ -125,6 +148,15 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   await expect(destination.getByRole('button', { name: `移動 ${localCard.ticketKey}` })).toBeFocused()
   expect(writes).toEqual([4, 5].map((expectedRevision) => ({ cardId: localCard.id, expectedRevision,
     operation: 'add', destinations: [{ lineId: 'default', stageId: 'dev' }] })))
+  const assignedDetail = destination.getByRole('button', detailButton)
+  await assignedDetail.press('Enter')
+  await expect(detail.getByText('預設 / DEV', { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('assignment') === 'assignment-cc04' &&
+    searchParams.get('line') === 'default' && searchParams.get('detail') === '1')
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(({ searchParams }) => searchParams.get('assignment') === 'assignment-cc04' &&
+    searchParams.get('line') === 'default' && searchParams.get('card') === localCard.id && !searchParams.has('detail'))
+  await expect(assignedDetail).toBeFocused()
   await tabs.getByRole('link', { name: '環境部署', exact: true }).click()
   await expect(page.getByRole('heading', { name: '環境部署' })).toBeVisible()
   expect(runtimeReads).toBe(0)
@@ -137,7 +169,7 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   await expect(page.locator('.deployed-ticket-list li')).toHaveCount(confirmed.cardIds.length)
   await expect(page.getByRole('link', { name: 'COM-243', exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: localCard.ticketKey!, exact: true })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'DEV 環境設定' })).toHaveAttribute('href', `${staffBase}/lines/settings?section=targets&target=dev`)
+  await expect(page.getByRole('link', { name: 'DEV 環境設定' })).toHaveAttribute('href', `${prefix}${staffBase}/lines/settings?section=targets&target=dev`)
 })
 
 test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目標', async ({ page }) => {
@@ -163,12 +195,12 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
       return route.fulfill({ json: data })
     },
   })
-  await signIn(page)
+  await signIn(page, prefix + base)
   await page.getByRole('button', { name: '功能選單', exact: true }).click()
   await page.getByRole('navigation', { name: '功能選單', exact: true })
     .getByRole('link', { name: '發佈線設定', exact: true }).click()
-  await expect(page).toHaveURL(`${base}/lines/settings`)
-  await expect(page.getByRole('link', { name: '工作區樣板' })).toHaveAttribute('href', '/workspaces/commerce/deployment-templates')
+  await expect(page).toHaveURL(`${prefix}${base}/lines/settings`)
+  await expect(page.getByRole('link', { name: '工作區樣板' })).toHaveAttribute('href', `${prefix}/workspaces/commerce/deployment-templates`)
   const remove = page.getByRole('button', { name: '刪除階段' })
   await expect(remove).toBeDisabled()
   await expect(remove).toHaveAccessibleDescription(/活動指派/)
@@ -209,38 +241,45 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
   expect(requests[1].lines[1].stages.map(({ id }) => id)).toEqual(['review'])
   expect(requests[1].targets).toEqual(requests[0].targets)
-  await signIn(page, `${base}/lines/settings?section=targets&target=sit`)
+  await signIn(page, `${prefix}${base}/lines/settings?section=targets&target=sit`)
   await expect(page.getByRole('group', { name: 'SIT', exact: true }).getByLabel('GitLab 環境')).toHaveValue('SIT')
 })
 
-test('環境部署直達可重試，區分待核對與空目標', async ({ page, baseURL }) => {
-  let attempts = 0
+test('環境部署直達可重試，區分待核對與空目標', async ({ page }) => {
+  let targetUnavailable = true
   let fullBoardReads = 0
+  const boardPath = `/boards/${staff.id}`
   await mockApi(page, {
-    'GET /boards/payments': (route) => {
+    'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [staff] }),
+    [`GET ${boardPath}`]: (route) => {
       fullBoardReads++
       return route.fulfill({ status: 500, json: { code: 'unexpected_full_board_request' } })
     },
-    'GET /boards/payments/deployment-lines/targets/dev/runtime': (route) => {
-      if (++attempts === 1) return route.fulfill({ status: 503, json: { message: '暫時無法讀取部署目標。' } })
+    [`GET ${boardPath}/lines`]: (route) =>
+      route.fulfill({ json: { ...lineView(), boardId: staff.id, releaseBatches: [], assignments: [] } }),
+    [`GET ${boardPath}/deployment-lines/targets/dev/runtime`]: (route) => {
+      if (targetUnavailable) return route.fulfill({ status: 503, json: { message: '暫時無法讀取部署目標。' } })
       const runtime: TargetRuntime = { targetId: 'dev', targetEnvironment: 'DEV', state: 'unknown', queue: [],
         current: { ...confirmed, lineId: 'default', stageId: 'dev' } }
       return route.fulfill({ json: runtime })
     },
-    'GET /boards/payments/deployment-lines/targets/sit/runtime': (route) =>
+    [`GET ${boardPath}/deployment-lines/targets/sit/runtime`]: (route) =>
       route.fulfill({ json: { targetId: 'sit', targetEnvironment: 'SIT', state: 'empty', queue: [] } }),
   })
-  const prefix = new URL(baseURL!).pathname.replace(/\/$/, '')
-  await signIn(page, `${prefix}${base}/environments?target=dev`)
-  await expect(page.getByText('暫時無法讀取部署目標。')).toBeVisible()
-  await page.getByRole('button', { name: '重新載入' }).click()
+  await signIn(page, `${prefix}${staffBase}/environments?target=dev`)
+  const error = page.getByRole('alert').filter({ hasText: '暫時無法讀取部署目標。' })
+  await expect(error).toBeVisible()
+  targetUnavailable = false
+  await error.getByRole('button', { name: '重新載入' }).click()
   await expect(page.getByText('部署狀態待核對')).toBeVisible()
-  await expect(page.getByText('最近確認版本')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '最近確認版本' })).toBeVisible()
+  await expect(page.getByRole('link', { name: `組版 #${confirmed.runId}` }))
+    .toHaveAttribute('href', prefix + runUrl(staff.workspaceId, staff.id, confirmed.runId))
   await expect(page.getByText('現行版本', { exact: true })).toHaveCount(0)
   await page.getByRole('combobox', { name: '部署目標' }).selectOption('sit')
   await expect(page.getByText('尚無成功部署', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'SIT 環境設定' }).click()
-  await expect(page).toHaveURL(`${prefix}${base}/lines/settings?section=targets&target=sit`)
+  await expect(page).toHaveURL(`${prefix}${staffBase}/lines/settings?section=targets&target=sit`)
   await expect(page.getByRole('group', { name: 'SIT', exact: true }).getByLabel('GitLab 環境')).toHaveValue('SIT')
   expect(fullBoardReads).toBe(0)
 })
