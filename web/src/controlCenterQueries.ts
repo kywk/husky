@@ -1,0 +1,83 @@
+import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query'
+import { ApiError, api } from './api'
+
+export interface OverviewCellScope {
+  boardId: string
+  columnId: string
+  targetId?: string
+  snapshotId: string
+}
+
+const cellLimit = 5
+const indexLimit = 25
+const snapshotOptions = {
+  staleTime: Infinity,
+  gcTime: 0,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+}
+
+export const controlCenterQueryKey = (workspaceId: string) => ['workspace', workspaceId, 'control-center'] as const
+
+export function overviewQuery(workspaceId: string) {
+  return queryOptions({
+    ...snapshotOptions,
+    queryKey: [...controlCenterQueryKey(workspaceId), 'overview'],
+    queryFn: async ({ signal }) => {
+      const data = await api.overview(workspaceId, signal)
+      if (data.workspaceId !== workspaceId) throw new Error('API 回應的總覽與目前工作區不符。')
+      return data
+    },
+  })
+}
+
+export function overviewCellQuery(workspaceId: string, scope: OverviewCellScope | null) {
+  return infiniteQueryOptions({
+    ...snapshotOptions,
+    queryKey: [...controlCenterQueryKey(workspaceId), 'cell', scope, cellLimit],
+    queryFn: scope ? async ({ signal, pageParam: cursor }) => {
+      const { boardId, columnId, targetId, snapshotId } = scope
+      const data = await api.overviewCellTickets(workspaceId, boardId, columnId, { targetId, snapshotId, cursor, limit: cellLimit }, signal)
+      if (data.workspaceId !== workspaceId || data.boardId !== boardId ||
+        data.columnId !== columnId || data.targetId !== targetId || data.snapshotId !== snapshotId) {
+        throw new Error('API 回應的工單清單與目前檢視的範圍不符。')
+      }
+      return data
+    } : skipToken,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+  })
+}
+
+type IndexCursor = { snapshotId: string; cursor: string }
+
+export function ticketIndexQuery(workspaceId: string, differentOnly: boolean) {
+  return infiniteQueryOptions({
+    ...snapshotOptions,
+    queryKey: [...controlCenterQueryKey(workspaceId), 'ticket-index', differentOnly, indexLimit],
+    queryFn: async ({ signal, pageParam }) => {
+      const data = await api.ticketIndex(workspaceId, { ...pageParam, differentOnly, limit: indexLimit }, signal)
+      if (data.workspaceId !== workspaceId || (pageParam && data.snapshotId !== pageParam.snapshotId)) {
+        throw new Error('API 回應的主單索引與目前檢視的範圍不符。')
+      }
+      return data
+    },
+    initialPageParam: undefined as IndexCursor | undefined,
+    getNextPageParam: (page) => page.nextCursor
+      ? { cursor: page.nextCursor, snapshotId: page.snapshotId }
+      : undefined,
+  })
+}
+
+export function snapshotIssue(error: unknown) {
+  if (!(error instanceof ApiError)) return undefined
+  switch (error.code) {
+    case 'snapshot_scope_changed':
+      return '可見服務範圍已變更，請重新載入資料。'
+    case 'snapshot_expired':
+      return '查詢快照已到期，請重新載入資料。'
+    case 'invalid_snapshot':
+    case 'invalid_cursor':
+      return '查詢分頁已失效，請重新載入資料。'
+  }
+}
