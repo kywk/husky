@@ -19,12 +19,14 @@ test('CC-AC09 從部署目標管理多個端點、修訂衝突與投遞重試', 
   }
   let conflict = true
   let retries = 0
+  let reads = 0
   const saves: (WebhookEndpointInput & { expectedRevision?: number })[] = []
   await mockApi(page, {
     [`GET /workspaces/${board.workspaceId}/boards`]: (route) => route.fulfill({ json: [board] }),
     [`GET /boards/${board.id}`]: (route) => route.fulfill({ json: board }),
     [`GET /boards/${board.id}/lines`]: (route) => route.fulfill({ json: lineView(board) }),
     [`GET ${path}`]: async (route) => {
+      reads++
       expect(new URL(route.request().url()).searchParams.get('includeDeleted')).toBe('true')
       await route.fulfill({ json: { boardId: board.id, targetId: scenario.targetId, items } })
     },
@@ -75,8 +77,19 @@ test('CC-AC09 從部署目標管理多個端點、修訂衝突與投遞重試', 
   const entry = page.getByRole('button', { name: '查看 DEV 的部署目標 DEV' })
   await entry.click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: '外部 Webhook' }).click()
-  await expect(dialog.getByText('此目標尚未設定通知端點。')).toBeVisible()
+  const deploymentTab = dialog.getByRole('tab', { name: '部署紀錄' })
+  const webhookTab = dialog.getByRole('tab', { name: '外部 Webhook' })
+  await expect(dialog.getByRole('tab')).toHaveCount(3)
+  await deploymentTab.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('tab', { name: '產物下載' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(webhookTab).toBeFocused()
+  await expect(webhookTab).toHaveAttribute('aria-selected', 'false')
+  expect(reads).toBe(0)
+  await page.keyboard.press('Space')
+  await expect(dialog.getByRole('tabpanel', { name: '外部 Webhook' })
+    .getByText('此目標尚未設定通知端點。')).toBeVisible()
   const add = dialog.getByRole('button', { name: '新增 Webhook' })
   const save = dialog.getByRole('button', { name: '儲存端點' })
   for (const [name, event] of [['組版提醒', '合併失敗'], ['部署警示', '部署失敗']]) {
