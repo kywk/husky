@@ -56,6 +56,7 @@ test('建立樣板、儲存新版並明確套用舊版', async ({ page }) => {
     },
   })
   await signIn(page, workspaceUrl)
+  await page.getByRole('button', { name: '功能選單' }).click()
   await page.getByRole('link', { name: '部署樣板' }).click()
   await expect(page.getByRole('heading', { name: '尚未建立部署樣板' })).toBeVisible()
   await page.getByRole('button', { name: '新增樣板' }).click()

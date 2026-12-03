@@ -174,7 +174,7 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
   await expect(uat.getByText('payments-build-803')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('link', { name: '工單摘要' }).click()
+  await page.getByRole('link', { name: '跨服務開發進度' }).click()
   await expect(page.getByRole('heading', { name: '工單摘要' })).toBeVisible()
   const stopped = [reads, runsReads]
   await page.clock.fastForward(25_000)
@@ -229,7 +229,7 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
       route.fulfill({ json: { ...conflictRun, id: '99', boardId: 'another-board' } satisfies Run }),
   })
   await signIn(page)
-  await page.getByRole('link', { name: '工單摘要' }).click()
+  await page.getByRole('link', { name: '跨服務開發進度' }).click()
   await page.getByRole('searchbox', { name: '工單編號' }).fill('PAY-124')
   await page.getByRole('button', { name: '查詢工單' }).click()
   const table = page.getByRole('table')
@@ -244,7 +244,8 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await expect(page).toHaveURL(/[?]card=card-pay-124$/)
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
 
-  await page.getByLabel('工作區', { exact: true }).selectOption('ops')
+  await page.getByRole('button', { name: '功能選單' }).click()
+  await page.getByRole('link', { name: '維運平台' }).click()
   await expect(page.getByRole('heading', { name: '此工作區尚無服務' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'commerce/payments' })).toHaveCount(0)
   await signIn(page, '/workspaces/ops/boards/payments')
