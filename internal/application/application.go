@@ -10,6 +10,7 @@ import (
 	"husky/internal/gitlabsync"
 	"husky/internal/lines"
 	"husky/internal/orchestration"
+	"husky/internal/provider"
 	"husky/internal/release"
 	"husky/internal/server"
 	"husky/internal/store"
@@ -22,6 +23,9 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	gitlabsync.RegisterRoutes(srv, db, client)
 	board.Register(srv, db)
 	controlcenter.RegisterRoutes(srv, db)
+	if err := board.RegisterCardCollaboration(srv, db, map[string]provider.IncomingMergeRequests{"gitlab": client}); err != nil {
+		return err
+	}
 	templates.RegisterRoutes(srv, db)
 	lines.RegisterRoutes(srv, db)
 	release.RegisterRoutes(srv, release.NewStore(db, runs))

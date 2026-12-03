@@ -62,7 +62,7 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
       return
     }
     const client = createQueryClient()
-    const deactivate = activateBrowserSession(session.csrfToken, expire)
+    const deactivate = activateBrowserSession(session.csrfToken, expire, session.user.id)
     const timeout = window.setTimeout(expire, remaining)
     function expire() {
       dispose()

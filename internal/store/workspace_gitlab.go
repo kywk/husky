@@ -245,9 +245,14 @@ func resolveGitLabCredential(connection Connection, ref string, ciphertext []byt
 
 // RegisteredGitLabProjects only returns a link for boards in the current workspace.
 func (s *Store) RegisteredGitLabProjects(ctx context.Context, config WorkspaceGitLab, projectIDs []string) (map[string]string, error) {
+	return s.RegisteredGitLabProjectBoards(ctx, config.WorkspaceID, config.Instance, projectIDs)
+}
+
+// RegisteredGitLabProjectBoards retains an empty board ID for projects owned by another workspace.
+func (s *Store) RegisteredGitLabProjectBoards(ctx context.Context, workspaceID, instanceID string, projectIDs []string) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.project_id, CASE WHEN b.workspace_id = $3 THEN b.id::text ELSE '' END
 		FROM repositories r JOIN boards b ON b.repository_id = r.id
-		WHERE r.instance_id = $1 AND r.project_id = ANY($2)`, config.Instance, projectIDs, config.WorkspaceID)
+		WHERE r.instance_id = $1 AND r.project_id = ANY($2)`, instanceID, projectIDs, workspaceID)
 	if err != nil {
 		return nil, err
 	}

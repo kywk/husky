@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, History, LayoutPanelLeft, Plus, Settings } from 'lucide-react'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
 import { queries } from './queries'
@@ -15,6 +15,7 @@ import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const CardDetailPanel = lazy(() => import('./CardDetailPanel'))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
 const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
 const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
@@ -123,6 +124,8 @@ function WorkspacePageNotFound() {
 function BoardLayout() {
   const { boardId } = useParams()
   const { workspace, boards } = useWorkspace()
+  const [search, setSearch] = useSearchParams()
+  const cardId = search.get('detail') === '1' ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
@@ -139,6 +142,13 @@ function BoardLayout() {
     <Suspense fallback={<Loading />}>
       <Outlet context={summary} />
     </Suspense>
+    {cardId ? <Suspense fallback={null}>
+      <CardDetailPanel key={cardId} board={summary} cardId={cardId} onClose={() => {
+        const next = new URLSearchParams(search)
+        next.delete('detail')
+        setSearch(next, { replace: true })
+      }} />
+    </Suspense> : null}
   </Fragment>
 }
 

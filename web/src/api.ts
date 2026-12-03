@@ -10,6 +10,7 @@ import type {
   ApplyDeploymentTemplate, BoardTemplateState, DeploymentTemplateCatalog, DeploymentTemplateDraft, DeploymentTemplateVersion,
 } from './deploymentTemplateContracts'
 import type { RunArtifactPage } from './artifactContracts'
+import type { CardComment, CardCommentInput, CardDetail, CardMergeRequestPage, CardPage, CardScope } from './cardDetailContracts'
 import type {
   CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
@@ -27,22 +28,29 @@ export function isUnavailable(error: unknown) {
 
 const segment = encodeURIComponent
 let developmentSession: { token: string; requests: AbortController } | undefined
-let browserSession: { csrfToken: string; expire: () => void; requests: AbortController } | undefined
+let browserSession: { userId: string; csrfToken: string; expire: () => void; requests: AbortController } | undefined
 let workspaceRequests: AbortController | undefined
+let sessionGeneration = 0
 
 export function setBearerToken(token: string) {
+  if ((developmentSession?.token ?? '') !== token) sessionGeneration++
   developmentSession?.requests.abort()
   developmentSession = token ? { token, requests: new AbortController() } : undefined
 }
 
-export function activateBrowserSession(csrfToken: string, expire: () => void) {
-  const session = { csrfToken, expire, requests: new AbortController() }
+export function activateBrowserSession(csrfToken: string, expire: () => void, userId: string) {
+  const session = { userId, csrfToken, expire, requests: new AbortController() }
+  sessionGeneration++
   browserSession = session
   return () => {
     if (browserSession === session) browserSession = undefined
     session.requests.abort()
   }
 }
+
+export const apiSessionScope = () => ({
+  userId: browserSession?.userId ?? 'development-admin', generation: sessionGeneration, named: Boolean(browserSession),
+})
 
 export function activateWorkspaceRequests() {
   const requests = new AbortController()
@@ -161,6 +169,8 @@ export async function logoutBrowserSession() {
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
+const cardPath = (boardId: string, cardId: string) => `${boardPath(boardId)}/cards/${segment(cardId)}`
+const pageCursor = (cursor: string) => cursor ? `?cursor=${segment(cursor)}` : ''
 const workspacePath = (id: string) => `/workspaces/${segment(id)}`
 const workspaceGitLabPath = (id: string) => `${workspacePath(id)}/gitlab`
 const templatesPath = (id: string) => `${workspacePath(id)}/deployment-templates`
@@ -207,6 +217,14 @@ export const api = {
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
   board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  cardDetail: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
+    request<CardDetail>(cardPath(boardId, cardId) + pageCursor(cursor), { signal }),
+  cardComments: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
+    request<CardScope & CardPage<CardComment>>(`${cardPath(boardId, cardId)}/comments${pageCursor(cursor)}`, { signal }),
+  postCardComment: (boardId: string, cardId: string, input: CardCommentInput) =>
+    write<CardComment>(`${cardPath(boardId, cardId)}/comments`, 'POST', input),
+  cardMergeRequests: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
+    request<CardMergeRequestPage>(`${cardPath(boardId, cardId)}/incoming-merge-requests${pageCursor(cursor)}`, { signal }),
   boardSync: (id: string, signal: AbortSignal) => request<BoardSyncStatus>(`${boardPath(id)}/sync`, { signal }),
   deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
   targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
