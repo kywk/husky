@@ -23,14 +23,14 @@ type Column struct {
 }
 
 type Version struct {
-	RunID        string    `json:"runId"`
-	CandidateID  string    `json:"candidateId"`
-	OperationID  string    `json:"operationId"`
-	SHA          string    `json:"sha"`
-	ArtifactID   string    `json:"artifactId"`
-	PipelineID   string    `json:"pipelineId"`
-	DeploymentID string    `json:"deploymentId"`
-	DeployedAt   time.Time `json:"deployedAt"`
+	RunID        string          `json:"runId"`
+	CandidateID  string          `json:"candidateId"`
+	OperationID  string          `json:"operationId"`
+	SHA          string          `json:"sha"`
+	ArtifactID   string          `json:"artifactId"`
+	Pipeline     domain.Pipeline `json:"pipeline"`
+	DeploymentID string          `json:"deploymentId"`
+	DeployedAt   time.Time       `json:"deployedAt"`
 }
 
 type Failure struct {
