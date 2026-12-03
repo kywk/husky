@@ -94,6 +94,13 @@ func TestPublishConfiguredBatchUsesExactApprovalAndKeepsOtherAssignments(t *test
 		dispatch.RunID != approval.RunID || dispatch.ArtifactID != approval.ArtifactID {
 		t.Fatalf("production deployment escaped approved scope: %+v", dispatch)
 	}
+	var notifyTarget, notifyEnvironment, notifySHA string
+	err = db.Pool().QueryRow(t.Context(), `SELECT target_id, target_environment, payload->>'candidateSha'
+		FROM deployment_webhook_events WHERE operation_id = $1 AND type = 'deploy_succeeded'`, dispatch.OperationID).
+		Scan(&notifyTarget, &notifyEnvironment, &notifySHA)
+	if err != nil || notifyTarget != approval.Batch.ProductionTargetID || notifyEnvironment != dispatch.TargetEnvironment || notifySHA != approval.SHA {
+		t.Fatalf("notification escaped approved production scope: %q %q %q %v", notifyTarget, notifyEnvironment, notifySHA, err)
+	}
 	completed := callRelease[Publish](t, api, http.MethodPost, scoped.path("publish"), request, http.StatusAccepted)
 	if completed.ID != work.ID || completed.Status != Succeeded || completed.MainSHA != git.candidate || git.main(t) != git.candidate {
 		t.Fatalf("scoped release did not complete the same main fast-forward: %+v", completed)

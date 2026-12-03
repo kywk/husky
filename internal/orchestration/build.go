@@ -12,6 +12,7 @@ import (
 	"husky/internal/domain"
 	"husky/internal/provider"
 	"husky/internal/store"
+	"husky/internal/webhooks"
 )
 
 type runLease struct {
@@ -207,7 +208,13 @@ func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, stat
 				return err
 			}
 		}
-		return stopRun(ctx, tx, run, status, reason, nil)
+		if err := stopRun(ctx, tx, run, status, reason, nil); err != nil {
+			return err
+		}
+		if status == domain.RunBlocked {
+			return webhooks.RecordMergeFailure(ctx, tx, run.id, now)
+		}
+		return nil
 	})
 }
 

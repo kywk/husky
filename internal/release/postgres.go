@@ -13,6 +13,7 @@ import (
 	"husky/internal/domain"
 	"husky/internal/provider"
 	"husky/internal/store"
+	"husky/internal/webhooks"
 )
 
 type DeploymentLedger interface {
@@ -243,9 +244,20 @@ func (s *Store) saveProgress(ctx context.Context, j job, operationToClose string
 		if err := s.ledger.CloseDispatch(ctx, tx, j.BoardID, operationToClose); err != nil {
 			return err
 		}
+		last := j.deployments[len(j.deployments)-1]
 		if j.phase == phaseArchiving {
-			last := j.deployments[len(j.deployments)-1]
 			if err := s.ledger.RecordPublicationEvidence(ctx, tx, j.BoardID, last); err != nil {
+				return err
+			}
+			evidence := last.Evidence
+			last.FinishedAt, last.Pipeline, last.DeploymentID = &evidence.DeployedAt, &evidence.Pipeline, evidence.DeploymentID
+		}
+		if j.phase == phaseArchiving || j.Code == "production_failed" || j.Code == "production_dispatch_rejected" {
+			var targetID string
+			if binding := j.candidate.Approval.Batch; binding != nil {
+				targetID = binding.ProductionTargetID
+			}
+			if err := webhooks.RecordDeployment(ctx, tx, last, targetID); err != nil {
 				return err
 			}
 		}

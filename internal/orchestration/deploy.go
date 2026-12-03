@@ -10,6 +10,7 @@ import (
 	"husky/internal/domain"
 	"husky/internal/provider"
 	"husky/internal/store"
+	"husky/internal/webhooks"
 )
 
 type attempt struct {
@@ -280,7 +281,12 @@ func writeAttempt(ctx context.Context, tx pgx.Tx, operationID string, status dom
 		UPDATE orchestration_deployments SET status = $2, pipeline_id = $3, pipeline_url = $4,
 		       deployment_id = $5, evidence = $6, reason = $7, finished_at = $8 WHERE operation_id = $1
 	`, operationID, status, pipeline.ID, pipeline.URL, deploymentID, evidence, reason, finished)
-	return err
+	if err != nil || finished == nil {
+		return err
+	}
+	return webhooks.RecordDeployment(ctx, tx, domain.DeploymentAttempt{
+		OperationID: operationID, Status: status, Pipeline: &pipeline, DeploymentID: deploymentID, FinishedAt: finished,
+	}, "")
 }
 
 func (s *Store) reconcileFailure(ctx context.Context, run runLease, a attempt, evidence *domain.DeploymentEvidence,

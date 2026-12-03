@@ -1,6 +1,7 @@
 import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
-import { RadioTower } from 'lucide-react'
+import { RadioTower, Webhook } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from './api'
 import type { Board } from './contracts'
@@ -9,6 +10,7 @@ import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
 import { runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
+import { TargetWebhooks } from './TargetWebhooks'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
@@ -19,6 +21,23 @@ export function TargetDialog({ target, title, board, data, onClose }: {
   data: DeploymentLines
   onClose: () => void
 }) {
+  const [panel, setPanel] = useState<'deployment' | 'webhooks'>('deployment')
+  return <Dialog title={title} onClose={onClose}>
+    <div className="target-dialog-tabs" role="group" aria-label="環境設定分頁">
+      <button type="button" aria-pressed={panel === 'deployment'} onClick={() => setPanel('deployment')}>
+        <RadioTower size={16} aria-hidden="true" />環境與 CI/CD
+      </button>
+      <button type="button" aria-pressed={panel === 'webhooks'} onClick={() => setPanel('webhooks')}>
+        <Webhook size={16} aria-hidden="true" />外部 Webhook
+      </button>
+    </div>
+    {panel === 'webhooks'
+      ? <TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={target.id} />
+      : <TargetDeployment target={target} board={board} data={data} />}
+  </Dialog>
+}
+
+function TargetDeployment({ target, board, data }: { target: DeploymentTarget; board: Board; data: DeploymentLines }) {
   const query = useQuery(queries.target(board.workspaceId, board.id, target.id))
   const environment = legacyEnvironment(target.id)
   const defaultLine = data.lines.find(({ id }) => id === 'default')
@@ -56,7 +75,7 @@ export function TargetDialog({ target, title, board, data, onClose }: {
     </>
   }
 
-  return <Dialog title={title} onClose={onClose}>
+  return <>
     {physicalEnvironment ? <p className="target-environment">GitLab 環境 <code>{physicalEnvironment}</code></p> : null}
     {query.isPending ? <Loading label="讀取部署目標…" /> : null}
     {missing && environment ? <EnvironmentPanel board={board} environment={environment}
@@ -112,5 +131,5 @@ export function TargetDialog({ target, title, board, data, onClose }: {
         </div>
       </div>
     </section> : null}
-  </Dialog>
+  </>
 }

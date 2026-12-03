@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2, Webhook } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
@@ -11,7 +11,8 @@ import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { useBoardSummary } from './routes'
 import { describeSuccessBranchOverlap } from './successBranchOverlap'
-import { LoadError, Loading, Notice } from './ui'
+import { TargetWebhooks } from './TargetWebhooks'
+import { Dialog, LoadError, Loading, Notice } from './ui'
 
 import './deployment-flow.css'
 
@@ -146,9 +147,11 @@ export function DeploymentLineSettingsPage() {
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   const [draft, setDraft] = useState<Draft>()
   const [section, setSection] = useState<'flow' | 'targets'>(params.get('section') === 'targets' ? 'targets' : 'flow')
+  const settings = useQuery({ ...queries.settings(board.workspaceId, board.id), enabled: section === 'targets' })
   const [lineKey, setLineKey] = useState('')
   const [stageKey, setStageKey] = useState('')
   const [targetKey, setTargetKey] = useState('')
+  const [webhookTargetId, setWebhookTargetId] = useState('')
   const sequence = useRef(0)
   const errorSummary = useRef<HTMLDivElement>(null)
   const errorId = useId()
@@ -182,6 +185,11 @@ export function DeploymentLineSettingsPage() {
   const activeLine = current.lines.find(line => line.key === lineKey) ?? current.lines[0]
   const activeStage = activeLine?.stages.find(stage => stage.key === stageKey) ?? activeLine?.stages[0]
   const activeTarget = current.targets.find(target => target.key === targetKey) ?? current.targets[0]
+  const production = settings.data?.productionEnvironment
+  const legacyProduction = production && !data.targets.some(target => target.environment === production)
+    ? { id: '@legacy-prod', name: production } : undefined
+  const webhookTarget = webhookTargetId === legacyProduction?.id ? legacyProduction
+    : data.targets.find(target => target.id === webhookTargetId)
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const branchOverlap = outdated ? undefined : describeSuccessBranchOverlap(save.error, current.targets)
@@ -382,6 +390,12 @@ export function DeploymentLineSettingsPage() {
             edit((value) => ({ ...value, targets: [...value.targets, next] }))
           }}><Plus size={16} aria-hidden="true" />新增目標</button>
         </div>
+        {legacyProduction ? <div className="settings-group-heading">
+          <span>正式部署 <code>{legacyProduction.name}</code></span>
+          <button className="button" type="button" aria-haspopup="dialog" onClick={() => setWebhookTargetId(legacyProduction.id)}>
+            <Webhook size={16} aria-hidden="true" />正式部署的外部 Webhook
+          </button>
+        </div> : null}
         <div className="flow-choices" role="group" aria-label="選擇部署目標">
           {current.targets.map(t => <button type="button" key={t.key} aria-pressed={activeTarget?.key === t.key}
             onClick={() => setTargetKey(t.key)}>{t.name || t.id || '新部署目標'}</button>)}
@@ -412,6 +426,8 @@ export function DeploymentLineSettingsPage() {
               </div>
             </div>
             <div className="settings-row-actions">
+              {!target.isNew ? <button className="button" type="button" aria-haspopup="dialog"
+                onClick={() => setWebhookTargetId(target.id)}><Webhook size={16} aria-hidden="true" />外部 Webhook</button> : null}
               {inUse ? <span className="muted">已有階段使用</span> : null}
               <RemoveButton label={`移除目標 ${target.name || target.id || '新部署目標'}`} disabled={inUse}
                 onClick={() => edit((value) => ({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) }))} />
@@ -429,6 +445,9 @@ export function DeploymentLineSettingsPage() {
         </button>
       </div>
     </form>
+    {webhookTarget ? <Dialog title={`${webhookTarget.name} 外部 Webhook`} onClose={() => setWebhookTargetId('')}>
+      <TargetWebhooks key={webhookTarget.id} workspaceId={board.workspaceId} boardId={board.id} targetId={webhookTarget.id} />
+    </Dialog> : null}
   </section>
 }
 
