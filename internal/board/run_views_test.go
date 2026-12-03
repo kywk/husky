@@ -137,6 +137,24 @@ func TestPostgresRunReadModels(t *testing.T) {
 	if len(second.Items) != 1 || second.Items[0].ID != latestDevID {
 		t.Fatalf("missed tied run on next page: %+v", second)
 	}
+
+	slotHistory := requireJSON[orchestration.RunHistoryPage](t, request(api, "GET", historyPath+"?targetId=slot-b", "alice", nil), 200)
+	if len(slotHistory.Items) != 1 || slotHistory.Items[0].ID != configuredID || slotHistory.NextCursor != "" {
+		t.Fatalf("configured target history included unrelated runs: %+v", slotHistory)
+	}
+	devPath := historyPath + "?targetId=dev&limit=1"
+	devFirst := requireJSON[orchestration.RunHistoryPage](t, request(api, "GET", devPath, "alice", nil), 200)
+	if len(devFirst.Items) != 1 || devFirst.Items[0].TargetID != "dev" || devFirst.NextCursor == "" {
+		t.Fatalf("expected paginated legacy target history: %+v", devFirst)
+	}
+	devCursor := url.QueryEscape(devFirst.NextCursor)
+	devSecond := requireJSON[orchestration.RunHistoryPage](t, request(api, "GET", devPath+"&cursor="+devCursor, "alice", nil), 200)
+	if len(devSecond.Items) != 1 || devSecond.Items[0].ID != latestDevID {
+		t.Fatalf("target history lost its filter or cursor: %+v", devSecond)
+	}
+	requireRunReadCode(t, api, historyPath+"?targetId=slot-b&cursor="+devCursor, "alice", 400, "invalid_cursor")
+	requireRunReadCode(t, api, devPath+"&cursor="+cursor, "alice", 400, "invalid_cursor")
+
 	emptyHistory := "/api/v1/boards/" + empty.ID + "/runs/history"
 	if noRuns := requireJSON[orchestration.RunHistoryPage](t, request(api, "GET", emptyHistory, "alice", nil), 200); noRuns.Items == nil || len(noRuns.Items) != 0 || noRuns.NextCursor != "" {
 		t.Fatalf("unexpected empty history: %+v", noRuns)

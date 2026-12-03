@@ -26,4 +26,15 @@ func TestRunHistoryRejectsInvalidCursor(t *testing.T) {
 			t.Errorf("RunHistory(cursor=%q) = %v, want invalid cursor", cursor, err)
 		}
 	}
+
+	unfiltered := encode([]byte(board + "|" + at + "|" + run))
+	filtered := encode([]byte(board + "|" + at + "|" + run + "|dev"))
+	for _, check := range []struct{ target, cursor string }{
+		{"", filtered}, {"sit", filtered}, {"dev", unfiltered},
+	} {
+		_, err := NewQueries(nil).RunHistoryForTarget(t.Context(), board, check.target, check.cursor, RunHistoryPageSize)
+		if !errors.Is(err, ErrInvalidHistoryCursor) {
+			t.Errorf("RunHistoryForTarget(target=%q, cursor=%q) = %v, want invalid cursor", check.target, check.cursor, err)
+		}
+	}
 }

@@ -78,7 +78,7 @@ export const queries = {
   runHistory: (workspaceId: string, boardId: string, cursor: string, targetId = '') => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor, targetId],
     queryFn: async ({ signal }) => {
-      const data = await api.runHistory(boardId, cursor, signal, targetId)
+      const data = await api.runHistory(boardId, { cursor, targetId }, signal)
       if (data.boardId !== boardId) throw new Error('API 回應的組版紀錄與目前看板不符。')
       return data
     },

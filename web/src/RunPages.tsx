@@ -9,7 +9,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
 import type { BoardSummary, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
 import { queries, runQueryKey } from './queries'
-import { boardEnvironmentsUrl, boardUrl, runUrl, useBoardSummary } from './routes'
+import { boardEnvironmentsUrl, boardUrl, runHistoryUrl, runUrl, useBoardSummary } from './routes'
 import { triggerLabels } from './targetCI'
 import {
   Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time,
@@ -29,12 +29,7 @@ export function RunHistoryPage() {
   const query = useQuery(queries.runHistory(board.workspaceId, board.id, cursor, targetId))
   const runs = query.isError ? [] : query.data?.items ?? []
   const nextCursor = query.isError ? undefined : query.data?.nextCursor
-  function historyPath(next?: string) {
-    const params = new URLSearchParams()
-    if (targetId) params.set('target', targetId)
-    if (next) params.set('cursor', next)
-    return `${boardUrl(board.workspaceId, board.id)}/runs${params.size ? `?${params}` : ''}`
-  }
+  const historyPath = (next?: string) => runHistoryUrl(board.workspaceId, board.id, targetId, next)
 
   return <section className="page-stack" aria-labelledby="history-heading">
     <div className="section-heading">

@@ -179,6 +179,8 @@ const runPath = (boardId: string, id: string) => `${boardPath(boardId)}/deployme
 const artifactsPath = (boardId: string, runId: string) => `${boardPath(boardId)}/runs/${segment(runId)}/artifacts`
 const releasePath = (id: string) => `/releases/${segment(id)}`
 const linesPath = (id: string) => `${boardPath(id)}/lines`
+const targetPath = (boardId: string, targetId: string) =>
+  `${boardPath(boardId)}/deployment-lines/targets/${segment(targetId)}`
 
 function write<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body?: object) {
   return request<T>(path, { method, body: body ? JSON.stringify(body) : undefined })
@@ -228,15 +230,15 @@ export const api = {
     request<CardMergeRequestPage>(`${cardPath(boardId, cardId)}/incoming-merge-requests${pageCursor(cursor)}`, { signal }),
   boardSync: (id: string, signal: AbortSignal) => request<BoardSyncStatus>(`${boardPath(id)}/sync`, { signal }),
   deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
-  targetRuntime: (id: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
-    `${boardPath(id)}/deployment-lines/targets/${segment(targetId)}/runtime`, { signal },
+  targetRuntime: (boardId: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
+    `${targetPath(boardId, targetId)}/runtime`, { signal },
   ),
   boardSettings: (id: string, signal: AbortSignal) =>
     request<BoardConfiguration>(`${boardPath(id)}/settings`, { signal }),
   runSummary: (boardId: string, signal: AbortSignal) => request<BoardRunSummary>(
     `${boardPath(boardId)}/runs/summary`, { signal },
   ),
-  runHistory: (boardId: string, cursor: string, signal: AbortSignal, targetId = '') => {
+  runHistory: (boardId: string, { cursor, targetId }: { cursor: string; targetId: string }, signal: AbortSignal) => {
     const query = new URLSearchParams()
     if (cursor) query.set('cursor', cursor)
     if (targetId) query.set('targetId', targetId)
@@ -316,7 +318,7 @@ export const api = {
 }
 
 export function targetWebhookApi(boardId: string, targetId: string) {
-  const path = `${boardPath(boardId)}/deployment-lines/targets/${segment(targetId)}/webhooks`
+  const path = `${targetPath(boardId, targetId)}/webhooks`
   const endpoint = (id: string) => `${path}/${segment(id)}`
   return {
     list: (signal: AbortSignal) => request<TargetWebhookEndpoints>(`${path}?includeDeleted=true`, { signal }),

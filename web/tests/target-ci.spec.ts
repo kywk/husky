@@ -20,9 +20,13 @@ function targetLines() {
   return data
 }
 
-test('同一 SIT 設定從看板欄位和環境部署讀寫', async ({ page }, testInfo) => {
+test('看板欄位和環境部署共用 SIT 設定、附件、Webhook 與組版歷史', async ({ page }, testInfo) => {
   let data = targetLines()
   let saved: DeploymentLineSettings | undefined
+  let artifactReads = 0
+  let webhookReads = 0
+  const historyCursors: (string | null)[] = []
+  const cursor = 'next+page'
   const version = cms.targets.find(({ id }) => id === 'sit')!.current!
   const runtime: TargetRuntime = {
     targetId: 'sit', targetEnvironment: 'SIT', state: 'confirmed', queue: [],
@@ -32,14 +36,34 @@ test('同一 SIT 設定從看板欄位和環境部署讀寫', async ({ page }, t
     [`GET ${apiBoard}/lines`]: (route) => route.fulfill({ json: data }),
     [`GET ${apiBoard}/settings`]: (route) => route.fulfill({ json: settings }),
     [`GET ${apiBoard}/deployment-lines/targets/sit/runtime`]: (route) => route.fulfill({ json: runtime }),
+    [`GET ${apiBoard}/runs/${version.runId}/artifacts`]: (route) => {
+      artifactReads++
+      expect(new URL(route.request().url()).searchParams.get('targetId')).toBe('sit')
+      return route.fulfill({ json: { boardId: deploying.id, runId: version.runId, items: [] } })
+    },
+    [`GET ${apiBoard}/deployment-lines/targets/sit/webhooks`]: (route) => {
+      webhookReads++
+      return route.fulfill({ json: { boardId: deploying.id, targetId: 'sit', items: [] } })
+    },
     [`PUT ${apiBoard}/lines`]: (route) => {
       saved = route.request().postDataJSON() as DeploymentLineSettings
       data = { ...data, lines: saved.lines, targets: saved.targets, revision: data.revision + 1, configRevision: data.configRevision + 1 }
       return route.fulfill({ json: data })
     },
     [`GET ${apiBoard}/runs/history`]: (route) => {
-      expect(new URL(route.request().url()).searchParams.get('targetId')).toBe('sit')
-      return route.fulfill({ json: { boardId: deploying.id, items: [] } })
+      const params = new URL(route.request().url()).searchParams
+      expect(params.get('targetId')).toBe('sit')
+      const page = params.get('cursor')
+      historyCursors.push(page)
+      return route.fulfill({ json: {
+        boardId: deploying.id,
+        items: [{
+          id: page ? 'older-sit-run' : version.runId, candidateSha: version.sha, status: 'succeeded',
+          createdAt: version.deployedAt, environment: 'SIT', lineId: 'default', stageId: 'sit',
+          targetId: 'sit', targetEnvironment: 'SIT',
+        }],
+        nextCursor: page ? undefined : cursor,
+      } })
     },
   })
   await signIn(page)
@@ -70,11 +94,27 @@ test('同一 SIT 設定從看板欄位和環境部署讀寫', async ({ page }, t
   await page.getByRole('combobox', { name: '部署目標', exact: true }).selectOption('sit')
   await expect(page).toHaveURL(/\/environments\?target=sit$/)
   await expect(page.getByRole('link', { name: /Pipeline #1012/ })).toBeVisible()
-  await page.getByRole('button', { name: '環境設定' }).click()
+  const environmentSettings = page.getByRole('button', { name: '環境設定', exact: true })
+  await environmentSettings.click()
   await expect(dialog.getByLabel('部署 Job')).toHaveValue('deploy: sit')
   await expect(dialog.getByLabel('觸發時機')).toHaveValue('manual')
   await page.keyboard.press('Escape')
+  await expect(environmentSettings).toBeFocused()
+  expect(artifactReads).toBe(0)
+  expect(webhookReads).toBe(0)
+  await page.getByRole('tab', { name: '產物下載' }).click()
+  const artifacts = page.getByRole('tabpanel', { name: '產物下載' })
+  await expect(artifacts.getByLabel('執行與版本')).toHaveValue(version.runId)
+  await expect(artifacts.getByText('這次執行尚無可下載附件。')).toBeVisible()
+  expect(artifactReads).toBe(1)
+  await page.getByRole('tab', { name: '外部 Webhook' }).click()
+  await expect(page.getByRole('tabpanel', { name: '外部 Webhook' }).getByText('此目標尚未設定通知端點。')).toBeVisible()
+  expect(webhookReads).toBe(1)
+  await page.getByRole('tab', { name: '部署紀錄' }).click()
   await page.getByRole('link', { name: '查看此目標的組版紀錄' }).click()
+  await page.getByRole('link', { name: '下一頁' }).click()
+  await expect(page.getByRole('link', { name: '#older-sit-run' })).toBeVisible()
+  expect(historyCursors).toEqual([null, cursor])
   await expect(page.getByRole('link', { name: '返回環境部署' })).toHaveAttribute('href', `${base}/environments?target=sit`)
 })
 
@@ -115,6 +155,7 @@ test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', a
   await page.keyboard.press('Escape')
 
   await page.getByLabel('部署目標').selectOption('prod')
+  await expect(page.getByRole('heading', { name: '正式發版批次' })).toBeVisible()
   await page.getByRole('button', { name: '環境設定' }).click()
   await expect(dialog.getByLabel('觸發時機')).toHaveValue('approval_only')
   await expect(dialog.getByLabel('觸發時機').getByRole('option')).toHaveCount(1)
