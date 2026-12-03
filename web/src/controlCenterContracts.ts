@@ -21,7 +21,7 @@ export interface Version {
   operationId: string
   sha: string
   artifactId: string
-  pipelineId: string
+  pipeline: { id: string; url: string }
   deploymentId: string
   deployedAt: string
   label?: string

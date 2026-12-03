@@ -6,7 +6,7 @@ SELECT a.board_id, a.target_environment, a.operation_id, a.run_id,
        d.evidence#>>'{pipeline,id}' AS pipeline_id, d.deployment_id, proof.deployed_at, d.attempt_order,
        jsonb_build_object(
            'runId', a.run_id, 'candidateId', COALESCE(r.candidate_run_id, r.id), 'operationId', a.operation_id,
-           'sha', a.candidate_sha, 'artifactId', d.evidence->>'artifactId', 'pipelineId', d.evidence#>>'{pipeline,id}',
+           'sha', a.candidate_sha, 'artifactId', d.evidence->>'artifactId', 'pipeline', d.evidence->'pipeline',
            'deploymentId', d.deployment_id, 'deployedAt', proof.deployed_at
        ) AS version
   FROM orchestration_dispatches a
