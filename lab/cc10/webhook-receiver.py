@@ -40,6 +40,8 @@ class Receiver(BaseHTTPRequestHandler):
             if not 0 < length <= 32768 or not timestamp or abs(time.time() - int(timestamp)) > 300:
                 raise ValueError
             body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError
         except (TypeError, ValueError, OSError):
             self.respond(400)
             return
@@ -58,12 +60,26 @@ class Receiver(BaseHTTPRequestHandler):
             self.respond(400)
             return
 
-        status = 204
-        if route[2] == "retry" and delivery not in self.server.failed:
-            self.server.failed.add(delivery)
-            status = 503
-        print(json.dumps({"run_id": route[1], "endpoint": route[2], "event_id": event, "delivery_id": delivery,
-                          "body_sha256": hashlib.sha256(body).hexdigest(), "status": status}), flush=True)
+        body_sha256 = hashlib.sha256(body).hexdigest()
+        # The sender re-signs retries with the same destination and raw body.
+        identity = (self.path, body_sha256)
+        previous_identity, previous_attempt = self.server.deliveries.get(delivery, (identity, 0))
+        if previous_identity != identity:
+            self.respond(409)
+            return
+
+        attempt = previous_attempt + 1
+        status = 503 if route[2] == "retry" and attempt == 1 else 204
+        print(json.dumps({
+            "run_id": route[1],
+            "endpoint": route[2],
+            "event_id": event,
+            "delivery_id": delivery,
+            "body_sha256": body_sha256,
+            "attempt": attempt,
+            "status": status,
+        }), flush=True)
+        self.server.deliveries[delivery] = (identity, attempt)
         self.respond(status)
 
 
@@ -84,7 +100,7 @@ def main():
         parser.error("需要僅擁有者可讀的 CC10 簽章金鑰（32–4096 bytes）及可用的連接埠")
     with ReceiverServer(("127.0.0.1", args.port), Receiver) as server:
         server.key = args.key_file.read_bytes()
-        server.failed = set()
+        server.deliveries = {}
         server.serve_forever()
 
 
