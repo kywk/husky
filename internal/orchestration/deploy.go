@@ -304,6 +304,9 @@ func (s *Store) reconcileFailure(ctx context.Context, run runLease, a attempt, e
 			`, run.id, retry, result.reason)
 			return err
 		}
+		if err := recordPhysicalObservation(ctx, tx, run.boardID, target, result, now, "legacy"); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `
 			UPDATE orchestration_environments
 			   SET state = $3, current_operation_id = $4, observed_target = $5, observation_at = NULL, observation_reason = ''

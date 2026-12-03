@@ -112,6 +112,11 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"SIT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-qas'`, "SIT"},
 		{"UAT deployment proof", `SELECT version->>'environment' FROM orchestration_versions WHERE operation_id = 'legacy-reg'`, "UAT"},
 		{"approval proof", `SELECT uat_deployment->>'environment' FROM release_approvals`, "UAT"},
+		{"legacy rollback-capable current pointer", `SELECT string_agg(
+			concat_ws(':', target_environment, state, current_operation_id), ',' ORDER BY target_environment COLLATE "C")
+			FROM control_center_target_observations WHERE source = 'legacy'`, "REG:confirmed:legacy-reg,stage/qa:confirmed:legacy-qas"},
+		{"archive without a matching production dispatch", `SELECT count(*)::text FROM control_center_verified_deployments
+			WHERE publication`, "0"},
 		{"historical card move actor", `SELECT actor_id FROM card_moves`, "development-admin"},
 		{"historical approval actor", `SELECT actor_id FROM release_approvals`, "qa"},
 		{"historical publish requester", `SELECT requested_by FROM release_publish_jobs`, "development-admin"},
