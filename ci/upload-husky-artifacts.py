@@ -76,8 +76,8 @@ def main():
 
     base = os.environ["HUSKY_ARTIFACT_BASE_URL"].rstrip("/")
     url = urlsplit(base)
-    if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
-        raise ValueError("HUSKY_ARTIFACT_BASE_URL must be a public-facing HTTPS base URL with no credentials")
+    if url.scheme != "https" or not url.hostname or url.username is not None or "?" in base or "#" in base:
+        raise ValueError("HUSKY_ARTIFACT_BASE_URL must be an HTTPS base URL without credentials, query or fragment")
     operation = os.environ["HUSKY_OPERATION_ID"]
     job_id = os.environ["CI_JOB_ID"]
     bearer = os.environ["HUSKY_ARTIFACT_ID_TOKEN"]
