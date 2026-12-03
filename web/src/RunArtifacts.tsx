@@ -78,7 +78,7 @@ function ArtifactRow({ item, onExpired }: { item: RunArtifact; onExpired: () => 
     setPending(true)
     setError('')
     try {
-      const response = await api.downloadArtifact(item.boardId, item.runId, item.id, request.signal)
+      const { response, ensureActive } = await api.downloadArtifact(item.boardId, item.runId, item.id, request.signal)
       if (response.headers.get('x-artifact-sha256') !== item.sha256 ||
           response.headers.get('content-type')?.split(';', 1)[0] !== 'application/octet-stream') {
         throw new Error('下載回應的格式或摘要與收件紀錄不符。')
@@ -91,6 +91,7 @@ function ArtifactRow({ item, onExpired }: { item: RunArtifact; onExpired: () => 
         if (hex !== item.sha256) throw new Error('下載檔案的 SHA-256 與收件紀錄不符。')
       }
       if (request.signal.aborted) return
+      ensureActive()
       const objectURL = URL.createObjectURL(body)
       const link = document.createElement('a')
       link.href = objectURL
