@@ -1,6 +1,7 @@
 import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
+import { useId } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Board, DeploymentVersion, Environment } from './contracts'
@@ -15,6 +16,7 @@ export function EnvironmentPanel({ board, environment, origin, renderVersion }: 
   origin?: string
   renderVersion?: (runId: string, sha: string) => ReactNode
 }) {
+  const heading = useId()
   const state = board.environments[environment]
   const current = state?.state !== 'unknown' ? state?.current : null
   const last = state?.lastSuccessful
@@ -31,11 +33,11 @@ export function EnvironmentPanel({ board, environment, origin, renderVersion }: 
     </Version>
   }
 
-  return <section className="uat-panel" aria-labelledby="uat-heading">
+  return <section className="uat-panel" aria-labelledby={heading}>
     <div className="uat-header">
       <div className="section-title">
         <div className="environment-mark"><RadioTower size={21} aria-hidden="true" /></div>
-        <div><h2 id="uat-heading">{environment} 環境</h2>{origin ? <p>來源部署線：{origin}</p> : null}</div>
+        <div><h2 id={heading}>{environment} 環境</h2>{origin ? <p>來源部署線：{origin}</p> : null}</div>
       </div>
       {state?.state === 'unknown' ? <Badge tone="warning">{environment} 狀態待確認</Badge>
         : state?.state === 'deploying' ? <Badge tone="info">部署中</Badge>

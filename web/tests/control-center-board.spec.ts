@@ -164,8 +164,9 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
     },
   })
   await signIn(page)
-  await page.getByRole('button', { name: '展開導覽' }).click()
-  await page.getByRole('navigation', { name: '工作區導覽' }).getByRole('link', { name: '發佈線設定' }).click()
+  await page.getByRole('button', { name: '功能選單', exact: true }).click()
+  await page.getByRole('navigation', { name: '功能選單', exact: true })
+    .getByRole('link', { name: '發佈線設定', exact: true }).click()
   await expect(page).toHaveURL(`${base}/lines/settings`)
   await expect(page.getByRole('link', { name: '工作區樣板' })).toHaveAttribute('href', '/workspaces/commerce/deployment-templates')
   const remove = page.getByRole('button', { name: '刪除階段' })

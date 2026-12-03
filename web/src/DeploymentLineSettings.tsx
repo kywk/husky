@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import type {
   DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
 } from './deploymentLineContracts'
 import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { boardEnvironmentsUrl, boardLineSettingsUrl, useBoardSummary, workspaceUrl } from './routes'
+import { boardEnvironmentsUrl, useBoardRoute, workspaceUrl } from './routes'
 import { describeSuccessBranchOverlap } from './successBranchOverlap'
 import { LoadError, Loading, Notice } from './ui'
 
@@ -145,12 +145,9 @@ export function DeploymentLineSettingsPage() {
 }
 
 function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
-  const board = useBoardSummary()
-  const navigate = useNavigate()
+  const { board, workspace } = useBoardRoute()
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
-  const services = useQuery(queries.boards(board.workspaceId)).data?.filter(({ workspaceId }) => workspaceId === board.workspaceId) ?? []
-  const workspace = useQuery(queries.workspaces()).data?.find(({ id }) => id === board.workspaceId)
   const [draft, setDraft] = useState<Draft>()
   const [section, setSection] = useState<'flow' | 'targets'>(params.get('section') === 'targets' ? 'targets' : 'flow')
   const [lineKey, setLineKey] = useState(() => `line-${params.get('line') ?? ''}`)
@@ -279,11 +276,6 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   return <section className="page-stack" aria-labelledby="line-settings-title">
     <div className="section-heading">
       <div><h2 id="line-settings-title">發佈線設定</h2><p>設定版本 {data.configRevision}</p></div>
-      {services.length > 1 ? <label className="settings-service-picker">設定服務
-        <select value={board.id} onChange={(event) => navigate(boardLineSettingsUrl(board.workspaceId, event.target.value))}>
-          {services.map(({ id, name, repository }) => <option key={id} value={id}>{name || repository.path || repository.projectId}</option>)}
-        </select>
-      </label> : null}
     </div>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
@@ -299,7 +291,7 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
       <div className="flow-switch" role="group" aria-label="設定項目">
         <button type="button" aria-pressed={section === 'flow'} onClick={() => setSection('flow')}><GitBranch size={16} aria-hidden="true" />部署流程</button>
         <button type="button" aria-pressed={section === 'targets'} onClick={() => setSection('targets')}><Layers size={16} aria-hidden="true" />實體目標</button>
-        {workspace?.canManageDeploymentTemplates ? <Link to={`${workspaceUrl(board.workspaceId)}/deployment-templates`}>
+        {workspace.canManageDeploymentTemplates ? <Link to={`${workspaceUrl(workspace.id)}/deployment-templates`}>
           <PanelsTopLeft size={16} aria-hidden="true" />工作區樣板
         </Link> : null}
       </div>

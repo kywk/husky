@@ -7,10 +7,7 @@
 .flow-switch :is(button, a):hover { color: var(--accent); }
 .flow-switch button[aria-pressed=true] { color: var(--accent); border-bottom-color: var(--accent); }
 .line-settings .flow-pane { inline-size: 100%; padding: 1rem 1.25rem; }
-.line-settings :is(input, select, .button, .icon-button, .flow-switch > *, .flow-choices button),
-.settings-service-picker select { min-block-size: 40px; }
-.settings-service-picker { display: flex; align-items: center; gap: .55rem; font-size: .875rem; font-weight: 650; }
-.settings-service-picker select { inline-size: min(14rem, 55vw); }
+.line-settings :is(input, select, .button, .icon-button, .flow-switch > *, .flow-choices button) { min-block-size: 40px; }
 .flow-pane .settings-group-heading label { display: flex; align-items: center; gap: .7rem; }
 .flow-pane .settings-group-heading select { inline-size: min(12rem, 50vw); }
 .flow-pane .line-settings-group { padding: 0; border: 0; }
