@@ -5,6 +5,7 @@ import { loadControlCenterCC01 } from './control-center-fixture'
 import { base, conflictRun, deploying, lineView, mockApi, signIn } from './fixtures'
 
 const apiBoard = '/boards/payments'
+const prefix = process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky' : ''
 const settings: BoardConfiguration = {
   baseBranch: 'stable', ticketBranchPattern: 'ticket/*', ticketKeyPattern: '([A-Z]+-[0-9]+)',
   scanIntervalSeconds: 300, debounceSeconds: 10, debounceMaxSeconds: 60,
@@ -53,20 +54,20 @@ test('看板欄位和環境部署共用 SIT 設定、附件、Webhook 與組版�
     [`GET ${apiBoard}/runs/history`]: (route) => {
       const params = new URL(route.request().url()).searchParams
       expect(params.get('targetId')).toBe('sit')
-      const page = params.get('cursor')
-      historyCursors.push(page)
+      const requestedCursor = params.get('cursor')
+      historyCursors.push(requestedCursor)
       return route.fulfill({ json: {
         boardId: deploying.id,
         items: [{
-          id: page ? 'older-sit-run' : version.runId, candidateSha: version.sha, status: 'succeeded',
+          id: requestedCursor ? 'older-sit-run' : version.runId, candidateSha: version.sha, status: 'succeeded',
           createdAt: version.deployedAt, environment: 'SIT', lineId: 'default', stageId: 'sit',
           targetId: 'sit', targetEnvironment: 'SIT',
         }],
-        nextCursor: page ? undefined : cursor,
+        nextCursor: requestedCursor ? undefined : cursor,
       } })
     },
   })
-  await signIn(page)
+  await signIn(page, prefix + base)
   const columnSettings = page.getByRole('button', { name: 'SIT 欄位設定' })
   await columnSettings.click()
   const dialog = page.getByRole('dialog')
@@ -115,7 +116,7 @@ test('看板欄位和環境部署共用 SIT 設定、附件、Webhook 與組版�
   await page.getByRole('link', { name: '下一頁' }).click()
   await expect(page.getByRole('link', { name: '#older-sit-run' })).toBeVisible()
   expect(historyCursors).toEqual([null, cursor])
-  await expect(page.getByRole('link', { name: '返回環境部署' })).toHaveAttribute('href', `${base}/environments?target=sit`)
+  await expect(page.getByRole('link', { name: '返回環境部署' })).toHaveAttribute('href', `${prefix}${base}/environments?target=sit`)
 })
 
 test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', async ({ page }, testInfo) => {
@@ -132,7 +133,7 @@ test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', a
       return route.fulfill({ status: 409, json: { code: 'revision_conflict', currentRevision: 5 } })
     },
   })
-  await signIn(page, `${base}/environments?target=sit`)
+  await signIn(page, `${prefix}${base}/environments?target=sit`)
   await page.getByRole('button', { name: '環境設定' }).click()
   const dialog = page.getByRole('dialog')
   const job = dialog.getByLabel('部署 Job')
@@ -154,7 +155,8 @@ test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', a
   await page.screenshot({ path: testInfo.outputPath('mobile-settings.png') })
   await page.keyboard.press('Escape')
 
-  await page.getByLabel('部署目標').selectOption('prod')
+  const targets = page.getByRole('combobox', { name: '部署目標', exact: true })
+  await targets.selectOption('prod')
   await expect(page.getByRole('heading', { name: '正式發版批次' })).toBeVisible()
   await page.getByRole('button', { name: '環境設定' }).click()
   await expect(dialog.getByLabel('觸發時機')).toHaveValue('approval_only')
@@ -162,7 +164,7 @@ test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', a
   await expect(dialog.getByLabel('成功部署分支')).toHaveValue('stable')
   await expect(dialog.getByLabel('成功部署分支')).not.toBeEditable()
   await page.keyboard.press('Escape')
-  await page.getByLabel('部署目標').selectOption('LOCAL')
+  await targets.selectOption('LOCAL')
   await expect(page.getByRole('heading', { name: 'LOCAL 分支追蹤' })).toBeVisible()
   await expect(page.getByRole('button', { name: '環境設定' })).toHaveCount(0)
 })
@@ -189,12 +191,12 @@ test('已驗證候選經既有命令派送到手動目標並可追溯凍結設�
       return route.fulfill({ status: 202, json: { runs: [deployed] } })
     },
   })
-  await signIn(page, `${base}/runs/${candidate.id}`)
+  await signIn(page, `${prefix}${base}/runs/${candidate.id}`)
   await expect(page.getByRole('checkbox', { name: /正式/ })).toHaveCount(0)
   await page.getByRole('checkbox', { name: /SIT.*手動派送/ }).check()
   await page.getByRole('button', { name: '派送候選產物' }).click()
   await page.getByRole('link', { name: 'SIT · 查看組版' }).click()
   await expect(page.getByText('deploy_sit', { exact: true })).toBeVisible()
   await expect(page.getByText('dist/release.json', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: `組版 #${candidate.id}` })).toHaveAttribute('href', `${base}/runs/${candidate.id}`)
+  await expect(page.getByRole('link', { name: `組版 #${candidate.id}` })).toHaveAttribute('href', `${prefix}${base}/runs/${candidate.id}`)
 })
