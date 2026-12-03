@@ -60,3 +60,7 @@ python3 -B scripts/qa/dl5.py --instance qa --revision "$FINAL_SHA" --template-pa
 ```sh
 python3 -B lab/lab.py --instance qa qa-lines-runner-down "$DL5_PROJECT_ID"
 ```
+
+## CC10 控制中心實機驗收
+
+從最終整合提交的 checkout 使用 `cc10-control` 專用 lab。驗收入口沿用 T11 專案 Runner、GitLab 入站和 DL5 的部署線組版查詢。 [CC10 命令、證據及回切](../../docs/tracking/handoff/CC10-live.md)

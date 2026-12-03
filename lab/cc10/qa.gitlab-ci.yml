@@ -1,0 +1,25 @@
+include:
+  - local: ci/husky-artifacts.gitlab-ci.yml
+
+workflow:
+  name: 'husky:$HUSKY_OPERATION_ID'
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+
+deploy_fake:
+  extends: .husky-artifact-receipt
+  stage: deploy
+  tags: [husky-t11]
+  rules:
+    - if: '$HUSKY_DEPLOYMENT_JOB == "deploy_fake"'
+  environment:
+    name: $HUSKY_ENVIRONMENT
+  script:
+    - bash ci/cc10-deploy.sh
+    - export SSL_CERT_FILE="$HUSKY_CC10_CA" NO_PROXY=cc10-husky.test
+    - !reference [.husky-artifact-receipt, after_script]
+    - python3 ci/upload-husky-artifacts.py
+  after_script: []
+  artifacts:
+    paths: [artifact.txt, husky-deployment.json]
+    expire_in: 14 days
