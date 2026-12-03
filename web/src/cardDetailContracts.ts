@@ -1,4 +1,4 @@
-import type { Repository } from './contracts'
+import type { Pipeline, Repository } from './contracts'
 import type { DeploymentAssignment } from './deploymentLineContracts'
 
 export interface CardScope {
@@ -31,7 +31,7 @@ export interface CardPosition {
     operationId: string
     sha: string
     artifactId: string
-    pipelineId: string
+    pipeline: Pipeline
     deploymentId: string
     deployedAt: string
   }

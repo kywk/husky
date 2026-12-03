@@ -189,7 +189,8 @@ func TestPostgresCC06CardCollaboration(t *testing.T) {
 	detail := requireJSON[cardDetail](t, get(base+primary), 200)
 	if detail.CardID != primary || detail.BranchRef != commerce.card(t, "staff-248-api").BranchRef ||
 		len(detail.Assignments) != 1 || detail.Assignments[0].StageID != "sit" ||
-		len(detail.Positions) != 1 || detail.Positions[0].Version.RunID != deployed || len(detail.Conflicts.Items) != 0 {
+		len(detail.Positions) != 1 || detail.Positions[0].Version.RunID != deployed ||
+		detail.Positions[0].Version.Pipeline.ID != deployed || len(detail.Conflicts.Items) != 0 {
 		t.Fatalf("card detail = %+v", detail)
 	}
 	if positions := requireJSON[cardDetail](t, get(base+sibling), 200).Positions; positions == nil || len(positions) != 0 {
@@ -237,13 +238,18 @@ func TestPostgresCC06CardCollaboration(t *testing.T) {
 	if second.ID == posted.ID || second.Author.ID != secondID {
 		t.Fatalf("cross-author idempotency: %+v", second)
 	}
+	tied := time.Date(2026, 12, 3, 0, 55, 0, 0, time.UTC)
+	ticketFixtureExec(t, ctx, db, `UPDATE card_comments SET created_at=$3 WHERE (board_id,card_id)=($1,$2)`, staff.ID, primary, tied)
+	posted.CreatedAt, second.CreatedAt = tied, tied
+	wantComments := []cardComment{posted, second}
+	slices.SortFunc(wantComments, func(a, b cardComment) int { return strings.Compare(a.ID, b.ID) })
 	list := requireJSON[cardCommentPage](t, request(srv, http.MethodGet, comments+"?limit=1", "alice-return", nil), 200)
-	if len(list.Items) != 1 || list.Items[0] != posted || list.NextCursor == "" || !requireJSON[cardDetail](t, get(base+primary), 200).Archived {
+	if len(list.Items) != 1 || list.Items[0] != wantComments[0] || list.NextCursor == "" || !requireJSON[cardDetail](t, get(base+primary), 200).Archived {
 		t.Fatalf("archived card and original authorship: %+v", list)
 	}
 	next := comments + "?limit=1&cursor=" + url.QueryEscape(list.NextCursor)
 	checkCode(request(srv, http.MethodGet, next, "bob", nil), 400, "invalid_cursor")
-	if result := requireJSON[cardCommentPage](t, get(next), 200); len(result.Items) != 1 || result.Items[0] != second || result.NextCursor != "" {
+	if result := requireJSON[cardCommentPage](t, get(next), 200); len(result.Items) != 1 || result.Items[0] != wantComments[1] || result.NextCursor != "" {
 		t.Fatalf("comment continuation: %+v", result)
 	}
 
@@ -285,7 +291,7 @@ func TestPostgresCC06CardCollaboration(t *testing.T) {
 	}
 	checkCode(request(srv, http.MethodPost, comments, "alice", input), 403, "forbidden")
 	retained := requireJSON[cardCommentPage](t, request(srv, http.MethodGet, comments, "bob", nil), 200)
-	if len(retained.Items) != 2 || retained.Items[0].Author != posted.Author {
+	if !slices.Equal(retained.Items, wantComments) {
 		t.Fatalf("disabled author's original signature was lost: %+v", retained)
 	}
 }
