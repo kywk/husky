@@ -148,6 +148,7 @@ func (q *Queries) LatestCardRun(ctx context.Context, boardID, cardID string) (do
 }
 
 const environmentsProjection = `
+	WITH targets AS MATERIALIZED (SELECT * FROM orchestration_targets WHERE board_id = $1)
 	SELECT t.environment, jsonb_build_object(
 	    'state', CASE WHEN p.board_id IS NOT NULL AND p.run_id IS DISTINCT FROM t.active_run_id THEN 'deploying'
 	                  WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE t.state END,
@@ -165,14 +166,12 @@ const environmentsProjection = `
 	        WHEN t.state = 'unknown' THEN COALESCE(NULLIF(t.observation_reason, ''), '等待環境核對')
 	        WHEN t.observation_at IS NOT NULL AND t.active_run_id IS NULL THEN '等待環境核對'
 	        WHEN t.upstream_wait <> '' AND t.has_queue THEN t.upstream_wait
-	        WHEN wait.reason <> '' AND t.has_queue THEN wait.reason
-	        WHEN t.scheduler_reason <> '' AND t.active_run_id IS NULL THEN t.scheduler_reason
-	        ELSE ''
+	        ELSE COALESCE(CASE WHEN t.has_queue THEN NULLIF(orchestration_physical_upstream_wait(t.board_id, upstream.target_environment), '') END,
+	            CASE WHEN t.active_run_id IS NULL THEN t.scheduler_reason END, '')
 	    END
 	)
-	  FROM orchestration_targets t
-	  LEFT JOIN orchestration_targets upstream ON upstream.board_id = t.board_id AND upstream.environment = t.upstream
-	  CROSS JOIN LATERAL (SELECT orchestration_physical_upstream_wait(t.board_id, upstream.target_environment) AS reason) wait
+	  FROM targets t
+	  LEFT JOIN targets upstream ON upstream.board_id = t.board_id AND upstream.environment = t.upstream
 	  LEFT JOIN orchestration_physical_versions physical ON physical.board_id = t.board_id AND physical.target_environment = t.target_environment
 	  LEFT JOIN orchestration_target_reservations p ON p.board_id = t.board_id AND p.target_environment = t.target_environment
 	  LEFT JOIN orchestration_versions current_version ON current_version.operation_id = t.current_operation_id

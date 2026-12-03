@@ -147,7 +147,6 @@ svg { flex: none; }
 .session-name { overflow-wrap: anywhere; }
 .content {
   max-inline-size: 106rem;
-  margin-inline: auto;
   padding: 1.35rem 2rem 3rem;
 }
 .standalone {

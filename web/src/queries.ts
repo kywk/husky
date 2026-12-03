@@ -50,6 +50,7 @@ export const queries = {
   }),
   lines: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'lines'],
+    staleTime: pollMs,
     queryFn: async ({ signal }) => {
       const data = await api.deploymentLines(boardId, signal)
       if (data.boardId !== boardId) throw new Error('API 回應的部署線與目前看板不符。')

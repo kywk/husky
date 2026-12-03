@@ -17,7 +17,8 @@ import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
-const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const loadBoardPage = () => import('./BoardPage').then((module) => ({ default: module.BoardPage }))
+const BoardPage = lazy(loadBoardPage)
 const CardDetailPanel = lazy(() => import('./CardDetailPanel'))
 const BoardEnvironmentsPage = lazy(() => import('./BoardEnvironmentsPage').then((module) => ({ default: module.BoardEnvironmentsPage })))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
@@ -42,8 +43,10 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
         <Route path="gitlab" element={<WorkspaceGitLabPage />} />
         <Route path="boards/new" element={<ConnectBoardPage />} />
         <Route path="boards/:boardId" element={<BoardLayout />}>
-          <Route element={<BoardDataBoundary />}>
+          <Route element={<BoardDataBoundary preloadBoard />}>
             <Route index element={<BoardPage />} />
+          </Route>
+          <Route element={<BoardDataBoundary />}>
             <Route path="releases/:releaseId" element={<ReleasePage />} />
           </Route>
           <Route path="environments" element={<BoardEnvironmentsPage />} />
@@ -151,8 +154,15 @@ function BoardLayout() {
   </div>
 }
 
-function BoardDataBoundary() {
+function BoardDataBoundary({ preloadBoard = false }: { preloadBoard?: boolean }) {
   const { workspaceId, id: boardId } = useBoardSummary()
+  const client = useQueryClient()
+  useEffect(() => {
+    if (preloadBoard) {
+      void loadBoardPage().catch(() => {}) // React.lazy retries the import when rendering.
+      void client.prefetchQuery(queries.lines(workspaceId, boardId))
+    }
+  }, [client, preloadBoard, workspaceId, boardId])
   const query = useQuery(queries.board(workspaceId, boardId))
   const board = query.data
   if (query.isPending) return <Loading label="讀取看板…" />
