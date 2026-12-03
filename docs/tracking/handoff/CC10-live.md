@@ -78,3 +78,19 @@ python3 -B lab/lab.py --instance cc10-control qa-runner-down "$CC10_PROJECT_ID"
 ```
 
 本次工作階段的 Docker socket 回傳 permission denied，`--check` 停在 Docker 查詢。實機 TLS／OIDC 收件、產品資料庫寫入、外送與回切仍由 PM 按上述命令在最終提交留證。
+
+## 2026-12-03 整合實測
+
+控制中心以 `7be7c09` 為原型與規格基準。PM 在 `79f746c` 執行隔離 PostgreSQL、GitLab／Runner 及正式發版走查。根路徑 Chrome 全套使用 `68773bd`，該版至 `79f746c` 的差異只有兩支實機走查腳本，兩版的正式 React、Go 與瀏覽器測試相同。
+
+| 環境 | 命令與實際結果 |
+| --- | --- |
+| PostgreSQL 16 與 Go | 設定專用 `HUSKY_TEST_DATABASE_URL`，以專案工具鏈執行 `go test -p 1 -count=1 ./...`。16 個含測試的套件全數通過。 |
+| 正式 React、Chrome、API 替身 | `npm run build` 後以 Vite preview 提供正式 bundle，執行完整 Playwright 共 70/70 通過。另建置 `/husky/`，登入、外殼與矩陣定向案例 21/21 通過。首次整合時舊試件仍走舊導覽，且把開發 StrictMode 已取消的請求列入完成數。正式首頁的首次聚合讀取為一次。 |
+| 具名身分服務 | 以 `HUSKY_ID2_PORT=29563 bash lab/keycloak/verify-local.sh` 完成兩名測試使用者的授權碼交換、角色、精確回呼與登出、S256、未准入與停權拒絕。 |
+| 真實 GitLab、Runner、API、worker | 以本頁 `cc10.py`、Python 3.13 於隔離 project 6 驗證目標設定修訂 409、CI ID token、附件首次收件與重送、同 job 的原始位元組下載。附件 ID 為 `38de89db-4106-4e73-b6f8-f03a9c02e2fa`，SHA-256 為 `6300baa478eda64d4c6b16ec3f088daeeeca44a418718c17691031544db7bb52`。實際部署失敗及組版衝突亦各建立符合條件的投遞。回切後核對附件、部署與待投遞 ID。 |
+| 正式發布與封存 | 在同一專用 lab 執行 T11 的 `--with-ui` 情境。GitLab 專案 3、4、5 涵蓋跨 repo 摘要、SIT 衝突與工作區隔離。專案 3 以 UAT 的同一產物部署 PROD，pipeline 12、job 12、封存 ID `c77c0e48-8f32-4795-b454-fcf2cfa82f5d`。核對封存後刪除來源分支與固定 ref 異動仍能查回原快照。瀏覽器搭配真實 API 完成走查。 |
+
+本機輸出為 `/private/tmp/husky-cc10-final-go.log`、`/private/tmp/husky-cc10-production-tests.log`、`/private/tmp/husky-cc10-subpath-tests.log`、`/private/tmp/husky-cc10-final-runner.log` 與 `/private/tmp/husky-cc10-release-live.log`。兩份實機日誌首行記錄各自的證據目錄。
+
+CC09 的實機投遞驗到 outbox。外部接收端的簽章、503 後重試與最終送達，仍需依本頁提供可驗章的 HTTPS 接收端完成。企業 LDAP／AD 仍待企業環境實測。
