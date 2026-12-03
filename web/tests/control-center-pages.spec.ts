@@ -8,10 +8,13 @@ import {
 import type { FixtureResponse } from './control-center-pages-fixture'
 
 const overviewRegion = '各環境現行版本'
-const progressRegion = '跨服務開發進度'
+const progressPage = '跨服務開發進度'
+const progressRegion = '跨服務開發進度矩陣'
 const appPath = (path: string) => `${process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky' : ''}${path}`
 const staffPath = appPath(`/workspaces/${commerce.id}/boards/${staff.id}`)
-const staffCellEndpoint = `/api/v1/workspaces/${commerce.id}/overview/boards/${staff.id}/cells/${encodeURIComponent(devColumnId)}/tickets`
+const staffCellPath = (columnId: string) =>
+  `/api/v1/workspaces/${commerce.id}/overview/boards/${staff.id}/cells/${encodeURIComponent(columnId)}/tickets`
+const staffCellEndpoint = staffCellPath(devColumnId)
 const key248 = 'COM-248'
 
 async function mockControlCenter(page: Page, override?: (url: URL) => FixtureResponse | undefined | Promise<FixtureResponse | undefined>) {
@@ -109,21 +112,25 @@ test('作用中的快照可見範圍改變時，移除舊資料並重新讀取�
   expect(requests.filter(({ pathname }) => pathname.endsWith('/commerce/overview'))).toHaveLength(2)
 })
 
-test('同角色平行槽各有下鑽，聯集去重，待核對槽不顯示現行版', async ({ page }) => {
+test('正式環境平行槽各有下鑽，聯集去重，待核對槽不顯示現行版', async ({ page }) => {
   const data = fixtureOverview(commerce)
   const dev = staffDev(data)
+  const columnId = 'role:PROD'
+  const endpoint = staffCellPath(columnId)
+  data.columns.push({ id: columnId, kind: 'role', role: 'PROD', label: 'PROD' })
   const blue = { ...dev.targets[0], targetId: 'blue', name: '部署槽 A', environment: 'production/a',
     latestFailure: { runId: 'failed-run', operationId: 'failed-op', status: 'ci_failed' as const, at: data.asOf } }
   const green = { ...dev.targets[0], targetId: 'green', name: '部署槽 B', environment: 'production/b' }
-  dev.targets = [blue, green]
+  const prod = { ...dev, columnId, targets: [blue, green] }
+  data.rows.find((row) => row.boardId === staff.id)!.cells.push(prod)
   const calls = await mockControlCenter(page, (url) => {
     if (url.pathname.endsWith('/commerce/overview')) return { json: data }
-    if (url.pathname.endsWith(staffCellEndpoint)) return { json: {
-      ...fixtureStaffPage(url.searchParams), targetId: url.searchParams.get('targetId') ?? undefined,
+    if (url.pathname.endsWith(endpoint)) return { json: {
+      ...fixtureStaffPage(url.searchParams), columnId, targetId: url.searchParams.get('targetId') ?? undefined,
     } }
   })
   await page.goto(appPath('/workspaces/commerce'))
-  const cell = staffRow(page).getByRole('cell').nth(1)
+  const cell = staffRow(page).getByRole('cell').last()
   await expect(cell.getByTitle('共 6 張主單')).toBeVisible()
   await expect(cell.getByRole('link', { name: '最近 CI 失敗' })).toBeVisible()
   const buttonA = cell.getByRole('button', { name: /部署槽 A 現行版本/ })
@@ -134,13 +141,13 @@ test('同角色平行槽各有下鑽，聯集去重，待核對槽不顯示現�
   await expect(page.getByRole('dialog', { name: /部署槽 B/ }).getByRole('link', { name: key248 })).toBeVisible()
   await page.keyboard.press('Escape')
   await cell.getByRole('button', { name: /全部 6 張工單/ }).click()
-  await expect(page.getByRole('dialog', { name: /DEV 工單/ }).getByRole('link', { name: key248 })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /PROD 工單/ }).getByRole('link', { name: key248 })).toBeVisible()
   await page.keyboard.press('Escape')
-  expect(calls.filter(({ pathname }) => pathname.endsWith(staffCellEndpoint)).map(({ searchParams }) => searchParams.get('targetId')))
+  expect(calls.filter(({ pathname }) => pathname.endsWith(endpoint)).map(({ searchParams }) => searchParams.get('targetId')))
     .toEqual(['blue', 'green', null])
 
-  dev.coverage = 'partial'
-  dev.totalTickets = null
+  prod.coverage = 'partial'
+  prod.totalTickets = null
   green.state = 'unknown'
   green.current = null
   await page.getByRole('button', { name: '重新載入總覽' }).click()
@@ -160,7 +167,7 @@ test('跨服務每張主單一列，服務與分支連結精確，計數由伺�
     appPath('/workspaces/commerce/boards/commerce-cms?card=cms-248&detail=1'))
   await expect(cells.nth(1).getByRole('link', { name: 'CRM' })).toHaveAttribute('href',
     appPath('/workspaces/commerce/boards/commerce-crm?card=crm-248&detail=1'))
-  await cells.nth(1).getByText('Staff 2 個分支').click()
+  await cells.nth(1).locator('summary').filter({ hasText: /Staff.*2 個分支/ }).click()
   await expect(cells.nth(1).getByRole('link', { name: 'ticket/COM-248-api' })).toHaveAttribute('href',
     `${staffPath}?card=staff-248-api&detail=1`)
   await expect(cells.nth(1).getByRole('link', { name: 'ticket/COM-248-ui' })).toHaveAttribute('href',
@@ -176,14 +183,45 @@ test('跨服務每張主單一列，服務與分支連結精確，計數由伺�
   await expect(page).toHaveURL(/\/workspaces\/commerce\/tickets\/COM-248$/)
 })
 
+test('跨服務保留環境完整大小寫、平行槽與僅歷史分支', async ({ page }) => {
+  const index = fixtureIndex(commerce)
+  const qaId = 'env:staging/Canary'
+  const prodId = 'role:PROD'
+  index.columns.push({ id: qaId, kind: 'environment', label: 'staging/Canary', environment: 'staging/Canary' },
+    { id: prodId, kind: 'role', label: 'PROD', role: 'PROD' })
+  const current = index.items.find(({ ticketKey }) => ticketKey === key248)!
+  const staffProgress = current.services.find(({ boardId }) => boardId === staff.id)!
+  staffProgress.branches[0].positions.push({ columnId: qaId, targetId: 'qa' },
+    { columnId: prodId, targetId: 'prod-blue' }, { columnId: prodId, targetId: 'prod-green' })
+  index.items.push({ ticketKey: 'COM-240', different: false, services: [{ ...staffProgress, branches: [
+    { branchRef: 'refs/heads/ticket/COM-240-archived', state: 'not_current', positions: [] },
+  ] }] })
+  index.totalTickets++
+  await mockControlCenter(page, (url) => url.pathname.endsWith('/commerce/tickets') ? { json: index } : undefined)
+  await page.goto(appPath('/workspaces/commerce/tickets'))
+  const matrix = page.getByRole('region', { name: progressRegion })
+  await expect(matrix.getByRole('columnheader', { name: 'staging/Canary' })).toBeVisible()
+  await expect(matrix.getByRole('columnheader', { name: 'staging/canary' })).toBeVisible()
+  const row = matrix.getByRole('row').filter({ has: page.getByRole('rowheader', { name: key248 }) })
+  await expect(row.getByRole('cell').last().getByRole('link')).toHaveText(['Staff prod-blue', 'Staff prod-green'])
+  const history = matrix.getByRole('rowheader', { name: /COM-240/ })
+  await history.getByText('歷史分支 1').click()
+  await expect(history.getByRole('link', { name: 'ticket/COM-240-archived' }))
+    .toHaveAttribute('href', appPath('/workspaces/commerce/tickets/COM-240'))
+})
+
 test('主單續頁固定篩選和快照，快照到期後由第一頁重取', async ({ page }) => {
   const index = fixtureIndex(commerce, true)
-  const firstPage = { ...index, totalTickets: 26, nextCursor: 'page+2',
+  const firstPage = { ...index, totalTickets: 51, nextCursor: 'page+2',
     items: ticketItems(Array.from({ length: 25 }, (_, i) => `COM-${399 - i}`))
+      .map((item) => ({ ...index.items[0], ...item })) }
+  const secondPage = { ...firstPage, nextCursor: 'page+3',
+    items: ticketItems(Array.from({ length: 25 }, (_, i) => `COM-${374 - i}`))
       .map((item) => ({ ...index.items[0], ...item })) }
   let expired = false
   const requests = await mockControlCenter(page, (url) => {
     if (!url.pathname.endsWith('/commerce/tickets') || url.searchParams.get('differentOnly') !== 'true') return
+    if (url.searchParams.get('cursor') === 'page+2') return { json: secondPage }
     if (url.searchParams.has('cursor')) {
       expired = true
       return { status: 410, json: { code: 'snapshot_expired' } }
@@ -192,10 +230,14 @@ test('主單續頁固定篩選和快照，快照到期後由第一頁重取', as
   })
   await page.goto(appPath('/workspaces/commerce/tickets'))
   await page.getByRole('checkbox', { name: '只看進度不同' }).check()
-  await expect(page.getByText('已顯示 25／26 張主單')).toBeVisible()
+  await expect(page.getByText('已顯示 25／51 張主單')).toBeVisible()
+  await page.getByRole('button', { name: '載入更多主單' }).click()
+  await expect(page.getByText('已顯示 50／51 張主單')).toBeVisible()
+  await expect(page.getByRole('rowheader')).toHaveCount(50)
   await page.getByRole('button', { name: '載入更多主單' }).click()
   await expect(page.getByText('查詢快照已到期', { exact: false })).toBeVisible()
   await expect(page.getByRole('region', { name: progressRegion })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '重新載入主單' })).toBeFocused()
   await page.getByRole('button', { name: '重新載入主單' }).click()
   await expect(page.getByRole('rowheader', { name: key248 })).toBeVisible()
   const filtered = requests.filter(({ pathname, searchParams }) => pathname.endsWith('/commerce/tickets')
@@ -203,6 +245,7 @@ test('主單續頁固定篩選和快照，快照到期後由第一頁重取', as
   expect(filtered.map(({ searchParams }) => [...searchParams.entries()])).toEqual([
     [['limit', '25'], ['differentOnly', 'true']],
     [['snapshotId', index.snapshotId], ['cursor', 'page+2'], ['limit', '25'], ['differentOnly', 'true']],
+    [['snapshotId', index.snapshotId], ['cursor', 'page+3'], ['limit', '25'], ['differentOnly', 'true']],
     [['limit', '25'], ['differentOnly', 'true']],
   ])
 })
@@ -236,7 +279,7 @@ test('切區時中止舊讀取，延遲的 401 不蓋掉 B 區同名服務', asy
     const response = page.waitForResponse('**/commerce/overview')
     release()
     expect((await response).status()).toBe(401)
-    await page.getByRole('link', { name: progressRegion }).click()
+    await page.getByRole('link', { name: progressPage }).click()
     const matrix = page.getByRole('region', { name: progressRegion })
     await expect(matrix.getByRole('rowheader', { name: key248 })).toBeVisible()
     await expect(matrix.getByRole('link', { name: 'CMS' })).toHaveAttribute('href',
@@ -259,7 +302,7 @@ test('首頁有錯誤重試，空工作區仍能從品牌入口返回', async ({
   await expect(page.getByRole('alert')).toContainText('HTTP 500')
   await page.getByRole('button', { name: '重新載入總覽' }).click()
   await expect(page.getByRole('heading', { name: '此工作區尚無可見的服務' })).toBeVisible()
-  await page.getByRole('link', { name: progressRegion }).click()
+  await page.getByRole('link', { name: progressPage }).click()
   await expect(page.getByRole('heading', { name: '此工作區尚無主單' })).toBeVisible()
   await page.getByRole('link', { name: 'Husky 首頁' }).click()
   await expect(page).toHaveURL(/\/workspaces\/empty$/)
@@ -271,19 +314,23 @@ test('390px 與減少動態偏好下，兩張矩陣局部捲動並保留列標',
   await mockControlCenter(page)
   await page.goto(appPath('/workspaces/commerce'))
   for (const label of [overviewRegion, progressRegion]) {
-    if (label === progressRegion) await page.getByRole('link', { name: progressRegion }).click()
+    if (label === progressRegion) await page.getByRole('link', { name: progressPage }).click()
     const region = page.getByRole('region', { name: label })
     await expect(region).toBeVisible()
     const layout = await region.evaluate((node) => {
       const heading = node.querySelector('tbody th')!
       const left = heading.getBoundingClientRect().left
       node.scrollLeft = node.scrollWidth
-      return { scrollsLocally: node.scrollLeft > 0, sticky: Math.abs(heading.getBoundingClientRect().left - left) < 1,
-        viewport: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth }
+      const result = { scrollsLocally: node.scrollLeft > 0, sticky: Math.abs(heading.getBoundingClientRect().left - left) < 1,
+        viewport: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
+        instantScroll: getComputedStyle(node).scrollBehavior === 'auto' }
+      node.scrollLeft = 0
+      return result
     })
-    expect(layout).toEqual({ scrollsLocally: true, sticky: true, viewport: 390, pageWidth: 390 })
-    await region.focus()
+    expect(layout).toEqual({ scrollsLocally: true, sticky: true, viewport: 390, pageWidth: 390, instantScroll: true })
+    await region.press('ArrowRight')
     await expect(region).toBeFocused()
+    await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0)
   }
   const height = await page.getByRole('button', { name: '重新載入主單' }).evaluate((node) => node.getBoundingClientRect().height)
   expect(height).toBe(40)
