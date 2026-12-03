@@ -28,8 +28,8 @@ prepare_named_edge() {
     named_env=(env -i "PATH=$PATH" "TMPDIR=$fixture/tmp")
     echo '建置 Husky API 與 /husky/ 正式前端'
     "${named_env[@]}" GOENV=off GOWORK=off "GOPATH=$fixture/go" "GOCACHE=$fixture/go-cache" \
-        go build -o "$fixture/husky-api" ./cmd/api
-    "${named_env[@]}" npm --userconfig=/dev/null --globalconfig=/dev/null --cache "$fixture/npm-cache" \
+        go build -modcacherw -o "$fixture/husky-api" ./cmd/api
+    "${named_env[@]}" npm --userconfig="$fixture/npm-user.conf" --globalconfig="$fixture/npm-global.conf" --cache "$fixture/npm-cache" \
         --prefix web run build -- --base=/husky/ --outDir "$fixture/dist"
 
     api_address=$(python3 - <<'PY'
