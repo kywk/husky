@@ -274,11 +274,12 @@ function BoardWorkspace() {
   function openCardDetail(entry: BoardEntry) {
     if (focusedCard === entry.card.id && search.get('detail') === '1') return
     const next = new URLSearchParams(search)
+    next.set('line', activeLine.id)
     next.set('card', entry.card.id)
     next.set('detail', '1')
     if (entry.assignment) next.set('assignment', entry.assignment.id)
     else next.delete('assignment')
-    setSearch(next)
+    setSearch(next, { replace: true })
   }
 
   function selection(column: BoardColumn, entry: BoardEntry, index: number): CardSelection {
