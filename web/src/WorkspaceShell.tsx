@@ -109,7 +109,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           </div> : <span className="workspace-page-title">{pageTitle}</span>}
         </div>
         {settings ? <label className="settings-service">服務
-          <select value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>
+          <select aria-label="服務" value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>
             {visible.map((board) => <option value={board.id} key={board.id}>{boardName(board)}</option>)}
           </select>
         </label> : null}

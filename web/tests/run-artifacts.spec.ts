@@ -108,6 +108,7 @@ test('手機組版明細顯示舊 run 空清單及附件讀取錯誤', async ({ 
   await page.setViewportSize({ width: 390, height: 844 })
   const legacyPath = `/boards/${cms.id}/runs/${legacy.runId}/artifacts`
   let attempts = 0
+  let available = false
   await mockApi(page, {
     'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [cms] }),
     [`GET /boards/${cms.id}/deployment-lines/runs/${legacy.runId}`]: (route) => route.fulfill({ json: {
@@ -116,7 +117,7 @@ test('手機組版明細顯示舊 run 空清單及附件讀取錯誤', async ({ 
     } }),
     [`GET ${legacyPath}`]: (route) => {
       attempts++
-      return route.fulfill(attempts === 1 ? { status: 503, json: { message: '附件查詢暫時無法使用。' } }
+      return route.fulfill(!available ? { status: 503, json: { message: '附件查詢暫時無法使用。' } }
         : { json: { boardId: cms.id, runId: legacy.runId, items: [] } })
     },
   })
@@ -126,6 +127,7 @@ test('手機組版明細顯示舊 run 空清單及附件讀取錯誤', async ({ 
   expect(attempts).toBe(0)
   await disclosure.click()
   await expect(page.getByText('附件查詢暫時無法使用。', { exact: true })).toBeVisible()
+  available = true
   await page.getByRole('button', { name: '重新載入', exact: true }).click()
   await expect(page.getByText('這次執行尚無可下載附件。')).toBeVisible()
   await expect(page.getByRole('button', { name: '下載', exact: true })).toHaveCount(0)
