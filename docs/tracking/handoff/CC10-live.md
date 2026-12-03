@@ -65,6 +65,22 @@ npm --prefix web run test:lab:login -- \
   --old-token-file "$CC10_PREVIOUS_DEV_TOKEN_FILE"
 ```
 
+### CC10 具名登入
+
+在同版工作樹根目錄執行隔離入口。需有本機 Docker Engine 28 以上的 Unix socket 與回環連線權限，並備妥 Go 1.25 以上、Git、Node.js 22.12 以上、npm、Python 3、支援 `req -addext` 的 OpenSSL 及 curl。Docker 需已有 `quay.io/keycloak/keycloak:26.0.8` 和 `postgres:16`，Go 建置需能取得 `go.mod` 的依賴。
+
+```sh
+TMPDIR=/private/tmp npm --userconfig=/dev/null --globalconfig=/private/tmp/husky-cc10-named-npm/global.npmrc \
+  --cache /private/tmp/husky-cc10-named-npm --prefix web ci
+TMPDIR=/private/tmp PLAYWRIGHT_BROWSERS_PATH=/private/tmp/husky-cc10-named-browsers \
+  web/node_modules/.bin/playwright install chromium
+bash lab/keycloak/verify-local.sh --cc10-named
+```
+
+已安裝 Chrome 時可省略 Playwright 瀏覽器安裝，改以 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome bash lab/keycloak/verify-local.sh --cc10-named` 執行。入口沿用 ID2 佈建，在每次執行的 `/private/tmp` 私有目錄生成兩位本機測試成員、TLS 憑證及當次機密。Docker 獨立網路、Keycloak、PostgreSQL 均屬當次驗收，所有宿主機入口使用各自動態配置的 IPv4 回環埠。 [具名登入 lab](../../../lab/keycloak/README.md)
+
+入口建置並以 HTTPS 提供 `/husky/` 正式前端和 API，先確認當次測試 Token 在開發模式可用，再切換至 OIDC。`named-login.mjs` 走查 CC-AC01 的品牌登入及選單入口，以及 AUTH-01～05 的兩人登入、深連結、樣板版本操作者、CSRF、舊 Token 拒絕與登出撤銷。保留終端的版本、驗收批次及各步結果。程序結束會移除本次容器、網路和私有測試檔，返還回環埠。實機結果見本頁整合實測。
+
 ## 證據與復原
 
 每次執行會印出證據目錄。保留 `evidence.jsonl`、建置紀錄與附件目錄，並記錄整合 SHA。`preflight_only` 為前置檢查通過，`scenario_passed` 為表列 API／Runner 情境通過，`webhook_delivered: true` 代表實際投遞及重試通過。停止程序後仍保留測試 project、schema 與 Runner 註冊資料以供追查。
@@ -96,3 +112,5 @@ python3 -B lab/lab.py --instance cc10-control qa-runner-down "$CC10_PROJECT_ID"
 CC09 的實機投遞驗到 outbox。外部接收端的簽章、503 後重試與最終送達，仍需依本頁提供可驗章的 HTTPS 接收端完成。企業 LDAP／AD 仍待企業環境實測。
 
 具名瀏覽器端到端以正式前端、Husky HTTPS、PostgreSQL 與隔離 Keycloak 執行。使用 Chrome 執行 `bash lab/keycloak/verify-local.sh --cc10-named`，批次 `id5-qa-8c842fe9-4f40-4beb-add1-406caf872309` 通過 AUTH-01～05。兩位使用者從首頁及深連結登入，各自建立工作區、編輯樣板與核對版本操作者。另驗證 CSRF 拒絕、跨區錯配、過期版本與登出後舊 Cookie 失效。走查已改用標題的完整名稱核對長字串。執行紀錄位於 `/private/tmp/husky-cc10-named-live3.log`。
+
+Herdr 執行者最後調整啟動順序，並增加切換前工作區清單應為空陣列的檢查。PM 以同一具名驗收命令重跑通過，批次 `id5-qa-c15085a4-7034-4f8e-969f-2ac801cec509`。紀錄位於 `/private/tmp/husky-cc10-named-final.log`。

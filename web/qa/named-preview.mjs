@@ -5,7 +5,7 @@ const [fixture, apiAddress] = process.argv.slice(2)
 const base = '/husky/'
 const server = await preview({
   configFile: false,
-  envFile: false,
+  envDir: false,
   base,
   build: { outDir: `${fixture}/dist` },
   preview: {

@@ -112,7 +112,7 @@ ca="$fixture/tls/edge.crt"
 if (( named )); then
     network_id=$("${docker_local[@]}" network create "$container")
     network=$container
-    prepare_named_edge
+    prepare_named_husky
 fi
 
 "${docker_local[@]}" run --detach --pull=never --name "$container" --cidfile "$fixture/keycloak.cid" \
