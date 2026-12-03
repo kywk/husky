@@ -91,8 +91,9 @@ test('接入服務時設定多個分支規則與自訂環境，建立後可繼�
   await expect(page.getByText('已送出 UAT 核對要求。')).toBeVisible()
   await page.getByRole('link', { name: '編輯部署目標' }).click()
   await expect(page).toHaveURL(/\/lines\/settings\?section=targets$/)
+  await page.getByRole('button', { name: '功能選單', exact: true }).click()
   await page.getByRole('button', { name: '登出' }).click()
-  await expect(page.getByRole('heading', { name: '登入部署工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '登入工作區' })).toBeVisible()
   await expect(page.getByText('/api/v1/hooks/gitlab/connection-events')).toHaveCount(0)
 })
 
