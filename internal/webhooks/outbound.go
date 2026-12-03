@@ -184,6 +184,9 @@ func (p outboundPolicy) transport(dial dialFunc) *http.Transport {
 			if err != nil || !p.hosts[net.JoinHostPort(host, port)] {
 				return nil, errDestination
 			}
+			// The HTTP transport may detach the request deadline before dialing.
+			ctx, cancelDial := context.WithTimeout(ctx, sendTimeout)
+			defer cancelDial()
 			ips, err := p.resolve(ctx, host)
 			if err != nil {
 				return nil, err

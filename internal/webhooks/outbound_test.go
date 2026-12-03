@@ -221,3 +221,24 @@ func TestWebhookResponseClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookDialSharesDeadlineAcrossAddresses(t *testing.T) {
+	policy, _ := fixturePolicy(t)
+	policy.lookup = func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr(fixtureIP), netip.MustParseAddr("93.184.216.35")}, nil
+	}
+	var deadlines []time.Time
+	unavailable := errors.New("route unavailable")
+	transport := policy.transport(func(ctx context.Context, _, _ string) (net.Conn, error) {
+		deadline, ok := ctx.Deadline()
+		if !ok {
+			t.Error("dial has no deadline")
+		}
+		deadlines = append(deadlines, deadline)
+		return nil, unavailable
+	})
+	_, err := transport.DialContext(context.Background(), "tcp", fixtureHost+":443")
+	if !errors.Is(err, unavailable) || len(deadlines) != 2 || !deadlines[0].Before(deadlines[1]) {
+		t.Fatalf("unexpected fallback deadlines %v, error %v", deadlines, err)
+	}
+}
