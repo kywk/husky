@@ -125,3 +125,7 @@ RR-05 以 `RR05` 篩選，`$view` 分別為 `runs`、`archives`，`$dist` 為現
 | 升級及儲存交接（CC-AC07～10） | 新增 schema 採可向後讀取的遷移，舊目標使用既有觸發預設，舊 run 的檔案清單為空，舊目標的外送端點為空。檔案中繼資料核對 repo、run、job、目標、長度與摘要，檔案與通知重送各用獨立識別及結果。CC08 由儲存／Runner 確認存放位置、容量與保留期，CC09 由平台確認可送目的地與接收器，整合主責統一配置 migration 編號。 |
 
 [發佈線與指派](../../api/deployment-lines.md) · [部署執行](../../api/deployment-line-runtime.md)
+
+## PM 補驗
+
+在 feature/control-center 的 71d1634，以隔離 PostgreSQL 16 設定 HUSKY_TEST_DATABASE_URL，執行 `env -u GOROOT /opt/homebrew/opt/go/bin/go test -p 1 -count=1 ./...`。13 個含測試套件通過，4 個套件無測試檔，程序結束碼為 0。這次允許本機 listener 並包含資料庫套件。GitLab／Runner 專用 QA 情境仍另列實機驗收。
