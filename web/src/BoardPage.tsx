@@ -83,6 +83,7 @@ function BoardWorkspace() {
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
   const focusedAssignment = search.get('assignment')
+  const detailOpen = search.get('detail') === '1'
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const lines = useQuery(queries.lines(board.workspaceId, board.id))
   const linesKey = queries.lines(board.workspaceId, board.id).queryKey
@@ -96,6 +97,7 @@ function BoardWorkspace() {
   const [occupiedByLayout, setOccupiedByLayout] = useState({ compact: true, wide: false })
   const onlyOccupied = occupiedByLayout[layout]
   const laneRegion = useRef<HTMLDivElement>(null)
+  const detailWasOpen = useRef(detailOpen)
   const drag = useRef<CardSelection | null>(null)
   const moveFocus = useRef<{ columnId: string; cardId: string } | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -214,6 +216,13 @@ function BoardWorkspace() {
   })
 
   useEffect(() => {
+    if (detailWasOpen.current && !detailOpen && document.activeElement === document.body) {
+      laneRegion.current?.focus({ preventScroll: true })
+    }
+    detailWasOpen.current = detailOpen
+  }, [detailOpen])
+
+  useEffect(() => {
     if (!dragging) return
     let point: { x: number; y: number } | undefined
     let frame: number
@@ -275,7 +284,7 @@ function BoardWorkspace() {
   }
 
   function openCardDetail(entry: BoardEntry) {
-    if (focusedCard === entry.card.id && search.get('detail') === '1') return
+    if (focusedCard === entry.card.id && detailOpen) return
     const next = new URLSearchParams(search)
     next.set('line', activeLine.id)
     next.set('card', entry.card.id)
@@ -449,7 +458,7 @@ function BoardWorkspace() {
         {place.isPending ? <p className="muted">正在儲存位置或重新載入…</p> : null}
       </div>
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
-      {focusedCard && search.get('detail') !== '1' && !placements.sourceCards.has(focusedCard)
+      {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine}>
         <div className="lane-tools">
