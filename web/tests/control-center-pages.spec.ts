@@ -119,10 +119,17 @@ test('正式環境平行槽各有下鑽，聯集去重，待核對槽不顯示�
   const endpoint = staffCellPath(columnId)
   data.columns.push({ id: columnId, kind: 'role', role: 'PROD', label: 'PROD' })
   const blue = { ...dev.targets[0], targetId: 'blue', name: '部署槽 A', environment: 'production/a',
+    lastSuccessful: { ...dev.targets[0].current!, runId: 'newer-production',
+      sha: 'ffffffffffff0123456789abc123456789abcdef', operationId: 'newer-production-operation' },
     latestFailure: { runId: 'failed-run', operationId: 'failed-op', status: 'ci_failed' as const, at: data.asOf } }
   const green = { ...dev.targets[0], targetId: 'green', name: '部署槽 B', environment: 'production/b' }
   const prod = { ...dev, columnId, targets: [blue, green] }
-  data.rows.find((row) => row.boardId === staff.id)!.cells.push(prod)
+  const staffCells = data.rows.find((row) => row.boardId === staff.id)!.cells
+  const empty = staffCells.find(({ columnId }) => columnId === 'role:SIT')!
+  Object.assign(empty, { coverage: 'complete', totalTickets: 0, targets: [
+    { targetId: 'sit', name: 'SIT', environment: 'SIT', state: 'empty', current: null, lastSuccessful: null },
+  ] } satisfies Partial<Cell>)
+  staffCells.push(prod)
   const calls = await mockControlCenter(page, (url) => {
     if (url.pathname.endsWith('/commerce/overview')) return { json: data }
     if (url.pathname.endsWith(endpoint)) return { json: {
@@ -131,9 +138,15 @@ test('正式環境平行槽各有下鑽，聯集去重，待核對槽不顯示�
   })
   await page.goto(appPath('/workspaces/commerce'))
   const cell = staffRow(page).getByRole('cell').last()
+  const emptyCell = staffRow(page).getByRole('cell').nth(2)
+  await expect(emptyCell.getByText('尚無部署')).toBeVisible()
+  await expect(emptyCell.getByTitle('共 0 張主單')).toHaveText('0')
   await expect(cell.getByTitle('共 6 張主單')).toBeVisible()
   await expect(cell.getByRole('link', { name: '最近 CI 失敗' })).toBeVisible()
+  await expect(cell.getByRole('link', { name: 'ffffffffffff' }))
+    .toHaveAttribute('href', `${staffPath}/runs/newer-production`)
   const buttonA = cell.getByRole('button', { name: /部署槽 A 現行版本/ })
+  await expect(buttonA).toHaveText(staffDevVersion.sha.slice(0, 12))
   await buttonA.click()
   await expect(page.getByRole('dialog', { name: /部署槽 A/ }).getByRole('link', { name: key248 })).toBeVisible()
   await page.getByRole('button', { name: '關閉', exact: true }).click()
