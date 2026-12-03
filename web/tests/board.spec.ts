@@ -1,9 +1,21 @@
 import { expect, test } from '@playwright/test'
 import type { Board, Run, TicketEntry, TicketRunProgress } from '../src/contracts'
+import type { TicketIndexPage } from '../src/controlCenterContracts'
 import type { AssignmentChange } from '../src/deploymentLineContracts'
+import { fixtureOverview } from './control-center-pages-fixture'
 import {
   base, conflictRun, deploying, lineView, mockApi, revisionConflict, runSummary, signIn, unknown,
 } from './fixtures'
+
+const emptyTicketIndex: TicketIndexPage = {
+  workspaceId: deploying.workspaceId,
+  snapshotId: 'commerce-tickets-1',
+  asOf: '2026-12-03T01:00:00Z',
+  expiresAt: '2026-12-03T01:15:00Z',
+  columns: [{ id: 'local', label: 'LOCAL', kind: 'local' }],
+  totalTickets: 0,
+  items: [],
+}
 
 test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重新移動', async ({ page }) => {
   let data = lineView(deploying, 13)
@@ -133,6 +145,7 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
       runsReads++
       return route.fulfill({ json: runSummary })
     },
+    'GET /workspaces/commerce/tickets': (route) => route.fulfill({ json: emptyTicketIndex }),
   })
   await signIn(page)
   const info = page.getByRole('button', { name: 'UAT 部署資訊' })
@@ -175,7 +188,8 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
   await page.keyboard.press('Escape')
 
   await page.getByRole('link', { name: '跨服務開發進度' }).click()
-  await expect(page.getByRole('heading', { name: '工單摘要' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '跨服務開發進度', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '此工作區尚無主單' })).toBeVisible()
   const stopped = [reads, runsReads]
   await page.clock.fastForward(25_000)
   expect([reads, runsReads]).toEqual(stopped)
@@ -223,16 +237,45 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
       }],
     },
   ]
+  const index: TicketIndexPage = {
+    ...emptyTicketIndex,
+    columns: [...emptyTicketIndex.columns, { id: 'role:UAT', label: 'UAT', kind: 'role', role: 'UAT' }],
+    totalTickets: 1,
+    items: [{
+      ticketKey: 'PAY-124',
+      different: true,
+      services: [
+        { boardId: deploying.id, name: 'payments', repository: deploying.repository, branches: [{
+          cardId: entries[0].cardId, branchRef: entries[0].branchRef,
+          state: 'confirmed', positions: [{ columnId: 'role:UAT', targetId: 'uat' }],
+        }] },
+        { boardId: 'legacy', name: 'legacy', repository: legacy, branches: [{
+          cardId: entries[1].cardId, branchRef: entries[1].branchRef,
+          state: 'local', positions: [{ columnId: 'local' }],
+        }] },
+      ],
+    }],
+  }
   await mockApi(page, {
+    'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [
+      { id: deploying.id, workspaceId: deploying.workspaceId, repository: deploying.repository },
+      { id: 'legacy', workspaceId: deploying.workspaceId, repository: legacy },
+    ] }),
+    'GET /workspaces/commerce/tickets': (route) => route.fulfill({ json: index }),
     'GET /workspaces/commerce/tickets/PAY-124': (route) => route.fulfill({ json: entries }),
+    'GET /workspaces/ops/overview': (route) => route.fulfill({
+      json: fixtureOverview({ id: 'ops', name: '維運平台', boards: [] }),
+    }),
     'GET /boards/payments/deployment-lines/runs/99': (route) =>
       route.fulfill({ json: { ...conflictRun, id: '99', boardId: 'another-board' } satisfies Run }),
   })
   await signIn(page)
   await page.getByRole('link', { name: '跨服務開發進度' }).click()
-  await page.getByRole('searchbox', { name: '工單編號' }).fill('PAY-124')
-  await page.getByRole('button', { name: '查詢工單' }).click()
-  const table = page.getByRole('table')
+  const matrix = page.getByRole('region', { name: '跨服務開發進度矩陣', exact: true })
+  await matrix.getByRole('link', { name: 'PAY-124', exact: true }).click()
+  await expect(page).toHaveURL('/workspaces/commerce/tickets/PAY-124')
+  await expect(page.getByRole('heading', { name: '工單摘要', exact: true })).toBeVisible()
+  const table = page.getByRole('table', { name: '共 2 筆服務分支' })
   await expect(table.getByRole('row')).toHaveCount(3)
   const blocked = table.getByRole('row').filter({ has: page.getByRole('link', { name: 'commerce/legacy' }) })
   await expect(blocked.getByText('上游衝突')).toBeVisible()
@@ -246,8 +289,9 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
 
   await page.getByRole('button', { name: '功能選單' }).click()
   await page.getByRole('link', { name: '維運平台' }).click()
-  await expect(page.getByRole('heading', { name: '此工作區尚無服務' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'commerce/payments' })).toHaveCount(0)
+  await expect(page).toHaveURL('/workspaces/ops')
+  await expect(page.getByRole('heading', { name: '此工作區尚無可見的服務' })).toBeVisible()
+  await expect(page.locator(`a[href="${base}"]`)).toHaveCount(0)
   await signIn(page, '/workspaces/ops/boards/payments')
   await expect(page.getByRole('heading', { name: '看板無法開啟' })).toBeVisible()
   await signIn(page, `${base}/runs/99`)

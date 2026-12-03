@@ -4,15 +4,18 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { BoardSummary } from './contracts'
+import type { DeploymentLines, DeploymentTarget } from './deploymentLineContracts'
 import { DeploymentVersionTickets } from './DeploymentVersionTickets'
 import { batchScope } from './lineBoard'
 import { queries } from './queries'
 import { boardUrl, runUrl, useBoardSummary } from './routes'
 import { TargetDetails } from './TargetPanel'
+import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 import './board-environments.css'
 
 const legacyProduction = '@legacy-prod'
+const localTracking = 'LOCAL'
 
 export function BoardEnvironmentsPage() {
   const board = useBoardSummary()
@@ -23,8 +26,9 @@ export function BoardEnvironmentsPage() {
   const data = lines.data
   const unboundProduction = data?.lines.some(({ stages }) => stages.some(({ kind, targetId }) => kind === 'release' && !targetId))
   const showProduction = unboundProduction || targetId === legacyProduction
+  const showLocal = targetId === localTracking
   const target = data?.targets.find(({ id }) => id === targetId)
-  const missingTarget = Boolean(targetId && !target && targetId !== legacyProduction)
+  const missingTarget = Boolean(targetId && !target && !showLocal && targetId !== legacyProduction)
   const batches = (targetId: string) => data?.releaseBatches.filter((batch) => {
     const scope = batchScope(batch)
     const line = data.lines.find(({ id }) => id === scope.lineId)
@@ -49,6 +53,7 @@ export function BoardEnvironmentsPage() {
       <label className="environment-filter">部署目標
         <select value={targetId} onChange={(event) => selectTarget(event.target.value)}>
           <option value="">所有目標</option>
+          <option value={localTracking}>LOCAL</option>
           {missingTarget ? <option value={targetId} disabled>找不到指定的部署目標</option> : null}
           {data.targets.map((target) => <option key={target.id} value={target.id}>
             {target.name === target.environment ? target.name : `${target.name} · ${target.environment}`}
@@ -57,14 +62,17 @@ export function BoardEnvironmentsPage() {
         </select>
       </label>
       {missingTarget ? <Notice tone="warning">找不到指定的部署目標。請選取目前可用的目標。</Notice> : null}
-      {!data.targets.length && !showProduction && !missingTarget ? <Empty title="尚無實體部署目標">
+      {showLocal ? <Empty title="LOCAL 分支追蹤">
+        <p>工單留在 LOCAL 待安排。異動只更新看板上的規劃。</p>
+        <Link to={base}>回到服務看板</Link>
+      </Empty> : null}
+      {!targetId && !data.targets.length && !showProduction ? <Empty title="尚無實體部署目標">
         從發佈線設定新增目標，或查看既有的發版封存。
       </Empty> : null}
       {(targetId ? target ? [target] : [] : data.targets).map((item) => {
         const releaseBatches = batches(item.id)
         return <TargetRecord key={item.id + (targetId ? '/selected' : '')} title={item.name} environment={item.environment} initiallyOpen={Boolean(targetId)}>
-          <TargetDetails board={board} target={item} data={data} renderVersion={(runId, sha) =>
-            <DeploymentVersionTickets key={`${runId}/${sha}`} board={board} runId={runId} sha={sha} />} />
+          <DeploymentRecordDetails board={board} target={item} data={data} />
           {releaseBatches.length ? <section className="section-stack">
             <h3>驗收批次</h3>
             <ul className="release-batch-links">{releaseBatches.map((batch) => <li key={batch.id}>
@@ -79,6 +87,21 @@ export function BoardEnvironmentsPage() {
       </TargetRecord> : null}
     </> : null}
   </section>
+}
+
+function DeploymentRecordDetails({ board, target, data }: {
+  board: BoardSummary
+  target: DeploymentTarget
+  data: DeploymentLines
+}) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  return <>
+    <TargetDetails board={board} target={target} data={data} onSettings={() => setSettingsOpen(true)}
+      renderVersion={(runId, sha) =>
+        <DeploymentVersionTickets key={`${runId}/${sha}`} board={board} runId={runId} sha={sha} />} />
+    {settingsOpen ? <TargetSettingsDialog board={board} target={target} data={data}
+      onClose={() => setSettingsOpen(false)} /> : null}
+  </>
 }
 
 function TargetRecord({ title, environment, initiallyOpen, children }: {

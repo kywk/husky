@@ -70,10 +70,13 @@ test('同一 SIT 設定從看板欄位和環境部署讀寫', async ({ page }, t
   await page.getByRole('combobox', { name: '部署目標', exact: true }).selectOption('sit')
   await expect(page).toHaveURL(/\/environments\?target=sit$/)
   await expect(page.getByRole('link', { name: /Pipeline #1012/ })).toBeVisible()
-  await page.getByRole('button', { name: '環境設定' }).click()
+  const environmentSettings = page.getByRole('button', { name: '環境設定', exact: true })
+  await environmentSettings.click()
   await expect(dialog.getByLabel('部署 Job')).toHaveValue('deploy: sit')
   await expect(dialog.getByLabel('觸發時機')).toHaveValue('manual')
   await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(environmentSettings).toBeFocused()
   await page.getByRole('link', { name: '查看此目標的組版紀錄' }).click()
   await expect(page.getByRole('link', { name: '返回環境部署' })).toHaveAttribute('href', `${base}/environments?target=sit`)
 })
@@ -81,9 +84,19 @@ test('同一 SIT 設定從看板欄位和環境部署讀寫', async ({ page }, t
 test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   let data = targetLines()
+  let localRuntimeReads = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith(`${apiBoard}/deployment-lines/targets/LOCAL/runtime`)) localRuntimeReads++
+  })
   await mockApi(page, {
     [`GET ${apiBoard}/lines`]: (route) => route.fulfill({ json: data }),
     [`GET ${apiBoard}/settings`]: (route) => route.fulfill({ json: settings }),
+    [`GET ${apiBoard}/deployment-lines/targets/sit/runtime`]: (route) => route.fulfill({
+      json: { targetId: 'sit', targetEnvironment: 'SIT', state: 'empty', queue: [] } satisfies TargetRuntime,
+    }),
+    [`GET ${apiBoard}/deployment-lines/targets/prod/runtime`]: (route) => route.fulfill({
+      json: { targetId: 'prod', targetEnvironment: 'production', state: 'empty', queue: [] } satisfies TargetRuntime,
+    }),
     [`PUT ${apiBoard}/lines`]: (route) => {
       const input = route.request().postDataJSON() as DeploymentLineSettings
       expect(input.expectedRevision).toBe(4)
@@ -114,16 +127,25 @@ test('窄螢幕保留設定衝突草稿，正式與 LOCAL 各有適用入口', a
   await page.screenshot({ path: testInfo.outputPath('mobile-settings.png') })
   await page.keyboard.press('Escape')
 
-  await page.getByLabel('部署目標').selectOption('prod')
+  const targetPicker = page.getByRole('combobox', { name: '部署目標', exact: true })
+  await targetPicker.selectOption('prod')
+  await expect(page).toHaveURL(`${base}/environments?target=prod`)
   await page.getByRole('button', { name: '環境設定' }).click()
   await expect(dialog.getByLabel('觸發時機')).toHaveValue('approval_only')
   await expect(dialog.getByLabel('觸發時機').getByRole('option')).toHaveCount(1)
   await expect(dialog.getByLabel('成功部署分支')).toHaveValue('stable')
   await expect(dialog.getByLabel('成功部署分支')).not.toBeEditable()
   await page.keyboard.press('Escape')
-  await page.getByLabel('部署目標').selectOption('LOCAL')
-  await expect(page.getByRole('heading', { name: 'LOCAL 分支追蹤' })).toBeVisible()
+  await targetPicker.selectOption('LOCAL')
+  const localTracking = page.getByRole('heading', { name: 'LOCAL 分支追蹤', exact: true })
+  await expect(localTracking).toBeVisible()
   await expect(page.getByRole('button', { name: '環境設定' })).toHaveCount(0)
+  await page.getByRole('link', { name: '回到服務看板', exact: true }).click()
+  await page.getByRole('checkbox', { name: '只看有工單' }).uncheck()
+  await page.getByRole('link', { name: 'LOCAL 分支追蹤', exact: true }).click()
+  await expect(page).toHaveURL(`${base}/environments?target=LOCAL`)
+  await expect(localTracking).toBeVisible()
+  expect(localRuntimeReads).toBe(0)
 })
 
 test('已驗證候選經既有命令派送到手動目標並可追溯凍結設定', async ({ page }) => {
