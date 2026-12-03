@@ -98,6 +98,7 @@ test('品牌登入在深連結保留子路徑、查詢與錨點，Logo 回目前
   await menu(page).getByRole('link', { name: '發佈線設定' }).click()
   await expect(page).toHaveURL(new URL(`${prefix}${cmsPath}/lines/settings`, page.url()).href)
   const services = page.getByRole('combobox', { name: '服務', exact: true })
+  await expect(services).toBeVisible()
   expect(await services.evaluate((element) => element.getBoundingClientRect().height)).toBe(40)
   await services.selectOption(staff.id)
   await expect(page).toHaveURL(new URL(`${prefix}${boardPath(commerce.id, staff.id)}/lines/settings`, page.url()).href)

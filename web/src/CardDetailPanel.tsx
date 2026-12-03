@@ -7,7 +7,7 @@ import { Link } from 'react-router'
 import { ApiError, api, apiSessionScope, isUnavailable } from './api'
 import type { CardCommentInput, CardDetail, CardMergeRequest, CardScope } from './cardDetailContracts'
 import type { BoardSummary } from './contracts'
-import { runUrl } from './routes'
+import { runUrl, ticketUrl } from './routes'
 import { Badge, Dialog, LoadError, Loading, Notice, Sha, Time } from './ui'
 
 type DetailScope = { board: BoardSummary; cardId: string; session: ReturnType<typeof apiSessionScope> }
@@ -71,6 +71,7 @@ export default function CardDetailPanel({ board, cardId, onClose }: Omit<DetailS
             })}
           </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd></div>
         </dl>
+        {card.ticketKey ? <Link to={ticketUrl(board.workspaceId, card.ticketKey)}>查看工單的部署進度</Link> : null}
         <section aria-labelledby={conflictTitle} className="card-detail-section">
           <h2 id={conflictTitle}>合併衝突</h2>
           {conflicts.length ? <ol className="card-detail-list">

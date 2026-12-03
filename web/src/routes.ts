@@ -52,3 +52,5 @@ export const useWorkspace = () => useOutletContext<WorkspaceScope>()
 export const useBoardRoute = () => useOutletContext<BoardRouteScope>()
 export const useBoardSummary = () => useBoardRoute().board
 export const useBoard = () => useOutletContext<BoardScope>()
+
+export const boardLineSettingsUrl = lineSettingsUrl

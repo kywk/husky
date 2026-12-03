@@ -10,7 +10,9 @@ import { useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardRouteScope, BoardScope } from './routes'
 import { ServiceNavigation } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
-import { WorkspaceHomePage } from './WorkspaceHomePage'
+import logo from './assets/logo.webp'
+import { ControlCenterHomePage } from './ControlCenterHomePage'
+import { CrossServiceProgressPage } from './CrossServiceProgressPage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
@@ -33,8 +35,8 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
     <Route element={<WorkspacesBoundary account={account} />}>
       <Route index element={<WorkspaceStart account={account} userId={userId} />} />
       <Route path="workspaces/:workspaceId" element={<WorkspaceLayout account={account} userId={userId} />}>
-        <Route index element={<WorkspaceHomePage />} />
-        <Route path="tickets" element={<TicketPage />} />
+        <Route index element={<ControlCenterHomePage logoSrc={logo} />} />
+        <Route path="tickets" element={<CrossServiceProgressPage />} />
         <Route path="tickets/:ticketKey" element={<TicketPage />} />
         <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />
         <Route path="gitlab" element={<WorkspaceGitLabPage />} />
