@@ -320,17 +320,25 @@ func TestConfiguredTargetUsesPinnedGitLabEnvironment(t *testing.T) {
 	}
 }
 
+const skippedDeployJobs = `[{"id":8,"stage":"deploy","status":"skipped","started_at":null},{"id":9,"stage":"deploy","status":"skipped","started_at":null}]`
+
+const skippedWithStartedRetry = `[{"id":8,"stage":"deploy","status":"skipped","started_at":null},{"id":6,"stage":"deploy","status":"failed","started_at":"2026-11-29T01:30:40Z"}]`
+
 func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	for _, tt := range []struct {
-		name, pipelineStatus, deploymentStatus, artifactEnvironment string
-		want                                                        domain.DeploymentStatus
+		name, pipelineStatus, deploymentStatus, artifactEnvironment, jobs string
+		want                                                              domain.DeploymentStatus
 	}{
-		{"success", "success", "success", legacyUATTarget, domain.DeploymentSucceeded},
-		{"wrong evidence", "success", "success", "DEV", domain.DeploymentUnknown},
-		{"deployment failure", "failed", "failed", "", domain.DeploymentFailed},
-		{"build failure", "failed", "", "", domain.DeploymentCIFailed},
-		{"pipeline success alone", "success", "", "", domain.DeploymentUnknown},
+		{"success", "success", "success", legacyUATTarget, "", domain.DeploymentSucceeded},
+		{"wrong evidence", "success", "success", "DEV", "", domain.DeploymentUnknown},
+		{"deployment failure", "failed", "failed", "", "", domain.DeploymentFailed},
+		{"build failure", "failed", "", "", skippedDeployJobs, domain.DeploymentCIFailed},
+		{"build failure with skipped deployment", "failed", "skipped", "", skippedDeployJobs, domain.DeploymentCIFailed},
+		{"skipped deployment with earlier started job", "failed", "skipped", "", skippedWithStartedRetry, domain.DeploymentUnknown},
+		{"skipped deployment without a matching job", "failed", "skipped", "", `[]`, domain.DeploymentUnknown},
+		{"skipped deployment while pipeline runs", "running", "skipped", "", "", domain.DeploymentUnknown},
+		{"pipeline success alone", "success", "", "", "", domain.DeploymentUnknown},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			created := time.Date(2026, 11, 29, 1, 30, 0, 0, time.UTC)
@@ -341,10 +349,16 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 				case "/pipelines/10/variables":
 					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"op-2"},{"key":"HUSKY_RUN_ID","value":"run-2"},{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":%q},{"key":"HUSKY_ARTIFACT_ID","value":"sha256:%s"}]`, sha, legacyUATTarget, digest)
 				case "/pipelines/10/jobs":
-					return 200, nil, `[{"stage":"build"},{"stage":"deploy","started_at":null}]`
+					if tt.jobs == "" || r.URL.Query().Get("include_retried") != "true" {
+						t.Fatalf("unexpected GitLab job lookup: %s", r.URL)
+					}
+					return 200, nil, tt.jobs
 				case "/deployments":
 					if tt.deploymentStatus == "" {
 						return 200, nil, `[]`
+					}
+					if tt.deploymentStatus == "skipped" {
+						return 200, nil, fmt.Sprintf(`[{"id":7,"ref":"preview/release/v1/2","sha":%q,"status":"skipped","environment":{"name":%q},"deployable":{"id":8,"status":"skipped","started_at":null,"finished_at":null,"pipeline":{"id":10}}}]`, sha, legacyUATTarget)
 					}
 					return 200, nil, fmt.Sprintf(`[{"id":7,"ref":"preview/release/v1/2","sha":%q,"status":%q,"environment":{"name":%q},"deployable":{"id":8,"status":%q,"finished_at":%q,"pipeline":{"id":10}}}]`, sha, tt.deploymentStatus, legacyUATTarget, tt.deploymentStatus, created.Add(time.Minute).Format(time.RFC3339))
 				case "/jobs/8/artifacts/husky-deployment.json":
@@ -361,6 +375,66 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 			}
 			if attempt.Evidence != nil && attempt.Evidence.Environment != domain.EnvUAT {
 				t.Fatalf("deployment evidence used the physical target as its logical environment: %+v", attempt.Evidence)
+			}
+		})
+	}
+}
+
+func TestObserveTargetAfterSkippedDeployment(t *testing.T) {
+	digest := strings.Repeat("ab", 32)
+	for _, tt := range []struct {
+		name, jobs, previousStatus string
+		wantID                     string
+		wantError                  bool
+	}{
+		{"only an unstarted deployment", skippedDeployJobs, "", "", false},
+		{"earlier verified deployment on next page", skippedDeployJobs, "success", "6", false},
+		{"earlier deployment failure remains unconfirmed", skippedDeployJobs, "failed", "", true},
+		{"retried deploy job started", skippedWithStartedRetry, "success", "", true},
+		{"missing job start information", `[{"id":8,"stage":"deploy","status":"skipped"}]`, "success", "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := testClient(t, func(r *http.Request) (int, http.Header, string) {
+				switch strings.TrimPrefix(r.URL.Path, "/gitlab/api/v4/projects/17") {
+				case "/environments":
+					return 200, nil, `[{"id":3,"name":"dev","state":"available"}]`
+				case "/deployments":
+					if r.URL.Query().Get("page") == "2" {
+						return 200, nil, fmt.Sprintf(`[{"id":6,"ref":"preview/dev/previous","sha":%q,"status":%q,"environment":{"id":3,"name":"dev"},"deployable":{"id":5,"status":"success","finished_at":"2026-11-29T01:29:00Z","pipeline":{"id":9}}}]`, sha, tt.previousStatus)
+					}
+					var header http.Header
+					if tt.previousStatus != "" {
+						header = http.Header{"X-Next-Page": {"2"}}
+					}
+					return 200, header, fmt.Sprintf(`[{"id":7,"ref":"preview/dev/failed","sha":%q,"status":"skipped","environment":{"id":3,"name":"dev"},"deployable":{"id":8,"status":"skipped","started_at":null,"finished_at":null,"pipeline":{"id":10}}}]`, sha)
+				case "/pipelines/10":
+					return 200, nil, fmt.Sprintf(`{"id":10,"project_id":17,"status":"failed","ref":"preview/dev/failed","sha":%q,"web_url":"https://gitlab.example/pipelines/10"}`, sha)
+				case "/pipelines/10/jobs":
+					if r.URL.Query().Get("include_retried") != "true" {
+						t.Fatalf("lookup omitted retried GitLab jobs: %s", r.URL)
+					}
+					return 200, nil, tt.jobs
+				case "/pipelines/9":
+					return 200, nil, fmt.Sprintf(`{"id":9,"project_id":17,"name":"husky:previous-op","source":"api","status":"success","ref":"preview/dev/previous","sha":%q,"web_url":"https://gitlab.example/pipelines/9"}`, sha)
+				case "/pipelines/9/variables":
+					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"previous-op"},{"key":"HUSKY_RUN_ID","value":"previous-run"},{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":"dev"},{"key":"HUSKY_LOGICAL_ENVIRONMENT","value":"DEV"}]`, sha)
+				case "/jobs/5/artifacts/husky-deployment.json":
+					return 200, nil, fmt.Sprintf(`{"operation_id":"previous-op","run_id":"previous-run","candidate_sha":%q,"environment":"dev","artifact_id":"sha256:%s","artifact_sha256":%q}`, sha, digest, digest)
+				default:
+					t.Fatalf("unexpected GitLab request %s", r.URL)
+					return 500, nil, ""
+				}
+			})
+			evidence, err := NewCI(client, nil).ObserveTarget(t.Context(), repo, "dev")
+			if (err != nil) != tt.wantError {
+				t.Fatalf("ObserveTarget: evidence=%+v, error=%v", evidence, err)
+			}
+			if tt.wantID == "" {
+				if evidence != nil {
+					t.Fatalf("unexpected deployment evidence: %+v", evidence)
+				}
+			} else if evidence == nil || evidence.DeploymentID != tt.wantID || evidence.SHA != sha {
+				t.Fatalf("wrong previous deployment evidence: %+v", evidence)
 			}
 		})
 	}

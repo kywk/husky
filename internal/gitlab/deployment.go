@@ -32,12 +32,20 @@ type deployment struct {
 		ID         int64
 		Name       string
 		Status     string
+		StartedAt  time.Time `json:"started_at"`
 		FinishedAt time.Time `json:"finished_at"`
 		Pipeline   struct {
 			ID  int64
 			SHA string
 		}
 	}
+}
+
+func (d deployment) skippedJobID() int64 {
+	if d.Status == "skipped" && d.Deployable.Status == "skipped" && d.Deployable.StartedAt.IsZero() && d.Deployable.ID > 0 {
+		return d.Deployable.ID
+	}
+	return 0
 }
 
 type deploymentArtifact struct {
@@ -60,17 +68,8 @@ func (p project) checkDeployment(ctx context.Context, op operation, attempt *dom
 		case "created", "pending", "preparing", "running", "scheduled", "waiting_for_resource", "manual":
 			attempt.Status = domain.DeploymentPending
 			return nil
-		case "failed", "canceled", "skipped":
-			started, err := p.deployJobStarted(ctx, op.pipeline.ID, op.deploymentJob())
-			if err != nil {
-				return err
-			}
-			if !started {
-				attempt.Status, attempt.Reason = domain.DeploymentCIFailed, "GitLab pipeline ended before deployment"
-				return nil
-			}
 		}
-		return errors.New("GitLab did not confirm a deployment from the pipeline")
+		return p.checkUnstartedPipeline(ctx, op.pipeline, op.deploymentJob(), 0, attempt)
 	}
 	if !result.matches(op) {
 		return errors.New("GitLab deployment does not match the pipeline candidate, target and deployment job")
@@ -86,6 +85,12 @@ func (p project) checkDeployment(ctx context.Context, op operation, attempt *dom
 		attempt.Status = domain.DeploymentDeploying
 	case "failed", "canceled":
 		attempt.Status, attempt.Reason = domain.DeploymentFailed, "GitLab deployment ended unsuccessfully"
+	case "skipped":
+		jobID := result.skippedJobID()
+		if jobID == 0 {
+			return errors.New("GitLab skipped deployment has no matching unstarted job")
+		}
+		return p.checkUnstartedPipeline(ctx, op.pipeline, op.deploymentJob(), jobID, attempt)
 	case "success":
 		if op.pipeline.Status != "success" {
 			return errors.New("GitLab deployment job reported success while pipeline success is unconfirmed")
@@ -98,6 +103,18 @@ func (p project) checkDeployment(ctx context.Context, op operation, attempt *dom
 	default:
 		return errors.New("GitLab deployment returned an unconfirmed status")
 	}
+	return nil
+}
+
+func (p project) checkUnstartedPipeline(ctx context.Context, pipeline pipeline, name string, skippedJobID int64, attempt *domain.DeploymentAttempt) error {
+	ended, err := p.pipelineEndedBeforeDeployment(ctx, pipeline, name, skippedJobID)
+	if err != nil {
+		return err
+	}
+	if !ended {
+		return errors.New("GitLab did not confirm a deployment from the pipeline")
+	}
+	attempt.Status, attempt.Reason = domain.DeploymentCIFailed, "GitLab pipeline ended before deployment"
 	return nil
 }
 
@@ -144,26 +161,44 @@ func (item deployment) matches(op operation) bool {
 			(item.Deployable.Pipeline.SHA == "" || strings.EqualFold(item.Deployable.Pipeline.SHA, op.request.CandidateSHA))))
 }
 
-func (p project) deployJobStarted(ctx context.Context, pipelineID int64, name string) (bool, error) {
-	path := "/pipelines/" + strconv.FormatInt(pipelineID, 10) + "/jobs"
+func (p project) pipelineEndedBeforeDeployment(ctx context.Context, pipeline pipeline, name string, skippedJobID int64) (bool, error) {
+	switch pipeline.Status {
+	case "failed", "canceled", "skipped":
+	default:
+		return false, nil
+	}
+	path := "/pipelines/" + strconv.FormatInt(pipeline.ID, 10) + "/jobs"
 	type job struct {
 		Name      string
+		ID        int64
 		Stage     string
-		StartedAt time.Time `json:"started_at"`
+		Status    string
+		StartedAt json.RawMessage `json:"started_at"`
 	}
+	foundSkippedJob := skippedJobID == 0
 	for number := 1; number != 0; {
 		items, next, err := getPage[job](ctx, p, path, url.Values{"include_retried": {"true"}}, number)
 		if err != nil {
 			return false, fmt.Errorf("list GitLab pipeline jobs: %w", err)
 		}
 		for _, item := range items {
-			if !item.StartedAt.IsZero() && ((name == "" && item.Stage == "deploy") || (name != "" && item.Name == name)) {
-				return true, nil
+			if (name == "" && item.Stage != "deploy") || (name != "" && item.Name != name) {
+				continue
+			}
+			// When a deployment exists, require explicit start information for every deploy job.
+			if len(item.StartedAt) == 0 && skippedJobID == 0 {
+				continue
+			}
+			if string(item.StartedAt) != "null" {
+				return false, nil
+			}
+			if item.ID == skippedJobID && item.Status == "skipped" {
+				foundSkippedJob = true
 			}
 		}
 		number = next
 	}
-	return false, nil
+	return foundSkippedJob, nil
 }
 
 func (p project) readEvidence(ctx context.Context, op operation, item deployment) (*domain.DeploymentEvidence, error) {
@@ -231,28 +266,20 @@ func (p project) observeTarget(ctx context.Context, target string) (*domain.Depl
 		return nil, errors.New("GitLab deployment target state cannot be confirmed")
 	}
 
-	query := url.Values{"environment": {target}, "order_by": {"id"}, "sort": {"desc"}, "per_page": {"1"}}
-	var latest []deployment
-	if _, err := p.request(ctx, http.MethodGet, "/deployments", query, nil, &latest); err != nil {
-		return nil, fmt.Errorf("observe latest GitLab deployment: %w", err)
+	var environmentID int64
+	if len(states) == 1 {
+		environmentID = states[0].ID
 	}
-	if latest != nil && len(latest) == 0 {
-		return nil, nil
-	}
-	if len(latest) != 1 || len(states) != 1 {
-		return nil, errors.New("GitLab did not confirm the target's latest deployment")
-	}
-	item := latest[0]
-	if item.Status != "success" || item.Environment.ID != states[0].ID || item.Environment.Name != target || item.Deployable.Pipeline.ID <= 0 {
-		return nil, errors.New("latest GitLab deployment has no confirmed running version")
-	}
-	var pipeline pipeline
-	id := item.Deployable.Pipeline.ID
-	if _, err := p.request(ctx, http.MethodGet, "/pipelines/"+strconv.FormatInt(id, 10), nil, nil, &pipeline); err != nil {
+	item, err := p.latestDeployment(ctx, target, environmentID)
+	if err != nil || item == nil {
 		return nil, err
 	}
-	if pipeline.ID != id || !pipeline.belongsTo(p.id) {
-		return nil, errors.New("GitLab pipeline does not match the latest deployment")
+	if item.Status != "success" {
+		return nil, errors.New("latest GitLab deployment has no confirmed running version")
+	}
+	pipeline, err := p.deploymentPipeline(ctx, *item)
+	if err != nil {
+		return nil, err
 	}
 	op, err := p.operationForPipeline(ctx, pipeline)
 	if err != nil {
@@ -261,5 +288,52 @@ func (p project) observeTarget(ctx context.Context, target string) (*domain.Depl
 	if op.environment != target || !op.matchesCandidate() {
 		return nil, errors.New("GitLab pipeline does not match the environment candidate")
 	}
-	return p.readEvidence(ctx, op, item)
+	return p.readEvidence(ctx, op, *item)
+}
+
+func (p project) latestDeployment(ctx context.Context, target string, environmentID int64) (*deployment, error) {
+	query := url.Values{"environment": {target}, "order_by": {"id"}, "sort": {"desc"}}
+	for number := 1; number != 0; {
+		items, next, err := getPage[deployment](ctx, p, "/deployments", query, number)
+		if err != nil {
+			return nil, fmt.Errorf("observe latest GitLab deployment: %w", err)
+		}
+		for _, item := range items {
+			if environmentID <= 0 || item.ID <= 0 || item.Environment.ID != environmentID || item.Environment.Name != target {
+				return nil, errors.New("GitLab did not confirm the target's latest deployment")
+			}
+			jobID := item.skippedJobID()
+			if jobID == 0 {
+				return &item, nil
+			}
+			pipeline, err := p.deploymentPipeline(ctx, item)
+			if err != nil {
+				return nil, err
+			}
+			ended, err := p.pipelineEndedBeforeDeployment(ctx, pipeline, "", jobID)
+			if err != nil {
+				return nil, err
+			}
+			if !ended {
+				return &item, nil
+			}
+		}
+		number = next
+	}
+	return nil, nil
+}
+
+func (p project) deploymentPipeline(ctx context.Context, item deployment) (pipeline, error) {
+	var result pipeline
+	id := item.Deployable.Pipeline.ID
+	if id <= 0 || item.Ref == "" || item.SHA == "" {
+		return result, errors.New("GitLab deployment has no matching pipeline")
+	}
+	if _, err := p.request(ctx, http.MethodGet, "/pipelines/"+strconv.FormatInt(id, 10), nil, nil, &result); err != nil {
+		return result, err
+	}
+	if result.ID != id || !result.belongsTo(p.id) || fullBranch(result.Ref) != fullBranch(item.Ref) || !strings.EqualFold(result.SHA, item.SHA) {
+		return result, errors.New("GitLab pipeline does not match the latest deployment")
+	}
+	return result, nil
 }
