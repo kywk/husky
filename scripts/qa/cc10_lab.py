@@ -42,12 +42,13 @@ def runtime_for_cc10():
 def create_certificates(directory):
     command(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
              "-subj", "/CN=Husky CC10 Lab CA", "-addext", "basicConstraints=critical,CA:TRUE",
-             "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", "ca.key", "-out", "ca.crt"],
+             "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash", "-keyout", "ca.key", "-out", "ca.crt"],
             "建立 CC10 專用 CA", cwd=directory)
     command(["openssl", "req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=cc10-gitlab.test",
              "-keyout", "edge.key", "-out", "edge.csr"], "建立 CC10 入口憑證請求", cwd=directory)
     (directory / "edge.ext").write_text(
-        "basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
+        "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+        "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\nextendedKeyUsage=serverAuth\n"
         "subjectAltName=DNS:cc10-gitlab.test,DNS:cc10-husky.test\n", encoding="ascii")
     command(["openssl", "x509", "-req", "-in", "edge.csr", "-CA", "ca.crt", "-CAkey", "ca.key",
              "-CAcreateserial", "-days", "2", "-extfile", "edge.ext", "-out", "edge.crt"],
@@ -203,7 +204,7 @@ class ControlLab(Lab):
                 status, payload = self.https("GET", ISSUER + "/oauth/discovery/keys")
             except CheckFailed:
                 return None
-            require(status == 200 and payload.get("keys"), "GitLab HTTPS JWKS 未提供驗章金鑰")
+            require(status == 200 and payload.get("keys"), f"GitLab HTTPS JWKS 未提供驗章金鑰（{status}；TLS {payload.get('verify_code', 'ok')}）")
             return len(payload["keys"])
 
         count = wait_for("CC10 HTTPS JWKS", keys, 30)
@@ -226,8 +227,8 @@ try:
     conn.request(method, path, headers=headers)
     response = conn.getresponse()
     print(json.dumps([response.status, json.loads(response.read())]))
-except ssl.SSLCertVerificationError:
-    print(json.dumps(["untrusted", {}]))
+except ssl.SSLCertVerificationError as exc:
+    print(json.dumps(["untrusted", {"verify_code": exc.verify_code}]))
 finally:
     conn.close()
 """
