@@ -41,7 +41,7 @@ python3 -B scripts/qa/cc10.py --instance cc10-control --revision "$FINAL_SHA" \
   --webhook-receiver "$CC10_RECEIVER_HTTPS_URL"
 ```
 
-指定接收端時，使用產品 API 建立端點。腳本驗證其他條件端點已送達時故障端點仍為 retrying，暫停並重啟 worker 後以相同 event／delivery ID 完成。保留接收器的 JSONL，對照 `evidence.jsonl` 的投遞結果。可直接選擇此模式執行一次，涵蓋前述實機情境。
+指定接收端時，使用產品 API 建立端點。腳本查詢同一投遞的嘗試紀錄，即使首次輪詢時重試已成功，也可核對首筆 503、次筆 2xx，以及其他端點各成功一次。暫停時比對 worker 停妥後的快照，復收後核對同一組 event／delivery ID。將專用接收器的 JSONL 匯出後，執行 `python3 -B scripts/qa/cc10_receipts.py evidence.jsonl receiver.jsonl`，核對雙端投遞 ID、回應順序及接收本文摘要。可直接選擇此模式執行一次，涵蓋前述實機情境。
 
 ## 同一提交的整合證據
 
@@ -114,3 +114,9 @@ CC09 的實機投遞驗到 outbox。外部接收端的簽章、503 後重試與�
 具名瀏覽器端到端以正式前端、Husky HTTPS、PostgreSQL 與隔離 Keycloak 執行。使用 Chrome 執行 `bash lab/keycloak/verify-local.sh --cc10-named`，批次 `id5-qa-8c842fe9-4f40-4beb-add1-406caf872309` 通過 AUTH-01～05。兩位使用者從首頁及深連結登入，各自建立工作區、編輯樣板與核對版本操作者。另驗證 CSRF 拒絕、跨區錯配、過期版本與登出後舊 Cookie 失效。走查已改用標題的完整名稱核對長字串。執行紀錄位於 `/private/tmp/husky-cc10-named-live3.log`。
 
 Herdr 執行者最後調整啟動順序，並增加切換前工作區清單應為空陣列的檢查。PM 以同一具名驗收命令重跑通過，批次 `id5-qa-c15085a4-7034-4f8e-969f-2ac801cec509`。紀錄位於 `/private/tmp/husky-cc10-named-final.log`。
+
+### Webhook 投遞與收據整合
+
+CC10-A（Herdr t1bj）完成接收端嘗試序號、驗章後的本文一致性與重送檢查。接收器從同一程序匯出整批 JSONL。CC10-B（Herdr t1bk）以持久化嘗試紀錄核對 503、最終送達與停收快照。兩項皆對應 CC-AC09、CC-AC10。PM 整合雙端收據比對，並修正正式 worker 在 HTTP transport 未傳入期限時，多個核准 DNS 位址未能分配連線時間的問題。
+
+本波在專用 PostgreSQL 執行 `go test -p 1 -count=1 ./...`，16 個含測試的套件通過。本波 Python 定向測試 12 項通過。本機回環 HTTP 以簽章發送試件走過四個啟用路徑，核對實際 503、204 和接收器 JSONL。此紀錄屬本機整合，平台核准 HTTPS 接收端的實際送達仍待驗。

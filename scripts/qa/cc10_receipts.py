@@ -41,7 +41,9 @@ def verify(sender, receiver):
         item = items[0]
         if item["state"] != "delivered" or item["attemptCount"] != len(codes) or item["lastHttpStatus"] != codes[-1]:
             raise ValueError(f"{route} 發送端終態不符")
-        for r in receipts:
+        for attempt, r in enumerate(receipts, start=1):
+            if r.get("attempt", attempt) != attempt:
+                raise ValueError(f"{route} 接收次序不符")
             if (r["event_id"], r["delivery_id"]) != (item["eventId"], item["id"]):
                 raise ValueError(f"{route} 事件或投遞 ID 不符")
             digest = r["body_sha256"]
