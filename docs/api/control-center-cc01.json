@@ -1,0 +1,234 @@
+{
+  "workspaces": [
+    {
+      "id": "commerce",
+      "name": "商務平台",
+      "boards": [
+        {
+          "id": "commerce-cms",
+          "workspaceId": "commerce",
+          "name": "CMS",
+          "repository": { "provider": "gitlab", "instance": "https://gitlab.example.test", "projectId": "101", "path": "commerce/cms" },
+          "cards": [
+            { "id": "cms-248", "ticketKey": "COM-248", "branchRef": "refs/heads/ticket/COM-248-api", "plannedStage": "DEV" }
+          ],
+          "targets": [
+            {
+              "id": "dev",
+              "environment": "DEV",
+              "state": "confirmed",
+              "current": {
+                "runId": "cms-dev-01",
+                "environment": "DEV",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactId": "cms-dev-build-1011",
+                "pipeline": { "id": "1011", "url": "https://gitlab.example.test/commerce/cms/-/pipelines/1011" },
+                "deploymentId": "1101",
+                "deployedAt": "2026-12-03T08:20:00+08:00",
+                "cardIds": ["cms-248"]
+              }
+            },
+            {
+              "id": "sit",
+              "environment": "SIT",
+              "state": "confirmed",
+              "current": {
+                "runId": "cms-sit-01",
+                "environment": "SIT",
+                "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "artifactId": "cms-dev-build-1011",
+                "pipeline": { "id": "1012", "url": "https://gitlab.example.test/commerce/cms/-/pipelines/1012" },
+                "deploymentId": "1102",
+                "deployedAt": "2026-12-03T08:40:00+08:00",
+                "cardIds": ["cms-248"]
+              }
+            }
+          ]
+        },
+        {
+          "id": "commerce-staff",
+          "workspaceId": "commerce",
+          "name": "Staff",
+          "repository": { "provider": "gitlab", "instance": "https://gitlab.example.test", "projectId": "102", "path": "commerce/staff" },
+          "cards": [
+            { "id": "staff-248-api", "ticketKey": "COM-248", "branchRef": "refs/heads/ticket/COM-248-api", "plannedStage": "SIT" },
+            { "id": "staff-248-ui", "ticketKey": "COM-248", "branchRef": "refs/heads/ticket/COM-248-ui", "plannedStage": "DEV" },
+            { "id": "staff-247", "ticketKey": "COM-247", "branchRef": "refs/heads/ticket/COM-247", "plannedStage": "DEV" },
+            { "id": "staff-246", "ticketKey": "COM-246", "branchRef": "refs/heads/ticket/COM-246", "plannedStage": "DEV" },
+            { "id": "staff-245", "ticketKey": "COM-245", "branchRef": "refs/heads/ticket/COM-245", "plannedStage": "DEV" },
+            { "id": "staff-244", "ticketKey": "COM-244", "branchRef": "refs/heads/ticket/COM-244", "plannedStage": "DEV" },
+            { "id": "staff-243", "ticketKey": "COM-243", "branchRef": "refs/heads/ticket/COM-243", "plannedStage": "LOCAL" },
+            { "id": "staff-241", "ticketKey": "COM-241", "branchRef": "refs/heads/ticket/COM-241", "plannedStage": "LOCAL" },
+            { "id": "staff-249", "ticketKey": "COM-249", "branchRef": "refs/heads/ticket/COM-249", "plannedStage": "LOCAL" }
+          ],
+          "targets": [
+            {
+              "id": "dev",
+              "environment": "DEV",
+              "state": "confirmed",
+              "current": {
+                "runId": "staff-dev-01",
+                "environment": "DEV",
+                "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "artifactId": "staff-dev-build-1021",
+                "pipeline": { "id": "1021", "url": "https://gitlab.example.test/commerce/staff/-/pipelines/1021" },
+                "deploymentId": "1201",
+                "deployedAt": "2026-12-03T08:25:00+08:00",
+                "cardIds": ["staff-248-api", "staff-248-ui", "staff-247", "staff-246", "staff-245", "staff-244", "staff-243"]
+              },
+              "latestRun": {
+                "id": "staff-dev-02",
+                "status": "blocked",
+                "steps": [
+                  { "kind": "card", "cardId": "staff-246", "inputSha": "cccccccccccccccccccccccccccccccccccccccc", "status": "conflict", "conflictFiles": ["src/returns.ts"] }
+                ]
+              }
+            },
+            {
+              "id": "staging",
+              "environment": "staging/canary",
+              "state": "unknown",
+              "current": null,
+              "lastSuccessful": {
+                "runId": "staff-staging-01",
+                "environment": "staging/canary",
+                "sha": "dddddddddddddddddddddddddddddddddddddddd",
+                "artifactId": "staff-staging-build-1022",
+                "pipeline": { "id": "1022", "url": "https://gitlab.example.test/commerce/staff/-/pipelines/1022" },
+                "deploymentId": "1202",
+                "deployedAt": "2026-12-03T08:30:00+08:00",
+                "cardIds": ["staff-249"]
+              },
+              "latestRun": { "id": "staff-staging-02", "status": "awaiting_reconciliation" }
+            }
+          ]
+        },
+        {
+          "id": "commerce-crm",
+          "workspaceId": "commerce",
+          "name": "CRM",
+          "repository": { "provider": "gitlab", "instance": "https://gitlab.example.test", "projectId": "103", "path": "commerce/crm" },
+          "cards": [
+            { "id": "crm-248", "ticketKey": "COM-248", "branchRef": "refs/heads/ticket/COM-248-api", "plannedStage": "DEV" },
+            { "id": "crm-247", "ticketKey": "COM-247", "branchRef": "refs/heads/ticket/COM-247", "plannedStage": "DEV" }
+          ],
+          "targets": [
+            {
+              "id": "dev",
+              "environment": "DEV",
+              "state": "confirmed",
+              "current": {
+                "runId": "crm-dev-01",
+                "environment": "DEV",
+                "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                "artifactId": "crm-dev-build-1031",
+                "pipeline": { "id": "1031", "url": "https://gitlab.example.test/commerce/crm/-/pipelines/1031" },
+                "deploymentId": "1301",
+                "deployedAt": "2026-12-03T08:45:00+08:00",
+                "cardIds": ["crm-248", "crm-247"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "name": "身分平台",
+      "boards": [
+        {
+          "id": "identity-cms",
+          "workspaceId": "identity",
+          "name": "CMS",
+          "repository": { "provider": "gitlab", "instance": "https://gitlab.example.test", "projectId": "201", "path": "identity/cms" },
+          "cards": [
+            { "id": "identity-cms-248", "ticketKey": "COM-248", "branchRef": "refs/heads/ticket/COM-248-api", "plannedStage": "DEV" },
+            { "id": "identity-cms-106", "ticketKey": "IAM-106", "branchRef": "refs/heads/ticket/IAM-106", "plannedStage": "DEV" }
+          ],
+          "targets": [
+            {
+              "id": "dev",
+              "environment": "DEV",
+              "state": "confirmed",
+              "current": {
+                "runId": "identity-cms-dev-01",
+                "environment": "DEV",
+                "sha": "ffffffffffffffffffffffffffffffffffffffff",
+                "artifactId": "identity-cms-build-2011",
+                "pipeline": { "id": "2011", "url": "https://gitlab.example.test/identity/cms/-/pipelines/2011" },
+                "deploymentId": "2101",
+                "deployedAt": "2026-12-03T08:50:00+08:00",
+                "cardIds": ["identity-cms-248", "identity-cms-106"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "overview": {
+      "sixTicketCell": {
+        "workspaceId": "commerce", "boardId": "commerce-staff", "targetId": "dev", "state": "confirmed",
+        "snapshotRunId": "staff-dev-01",
+        "total": 6,
+        "preview": ["COM-248", "COM-247", "COM-246", "COM-245", "COM-244"],
+        "pages": [
+          {
+            "snapshotRunId": "staff-dev-01", "cursor": null, "nextCursor": "staff-dev-01-page-2",
+            "items": ["COM-248", "COM-247", "COM-246", "COM-245", "COM-244"]
+          },
+          {
+            "snapshotRunId": "staff-dev-01", "cursor": "staff-dev-01-page-2", "nextCursor": null,
+            "items": ["COM-243"]
+          }
+        ]
+      },
+      "localCell": {
+        "workspaceId": "commerce", "boardId": "commerce-staff", "targetId": "local", "state": "local",
+        "snapshotRunId": null, "total": 1, "preview": ["COM-241"]
+      },
+      "unknownCell": {
+        "workspaceId": "commerce", "boardId": "commerce-staff", "targetId": "staging", "state": "unknown",
+        "snapshotRunId": null, "total": null, "preview": [], "lastSuccessfulRunId": "staff-staging-01"
+      },
+      "warning": {
+        "workspaceId": "commerce", "boardId": "commerce-staff", "targetId": "dev",
+        "runId": "staff-dev-02", "cardId": "staff-246"
+      }
+    },
+    "progress": [
+      {
+        "workspaceId": "commerce", "ticketKey": "COM-248", "different": true,
+        "services": [
+          { "boardId": "commerce-cms", "targetId": "sit", "environment": "SIT", "cardIds": ["cms-248"] },
+          { "boardId": "commerce-staff", "targetId": "dev", "environment": "DEV", "cardIds": ["staff-248-api", "staff-248-ui"] },
+          { "boardId": "commerce-crm", "targetId": "dev", "environment": "DEV", "cardIds": ["crm-248"] }
+        ]
+      },
+      {
+        "workspaceId": "commerce", "ticketKey": "COM-247", "different": false,
+        "services": [
+          { "boardId": "commerce-staff", "targetId": "dev", "environment": "DEV", "cardIds": ["staff-247"] },
+          { "boardId": "commerce-crm", "targetId": "dev", "environment": "DEV", "cardIds": ["crm-247"] }
+        ]
+      },
+      {
+        "workspaceId": "identity", "ticketKey": "COM-248", "different": false,
+        "services": [
+          { "boardId": "identity-cms", "targetId": "dev", "environment": "DEV", "cardIds": ["identity-cms-248"] }
+        ]
+      }
+    ],
+    "isolation": {
+      "workspaceId": "commerce",
+      "visibleBoardIds": ["commerce-cms", "commerce-staff", "commerce-crm"],
+      "boardId": "commerce-cms",
+      "foreignWorkspaceId": "identity",
+      "foreignBoardId": "identity-cms",
+      "targetId": "dev",
+      "foreignSnapshotRunId": "identity-cms-dev-01",
+      "ticketKey": "COM-248"
+    }
+  }
+}
