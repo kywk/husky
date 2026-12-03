@@ -6,7 +6,9 @@ SELECT a.board_id, a.target_environment, a.operation_id, a.run_id,
        d.evidence#>>'{pipeline,id}' AS pipeline_id, d.deployment_id, proof.deployed_at, d.attempt_order,
        jsonb_build_object(
            'runId', a.run_id, 'candidateId', COALESCE(r.candidate_run_id, r.id), 'operationId', a.operation_id,
-           'sha', a.candidate_sha, 'artifactId', d.evidence->>'artifactId', 'pipeline', d.evidence->'pipeline',
+           'sha', a.candidate_sha, 'artifactId', d.evidence->>'artifactId',
+           'pipeline', jsonb_build_object('id', d.evidence#>>'{pipeline,id}',
+               'url', COALESCE(NULLIF(d.evidence#>>'{pipeline,url}', ''), d.pipeline_url)),
            'deploymentId', d.deployment_id, 'deployedAt', proof.deployed_at
        ) AS version
   FROM orchestration_dispatches a
@@ -169,7 +171,7 @@ CREATE TABLE control_center_snapshot_scopes (
 CREATE TABLE control_center_snapshot_members (
     snapshot_id uuid NOT NULL,
     scope text COLLATE "C" NOT NULL,
-    sort_key text COLLATE "C" NOT NULL,
+    sort_key bigint NOT NULL CHECK (sort_key > 0),
     item jsonb NOT NULL,
     FOREIGN KEY (snapshot_id, scope) REFERENCES control_center_snapshot_scopes (snapshot_id, scope) ON DELETE CASCADE,
     PRIMARY KEY (snapshot_id, scope, sort_key)

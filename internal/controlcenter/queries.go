@@ -250,6 +250,11 @@ const warningsSQL = `
 	)
 	SELECT r.board_id::text, c.id::text, c.branch_ref,
 	       COALESCE(c.ticket_key, ''), r.id::text, m.ordinal,
+	       COALESCE(r.target_id, (
+	           SELECT t.target_id FROM control_center_configured_targets t
+	            WHERE (t.board_id, t.target_environment) = (r.board_id, r.target_environment)
+	            ORDER BY t.target_id LIMIT 1
+	       ), ''),
 	       COALESCE(r.line_id, 'default'), COALESCE(r.stage_id, lower(r.environment))
 	  FROM latest r
 	  JOIN orchestration_merge_steps m ON m.run_id = r.id AND m.kind = 'card' AND m.status = 'conflict'
@@ -290,7 +295,7 @@ func readWarnings(ctx context.Context, db orchestration.Queryer, ids []string) (
 	return pgx.AppendRows([]Warning{}, rows, func(row pgx.CollectableRow) (Warning, error) {
 		warning := Warning{Kind: "merge_conflict"}
 		err := row.Scan(&warning.BoardID, &warning.CardID, &warning.BranchRef, &warning.TicketKey,
-			&warning.RunID, &warning.StepOrdinal, &warning.LineID, &warning.StageID)
+			&warning.RunID, &warning.StepOrdinal, &warning.TargetID, &warning.LineID, &warning.StageID)
 		return warning, err
 	})
 }

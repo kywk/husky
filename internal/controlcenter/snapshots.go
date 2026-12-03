@@ -36,7 +36,7 @@ type scopeCount struct {
 
 type snapshotMember struct {
 	Scope   string `json:"scope"`
-	SortKey string `json:"key"`
+	SortKey int    `json:"key"`
 	Item    any    `json:"item"`
 }
 
@@ -53,14 +53,13 @@ func (c *snapshotContents) addScope(scope string, total *int) {
 	c.scopes = append(c.scopes, scopeCount{Scope: scope, Total: total})
 }
 
-func (c *snapshotContents) addTickets(scope string, keys map[string]bool) (*int, []TicketRef) {
-	sorted := sortedKeys(keys)
-	total := len(sorted)
+func (c *snapshotContents) addTickets(scope string, keys []string) (*int, []TicketRef) {
+	total := len(keys)
 	c.addScope(scope, &total)
-	for _, key := range sorted {
-		c.members = append(c.members, snapshotMember{Scope: scope, SortKey: key, Item: TicketRef{TicketKey: key}})
+	for i, key := range keys {
+		c.members = append(c.members, snapshotMember{Scope: scope, SortKey: i + 1, Item: TicketRef{TicketKey: key}})
 	}
-	return &total, ticketPreview(sorted)
+	return &total, ticketPreview(keys)
 }
 
 func cellScope(board, column, target string) string {
@@ -82,7 +81,7 @@ const createSnapshotSQL = `
 	), members AS (
 	    INSERT INTO control_center_snapshot_members (snapshot_id, scope, sort_key, item)
 	    SELECT s.snapshot_id, s.scope, input.key, input.item FROM scopes s
-	    JOIN jsonb_to_recordset($8::jsonb) AS input(scope text, key text, item jsonb) USING (scope)
+	    JOIN jsonb_to_recordset($8::jsonb) AS input(scope text, key bigint, item jsonb) USING (scope)
 	)
 	SELECT id::text, as_of, expires_at, signing_key FROM snapshot CROSS JOIN control_center_snapshot_signing
 `
@@ -167,20 +166,20 @@ func readScopeCount(ctx context.Context, db orchestration.Queryer, snapshot save
 }
 
 type cursorClaims struct {
-	Last  string `json:"last"`
-	Limit int    `json:"limit"`
+	Last  int `json:"last"`
+	Limit int `json:"limit"`
 }
 
-func (s savedSnapshot) cursor(scope, last string, limit int) string {
+func (s savedSnapshot) cursor(scope string, last, limit int) string {
 	return seal(s.signingKey, []string{"cursor", s.id, scope}, cursorClaims{Last: last, Limit: limit})
 }
 
-func (s savedSnapshot) cursorAfter(scope, cursor string, limit int) (string, error) {
+func (s savedSnapshot) cursorAfter(scope, cursor string, limit int) (int, error) {
 	var claims cursorClaims
 	body, signature, ok := unseal(cursor, &claims)
-	if !ok || claims.Last == "" || claims.Limit != limit ||
+	if !ok || claims.Last <= 0 || claims.Limit != limit ||
 		!hmac.Equal(signature, sign(s.signingKey, []string{"cursor", s.id, scope}, body)) {
-		return "", invalidCursor
+		return 0, invalidCursor
 	}
 	return claims.Last, nil
 }
@@ -193,7 +192,7 @@ const snapshotPageSQL = `
 
 func readSnapshotPage[T any](ctx context.Context, db orchestration.Queryer, snapshot savedSnapshot,
 	scope, cursor string, limit int) ([]T, string, error) {
-	var after string
+	var after int
 	if cursor != "" {
 		var err error
 		after, err = snapshot.cursorAfter(scope, cursor, limit)
@@ -207,7 +206,7 @@ func readSnapshotPage[T any](ctx context.Context, db orchestration.Queryer, snap
 	}
 	defer rows.Close()
 	items := make([]T, 0, limit)
-	var key string
+	var key int
 	for rows.Next() {
 		if len(items) == limit {
 			return items, snapshot.cursor(scope, key, limit), nil

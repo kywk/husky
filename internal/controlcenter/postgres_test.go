@@ -30,11 +30,10 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 	six := f.Expected.Overview.SixTicketCell
 	staff := f.boards[six.BoardID]
 	dev := requireCell(t, overview, staff, "role:DEV")
-	want := slices.Clone(six.Preview)
-	want = append(want, "COM-243")
-	slices.Sort(want)
 	if dev.Coverage != "complete" || dev.TotalTickets == nil || *dev.TotalTickets != six.Total ||
-		!slices.Equal(refKeys(dev.Preview), want[:5]) || dev.Targets[0].Current.RunID != f.runs[six.SnapshotRunID] {
+		!slices.Equal(refKeys(dev.Preview), six.Preview) || dev.Targets[0].Current == nil ||
+		dev.Targets[0].Current.RunID != f.runs[six.SnapshotRunID] ||
+		dev.Targets[0].Current.Pipeline != f.Workspaces[0].Boards[1].Targets[0].Current.Pipeline {
 		t.Fatalf("Staff DEV: %+v", dev)
 	}
 	local := requireCell(t, overview, staff, "local")
@@ -58,7 +57,8 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 	warning := f.Expected.Overview.Warning
 	if len(overview.Warnings) != 1 || overview.Warnings[0].BoardID != f.boards[warning.BoardID] ||
 		overview.Warnings[0].CardID != f.cards[warning.CardID].CardID ||
-		overview.Warnings[0].RunID != f.runs[warning.RunID] || overview.Warnings[0].StepOrdinal != 0 {
+		overview.Warnings[0].RunID != f.runs[warning.RunID] || overview.Warnings[0].StepOrdinal != 0 ||
+		overview.Warnings[0].TargetID != warning.TargetID {
 		t.Fatalf("conflict warning: %+v", overview.Warnings)
 	}
 
@@ -74,7 +74,7 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 		"snapshotId": {firstIndex.SnapshotID}, "cursor": {firstIndex.NextCursor}, "limit": {"2"},
 	}.Encode(), "full", 200)
 	if secondIndex.SnapshotID != firstIndex.SnapshotID || secondIndex.TotalTickets != firstIndex.TotalTickets ||
-		secondIndex.Items[0].TicketKey <= firstIndex.Items[1].TicketKey {
+		secondIndex.Items[0].TicketKey >= firstIndex.Items[1].TicketKey {
 		t.Fatalf("ticket index page: %+v", secondIndex)
 	}
 	if legacy := matrixGET[[]map[string]any](t, api, commerce+"/tickets/COM-248", "full", 200); len(legacy) != 4 {
@@ -84,7 +84,7 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 	cell := commerce + "/overview/boards/" + staff + "/cells/" + url.PathEscape("role:DEV") + "/tickets"
 	args := url.Values{"snapshotId": {overview.SnapshotID}, "targetId": {six.TargetID}, "limit": {"5"}}
 	first := matrixGET[CellPage](t, api, cell+"?"+args.Encode(), "full", 200)
-	if first.TotalTickets != six.Total || first.NextCursor == "" || !slices.Equal(refKeys(first.Items), want[:5]) {
+	if first.TotalTickets != six.Total || first.NextCursor == "" || !slices.Equal(refKeys(first.Items), six.Pages[0].Items) {
 		t.Fatalf("first cell page: %+v", first)
 	}
 	unknownPath := commerce + "/overview/boards/" + staff + "/cells/" + url.PathEscape("env:staging/canary") + "/tickets"
@@ -119,7 +119,7 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 	f.addAttempt(t, run, "staff-dev-next", domain.DeploymentSucceeded, ccProof("DEV", "next", strings.Repeat("f", 40), at), at)
 	args.Set("cursor", first.NextCursor)
 	second := matrixGET[CellPage](t, f.api(t, f.db.Pool()), cell+"?"+args.Encode(), "full", 200)
-	if second.TotalTickets != first.TotalTickets || second.NextCursor != "" || !slices.Equal(refKeys(second.Items), want[5:]) {
+	if second.TotalTickets != first.TotalTickets || second.NextCursor != "" || !slices.Equal(refKeys(second.Items), six.Pages[1].Items) {
 		t.Fatalf("stable page after version change: %+v", second)
 	}
 	args.Set("limit", "4")
@@ -206,6 +206,8 @@ func TestPostgresControlCenterFailureAndRollback(t *testing.T) {
 	if err := worker.ObservePhysicalTarget(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	assertCurrent(domain.EnvironmentConfirmed, "staff-dev-01", "new-confirmed")
+	ccExec(t, f.db, `UPDATE orchestration_deployments SET status='succeeded' WHERE operation_id='new-confirmed'`)
 	assertCurrent(domain.EnvironmentConfirmed, "staff-dev-01", "new-confirmed")
 
 	// A worker's in-flight observation must not replace a later confirmation.
@@ -407,6 +409,10 @@ func TestPostgresControlCenterDynamicTargets(t *testing.T) {
 	}
 	seedArchiveOnly(t, f, cms, candidate)
 	progress := matrixGET[TicketPage](t, api, workspace+"/tickets", "full", 200)
+	home := matrixGET[Overview](t, api, workspace+"/overview", "full", 200)
+	if progress.TotalTickets != home.Totals.Tickets+1 {
+		t.Fatalf("overview totals=%+v, index=%d (includes archive-only)", home.Totals, progress.TotalTickets)
+	}
 	var archive, parallel bool
 	for _, row := range progress.Items {
 		switch row.TicketKey {

@@ -82,13 +82,13 @@ func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map
 			unresolvedMembership = unresolvedMembership || target.unattributed ||
 				(target.Current != nil && !target.members.complete) ||
 				(target.Current == nil && target.LastSuccessful != nil && !target.last.complete)
-			for identity := range target.last.branches {
+			for _, identity := range target.last.branches {
 				branch := getBranch(branches, identity)
 				branch.unknown = true
 				branch.deployed = append(branch.deployed, target.Target.Environment)
 			}
 		}
-		for identity := range target.members.branches {
+		for _, identity := range target.members.branches {
 			branch := getBranch(branches, identity)
 			branch.current = append(branch.current, target)
 			branch.unknown = branch.unknown || !target.exact()
@@ -135,22 +135,29 @@ func (t deploymentTarget) exact() bool {
 	return t.State == domain.EnvironmentEmpty || (t.Current != nil && t.members.complete)
 }
 
-func (b branchEvidence) progress(promotions map[string]map[targetPair]bool) BranchProgress {
-	progress := BranchProgress{CardID: b.cardID, BranchRef: b.branchRef, Positions: []Position{}}
+func (b branchEvidence) state() string {
 	switch {
 	case len(b.current) > 0:
-		progress.State = "confirmed"
+		return "confirmed"
+	case b.unknown:
+		return "unknown"
+	case b.archived || len(b.deployed) > 0:
+		return "not_current"
+	default:
+		return "local"
+	}
+}
+
+func (b branchEvidence) progress(promotions map[string]map[targetPair]bool) BranchProgress {
+	progress := BranchProgress{CardID: b.cardID, BranchRef: b.branchRef, State: b.state(), Positions: []Position{}}
+	switch progress.State {
+	case "confirmed":
 		for _, target := range b.current {
 			if !superseded(target, b.current, promotions) {
 				progress.Positions = append(progress.Positions, target.position())
 			}
 		}
-	case b.unknown:
-		progress.State = "unknown"
-	case b.archived || len(b.deployed) > 0:
-		progress.State = "not_current"
-	default:
-		progress.State = "local"
+	case "local":
 		progress.Positions = append(progress.Positions, Position{ColumnID: "local"})
 	}
 	return progress
@@ -171,10 +178,9 @@ func superseded(target *deploymentTarget, confirmed []*deploymentTarget, promoti
 	return true
 }
 
-func (m matrix) ticketRows() ([]TicketRow, map[string]map[string]bool) {
+func (m matrix) ticketRows() []TicketRow {
 	byTicket := make(map[string]*TicketRow)
 	firstComparable := make(map[string][]string)
-	local := make(map[string]map[string]bool)
 	for _, board := range m.boards {
 		targets := m.targets[board.BoardID]
 		promotions := board.promotions(targets)
@@ -185,7 +191,6 @@ func (m matrix) ticketRows() ([]TicketRow, map[string]map[string]bool) {
 				byKey[branch.ticketKey] = append(byKey[branch.ticketKey], branch)
 			}
 		}
-		local[board.BoardID] = make(map[string]bool)
 		for key, group := range byKey {
 			slices.SortFunc(group, func(a, b *branchEvidence) int {
 				return cmp.Or(strings.Compare(a.branchRef, b.branchRef), strings.Compare(a.cardID, b.cardID))
@@ -196,9 +201,6 @@ func (m matrix) ticketRows() ([]TicketRow, map[string]map[string]bool) {
 			for _, branch := range group {
 				progress := branch.progress(promotions)
 				service.Branches = append(service.Branches, progress)
-				if progress.State == "local" {
-					local[board.BoardID][key] = true
-				}
 				hasComparablePosition := false
 				for _, position := range progress.Positions {
 					if !strings.HasPrefix(position.ColumnID, "target:") {
@@ -224,15 +226,35 @@ func (m matrix) ticketRows() ([]TicketRow, map[string]map[string]bool) {
 		}
 	}
 	rows := make([]TicketRow, 0, len(byTicket))
-	for _, key := range sortedKeys(byTicket) {
+	for _, key := range slices.Backward(sortedKeys(byTicket)) {
 		rows = append(rows, *byTicket[key])
 	}
-	return rows, local
+	return rows
+}
+
+func (m matrix) overviewTickets() (int, map[string][]string) {
+	activeOrDeployed := make(map[string]bool)
+	local := make(map[string][]string)
+	for _, board := range m.boards {
+		localKeys := make(map[string]bool)
+		for _, branch := range branchesByEvidence(m.branches[board.BoardID], m.targets[board.BoardID]) {
+			if branch.active || len(branch.current) > 0 {
+				activeOrDeployed[branch.ticketKey] = true
+			}
+			if branch.active && branch.state() == "local" {
+				localKeys[branch.ticketKey] = true
+			}
+		}
+		keys := sortedKeys(localKeys)
+		slices.Reverse(keys)
+		local[board.BoardID] = keys
+	}
+	return len(activeOrDeployed), local
 }
 
 const previewLimit = 5
 
-func (m matrix) overviewRows(local map[string]map[string]bool) ([]OverviewRow, snapshotContents) {
+func (m matrix) overviewRows(local map[string][]string) ([]OverviewRow, snapshotContents) {
 	rows := make([]OverviewRow, 0, len(m.boards))
 	contents := newSnapshotContents()
 	for _, board := range m.boards {
@@ -259,14 +281,22 @@ func (m matrix) overviewRows(local map[string]map[string]bool) ([]OverviewRow, s
 }
 
 func populateCell(cell *Cell, contents *snapshotContents, boardID string, targets []*deploymentTarget) {
-	union := make(map[string]bool)
+	var union []string
+	seenInCell := make(map[string]bool)
 	complete, known := true, false
 	for _, target := range targets {
 		cell.Targets = append(cell.Targets, target.Target)
-		keys := make(map[string]bool)
-		for branch := range target.members.branches {
-			union[branch.ticketKey] = true
-			keys[branch.ticketKey] = true
+		var keys []string
+		seenInTarget := make(map[string]bool)
+		for _, branch := range target.members.branches {
+			if !seenInTarget[branch.ticketKey] {
+				seenInTarget[branch.ticketKey] = true
+				keys = append(keys, branch.ticketKey)
+			}
+			if !seenInCell[branch.ticketKey] {
+				seenInCell[branch.ticketKey] = true
+				union = append(union, branch.ticketKey)
+			}
 		}
 		exact := target.exact()
 		complete = complete && exact
@@ -285,7 +315,7 @@ func populateCell(cell *Cell, contents *snapshotContents, boardID string, target
 		cell.TotalTickets, cell.Preview = contents.addTickets(scope, union)
 	case known:
 		cell.Coverage = "partial"
-		cell.Preview = ticketPreview(sortedKeys(union))
+		cell.Preview = ticketPreview(union)
 		contents.addScope(scope, nil)
 	default:
 		cell.Coverage = "unknown"

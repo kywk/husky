@@ -43,6 +43,17 @@ func TestControlCenterMemberProof(t *testing.T) {
 	if contents := collectMembers([]candidateContents{root, candidate}); contents.complete || len(contents.branches) != 1 {
 		t.Fatalf("unmerged upstream: %+v", contents)
 	}
+
+	direct := domain.CardSnapshot{CardID: "102", BranchRef: "refs/heads/ticket/COM-099", TicketKey: "COM-099", SHA: "direct-sha"}
+	snapshot.Cards = []domain.CardSnapshot{direct, card}
+	root.snapshot, _ = json.Marshal(snapshot)
+	root.steps[0].Status = domain.StepMerged
+	root.steps = append(root.steps, domain.MergeStep{Kind: domain.StepCard, Status: domain.StepMerged,
+		CardID: direct.CardID, InputSHA: direct.SHA})
+	if contents := collectMembers([]candidateContents{root, candidate}); !contents.complete ||
+		len(contents.branches) != 2 || contents.branches[0].ticketKey != "COM-101" || contents.branches[1].ticketKey != "COM-099" {
+		t.Fatalf("upstream first, then direct members: %+v", contents)
+	}
 }
 
 func TestControlCenterParallelTargetsAndRoleConflict(t *testing.T) {
@@ -89,9 +100,9 @@ func TestControlCenterParallelTargetsAndRoleConflict(t *testing.T) {
 func TestControlCenterCursorScope(t *testing.T) {
 	snapshot := savedSnapshot{id: "snapshot-1", signingKey: "fixture key"}
 	resource := cellScope("board", "env:staging/canary", "canary")
-	cursor := snapshot.cursor(resource, "COM-248", 5)
-	if after, err := snapshot.cursorAfter(resource, cursor, 5); err != nil || after != "COM-248" {
-		t.Fatalf("cursor roundtrip: %q %v", after, err)
+	cursor := snapshot.cursor(resource, 5, 5)
+	if after, err := snapshot.cursorAfter(resource, cursor, 5); err != nil || after != 5 {
+		t.Fatalf("cursor roundtrip: %d %v", after, err)
 	}
 	for _, test := range []struct {
 		snapshot      savedSnapshot
@@ -110,7 +121,45 @@ func TestControlCenterCursorScope(t *testing.T) {
 	}
 	var claims cursorClaims
 	body, signature, ok := unseal(cursor, &claims)
-	if !ok || len(signature) == 0 || len(body) == 0 || !reflect.DeepEqual(claims, cursorClaims{Last: "COM-248", Limit: 5}) {
+	if !ok || len(signature) == 0 || len(body) == 0 || !reflect.DeepEqual(claims, cursorClaims{Last: 5, Limit: 5}) {
 		t.Fatal("invalid fixture cursor")
+	}
+}
+
+func TestControlCenterOverviewCoverage(t *testing.T) {
+	board := boardTopology{Service: Service{BoardID: "board", Name: "CMS"}}
+	production := roleColumn("PROD")
+	a := &deploymentTarget{
+		Target: Target{TargetID: "prod-a", State: domain.EnvironmentConfirmed, Current: &Version{OperationID: "a"}},
+		Column: production, members: versionMembers{complete: true},
+	}
+	b := &deploymentTarget{Target: Target{TargetID: "prod-b", State: domain.EnvironmentUnknown}, Column: production}
+	for _, key := range []string{"COM-248", "COM-247", "COM-246", "COM-245", "COM-244", "COM-243"} {
+		a.members.branches = append(a.members.branches, branchIdentity{"card-" + key, key, "refs/heads/ticket/" + key})
+	}
+	a.members.branches = append(a.members.branches, branchIdentity{"card-2", "COM-248", "refs/heads/ticket/COM-248-ui"})
+	m := matrix{
+		boards: []boardTopology{board}, columns: []Column{{ID: "local", Kind: "local"}, production},
+		targets: map[string][]*deploymentTarget{board.BoardID: {a, b}},
+	}
+	rows, snapshot := m.overviewRows(nil)
+	cell := rows[0].Cells[1]
+	want := []string{"COM-248", "COM-247", "COM-246", "COM-245", "COM-244"}
+	if cell.Coverage != "partial" || cell.TotalTickets != nil || !slices.Equal(refKeys(cell.Preview), want) {
+		t.Fatalf("partial union: %+v", cell)
+	}
+	unionScope := cellScope("board", "role:PROD", "")
+	slotScope := cellScope("board", "role:PROD", "prod-a")
+	for _, scope := range snapshot.scopes {
+		if (scope.Scope == unionScope && scope.Total != nil) ||
+			(scope.Scope == slotScope && (scope.Total == nil || *scope.Total != 6)) {
+			t.Fatalf("wrong snapshot scope total: %+v", scope)
+		}
+	}
+	b.State = domain.EnvironmentEmpty
+	rows, _ = m.overviewRows(nil)
+	cell = rows[0].Cells[1]
+	if cell.Coverage != "complete" || cell.TotalTickets == nil || *cell.TotalTickets != 6 || !slices.Equal(refKeys(cell.Preview), want) {
+		t.Fatalf("exact union: %+v", cell)
 	}
 }
