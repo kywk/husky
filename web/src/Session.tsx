@@ -53,7 +53,7 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
   const [error, setError] = useState('')
 
   useEffect(() => {
-    const deactivate = activateBrowserSession(session.csrfToken, endSession)
+    const deactivate = activateBrowserSession(session.csrfToken, endSession, session.user.id)
     const remaining = Date.parse(session.expiresAt) - Date.now()
     if (remaining <= 0) {
       deactivate()

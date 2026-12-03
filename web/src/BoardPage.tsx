@@ -1,8 +1,8 @@
 import './board-workspace.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, Plus, RadioTower, RefreshCw, Ticket } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, List, Plus, RadioTower, RefreshCw, Ticket } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
@@ -154,7 +154,7 @@ function BoardWorkspace() {
   }
   const data = lines.data
   if (!placements) return null
-  const { local, byLine, sourceCards } = placements
+  const { local, byLine } = placements
   const requestedLine = search.get('line')
   const activeLine = data.lines.find(({ id }) => id === requestedLine)
     ?? data.lines.find(({ id }) => focusedCard && data.assignments.some((a) => a.cardId === focusedCard && a.lineId === id))
@@ -186,6 +186,16 @@ function BoardWorkspace() {
     const next = new URLSearchParams(search)
     next.set('line', id)
     setSearch(next, { replace: true })
+  }
+
+  function openCardDetail(entry: BoardEntry) {
+    if (focusedCard === entry.card.id && search.get('detail') === '1') return
+    const next = new URLSearchParams(search)
+    next.set('card', entry.card.id)
+    next.set('detail', '1')
+    if (entry.assignment) next.set('assignment', entry.assignment.id)
+    else next.delete('assignment')
+    setSearch(next)
   }
 
   function selection(column: BoardColumn, entry: BoardEntry, index: number): CardSelection {
@@ -343,7 +353,7 @@ function BoardWorkspace() {
         {place.isPending ? <p className="muted">正在儲存位置或重新載入…</p> : null}
       </div>
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
-      {focusedCard && !sourceCards.has(focusedCard)
+      {focusedCard && search.get('detail') !== '1' && !placements.sourceCards.has(focusedCard)
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine}>
         <div className="lane-tools">
@@ -435,6 +445,7 @@ function BoardWorkspace() {
                       <StatusBadge value={stepStatuses[step.status]} />
                     </Link> : undefined}
                     onMove={() => openCardAction('move', selected)}
+                    onDetails={() => openCardDetail(entry)}
                     onAdd={hasDestinations ? () => openCardAction('add', selected) : undefined}
                     onDragStart={(event) => beginDrag(event, selected)} onDragEnd={endDrag}
                   />
@@ -465,7 +476,7 @@ function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 
-function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd,
+function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd, onDetails,
   onDragStart, onDragEnd }: {
   entry: BoardEntry
   focused: boolean
@@ -475,16 +486,23 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
   status?: ReactNode
   onMove: () => void
   onAdd?: () => void
+  onDetails: () => void
   onDragStart: (event: DragEvent) => void
   onDragEnd: () => void
 }) {
   const { card } = entry
   const ref = useRef<HTMLLIElement>(null)
+  const detailButton = useRef<HTMLButtonElement>(null)
+  const branchId = useId()
   const pressedControl = useRef(false)
   const name = card.ticketKey ?? card.branchRef
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [focused])
+  function openDetails() {
+    detailButton.current?.focus({ preventScroll: true })
+    onDetails()
+  }
   return <li ref={ref} className="work-card" draggable={!disabled}
     data-entry-id={entryId(entry)} data-card-id={card.id}
     onPointerDownCapture={event => {
@@ -498,10 +516,17 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
       onDragStart(event)
     }}
     onDragEnd={onDragEnd}
+    onDoubleClick={(event) => {
+      if (event.target instanceof Element && !event.target.closest('button, a')) openDetails()
+    }}
     data-focused={focused} data-dragging={dragging} data-before={before}>
     <div className="card-top">
       <span className="card-key"><Ticket size={15} aria-hidden="true" /><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
+        <button ref={detailButton} className="icon-button" type="button" onClick={openDetails}
+          aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title="詳情">
+          <List size={17} aria-hidden="true" />
+        </button>
         <button className="icon-button" type="button" disabled={disabled} onClick={onMove}
           aria-label={`移動 ${name}`} aria-haspopup="dialog" title="移動卡片">
           <ArrowRightLeft size={16} aria-hidden="true" />
@@ -512,7 +537,7 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
         </button> : null}
       </div>
     </div>
-    <p className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
+    <p id={branchId} className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
     <div className="card-meta"><GitCommitHorizontal size={14} aria-hidden="true" /><Sha value={card.sha} /><Time value={card.updatedAt} />
     </div>
     {!card.branchPresent || status ? <div className="card-status">

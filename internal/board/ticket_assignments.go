@@ -12,6 +12,7 @@ import (
 type ticketPlacement struct {
 	ticketAssignment
 	card              orchestration.CardKey
+	position          int64
 	legacyListID      string
 	targetEnvironment string
 }
@@ -125,7 +126,7 @@ func readTicketPlacements(ctx context.Context, tx pgx.Tx, cards []orchestration.
 		       a.stage_id, stage.data->>'name', COALESCE(target.data->>'id', ''),
 		       COALESCE(target.data->>'name', ''), COALESCE(target.data->>'environment', ''),
 		       COALESCE(a.release_list_id::text, ''), COALESCE(batch.release_key, ''),
-		       COALESCE(a.legacy_list_id::text, '')
+		       COALESCE(a.legacy_list_id::text, ''), a.position
 		FROM jsonb_to_recordset($1::jsonb) AS c(board_id uuid, card_id uuid)
 		JOIN deployment_line_assignments a ON (a.board_id, a.card_id) = (c.board_id, c.card_id)
 		JOIN boards b ON b.id = a.board_id
@@ -147,7 +148,7 @@ func readTicketPlacements(ctx context.Context, tx pgx.Tx, cards []orchestration.
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ticketPlacement, error) {
 		var p ticketPlacement
 		err := row.Scan(&p.ID, &p.card.BoardID, &p.card.CardID, &p.LineID, &p.LineName, &p.StageID, &p.StageName, &p.TargetID,
-			&p.TargetName, &p.targetEnvironment, &p.ReleaseListID, &p.ReleaseKey, &p.legacyListID)
+			&p.TargetName, &p.targetEnvironment, &p.ReleaseListID, &p.ReleaseKey, &p.legacyListID, &p.position)
 		return p, err
 	})
 }

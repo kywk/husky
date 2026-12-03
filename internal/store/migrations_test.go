@@ -124,6 +124,7 @@ func TestPostgresUpgradeEnvironmentNames(t *testing.T) {
 		{"historical archive ticket cards", `SELECT string_agg(concat_ws(':', c.position, c.ticket_key, c.branch_ref), ',' ORDER BY c.position)
 			FROM release_archive_ticket_cards c JOIN release_archives a ON (a.board_id, a.id) = (c.board_id, c.archive_id)`,
 			"1:REG-42:refs/heads/ticket/REG-42-web,3:REG-42:refs/heads/ticket/REG-42-worker"},
+		{"historical cards start without comments", `SELECT count(*)::text FROM card_comments`, "0"},
 	}
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {

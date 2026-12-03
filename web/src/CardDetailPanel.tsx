@@ -1,0 +1,258 @@
+import './card-detail.css'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ArrowUpRight, GitBranch, GitPullRequest } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link } from 'react-router'
+import { ApiError, api, apiSessionScope, isUnavailable } from './api'
+import type { CardCommentInput, CardDetail, CardMergeRequest, CardScope } from './cardDetailContracts'
+import type { BoardSummary } from './contracts'
+import { runUrl } from './routes'
+import { Badge, Dialog, LoadError, Loading, Notice, Sha, Time } from './ui'
+
+type DetailScope = { board: BoardSummary; cardId: string; session: ReturnType<typeof apiSessionScope> }
+
+const readOptions = {
+  initialPageParam: '', gcTime: 0, retry: false as const, refetchOnWindowFocus: false, refetchOnReconnect: false,
+}
+
+function cardQueryKey({ board, cardId, session }: DetailScope, resource: string) {
+  return ['workspace', board.workspaceId, 'board', board.id, 'card', cardId, session.userId, session.generation, resource]
+}
+
+function scoped<T extends CardScope>(data: T, { board, cardId }: DetailScope): T {
+  if (data.boardId !== board.id || data.cardId.toLowerCase() !== cardId.toLowerCase()) {
+    throw new Error('API 回應與目前工單卡片不符。')
+  }
+  return data
+}
+
+function invalidCursor(error: unknown) {
+  return error instanceof ApiError && error.code === 'invalid_cursor'
+}
+
+export default function CardDetailPanel({ board, cardId, onClose }: Omit<DetailScope, 'session'> & { onClose: () => void }) {
+  const scope = { board, cardId, session: apiSessionScope() }
+  const client = useQueryClient()
+  const queryKey = cardQueryKey(scope, 'detail')
+  const detail = useInfiniteQuery({
+    ...readOptions, queryKey,
+    queryFn: async ({ pageParam, signal }) => scoped(await api.cardDetail(board.id, cardId, pageParam, signal), scope),
+    getNextPageParam: (page) => page.conflicts.nextCursor,
+  })
+  const card = detail.data?.pages[0]
+  const unavailable = isUnavailable(detail.error)
+  const conflicts = detail.data?.pages.flatMap((page) => page.conflicts.items) ?? []
+  const service = board.name || board.repository.path
+  const heading = card?.title || card?.ticketKey
+  const conflictTitle = useId()
+  const runHref = (runId: string) => runUrl(board.workspaceId, board.id, runId)
+
+  return <Dialog title={heading && !unavailable ? `工單詳情 · ${heading}` : '工單詳情'} onClose={onClose}>
+    <div className="card-detail">
+      {detail.isPending ? <Loading label="讀取工單詳情…" /> : null}
+      {unavailable ? <LoadError error={detail.error!} /> : null}
+      {detail.isError && !unavailable && !card
+        ? <LoadError error={detail.error} retry={() => void detail.refetch()} /> : null}
+      {card && !unavailable ? <>
+        <dl className="card-detail-facts">
+          <div><dt>服務</dt><dd>{service}{card.archived ? <Badge>已封存</Badge> : null}</dd></div>
+          <div><dt>GitLab 專案</dt><dd><code>{card.repository.path || card.repository.projectId}</code></dd></div>
+          <div><dt>主單號</dt><dd><code>{card.ticketKey || '待辨識'}</code></dd></div>
+          <div><dt>工單分支</dt><dd><GitBranch size={15} aria-hidden="true" /><code>{card.branchRef}</code></dd></div>
+          <div><dt>規劃位置</dt><dd><PlannedPositions card={card} /></dd></div>
+          <div><dt>已部署環境</dt><dd>{card.positions.length ? <ul>
+            {card.positions.map(({ columnId, targetId, version }) => {
+              const environment = columnId.replace(/^(role|env):/, '')
+              const name = environment.toLowerCase() === targetId.toLowerCase() ? environment : `${environment} · ${targetId}`
+              return <li key={targetId}>
+                <Link to={runHref(version.runId)}>{name}</Link> {' '}<Sha value={version.sha} />
+              </li>
+            })}
+          </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd></div>
+        </dl>
+        <section aria-labelledby={conflictTitle} className="card-detail-section">
+          <h2 id={conflictTitle}>合併衝突</h2>
+          {conflicts.length ? <ol className="card-detail-list">
+            {conflicts.map((step) => <li className="card-detail-conflict" key={`${step.runId}:${step.stepOrdinal}`}>
+              <strong><Link to={runHref(step.runId)}>組版 #{step.runId}</Link> · 步驟 {step.stepOrdinal + 1}</strong>
+              <p className="muted">{[step.lineId, step.stageId].filter(Boolean).join(' / ')} <Sha value={step.inputSha} /></p>
+              {step.conflictFiles.length ? <ul>{step.conflictFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
+                : <p>這個步驟沒有保存檔案清單。</p>}
+            </li>)}
+          </ol> : <p className="muted">目前沒有此卡片的合併衝突紀錄。</p>}
+          {detail.isError ? <LoadError error={detail.error} retry={() => {
+            if (invalidCursor(detail.error)) void client.resetQueries({ queryKey, exact: true })
+            else void (detail.isFetchNextPageError ? detail.fetchNextPage() : detail.refetch())
+          }} /> : null}
+          {detail.hasNextPage && !detail.isError ? <MoreButton label="更多衝突" busy={detail.isFetching}
+            load={() => void detail.fetchNextPage()} /> : null}
+        </section>
+      </> : null}
+      {!unavailable ? <>
+        <MergeRequests scope={scope} branchRef={card?.branchRef} />
+        <Discussion scope={scope} />
+      </> : null}
+    </div>
+  </Dialog>
+}
+
+function PlannedPositions({ card }: { card: CardDetail }) {
+  if (card.archived) return <>已封存</>
+  if (!card.assignments.length) return <>LOCAL</>
+  return <ul>{card.assignments.map((assignment) => <li key={assignment.id}>
+    {assignment.lineName} / {assignment.stageName}{assignment.releaseKey ? ` / ${assignment.releaseKey}` : ''}
+  </li>)}</ul>
+}
+
+function MoreButton({ label, busy, load }: { label: string; busy: boolean; load: () => void }) {
+  return <button className="button" type="button" disabled={busy} onClick={load}>{busy ? '讀取中…' : label}</button>
+}
+
+const mergeRequestStatus: Record<string, string> = {
+  opened: '審查中', merged: '已合併', closed: '已關閉', locked: '已鎖定',
+}
+
+function MergeRequestRow({ item }: { item: CardMergeRequest }) {
+  const title = <> <code>!{item.iid}</code> {item.title}</>
+  let link: URL | undefined
+  try {
+    const url = new URL(item.url)
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) link = url
+  } catch {
+    // A provider item can remain readable if it has no usable external URL.
+  }
+  return <li className="card-mr-row">
+    <div className="card-mr-title">
+      {link ? <a href={link.href} target="_blank" rel="noreferrer">{title} <ArrowUpRight size={15} aria-hidden="true" /></a>
+        : <strong>{title}</strong>}
+      <Badge tone={item.state === 'merged' ? 'success' : 'neutral'}>{mergeRequestStatus[item.state] ?? item.state}</Badge>
+    </div>
+    <p className="muted">
+      <code>{item.source.repository.path || item.source.repository.projectId} · {item.source.branchRef.replace(/^refs\/heads\//, '')}</code>
+      {' → '}<code>{item.target.repository.path || item.target.repository.projectId} · {item.target.branchRef.replace(/^refs\/heads\//, '')}</code>
+    </p>
+  </li>
+}
+
+function MergeRequests({ scope, branchRef }: { scope: DetailScope; branchRef?: string }) {
+  const titleId = useId()
+  const client = useQueryClient()
+  const { board, cardId } = scope
+  const queryKey = cardQueryKey(scope, 'merge-requests')
+  const query = useInfiniteQuery({
+    ...readOptions, queryKey,
+    queryFn: async ({ pageParam, signal }) => scoped(await api.cardMergeRequests(board.id, cardId, pageParam, signal), scope),
+    getNextPageParam: (page) => page.nextCursor,
+  })
+  const code = query.error instanceof ApiError ? query.error.code : undefined
+  const denied = code === 'mr_access_denied'
+  const expired = code === 'snapshot_expired' || code === 'invalid_cursor'
+  const pages = denied || expired || isUnavailable(query.error) ? [] : query.data?.pages ?? []
+  const items = pages.flatMap((page) => page.items)
+  const stale = pages.find((page) => page.state === 'stale')
+  const message = denied ? 'GitLab 拒絕存取這個合併請求清單。'
+    : expired ? '合併請求清單已過期，請重新整理。'
+    : code === 'mr_unavailable' ? '暫時無法從 GitLab 取得合併請求。' : query.error?.message
+  return <section className="card-detail-section" aria-labelledby={titleId}>
+    <h2 id={titleId}><GitPullRequest size={18} aria-hidden="true" />合併請求</h2>
+    {branchRef ? <p className="muted">GitLab 目標分支 <code>{branchRef.replace(/^refs\/heads\//, '')}</code></p> : null}
+    {query.isPending ? <Loading label="查詢 GitLab 合併請求…" /> : null}
+    {query.isError ? <Notice tone="danger"><p>{message}</p></Notice> : null}
+    {stale ? <div role="status"><Notice tone="warning">GitLab 暫時無法更新，顯示 <Time value={stale.fetchedAt} /> 的查詢結果。</Notice></div> : null}
+    {items.length ? <ul className="card-detail-list">{items.map((item) => <MergeRequestRow key={item.id} item={item} />)}</ul> : null}
+    {pages.length && !items.length && !query.isError
+      ? <p className="muted">{stale ? '上次查詢沒有合併請求。' : '目前沒有以此分支為目標的合併請求。'}</p> : null}
+    <div className="card-detail-actions">
+      {query.hasNextPage && !query.isError ? <MoreButton label="更多合併請求" busy={query.isFetching}
+        load={() => void query.fetchNextPage()} /> : null}
+      {!query.isPending ? <button className="button" type="button" disabled={query.isFetching}
+        onClick={() => void client.resetQueries({ queryKey, exact: true })}>重新整理合併請求</button> : null}
+    </div>
+  </section>
+}
+
+function Discussion({ scope }: { scope: DetailScope }) {
+  const titleId = useId()
+  const fieldId = useId()
+  const client = useQueryClient()
+  const { board, cardId } = scope
+  const queryKey = cardQueryKey(scope, 'comments')
+  const query = useInfiniteQuery({
+    ...readOptions, queryKey,
+    queryFn: async ({ pageParam, signal }) => scoped(await api.cardComments(board.id, cardId, pageParam, signal), scope),
+    getNextPageParam: (page) => page.nextCursor,
+  })
+  const [body, setBody] = useState('')
+  const [validation, setValidation] = useState<string>()
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const lastRequest = useRef<CardCommentInput>(undefined)
+  const submit = useMutation({
+    mutationFn: async (input: CardCommentInput) => scoped(await api.postCardComment(board.id, cardId, input), scope),
+  })
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submit.isPending) return
+    const trimmed = body.trim()
+    const issue = commentIssue(trimmed)
+    if (issue) {
+      setValidation(issue)
+      textarea.current?.focus()
+      return
+    }
+    if (lastRequest.current?.body !== trimmed) {
+      lastRequest.current = { body: trimmed, clientRequestId: crypto.randomUUID() }
+    }
+    submit.mutate(lastRequest.current, { onSuccess: () => {
+      const current = apiSessionScope()
+      if (current.userId !== scope.session.userId || current.generation !== scope.session.generation) return
+      setBody('')
+      setValidation(undefined)
+      lastRequest.current = undefined
+      void client.invalidateQueries({ queryKey, exact: true })
+    } })
+  }
+  const unavailable = isUnavailable(query.error)
+  const items = unavailable ? [] : query.data?.pages.flatMap((page) => page.items) ?? []
+  return <section className="card-detail-section" aria-labelledby={titleId}>
+    <h2 id={titleId}>討論串</h2>
+    {query.isPending ? <Loading label="讀取留言…" /> : null}
+    {query.isError ? <LoadError error={query.error} retry={() => {
+      if (invalidCursor(query.error)) void client.resetQueries({ queryKey, exact: true })
+      else void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())
+    }} /> : null}
+    {query.isSuccess && !items.length ? <p className="muted">還沒有留言。</p> : null}
+    {items.length ? <ol className="card-detail-list card-discussion">{items.map((comment) => <li key={comment.id}>
+      <p className="card-comment-by"><strong>{comment.author.displayName}</strong><Time value={comment.createdAt} /></p>
+      <p className="card-comment-body">{comment.body}</p>
+    </li>)}</ol> : null}
+    {query.hasNextPage && !query.isError ? <MoreButton label="更多留言" busy={query.isFetching}
+      load={() => void query.fetchNextPage()} /> : null}
+    {!unavailable && scope.session.named ? <form className="card-comment-form form" method="post" onSubmit={send}>
+      <label htmlFor={fieldId}>新增留言</label>
+      <textarea ref={textarea} id={fieldId} name="body" rows={3} required value={body} disabled={submit.isPending}
+        aria-invalid={Boolean(validation)} aria-describedby={`${fieldId}-limit`}
+        onBlur={(event) => {
+          if (event.currentTarget.value) setValidation(commentIssue(event.currentTarget.value.trim()))
+        }}
+        placeholder="留下進度或交接事項" onChange={(event) => {
+          setBody(event.target.value)
+          if (validation && !commentIssue(event.target.value.trim())) setValidation(undefined)
+          if (submit.isError || submit.isSuccess) submit.reset()
+        }} />
+      <p id={`${fieldId}-limit`} className="muted" aria-live="polite">
+        {validation ?? '最多 4,000 字。'}
+      </p>
+      {submit.isError ? <Notice tone="danger">留言送出失敗。{submit.error.message}</Notice> : null}
+      {submit.isSuccess ? <p role="status">已送出留言。</p> : null}
+      <button className="button primary" type="submit" disabled={submit.isPending}>
+        {submit.isPending ? '送出中…' : '送出留言'}
+      </button>
+    </form> : !unavailable ? <p className="muted">具名登入後即可留言。</p> : null}
+  </section>
+}
+
+function commentIssue(body: string) {
+  if (!body) return '請輸入留言內容。'
+  if (Array.from(body).length > 4000) return '留言超過 4,000 字。'
+}
