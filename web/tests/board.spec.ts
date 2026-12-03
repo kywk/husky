@@ -1,9 +1,27 @@
 import { expect, test } from '@playwright/test'
 import type { Board, Run, TicketEntry, TicketRunProgress } from '../src/contracts'
+import type { Overview, TicketIndexPage } from '../src/controlCenterContracts'
 import type { AssignmentChange } from '../src/deploymentLineContracts'
 import {
   base, conflictRun, deploying, lineView, mockApi, revisionConflict, runSummary, signIn, unknown,
 } from './fixtures'
+
+const commerceTicketsPath = '/workspaces/commerce/tickets'
+const queuedRelease = deploying.lists.find(({ releaseKey }) => releaseKey === '20261212')!
+const queuedCard = queuedRelease.cards[0]
+const queuedTicketPath = `${commerceTicketsPath}/${queuedCard.ticketKey}`
+const snapshotTimes = { asOf: '2026-12-03T01:00:00Z', expiresAt: '2026-12-03T01:15:00Z' }
+const localColumn = { id: 'local', kind: 'local', label: 'LOCAL' } as const
+const commerceTicketIndex: TicketIndexPage = {
+  ...snapshotTimes, workspaceId: deploying.workspaceId, snapshotId: 'commerce-tickets', columns: [localColumn],
+  totalTickets: 1,
+  items: [{
+    ticketKey: queuedCard.ticketKey!, different: false, services: [{
+      boardId: deploying.id, name: 'payments', repository: deploying.repository,
+      branches: [{ cardId: queuedCard.id, branchRef: queuedCard.branchRef, state: 'local', positions: [{ columnId: localColumn.id }] }],
+    }],
+  }],
+}
 
 test('release 批次依指派 ID 拖曳，衝突後載入最新順序並可重新移動', async ({ page }) => {
   let data = lineView(deploying, 13)
@@ -125,6 +143,7 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
   let runsReads = 0
   await page.clock.install()
   await mockApi(page, {
+    [`GET ${commerceTicketsPath}`]: (route) => route.fulfill({ json: commerceTicketIndex }),
     'GET /boards/payments': (route) => {
       reads++
       return route.fulfill({ json: board })
@@ -175,7 +194,8 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
   await page.keyboard.press('Escape')
 
   await page.getByRole('link', { name: '跨服務開發進度' }).click()
-  await expect(page.getByRole('heading', { name: '工單摘要' })).toBeVisible()
+  await expect(page).toHaveURL(commerceTicketsPath)
+  await expect(page.getByRole('region', { name: '跨服務開發進度矩陣' })).toBeVisible()
   const stopped = [reads, runsReads]
   await page.clock.fastForward(25_000)
   expect([reads, runsReads]).toEqual(stopped)
@@ -224,14 +244,34 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
     },
   ]
   await mockApi(page, {
-    'GET /workspaces/commerce/tickets/PAY-124': (route) => route.fulfill({ json: entries }),
+    'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [
+      { id: deploying.id, workspaceId: deploying.workspaceId, repository: deploying.repository },
+      { id: 'legacy', workspaceId: deploying.workspaceId, repository: legacy },
+    ] }),
+    [`GET ${commerceTicketsPath}`]: (route) => route.fulfill({ json: commerceTicketIndex }),
+    [`GET ${queuedTicketPath}`]: (route) => route.fulfill({ json: [{
+      boardId: deploying.id, repository: deploying.repository, branchRef: queuedCard.branchRef,
+      cardId: queuedCard.id, listKind: queuedRelease.kind, releaseKey: queuedRelease.releaseKey, archives: [],
+    }] satisfies TicketEntry[] }),
+    [`GET ${commerceTicketsPath}/PAY-124`]: (route) => route.fulfill({ json: entries }),
+    'GET /workspaces/ops/overview': (route) => route.fulfill({ json: {
+      ...snapshotTimes, workspaceId: 'ops', snapshotId: 'ops-overview', columns: [localColumn],
+      totals: { boards: 0, tickets: 0 }, rows: [], warnings: [],
+    } satisfies Overview }),
     'GET /boards/payments/deployment-lines/runs/99': (route) =>
       route.fulfill({ json: { ...conflictRun, id: '99', boardId: 'another-board' } satisfies Run }),
   })
   await signIn(page)
   await page.getByRole('link', { name: '跨服務開發進度' }).click()
-  await page.getByRole('searchbox', { name: '工單編號' }).fill('PAY-124')
+  const progress = page.getByRole('region', { name: '跨服務開發進度矩陣' })
+  await progress.getByRole('link', { name: queuedCard.ticketKey, exact: true }).click()
+  await expect(page).toHaveURL(queuedTicketPath)
+  await expect(page.getByRole('heading', { name: '工單摘要' })).toBeVisible()
+  const lookup = page.getByRole('searchbox', { name: '工單編號' })
+  await expect(lookup).toHaveValue(queuedCard.ticketKey!)
+  await lookup.fill('PAY-124')
   await page.getByRole('button', { name: '查詢工單' }).click()
+  await expect(page).toHaveURL(`${commerceTicketsPath}/PAY-124`)
   const table = page.getByRole('table')
   await expect(table.getByRole('row')).toHaveCount(3)
   const blocked = table.getByRole('row').filter({ has: page.getByRole('link', { name: 'commerce/legacy' }) })
@@ -241,13 +281,15 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await expect(blocked.getByText('internal/payments/service.go')).toBeVisible()
   await expect(blocked.getByRole('link', { name: '組版 #2' })).toHaveAttribute('href', '/workspaces/commerce/boards/legacy/runs/2')
   await table.getByRole('link', { name: 'commerce/payments' }).click()
-  await expect(page).toHaveURL(/[?]card=card-pay-124$/)
+  await expect(page).toHaveURL(`${base}?card=card-pay-124`)
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
 
   await page.getByRole('button', { name: '功能選單' }).click()
   await page.getByRole('link', { name: '維運平台' }).click()
-  await expect(page.getByRole('heading', { name: '此工作區尚無服務' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'commerce/payments' })).toHaveCount(0)
+  await expect(page).toHaveURL('/workspaces/ops')
+  await expect(page.getByRole('heading', { name: '此工作區尚無可見的服務' })).toBeVisible()
+  const serviceNav = page.getByRole('navigation', { name: '工作區導覽' })
+  await expect(serviceNav.getByRole('link', { name: /^(payments|legacy)$/ })).toHaveCount(0)
   await signIn(page, '/workspaces/ops/boards/payments')
   await expect(page.getByRole('heading', { name: '看板無法開啟' })).toBeVisible()
   await signIn(page, `${base}/runs/99`)
