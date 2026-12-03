@@ -521,7 +521,9 @@ function BoardWorkspace() {
               <header className="column-head">
                 <div className="column-title">
                   {column.id === local.id ? <Inbox className="lane-icon" size={17} aria-hidden="true" /> : <span className="lane-mark" aria-hidden="true" />}
-                  <h3 id={id} title={column.name} aria-label={column.name}>{shortName(column.name)}</h3>
+                  <h3 id={id} title={column.name} aria-label={column.name}>
+                    {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : shortName(column.name)}
+                  </h3>
                   <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
                   <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
                     <Settings2 size={16} aria-hidden="true" />
