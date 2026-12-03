@@ -284,6 +284,12 @@ func TestPostgresDeploymentFailuresKeepObservedVersion(t *testing.T) {
 	f.now = f.now.Add(5 * time.Second)
 	f.success(ci, first)
 	f.phase(3)
+	var successes int
+	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT count(*) FROM deployment_webhook_events
+		WHERE run_id = $1 AND type = 'deploy_succeeded' AND target_id = 'uat'`, first.ID).Scan(&successes))
+	if successes != 1 {
+		t.Fatalf("verified UAT result produced %d notifications", successes)
+	}
 	for _, status := range []domain.DeploymentStatus{domain.DeploymentCIFailed, domain.DeploymentFailed} {
 		f.now = f.now.Add(time.Second)
 		f.queue(b, true)
@@ -299,6 +305,12 @@ func TestPostgresDeploymentFailuresKeepObservedVersion(t *testing.T) {
 			env[domain.EnvUAT].Current == nil || env[domain.EnvUAT].Current.RunID != first.ID ||
 			env[domain.EnvSIT].WaitingReason != "等待 UAT" || git.fixedWrites != 1 {
 			t.Fatalf("failure changed the confirmed release or published a fixed branch: %+v", result)
+		}
+		var recorded string
+		check(t, f.db.Pool().QueryRow(f.ctx, `SELECT payload->>'status' FROM deployment_webhook_events
+			WHERE operation_id = $1 AND type = 'deploy_failed' AND target_id = 'uat'`, op).Scan(&recorded))
+		if recorded != string(status) {
+			t.Fatalf("notification status %q does not match %q", recorded, status)
 		}
 	}
 }

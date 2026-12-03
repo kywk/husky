@@ -282,6 +282,14 @@ func TestPostgresMergeReportAndExpiredLease(t *testing.T) {
 	if found.ID != run.ID {
 		t.Fatalf("wrong latest card run: %+v", found)
 	}
+	var eventTarget, eventCard string
+	var eventStep int
+	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT target_id, payload->>'cardId', (payload->>'stepOrdinal')::int
+		FROM deployment_webhook_events WHERE run_id = $1 AND type = 'merge_failed'`, run.ID).
+		Scan(&eventTarget, &eventCard, &eventStep))
+	if eventTarget != "sit" || eventCard != second || eventStep != 1 {
+		t.Fatalf("merge event points to %s/%s/%d, want sit/%s/1", eventTarget, eventCard, eventStep, second)
+	}
 	check(t, f.work.Schedule(f.ctx))
 	if f.environments()[domain.EnvDEV].WaitingReason != "等待 SIT" || len(f.runs()) != 1 {
 		t.Fatal("DEV inherited an unsuccessful SIT")

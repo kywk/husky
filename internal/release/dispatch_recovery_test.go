@@ -69,6 +69,12 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 		t.Fatalf("recovered rejection: %+v, POST count %d", rejected, len(platform.posts))
 	}
 	checkPublicationReservation(t, db, first, false)
+	var notificationStatus string
+	err := db.Pool().QueryRow(t.Context(), `SELECT payload->>'status' FROM deployment_webhook_events
+		WHERE operation_id = $1 AND target_id = 'prod' AND type = 'deploy_failed'`, first).Scan(&notificationStatus)
+	if err != nil || notificationStatus != string(domain.DeploymentCIFailed) {
+		t.Fatalf("recovered rejection notification: %q, %v", notificationStatus, err)
+	}
 	j, err := scanJob(db.Pool().QueryRow(t.Context(), "SELECT "+jobFields+" FROM release_publish_jobs WHERE id=$1", publish.ID))
 	if err != nil || len(j.deployments) != 1 || j.deployments[0].Status != domain.DeploymentCIFailed ||
 		j.deployments[0].FinishedAt == nil || j.deployments[0].Pipeline != nil {
@@ -122,6 +128,11 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 		t.Fatalf("missing evidence did not preserve the known pipeline: %+v", pending)
 	}
 	checkPublicationReservation(t, db, second, true)
+	var pendingNotifications int
+	if err := db.Pool().QueryRow(t.Context(), `SELECT count(*) FROM deployment_webhook_events WHERE operation_id = $1`, second).
+		Scan(&pendingNotifications); err != nil || pendingNotifications != 0 {
+		t.Fatalf("unverified deployment notified %d times: %v", pendingNotifications, err)
+	}
 
 	platform.evidenceAvailable = true
 	makePublishDue(t, db, publish.ID)
