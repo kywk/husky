@@ -167,8 +167,7 @@ class Lab:
             "branch": "main", "commit_message": f"{self.suite} {self.run_id} CI fixture", "actions": actions,
         }, 201)["id"]
         self.runner_projects.append(project_id)
-        runner = json.loads(command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command, project_id],
-                                    "註冊 QA 專用 GitLab Runner", cwd=source, env=self.docker_env))
+        runner = self.start_runner(source, project_id)
         require(str(runner["project_id"]) == project_id and runner["runner_tag"] == self.config["runner_tag"],
                 "QA Runner 綁定了不同的專案或標籤")
         project = Project(role, project_id, path, base, int(runner["runner_id"]), self.suite)
@@ -179,15 +178,19 @@ class Lab:
                              runner_id=project.runner_id)
         return project
 
+    def start_runner(self, source, project_id):
+        return json.loads(command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command, project_id],
+                                  "註冊 QA 專用 GitLab Runner", cwd=source, env=self.docker_env))
+
     def project_settings(self):
         return {}
 
     def deploy_token(self):
         return credential(self.config["fake_deploy_token_file"], self.state)
 
-    def variable(self, project_path, key, value, *, masked=False):
+    def variable(self, project_path, key, value, *, masked=False, variable_type="env_var"):
         self.gitlab.call("POST", project_path + "/variables", {"key": key, "value": value,
-                         "masked": masked, "protected": False, "raw": True}, 201)
+                         "masked": masked, "protected": False, "raw": True, "variable_type": variable_type}, 201)
 
     def build(self, source, commit, directory, *, dockerfile=ROOT / "scripts/qa/Dockerfile"):
         image = f"husky-{self.suite.lower()}-qa:{commit[:12]}"
@@ -263,12 +266,15 @@ class Lab:
                 self.evidence.record("本次 QA 回環網路移除未確認", network_id=self.edge)
         for project_id in reversed(self.runner_projects):
             try:
-                command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command + "-down", project_id], "停止本次專案 Runner",
-                        cwd=source, env=self.docker_env)
+                self.stop_runner(source, project_id)
             except CheckFailed:
                 cleaned = False
                 self.evidence.record("本次專案 Runner 停止未確認", project_id=project_id)
         return cleaned
+
+    def stop_runner(self, source, project_id):
+        command([sys.executable, "lab/lab.py", "--instance", self.instance, self.runner_command + "-down", project_id],
+                "停止本次專案 Runner", cwd=source, env=self.docker_env)
 
 
 def walkthrough(source, directory, lab, view, *, filename="walkthrough.mjs", checks=("AC-01", "AC-05", "AC-07", "AC-10", "AC-11")):
