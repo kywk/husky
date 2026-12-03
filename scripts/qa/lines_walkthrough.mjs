@@ -26,7 +26,7 @@ try {
   await expect(dialog.getByText(input.artifactId, { exact: true })).toBeVisible()
   await page.screenshot({ path: join(input.evidenceDir, 'internal-uat.png') })
   await page.keyboard.press('Escape')
-  await page.getByRole('link', { name: '工單摘要', exact: true }).click()
+  await page.getByRole('link', { name: '跨服務開發進度', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
   const result = page.getByRole('row').filter({ hasText: 'refs/heads/ticket/' + input.ticket })

@@ -22,46 +22,71 @@ export function isUnavailable(error: unknown) {
 }
 
 const segment = encodeURIComponent
-let bearerToken = ''
-let browserSession: { csrfToken: string; expire: () => void } | undefined
+let developmentSession: { token: string; requests: AbortController } | undefined
+let browserSession: { csrfToken: string; expire: () => void; requests: AbortController } | undefined
+let workspaceRequests: AbortController | undefined
 
 export function setBearerToken(token: string) {
-  bearerToken = token
+  developmentSession?.requests.abort()
+  developmentSession = token ? { token, requests: new AbortController() } : undefined
 }
 
 export function activateBrowserSession(csrfToken: string, expire: () => void) {
-  const session = { csrfToken, expire }
+  const session = { csrfToken, expire, requests: new AbortController() }
   browserSession = session
   return () => {
     if (browserSession === session) browserSession = undefined
+    session.requests.abort()
   }
 }
 
-async function fetchFromHusky(path: string, options: RequestInit = {}): Promise<Response> {
-  const session = browserSession
+export function activateWorkspaceRequests() {
+  const requests = new AbortController()
+  workspaceRequests = requests
+  return () => {
+    if (workspaceRequests === requests) workspaceRequests = undefined
+    requests.abort()
+  }
+}
+
+async function fetchFromHusky(path: string, options: RequestInit = {}) {
+  const probingSession = path === 'api/v1/session'
+  const session = probingSession ? undefined : browserSession
+  const development = probingSession || session ? undefined : developmentSession
+  const scopedToWorkspace = path.startsWith('api/v1/') && !probingSession && path !== 'api/v1/workspaces'
+  const signals = [options.signal, scopedToWorkspace ? workspaceRequests?.signal : undefined,
+    session?.requests.signal ?? development?.requests.signal].filter((signal) => signal != null)
+  const signal = AbortSignal.any?.(signals) ?? signals[0]
+  function ensureActive() {
+    for (const scope of signals) scope.throwIfAborted()
+  }
+
   const method = options.method ?? 'GET'
   const headers = new Headers({ Accept: 'application/json' })
   if (session && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     headers.set('X-CSRF-Token', session.csrfToken)
   }
-  if (!session && bearerToken) headers.set('Authorization', `Bearer ${bearerToken}`)
+  if (development) headers.set('Authorization', `Bearer ${development.token}`)
   if (options.body) headers.set('Content-Type', 'application/json')
 
   let response: Response
   try {
     response = await fetch(import.meta.env.BASE_URL + path, {
-      ...options, cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', headers,
+      ...options, signal, cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', headers,
     })
-  } catch (error) {
-    if (options.signal?.aborted) throw error
+  } catch {
+    ensureActive()
     throw new Error('無法連線至 Husky API。請稍後重試。')
   }
+  ensureActive()
   if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    ensureActive()
     if (response.status === 401 && session && browserSession === session) {
       browserSession = undefined
+      session.requests.abort()
       session.expire()
     }
-    const body = await response.json().catch(() => null)
     const error = body?.error ?? body
     const code = typeof error?.code === 'string' ? error.code : undefined
     const message = code === 'repository_already_registered' ? '此 GitLab 專案已有看板。'
@@ -70,7 +95,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}): Promise<
       : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
     throw new ApiError(response.status, message, code, error?.details)
   }
-  return response
+  return { response, ensureActive }
 }
 
 function fetchApi(path: string, options?: RequestInit) {
@@ -85,7 +110,10 @@ async function readJSON<T>(response: Response): Promise<T> {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  return readJSON<T>(await fetchApi(path, options))
+  const { response, ensureActive } = await fetchApi(path, options)
+  const data = await readJSON<T>(response)
+  ensureActive()
+  return data
 }
 
 export interface NamedSession {
@@ -115,12 +143,17 @@ export async function loadBrowserSession(signal: AbortSignal): Promise<SessionSt
 }
 
 export async function logoutBrowserSession() {
-  const response = await fetchFromHusky('auth/logout', { method: 'POST' })
+  const { response, ensureActive } = await fetchFromHusky('auth/logout', { method: 'POST' })
   if (response.status === 204) return
-  const { redirectTo } = await readJSON<{ redirectTo: string }>(response)
-  const url = new URL(redirectTo)
-  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('登出網址無效。')
-  return url.href
+  const result = await readJSON<{ redirectTo: string }>(response).catch(() => undefined)
+  ensureActive()
+  if (typeof result?.redirectTo !== 'string') return
+  try {
+    const url = new URL(result.redirectTo)
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
+  } catch {
+    // Husky 已完成登出，網址無法使用時回到目前站台的登入畫面。
+  }
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
@@ -136,7 +169,7 @@ function write<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body?: object)
 }
 
 async function submitCommand(path: string) {
-  const response = await fetchApi(path, { method: 'POST' })
+  const { response } = await fetchApi(path, { method: 'POST' })
   if (response.status !== 202 && response.status !== 204) {
     throw new Error('Husky API 未確認接受操作。請重新讀取狀態。')
   }

@@ -36,7 +36,7 @@ try {
   await page.keyboard.press('Escape')
 
   stage = '跨 repo 摘要與 SIT 衝突明細'
-  await page.getByRole('link', { name: '工單摘要', exact: true }).click()
+  await page.getByRole('link', { name: '跨服務開發進度', exact: true }).click()
   await page.getByLabel('工單編號').fill(input.ticket)
   await page.getByRole('button', { name: '查詢工單', exact: true }).click()
   const results = page.getByRole('region', { name: '共 3 筆服務分支' })
@@ -80,7 +80,9 @@ try {
   await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`, snapshotEndpoint])
 
   stage = '切換到另一個工作區'
-  await page.getByLabel('工作區', { exact: true }).selectOption(input.otherWorkspaceId)
+  await page.getByRole('button', { name: '功能選單', exact: true }).click()
+  await page.getByRole('navigation', { name: '功能選單', exact: true })
+    .locator(`a[href="/workspaces/${encodeURIComponent(input.otherWorkspaceId)}"]`).click()
   await expect(page.getByText('此工作區尚無服務')).toBeVisible()
   writeFileSync(report, JSON.stringify({ status: 'passed', stage }))
 } catch {

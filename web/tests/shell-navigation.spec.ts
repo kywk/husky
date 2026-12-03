@@ -1,24 +1,255 @@
 import { expect, test } from '@playwright/test'
-import { mockApi, signIn } from './fixtures'
+import type { Page, Route } from '@playwright/test'
+import { loadControlCenterCC01 } from './control-center-fixture'
+import { conflictRun, lineView } from './fixtures'
 
-test('手機導覽可以用鍵盤收合，選取功能後回到內容', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await mockApi(page)
-  await signIn(page)
-  const menu = page.getByRole('button', { name: /展開導覽|收合導覽/ })
-  const nav = page.getByRole('navigation', { name: '工作區導覽' })
+const prefix = process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky' : ''
+const apiPrefix = `${prefix}/api/v1`
+const { workspaces: [commerce, identity], expected: { isolation } } = loadControlCenterCC01()
+const { boards: [cms, staff] } = commerce
+const foreignCms = identity.boards.find(({ id }) => id === isolation.foreignBoardId)!
+const workspacePath = (id: string) => `/workspaces/${id}`
+const boardPath = (workspaceId: string, boardId: string) => `${workspacePath(workspaceId)}/boards/${boardId}`
+const cmsPath = boardPath(commerce.id, cms.id)
+const foreignPath = boardPath(identity.id, foreignCms.id)
+const login = (page: Page) => page.getByRole('link', { name: '使用 SSO 登入' })
+const toggle = (page: Page) => page.getByRole('button', { name: '功能選單', exact: true })
+const menu = (page: Page) => page.getByRole('navigation', { name: '功能選單', exact: true })
+const rail = (page: Page) => page.getByRole('navigation', { name: '工作區導覽' })
+const logo = (page: Page) => page.getByRole('link', { name: 'Husky 首頁' })
 
-  await expect(menu).toHaveAttribute('aria-expanded', 'false')
-  await expect(nav).toBeHidden()
-  await menu.click()
-  await nav.getByRole('link', { name: '工單摘要' }).focus()
-  await page.keyboard.press('Escape')
-  await expect(menu).toBeFocused()
-  await expect(nav).toBeHidden()
+const members = {
+  a: { id: 'cc-user-a', displayName: '具名甲' },
+  b: { id: 'cc-user-b', displayName: '具名乙' },
+}
+type Member = keyof typeof members
 
-  await menu.click()
-  await nav.getByRole('link', { name: '工單摘要' }).click()
-  await expect(page).toHaveURL(/\/tickets$/)
-  await expect(menu).toHaveAttribute('aria-expanded', 'false')
-  await expect(nav).toBeHidden()
+async function mockControlCenter(page: Page, member: Member | null = 'a', handlers: Record<string, (route: Route) => Promise<void>> = {}) {
+  let signedIn = member
+  let nextMember: Member = 'a'
+  let available = [commerce, identity]
+  let returnTo = ''
+  let logoutHeader: string | undefined
+  const boardRequests: string[] = []
+  const expiresAt = new Date(Date.now() + 60_000).toISOString()
+
+  await page.route((url) => url.pathname === `${prefix}/auth/login`, async (route) => {
+    returnTo = new URL(route.request().url()).searchParams.get('returnTo') ?? `${prefix}/`
+    signedIn = nextMember
+    await route.fulfill({ status: 303, headers: { location: returnTo } })
+  })
+  await page.route((url) => url.pathname === `${prefix}/auth/logout`, async (route) => {
+    logoutHeader = route.request().headers()['x-csrf-token']
+    signedIn = null
+    await route.fulfill({ status: 204 })
+  })
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.slice(apiPrefix.length)
+    if (!signedIn) return route.fulfill({ status: 401, json: { code: 'unauthenticated' } })
+    const handler = handlers[`${route.request().method()} ${path}`]
+    if (handler) return handler(route)
+    const workspaceList = available.map(({ id, name }) => ({ id, name, canManageGitLab: true }))
+    const boardList = Object.fromEntries(available.map(({ id, boards }) => [
+      `${workspacePath(id)}/boards`, boards.map(({ id, workspaceId, name, repository }) => ({ id, workspaceId, name, repository })),
+    ]))
+    if (path in boardList) boardRequests.push(path)
+    const endpoints: Record<string, unknown> = {
+      ...boardList,
+      '/session': { user: members[signedIn], csrfToken: `csrf-fixture-${signedIn}`, expiresAt },
+      '/workspaces': workspaceList,
+      [`/boards/${cms.id}/deployment-lines/runs/${conflictRun.id}`]: { ...conflictRun, boardId: cms.id },
+      [`/boards/${cms.id}/lines`]: { ...lineView(), boardId: cms.id },
+      [`/boards/${staff.id}/lines`]: { ...lineView(), boardId: staff.id },
+    }
+    await route.fulfill(path in endpoints ? { json: endpoints[path] } : { status: 404, json: { code: 'not_found' } })
+  })
+
+  return {
+    next: (member: Member) => { nextMember = member },
+    restrictToCommerce: () => { available = [commerce] },
+    returnTo: () => returnTo,
+    logoutHeader: () => logoutHeader,
+    boardRequests,
+  }
+}
+
+test('品牌登入在深連結保留子路徑、查詢與錨點，Logo 回目前工作區首頁', async ({ page }) => {
+  const mocked = await mockControlCenter(page, null)
+  const deepLink = `${prefix}${cmsPath}/runs/${conflictRun.id}?from=alerts#conflict`
+  await page.goto(deepLink)
+  await expect(page.getByRole('heading', { name: '登入工作區' })).toBeVisible()
+  await expect(page.locator('.brand-login-art')).toBeVisible()
+  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  await login(page).click()
+  await expect(page).toHaveURL(new URL(deepLink, page.url()).href)
+  await expect(page.getByRole('heading', { name: cms.name, exact: true })).toBeVisible()
+  await expect(page.locator('.workspace-bar')).toContainText(cms.repository.path)
+  await expect(page.getByText(conflictRun.steps.find((step) => step.conflictFiles?.length)!.conflictFiles![0])).toBeVisible()
+  expect(mocked.returnTo()).toBe(deepLink)
+
+  await logo(page).click()
+  await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
+  await expect(page.getByRole('heading', { name: '環境部署總覽' })).toBeVisible()
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(rail(page).getByRole('link', { name: '跨服務開發進度' })).toBeVisible()
+  await toggle(page).click()
+  await expect(menu(page).getByRole('group', { name: '切換工作區' }).getByRole('link')).toHaveCount(2)
+  await expect(menu(page).getByRole('link', { name: commerce.name })).toHaveAttribute('aria-current', 'true')
+  await menu(page).getByRole('link', { name: '發佈線設定' }).click()
+  await expect(page).toHaveURL(new URL(`${prefix}${cmsPath}/lines/settings`, page.url()).href)
+  const services = page.getByLabel('服務', { exact: true })
+  expect(await services.evaluate((element) => element.getBoundingClientRect().height)).toBe(40)
+  await services.selectOption(staff.id)
+  await expect(page).toHaveURL(new URL(`${prefix}${boardPath(commerce.id, staff.id)}/lines/settings`, page.url()).href)
+  await expect(services).toHaveValue(staff.id)
 })
+
+test('切區取消仍在等待的來源查詢，返回原區時重新讀取資料', async ({ page }) => {
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => { release = resolve })
+  const ticketPath = `${workspacePath(commerce.id)}/tickets/${isolation.ticketKey}`
+  const mocked = await mockControlCenter(page, 'a', {
+    [`GET ${ticketPath}`]: async (route) => {
+      await delayed
+      await route.fulfill({ status: 401, json: { code: 'unauthenticated' } }).catch(() => undefined)
+    },
+  })
+  const requestPath = `${apiPrefix}${ticketPath}`
+  const requestStarted = page.waitForRequest((request) => new URL(request.url()).pathname === requestPath)
+  await page.goto(prefix + ticketPath)
+  await requestStarted
+  try {
+    const aborted = page.waitForEvent('requestfailed', (request) => new URL(request.url()).pathname === requestPath)
+    await toggle(page).click()
+    await menu(page).getByRole('link', { name: identity.name }).click()
+    await aborted
+    release()
+    await expect(page).toHaveURL(new URL(prefix + workspacePath(identity.id), page.url()).href)
+    await expect(page.locator('.workspace-bar')).toContainText(identity.name)
+    await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
+    await expect(page.getByRole('main').getByText(commerce.name)).toHaveCount(0)
+    await expect(login(page)).toHaveCount(0)
+
+    await toggle(page).click()
+    await menu(page).getByRole('link', { name: commerce.name }).click()
+    await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + cmsPath)
+    expect(mocked.boardRequests.filter((path) => path === `${workspacePath(commerce.id)}/boards`).length).toBeGreaterThanOrEqual(2)
+  } finally {
+    release()
+  }
+})
+
+test('離開工作區後，完成中的接入請求不會把畫面帶回上一區', async ({ page }) => {
+  let release!: () => void
+  const delayed = new Promise<void>((resolve) => { release = resolve })
+  const path = `${workspacePath(commerce.id)}/boards`
+  await mockControlCenter(page, 'a', {
+    [`POST ${path}`]: async (route) => {
+      await delayed
+      await route.fulfill({ status: 201, json: { ...cms, id: 'late-board', name: '延遲回傳的看板' } }).catch(() => undefined)
+    },
+  })
+  await page.goto(`${prefix}${workspacePath(commerce.id)}/boards/new?mode=manual`)
+  await page.getByLabel('看板名稱').fill('回應延遲試件')
+  await page.getByLabel('GitLab 實例').fill('https://gitlab.example.test')
+  await page.getByLabel('GitLab Project ID').fill('404')
+  await page.getByLabel('憑證參照').first().fill('env:QA_FIXTURE')
+
+  const isConnect = (request: { url(): string; method(): string }) =>
+    request.method() === 'POST' && new URL(request.url()).pathname === `${apiPrefix}${path}`
+  try {
+    await Promise.all([page.waitForRequest(isConnect), page.getByRole('button', { name: '接入並建立看板' }).click()])
+    const aborted = page.waitForEvent('requestfailed', isConnect)
+    await toggle(page).click()
+    await menu(page).getByRole('link', { name: identity.name }).click()
+    await aborted
+    release()
+    await expect(page).toHaveURL(new URL(prefix + workspacePath(identity.id), page.url()).href)
+    await expect(page.getByRole('link', { name: '延遲回傳的看板' })).toHaveCount(0)
+  } finally {
+    release()
+  }
+})
+
+test('具名使用者各自還原最近選區，失去可見權後回可用首頁', async ({ page }) => {
+  const mocked = await mockControlCenter(page)
+  await page.goto(prefix + workspacePath(identity.id))
+  await expect(page.getByRole('heading', { name: '環境部署總覽' })).toBeVisible()
+  await page.goto(`${prefix}/`)
+  await expect(page).toHaveURL(new URL(prefix + workspacePath(identity.id), page.url()).href)
+  await toggle(page).click()
+  await expect(menu(page).getByRole('group', { name: '登入身分' })).toHaveText(members.a.displayName)
+  await menu(page).getByRole('button', { name: '登出', exact: true }).click()
+  await expect(login(page)).toBeVisible()
+  expect(mocked.logoutHeader()).toBe('csrf-fixture-a')
+  await expect(rail(page)).toHaveCount(0)
+
+  mocked.next('b')
+  await page.goto(`${prefix}/`)
+  await login(page).click()
+  await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
+  await toggle(page).click()
+  await expect(menu(page).getByRole('group', { name: '登入身分' })).toHaveText(members.b.displayName)
+  await menu(page).getByRole('button', { name: '登出', exact: true }).click()
+  await expect(login(page)).toBeVisible()
+  expect(mocked.logoutHeader()).toBe('csrf-fixture-b')
+
+  mocked.next('a')
+  mocked.restrictToCommerce()
+  await page.goto(prefix + foreignPath)
+  await login(page).click()
+  await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
+  await toggle(page).click()
+  await expect(menu(page).getByRole('link', { name: identity.name })).toHaveCount(0)
+})
+
+test('達到工作階段的絕對期限時回登入，保留目前網址', async ({ page }) => {
+  await page.clock.install()
+  await mockControlCenter(page)
+  const path = prefix + workspacePath(commerce.id)
+  await page.goto(path)
+  await expect(rail(page)).toBeVisible()
+  await page.clock.fastForward(65_000)
+  await expect(login(page)).toHaveAttribute('href', `${prefix}/auth/login?` + new URLSearchParams({ returnTo: path }))
+  await expect(page.getByText('登入已失效，請重新登入。')).toBeVisible()
+  await expect(rail(page)).toHaveCount(0)
+})
+
+test('已開啟的選單遇到工作區權限變更時重新確認可見範圍', async ({ page }) => {
+  const mocked = await mockControlCenter(page)
+  const start = prefix + workspacePath(commerce.id)
+  await page.goto(start)
+  await toggle(page).click()
+  const secondWorkspace = menu(page).getByRole('link', { name: identity.name })
+  await expect(secondWorkspace).toBeVisible()
+  mocked.restrictToCommerce()
+  await secondWorkspace.click()
+  await expect(page).toHaveURL(new URL(start, page.url()).href)
+  await toggle(page).click()
+  await expect(secondWorkspace).toHaveCount(0)
+})
+
+for (const native of [true, false]) {
+  test(`手機可鍵盤操作功能選單及返回焦點（${native ? '原生' : '相容模式'}）`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (!native) await page.addInitScript(() => Reflect.deleteProperty(HTMLElement.prototype, 'popover'))
+    await mockControlCenter(page)
+    await page.goto(prefix + workspacePath(commerce.id))
+    await expect(rail(page)).toBeVisible()
+    await toggle(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(menu(page)).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(menu(page).getByRole('link', { name: commerce.name })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu(page)).toBeHidden()
+    await expect(toggle(page)).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await toggle(page).click()
+    await menu(page).getByRole('link', { name: identity.name }).click()
+    await expect(menu(page)).toBeHidden()
+    await expect(page.getByRole('main')).toBeFocused()
+    await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
+  })
+}

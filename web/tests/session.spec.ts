@@ -83,10 +83,14 @@ test('具名登入保留看板深層連結、重新整理、CSRF 寫入及登出
   await login.click()
   await expect(page).toHaveURL(new URL(deepLink, page.url()).href)
   await expect(board).toBeVisible()
+  await page.getByRole('button', { name: '功能選單' }).click()
+  await expect(account).toBeVisible()
   await expect(account).toHaveText('王小明')
 
   await page.reload()
   await expect(board).toBeVisible()
+  await page.getByRole('button', { name: '功能選單' }).click()
+  await expect(account).toBeVisible()
   await expect(account).toHaveText('王小明')
   await expect(page).toHaveURL(new URL(deepLink, page.url()).href)
 
@@ -96,6 +100,7 @@ test('具名登入保留看板深層連結、重新整理、CSRF 寫入及登出
   await expect(page).toHaveURL(new URL(prefix + '/workspaces/new-space', page.url()).href)
   expect(mocked.counts().writeRequests).toBe(1)
 
+  await page.getByRole('button', { name: '功能選單' }).click()
   await page.getByRole('button', { name: '登出', exact: true }).click()
   await expect(login).toBeVisible()
   await expect(account).toHaveCount(0)

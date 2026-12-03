@@ -76,7 +76,14 @@ const isUUID = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4
 const workspacePath = (workspace) => `workspaces/${encodeURIComponent(workspace.id)}`
 const templates = (workspace) => `${workspacePath(workspace)}/deployment-templates`
 const template = (workspace, version) => `${templates(workspace)}/${encodeURIComponent(version.templateId)}`
-const loginTitle = (page) => page.getByRole('heading', { name: '登入部署工作台', exact: true })
+const loginTitle = (page) => page.getByRole('heading', { name: '登入工作區', exact: true })
+
+async function revealInMenu(page, control) {
+  const menu = button(page, '功能選單')
+  await expect(menu.or(control).filter({ visible: true }).first()).toBeVisible()
+  if (!await control.isVisible()) await menu.click()
+  return control
+}
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
 async function step(label, run) {
@@ -141,7 +148,10 @@ async function runAcceptance(config) {
     check(typeof body.csrfToken === 'string' && body.csrfToken &&
       Date.parse(body.expiresAt) > Date.now() && /\bno-store\b/i.test(cacheControl ?? ''),
       'Session 須包含 CSRF Token、有效期限與 no-store')
-    await expect(page.getByRole('group', { name: '登入身分', exact: true })).toHaveText(displayName)
+    const accountLabel = page.getByRole('group', { name: '登入身分', exact: true })
+    await revealInMenu(page, accountLabel)
+    await expect(accountLabel).toHaveText(displayName)
+    if (await button(page, '功能選單').isVisible()) await page.keyboard.press('Escape')
     return body
   }
 
@@ -169,12 +179,11 @@ async function runAcceptance(config) {
       form.locator('#kc-login').click(),
     ])
     if (deepLink) await expect(page).toHaveURL(url.href)
-    await expect(button(page, '登出')).toBeVisible()
     return session(page, account)
   }
 
   async function createWorkspace(page, name) {
-    await button(page, '新增工作區').click()
+    await (await revealInMenu(page, button(page, '新增工作區'))).click()
     const dialog = page.getByRole('dialog', { name: '新增工作區' })
     await dialog.getByLabel('工作區名稱').fill(name)
     const response = await submit(page, 'POST', apiURL('workspaces'), button(dialog, '建立工作區'))
@@ -206,7 +215,8 @@ async function runAcceptance(config) {
   }
 
   async function logout(page) {
-    const response = await submit(page, 'POST', appURL('auth/logout'), button(page, '登出'))
+    const control = await revealInMenu(page, button(page, '登出'))
+    const response = await submit(page, 'POST', appURL('auth/logout'), control)
     check([200, 204].includes(response.status()), `登出預期 HTTP 200 或 204，收到 ${response.status()}`)
     if (response.status() === 200) {
       const issuerLogout = issuerURL('protocol/openid-connect/logout')
@@ -245,7 +255,7 @@ async function runAcceptance(config) {
     const userA = await step('AUTH-01、AUTH-02 A 從部署入口用 Keycloak 登入', () => signIn(pageA, base, accountA))
     const [workspaceA, originalA] = await step('AUTH-03、AUTH-04 A 建立工作區及具名樣板版本', async () => {
       const workspace = await createWorkspace(pageA, `${runID}-a`)
-      await pageA.getByRole('link', { name: '部署樣板', exact: true }).click()
+      await (await revealInMenu(pageA, pageA.getByRole('link', { name: '部署樣板', exact: true }))).click()
       return [workspace, await saveTemplate(pageA, workspace, `${runID}-template-a`, userA.user.id)]
     })
 
@@ -264,7 +274,7 @@ async function runAcceptance(config) {
     const [updatedA, workspaceB, originalB] = await step('AUTH-03、AUTH-04 B 編輯 A 的樣板並建立自己的測試資料', async () => {
       const updated = await saveTemplate(pageB, workspaceA, `${originalA.name}-by-b`, userB.user.id, originalA)
       const workspace = await createWorkspace(pageB, `${runID}-b`)
-      await pageB.getByRole('link', { name: '部署樣板', exact: true }).click()
+      await (await revealInMenu(pageB, pageB.getByRole('link', { name: '部署樣板', exact: true }))).click()
       const original = await saveTemplate(pageB, workspace, `${runID}-template-b`, userB.user.id)
       return [updated, workspace, original]
     })
