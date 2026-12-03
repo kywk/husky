@@ -56,6 +56,9 @@ func TestTopologyValidation(t *testing.T) {
 		{name: "duplicate stage", change: func(topology *Topology) {
 			topology.Lines[0].Stages = append(topology.Lines[0].Stages, topology.Lines[0].Stages[0])
 		}},
+		{name: "line without stages", change: func(topology *Topology) {
+			topology.Lines[1].Stages = nil
+		}},
 		{name: "duplicate physical target", change: func(topology *Topology) {
 			topology.Targets[1].Environment = topology.Targets[0].Environment
 		}},
