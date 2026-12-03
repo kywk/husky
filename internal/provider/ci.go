@@ -12,10 +12,11 @@ type DeploymentRequest struct {
 	CandidateRef string
 	CandidateSHA string
 	Environment  domain.Environment
-	// TargetEnvironment is set for a configured stage, whose environment name is
-	// pinned in the request instead of resolved through the legacy board mapping.
+	// TargetEnvironment pins a physical environment. Older dispatches may leave
+	// it empty and use the legacy mapping for Environment.
 	TargetEnvironment string
 	ArtifactID        string // 派送既有候選或發版沿用已核准的產物時指定。
+	TargetConfig      *domain.TargetConfig
 }
 
 type DispatchClaim struct {

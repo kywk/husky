@@ -17,13 +17,15 @@ import (
 )
 
 const (
-	opVariable        = "HUSKY_OPERATION_ID"
-	runVariable       = "HUSKY_RUN_ID"
-	shaVariable       = "HUSKY_CANDIDATE_SHA"
-	environmentVar    = "HUSKY_ENVIRONMENT"
-	logicalVariable   = "HUSKY_LOGICAL_ENVIRONMENT"
-	artifactVariable  = "HUSKY_ARTIFACT_ID"
-	pipelineNameStart = "husky:"
+	opVariable            = "HUSKY_OPERATION_ID"
+	runVariable           = "HUSKY_RUN_ID"
+	shaVariable           = "HUSKY_CANDIDATE_SHA"
+	environmentVar        = "HUSKY_ENVIRONMENT"
+	logicalVariable       = "HUSKY_LOGICAL_ENVIRONMENT"
+	artifactVariable      = "HUSKY_ARTIFACT_ID"
+	targetConfigVariable  = "HUSKY_TARGET_CONFIG"
+	deploymentJobVariable = "HUSKY_DEPLOYMENT_JOB"
+	pipelineNameStart     = "husky:"
 )
 
 var ErrDispatchUncertain = errors.New("GitLab pipeline dispatch is unconfirmed; look up the saved operation")
@@ -130,14 +132,6 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	if !found || !strings.EqualFold(sha, request.CandidateSHA) {
 		return domain.Pipeline{}, errors.New("GitLab candidate branch does not point to the expected SHA")
 	}
-	claimed, err = c.guard.ClaimDispatch(ctx, repo, request)
-	if err != nil {
-		return domain.Pipeline{}, err
-	}
-	if !claimed {
-		return domain.Pipeline{}, ErrDispatchUncertain
-	}
-
 	variables := []variable{
 		{opVariable, request.OperationID}, {runVariable, request.RunID},
 		{shaVariable, strings.ToLower(request.CandidateSHA)}, {environmentVar, environment},
@@ -147,6 +141,23 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	}
 	if request.ArtifactID != "" {
 		variables = append(variables, variable{artifactVariable, request.ArtifactID})
+	}
+	if config := request.TargetConfig; config != nil {
+		encoded, err := json.Marshal(config)
+		if err != nil {
+			return domain.Pipeline{}, err
+		}
+		variables = append(variables, variable{targetConfigVariable, string(encoded)})
+		if job := config.CI.JobName(); job != "" {
+			variables = append(variables, variable{deploymentJobVariable, job})
+		}
+	}
+	claimed, err = c.guard.ClaimDispatch(ctx, repo, request)
+	if err != nil {
+		return domain.Pipeline{}, err
+	}
+	if !claimed {
+		return domain.Pipeline{}, ErrDispatchUncertain
 	}
 	// GitLab checks a qualified ref directly instead of resolving it through branch and tag names.
 	input := struct {
@@ -277,10 +288,11 @@ func (p project) operationForPipeline(ctx context.Context, item pipeline) (opera
 	if _, err := p.request(ctx, http.MethodGet, endpoint, nil, nil, &list); err != nil {
 		return operation{}, fmt.Errorf("read GitLab operation variables: %w", err)
 	}
-	values := make(map[string]string, 6)
+	values := make(map[string]string, 8)
 	for _, entry := range list {
 		switch entry.Key {
-		case opVariable, runVariable, shaVariable, environmentVar, logicalVariable, artifactVariable:
+		case opVariable, runVariable, shaVariable, environmentVar, logicalVariable, artifactVariable,
+			targetConfigVariable, deploymentJobVariable:
 			if _, duplicate := values[entry.Key]; duplicate {
 				return operation{}, errors.New("duplicate GitLab operation variable")
 			}
@@ -306,6 +318,15 @@ func (p project) operationForPipeline(ctx context.Context, item pipeline) (opera
 		OperationID: values[opVariable], RunID: values[runVariable], CandidateSHA: values[shaVariable],
 		CandidateRef: fullBranch(item.Ref), Environment: environment, TargetEnvironment: target, ArtifactID: values[artifactVariable],
 	}
+	if encoded, exists := values[targetConfigVariable]; exists {
+		config := new(domain.TargetConfig)
+		if err := json.Unmarshal([]byte(encoded), config); err != nil || config.CI.JobName() != values[deploymentJobVariable] {
+			return operation{}, errors.New("GitLab pipeline target configuration is inconsistent")
+		}
+		request.TargetConfig = config
+	} else if _, exists := values[deploymentJobVariable]; exists {
+		return operation{}, errors.New("GitLab pipeline target configuration is missing")
+	}
 	if !validDeploymentRequest(request) || item.Name != pipelineNameStart+request.OperationID || item.Source != "api" {
 		return operation{}, errors.New("GitLab pipeline operation variables are incomplete or inconsistent")
 	}
@@ -324,6 +345,10 @@ func (op operation) matchesCandidate() bool {
 }
 
 func sameRequest(a, b provider.DeploymentRequest) bool {
+	if !a.TargetConfig.Equal(b.TargetConfig) {
+		return false
+	}
+	a.TargetConfig, b.TargetConfig = nil, nil
 	a.CandidateSHA, b.CandidateSHA = strings.ToLower(a.CandidateSHA), strings.ToLower(b.CandidateSHA)
 	return a == b
 }
@@ -336,6 +361,10 @@ func validOperationID(value string) bool {
 
 func validDeploymentRequest(request provider.DeploymentRequest) bool {
 	branch, ok := strings.CutPrefix(request.CandidateRef, branchPrefix)
+	if config := request.TargetConfig; config != nil &&
+		(config.TargetID == "" || config.CI.TriggerMode == "" || request.TargetEnvironment == "" || config.Environment != request.TargetEnvironment) {
+		return false
+	}
 	return ok && validRefName(branch) && validOperationID(request.OperationID) && validOperationID(request.RunID) &&
 		validSHA(request.CandidateSHA) && (request.ArtifactID == "" || validArtifactID(request.ArtifactID)) &&
 		(request.TargetEnvironment == "" || (strings.TrimSpace(request.TargetEnvironment) != "" &&

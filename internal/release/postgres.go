@@ -135,26 +135,22 @@ func (s *Store) prepareMain(ctx context.Context, j job) error {
 		if archived || !j.matchesCurrentList(list) {
 			return errCandidateChanged
 		}
-		baseRef, environment, err := readPublishTarget(ctx, tx, j.BoardID, list.binding)
+		baseRef, targets, err := readApprovalTargets(ctx, tx, j.BoardID, list, j.RunID)
 		if err != nil {
 			return err
 		}
-		if baseRef != j.candidate.BaseRef || environment != j.candidate.ProductionEnvironment {
+		var environment string
+		if targets.Production != nil {
+			environment = targets.Production.Environment
+		}
+		if baseRef != j.candidate.BaseRef || environment != j.candidate.ProductionEnvironment ||
+			!j.candidate.Approval.Targets.compatible(targets) {
 			return errCandidateChanged
 		}
 		tag, err := tx.Exec(ctx, `UPDATE release_publish_jobs SET phase='applying_main'
 			WHERE id=$1 AND generation=$2 AND lease_until>clock_timestamp()`, j.ID, j.generation)
 		return checkLease(tag.RowsAffected(), err)
 	})
-}
-
-func readPublishTarget(ctx context.Context, tx pgx.Tx, boardID string, binding *BatchBinding) (baseRef, productionEnvironment string, err error) {
-	var branch string
-	err = tx.QueryRow(ctx, `SELECT base_branch, production_environment FROM boards WHERE id=$1`, boardID).Scan(&branch, &productionEnvironment)
-	if binding != nil && binding.ProductionTargetID != "" {
-		productionEnvironment = binding.ProductionEnvironment
-	}
-	return "refs/heads/" + branch, productionEnvironment, mapNotFound(err)
 }
 
 func (s *Store) markMainApplied(ctx context.Context, j job) error {

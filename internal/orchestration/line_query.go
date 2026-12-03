@@ -39,6 +39,7 @@ type TargetVersion struct {
 	StageID     string `json:"stageId"`
 	ListID      string `json:"listId,omitempty"`
 	ReleaseKey  string `json:"releaseKey,omitempty"`
+	ArchiveID   string `json:"archiveId,omitempty"`
 	domain.DeploymentEvidence
 }
 
@@ -87,7 +88,9 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 	}
 	var target TargetRuntime
 	err = q.db.QueryRow(ctx, `
-		SELECT t.target_id, t.target_environment, `+targetState+`, current.version,
+		SELECT t.target_id, t.target_environment, `+targetState+`,
+		       CASE WHEN archive.id IS NOT NULL THEN current.version || jsonb_build_object('archiveId', archive.id)
+		            ELSE current.version END,
 		       CASE WHEN active_run.id IS NOT NULL THEN
 		           jsonb_build_object('runId', active_run.id, 'listId', active_run.list_id, 'lineId', COALESCE(active_run.line_id, 'default'),
 		                 'stageId', CASE WHEN p.operation_id IS NOT NULL THEN COALESCE(batch.release_stage_id, 'release')
@@ -99,6 +102,10 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		       latest.run, COALESCE(queue.items, '[]'::jsonb)
 		  FROM boards b JOIN orchestration_line_target_names t ON t.board_id = b.id AND t.config_revision = b.lines_config_revision
 		  `+targetStateJoins+`
+		  LEFT JOIN orchestration_dispatches published ON published.operation_id = current.operation_id AND published.publication
+		  LEFT JOIN release_archives archive ON (archive.board_id, archive.list_id) =
+		    (published.board_id, NULLIF(current.version->>'listId', '')::uuid)
+		    AND archive.snapshot->'productionDeployment'->>'deploymentId' = current.deployment_id
 		  LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (active_run.board_id, active_run.list_id)
 		  LEFT JOIN LATERAL (
 		      SELECT d.pipeline_id, d.pipeline_url FROM orchestration_dispatches a

@@ -101,7 +101,19 @@ func (t Topology) environments() map[string]string {
 }
 
 // ValidateTopology checks a topology independently of any board or its assignments.
-func ValidateTopology(t Topology) error { return validateTopology(t) }
+func ValidateTopology(t Topology) error {
+	if err := validateTopology(t); err != nil {
+		return err
+	}
+	return validateTargetCI(t, "")
+}
+
+func validateTargetCI(t Topology, production string) error {
+	if err := domain.DeploymentTopology(t).ValidateTargetCI(production); err != nil {
+		return invalid("%v", err)
+	}
+	return nil
+}
 
 func validateTopology(t Topology) error {
 	if len(t.Lines) == 0 || t.Targets == nil {

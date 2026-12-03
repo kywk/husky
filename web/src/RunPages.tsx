@@ -9,7 +9,8 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
 import type { BoardSummary, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
 import { queries, runQueryKey } from './queries'
-import { boardUrl, runUrl, useBoardSummary } from './routes'
+import { boardEnvironmentsUrl, boardUrl, runUrl, useBoardSummary } from './routes'
+import { triggerLabels } from './targetCI'
 import {
   Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time,
   deploymentStatuses, runStatuses, stepStatuses,
@@ -24,13 +25,22 @@ export function RunHistoryPage() {
   const board = useBoardSummary()
   const [search] = useSearchParams()
   const cursor = search.get('cursor') ?? ''
-  const query = useQuery(queries.runHistory(board.workspaceId, board.id, cursor))
+  const targetId = search.get('target') ?? ''
+  const query = useQuery(queries.runHistory(board.workspaceId, board.id, cursor, targetId))
   const runs = query.isError ? [] : query.data?.items ?? []
   const nextCursor = query.isError ? undefined : query.data?.nextCursor
-  const historyPath = `${boardUrl(board.workspaceId, board.id)}/runs`
+  function historyPath(next?: string) {
+    const params = new URLSearchParams()
+    if (targetId) params.set('target', targetId)
+    if (next) params.set('cursor', next)
+    return `${boardUrl(board.workspaceId, board.id)}/runs${params.size ? `?${params}` : ''}`
+  }
 
   return <section className="page-stack" aria-labelledby="history-heading">
-    <div className="section-heading"><h2 id="history-heading">組版紀錄</h2></div>
+    <div className="section-heading">
+      <h2 id="history-heading">組版紀錄</h2>
+      {targetId ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, targetId)}>返回環境部署</Link> : null}
+    </div>
     {query.isPending ? <Loading label="讀取組版紀錄…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : runs.length === 0 ? <Empty title={cursor ? '這一頁沒有組版紀錄' : '尚無組版紀錄'}>
@@ -57,8 +67,8 @@ export function RunHistoryPage() {
         </table>
       </div>}
     {cursor || nextCursor ? <nav className="button-row" aria-label="組版紀錄分頁">
-      {cursor ? <Link className="button" to={historyPath}>回到最新紀錄</Link> : null}
-      {nextCursor ? <Link className="button" to={`${historyPath}?cursor=${encodeURIComponent(nextCursor)}`}>下一頁</Link> : null}
+      {cursor ? <Link className="button" to={historyPath()}>回到最新紀錄</Link> : null}
+      {nextCursor ? <Link className="button" to={historyPath(nextCursor)}>下一頁</Link> : null}
     </nav> : null}
   </section>
 }
@@ -87,6 +97,7 @@ function RunDetail({ board, runId }: { board: BoardSummary; runId: string }) {
   const stepsByCard = new Map(run.steps.filter((step) => step.cardId).map((step) => [step.cardId, step]))
   const upstream = run.steps.find((step) => step.kind === 'upstream')
   const boardPath = boardUrl(board.workspaceId, board.id)
+  const config = run.targetConfig
 
   return <div className="page-stack">
     <Link className="inline-link back-link" to={`${boardPath}/runs`}>
@@ -119,6 +130,18 @@ function RunDetail({ board, runId }: { board: BoardSummary; runId: string }) {
         <div><dt>來源欄位修訂版</dt><dd>{run.snapshot.listRevision}</dd></div>
         <div><dt>預覽分支</dt><dd><code>{run.previewRef}</code></dd></div>
         {run.successRef ? <div><dt>成功部署分支</dt><dd><code>{run.successRef}</code></dd></div> : null}
+        {config ? <>
+          <div><dt>部署目標</dt><dd><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, config.targetId)}>{config.environment}</Link></dd></div>
+          <div><dt>目標設定修訂版</dt><dd>{config.configurationRevision ?? '—'}</dd></div>
+          <div><dt>觸發時機</dt><dd>{triggerLabels[config.ci.triggerMode]}</dd></div>
+          <div><dt>部署 Job</dt><dd>{config.ci.deploymentJob ? <code>{config.ci.deploymentJob}</code> : '沿用環境部署紀錄核對'}</dd></div>
+          {config.ci.artifactPaths.length ? <div><dt>產物收集路徑</dt><dd className="link-list">
+            {config.ci.artifactPaths.map((path) => <code key={path}>{path}</code>)}
+          </dd></div> : null}
+        </> : null}
+        {run.candidateId && run.candidateId !== run.id ? <div><dt>原始候選</dt><dd>
+          <Link to={runUrl(board.workspaceId, board.id, run.candidateId)}>組版 #{compactId(run.candidateId)}</Link>
+        </dd></div> : null}
         {run.snapshot.upstream ? <div>
           <dt>繼承版本</dt>
           <dd><Link to={runUrl(board.workspaceId, board.id, run.snapshot.upstream.runId)}>

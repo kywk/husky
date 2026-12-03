@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, History, LayoutPanelLeft, Plus, Settings } from 'lucide-react'
+import { Archive, History, LayoutPanelLeft, Plus, RadioTower, Settings } from 'lucide-react'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
 import { queries } from './queries'
-import { boardUrl, useBoardSummary, useWorkspace, workspaceUrl } from './routes'
+import { boardEnvironmentsUrl, boardUrl, useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardScope } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 import { WorkspaceHomePage } from './WorkspaceHomePage'
@@ -20,6 +20,7 @@ const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) =>
 const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
 const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
 const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
+const EnvironmentsPage = lazy(() => import('./EnvironmentsPage').then((module) => ({ default: module.EnvironmentsPage })))
 const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
 const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunDetailPage })))
 const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
@@ -42,6 +43,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
             <Route path="releases/:releaseId" element={<ReleasePage />} />
           </Route>
           <Route path="runs" element={<RunHistoryPage />} />
+          <Route path="environments" element={<EnvironmentsPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
@@ -132,6 +134,7 @@ function BoardLayout() {
   return <Fragment key={summary.id}>
     <nav className="tabs" aria-label="服務看板功能">
       <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
+      <NavLink to={boardEnvironmentsUrl(workspace.id, summary.id)}><RadioTower size={17} aria-hidden="true" />環境部署</NavLink>
       <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
       <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
       <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>

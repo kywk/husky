@@ -40,7 +40,7 @@ func (h handler) runHistory(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	page, err := orchestration.NewQueries(h.db.Pool()).RunHistory(ctx, board.ID, params.Get("cursor"), limit)
+	page, err := orchestration.NewQueries(h.db.Pool()).RunHistoryForTarget(ctx, board.ID, params.Get("targetId"), params.Get("cursor"), limit)
 	if errors.Is(err, orchestration.ErrInvalidHistoryCursor) {
 		writeCode(w, http.StatusBadRequest, "invalid_cursor")
 		return

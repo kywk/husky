@@ -90,4 +90,5 @@ type Run struct {
 	ConfigurationRevision int64               `json:"configurationRevision,omitempty"`
 	CandidateID           string              `json:"candidateId,omitempty"`
 	ArtifactID            string              `json:"artifactId,omitempty"`
+	TargetConfig          *TargetConfig       `json:"targetConfig,omitempty"`
 }

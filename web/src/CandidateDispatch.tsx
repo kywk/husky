@@ -35,7 +35,8 @@ function Targets({ board, run, config }: { board: BoardSummary; run: Run; config
   const formalTargets = new Set(config.lines.flatMap((line) =>
     line.stages.filter((stage) => stage.kind === 'release').map((stage) => stage.targetId)))
   const options = config.targets.filter((target) =>
-    target.environment !== run.targetEnvironment && !formalTargets.has(target.id))
+    target.environment !== (run.targetConfig?.environment ?? run.targetEnvironment) &&
+    target.ci?.triggerMode !== 'approval_only' && !formalTargets.has(target.id))
   if (!options.length) return <p className="muted">目前沒有其他可派送的目標。</p>
   return <form className="form" onSubmit={(event) => {
     event.preventDefault()
@@ -46,7 +47,7 @@ function Targets({ board, run, config }: { board: BoardSummary; run: Run; config
         <input type="checkbox" checked={selected.includes(target.id)} onChange={(event) => {
           deploy.reset()
           setSelected(event.target.checked ? [...selected, target.id] : selected.filter((id) => id !== target.id))
-        }} /> {target.name}（{target.environment}）
+        }} /> {target.name}（{target.environment}）{target.ci?.triggerMode === 'manual' ? ' · 手動派送' : ''}
       </label>)}
     </fieldset>
     <button className="button primary" disabled={!selected.length || deploy.isPending}>派送候選產物</button>

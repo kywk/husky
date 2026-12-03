@@ -6,6 +6,8 @@ const segment = encodeURIComponent
 export const workspaceUrl = (id: string) => `/workspaces/${segment(id)}`
 export const boardUrl = (workspaceId: string, boardId: string) =>
   `${workspaceUrl(workspaceId)}/boards/${segment(boardId)}`
+export const boardEnvironmentsUrl = (workspaceId: string, boardId: string, targetId?: string) =>
+  `${boardUrl(workspaceId, boardId)}/environments${targetId ? `?${new URLSearchParams({ target: targetId })}` : ''}`
 export const lineSettingsUrl = (workspaceId: string, boardId: string) =>
   `${boardUrl(workspaceId, boardId)}/lines/settings`
 export const boardName = ({ name, repository }: BoardSummary) =>

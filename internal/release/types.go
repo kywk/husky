@@ -18,16 +18,35 @@ type PublishRequest struct {
 }
 
 type Approval struct {
-	ID            string        `json:"id"`
-	BoardID       string        `json:"boardId"`
-	ReleaseListID string        `json:"releaseListId"`
-	ReleaseKey    string        `json:"releaseKey"`
-	RunID         string        `json:"runId"`
-	SHA           string        `json:"sha"`
-	ArtifactID    string        `json:"artifactId"`
-	ActorID       string        `json:"actorId"`
-	ApprovedAt    time.Time     `json:"approvedAt"`
-	Batch         *BatchBinding `json:"batch,omitempty"`
+	ID            string           `json:"id"`
+	BoardID       string           `json:"boardId"`
+	ReleaseListID string           `json:"releaseListId"`
+	ReleaseKey    string           `json:"releaseKey"`
+	RunID         string           `json:"runId"`
+	SHA           string           `json:"sha"`
+	ArtifactID    string           `json:"artifactId"`
+	ActorID       string           `json:"actorId"`
+	ApprovedAt    time.Time        `json:"approvedAt"`
+	Batch         *BatchBinding    `json:"batch,omitempty"`
+	Targets       *approvedTargets `json:"targetConfigs,omitempty"`
+}
+
+type approvedTargets struct {
+	Verification *domain.TargetConfig `json:"verification"`
+	Production   *domain.TargetConfig `json:"production,omitempty"`
+}
+
+func (targets *approvedTargets) compatible(current *approvedTargets) bool {
+	if targets == nil {
+		// Pre-upgrade approvals and jobs used the default CI protocol.
+		return defaultCI(current.Verification, domain.TriggerAfterMerge) &&
+			(current.Production == nil || defaultCI(current.Production, domain.TriggerApprovalOnly))
+	}
+	return targets.Verification.Compatible(current.Verification) && targets.Production.Compatible(current.Production)
+}
+
+func defaultCI(target *domain.TargetConfig, trigger domain.TriggerMode) bool {
+	return target != nil && target.CI.Matches(domain.TargetCI{TriggerMode: trigger})
 }
 
 type PublishStatus string

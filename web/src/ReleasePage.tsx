@@ -32,7 +32,7 @@ function sameCandidate(left: Candidate | undefined, right: Candidate) {
 
 function validationMessage(code?: string, verification = 'UAT') {
   if (code === 'main_changed') return `main 基底已變動。請重組版、部署 ${verification}，再重新核准 ${verification}。`
-  if (code === 'candidate_changed') return `release 內容已變動。請部署新候選並重新核准 ${verification}。`
+  if (code === 'candidate_changed') return `release 內容或目標設定已變動。請核對設定、部署新候選並重新核准 ${verification}。`
 }
 
 export function ReleasePage() {
@@ -147,6 +147,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         </> : <p className="muted">{verification} 確認部署此 release 的候選後，即可核准。</p>}
         {approvalReceipt ? <div role="status"><Notice tone="success">
           已記錄組版 #{compactId(approvalReceipt.runId)} 的{releaseScope ? '驗收核准' : ' UAT 核准'}。{compactId(approvalReceipt.actorId)} · <Time value={approvalReceipt.approvedAt} />
+          {approvalReceipt.targetConfigs?.production ? <p>正式部署目標 <code>{approvalReceipt.targetConfigs.production.environment}</code></p> : null}
         </Notice></div> : null}
       </section>
       <section className="surface section-stack" aria-labelledby="publish-heading">

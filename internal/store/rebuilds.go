@@ -14,14 +14,18 @@ func QueueRebuild(ctx context.Context, tx pgx.Tx, boardID, listID string, change
 	var kind domain.ListKind
 	var revision domain.Revision
 	var debounce, maxDelay int
-	err := tx.QueryRow(ctx, `SELECT l.kind, l.revision, b.debounce_seconds, b.debounce_max_seconds
+	var automatic bool
+	err := tx.QueryRow(ctx, `SELECT l.kind, l.revision, b.debounce_seconds, b.debounce_max_seconds,
+		EXISTS (SELECT 1 FROM deployment_line_legacy_destinations d
+			JOIN deployment_line_automatic_stages s ON (s.board_id, s.line_id, s.stage_id) = (d.board_id, d.line_id, d.stage_id)
+			WHERE (d.board_id, d.list_id) = (l.board_id, l.id))
 		FROM board_lists l JOIN boards b ON b.id = l.board_id
 		WHERE l.board_id = $1 AND l.id = $2 AND l.archived_at IS NULL`, boardID, listID).
-		Scan(&kind, &revision, &debounce, &maxDelay)
+		Scan(&kind, &revision, &debounce, &maxDelay, &automatic)
 	if err != nil {
 		return notFound(err)
 	}
-	if kind == domain.ListLocal {
+	if kind == domain.ListLocal || !automatic {
 		return nil
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO rebuild_intents

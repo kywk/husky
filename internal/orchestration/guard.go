@@ -108,6 +108,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 			   AND r.id = d.run_id
 			   AND d.run_id::text = $3 AND d.candidate_ref = $4 AND d.candidate_sha = $5
 			   AND d.environment = $6 AND d.artifact_id = $7
+			   AND d.target_config IS NOT DISTINCT FROM $9::jsonb
 			   AND d.dispatch_started_at IS NULL AND d.closed_at IS NULL
 			   AND ((d.explicit_target AND d.target_environment = $8 AND (r.line_id IS NOT NULL OR d.publication OR d.target_environment = `+target+`))
 			     OR (NOT d.explicit_target AND $8 = '' AND d.target_environment = `+target+`))
@@ -119,7 +120,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 			                WHERE p.board_id = d.board_id AND p.target_environment = d.target_environment
 			                  AND (p.operation_id = d.operation_id OR (NOT d.publication AND p.run_id = d.run_id)))`,
 			request.OperationID, boardID, request.RunID, request.CandidateRef, request.CandidateSHA,
-			request.Environment, request.ArtifactID, request.TargetEnvironment)
+			request.Environment, request.ArtifactID, request.TargetEnvironment, request.TargetConfig)
 		if err == nil {
 			claimed = tag.RowsAffected() == 1
 		}
@@ -134,13 +135,13 @@ func (s *Store) ClaimedDispatch(ctx context.Context, repo domain.RepositoryID, o
 	request := &claim.Request
 	err := s.pool.QueryRow(ctx, `
 		SELECT d.operation_id, d.run_id::text, d.candidate_ref, d.candidate_sha, d.environment, d.artifact_id,
-		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END, COALESCE(d.rejection_code, '')
+		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END, COALESCE(d.rejection_code, ''), d.target_config
 		  FROM boards b `+repositoryJoins+` JOIN orchestration_dispatches d ON d.board_id = b.id
 		 WHERE d.operation_id = $1 AND instance.provider = $2 AND instance.id::text = $3
 		   AND repo.project_id = $4 AND d.dispatch_started_at IS NOT NULL
 	`, operationID, repo.Provider, repo.Instance, repo.ProjectID).Scan(&request.OperationID, &request.RunID,
 		&request.CandidateRef, &request.CandidateSHA, &request.Environment, &request.ArtifactID, &request.TargetEnvironment,
-		&claim.Rejection)
+		&claim.Rejection, &request.TargetConfig)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return provider.DispatchClaim{}, false, nil
 	}

@@ -30,9 +30,13 @@ type deployment struct {
 	}
 	Deployable struct {
 		ID         int64
+		Name       string
 		Status     string
 		FinishedAt time.Time `json:"finished_at"`
-		Pipeline   struct{ ID int64 }
+		Pipeline   struct {
+			ID  int64
+			SHA string
+		}
 	}
 }
 
@@ -57,7 +61,7 @@ func (p project) checkDeployment(ctx context.Context, op operation, attempt *dom
 			attempt.Status = domain.DeploymentPending
 			return nil
 		case "failed", "canceled", "skipped":
-			started, err := p.deployJobStarted(ctx, op.pipeline.ID)
+			started, err := p.deployJobStarted(ctx, op.pipeline.ID, op.deploymentJob())
 			if err != nil {
 				return err
 			}
@@ -68,9 +72,8 @@ func (p project) checkDeployment(ctx context.Context, op operation, attempt *dom
 		}
 		return errors.New("GitLab did not confirm a deployment from the pipeline")
 	}
-	if result.ID <= 0 || result.Environment.Name != op.environment || fullBranch(result.Ref) != op.request.CandidateRef ||
-		!strings.EqualFold(result.SHA, op.request.CandidateSHA) {
-		return errors.New("GitLab deployment does not match the pipeline candidate and target")
+	if !result.matches(op) {
+		return errors.New("GitLab deployment does not match the pipeline candidate, target and deployment job")
 	}
 	attempt.DeploymentID = strconv.FormatInt(result.ID, 10)
 	if !result.Deployable.FinishedAt.IsZero() {
@@ -126,9 +129,25 @@ func (p project) deploymentForPipeline(ctx context.Context, op operation) (*depl
 	return found, nil
 }
 
-func (p project) deployJobStarted(ctx context.Context, pipelineID int64) (bool, error) {
+func (op operation) deploymentJob() string {
+	if op.request.TargetConfig == nil {
+		return ""
+	}
+	return op.request.TargetConfig.CI.JobName()
+}
+
+func (item deployment) matches(op operation) bool {
+	job := op.deploymentJob()
+	return item.ID > 0 && item.Environment.Name == op.environment && fullBranch(item.Ref) == op.request.CandidateRef &&
+		strings.EqualFold(item.SHA, op.request.CandidateSHA) && item.Deployable.Pipeline.ID == op.pipeline.ID &&
+		(job == "" || (item.Deployable.ID > 0 && item.Deployable.Name == job &&
+			(item.Deployable.Pipeline.SHA == "" || strings.EqualFold(item.Deployable.Pipeline.SHA, op.request.CandidateSHA))))
+}
+
+func (p project) deployJobStarted(ctx context.Context, pipelineID int64, name string) (bool, error) {
 	path := "/pipelines/" + strconv.FormatInt(pipelineID, 10) + "/jobs"
 	type job struct {
+		Name      string
 		Stage     string
 		StartedAt time.Time `json:"started_at"`
 	}
@@ -138,7 +157,7 @@ func (p project) deployJobStarted(ctx context.Context, pipelineID int64) (bool, 
 			return false, fmt.Errorf("list GitLab pipeline jobs: %w", err)
 		}
 		for _, item := range items {
-			if item.Stage == "deploy" && !item.StartedAt.IsZero() {
+			if !item.StartedAt.IsZero() && ((name == "" && item.Stage == "deploy") || (name != "" && item.Name == name)) {
 				return true, nil
 			}
 		}
@@ -148,9 +167,8 @@ func (p project) deployJobStarted(ctx context.Context, pipelineID int64) (bool, 
 }
 
 func (p project) readEvidence(ctx context.Context, op operation, item deployment) (*domain.DeploymentEvidence, error) {
-	if item.ID <= 0 || item.Status != "success" || item.Environment.Name != op.environment ||
-		!strings.EqualFold(item.SHA, op.request.CandidateSHA) || fullBranch(item.Ref) != op.request.CandidateRef ||
-		item.Deployable.ID <= 0 || item.Deployable.Status != "success" || item.Deployable.Pipeline.ID != op.pipeline.ID || item.Deployable.FinishedAt.IsZero() {
+	if !item.matches(op) || item.Status != "success" ||
+		item.Deployable.ID <= 0 || item.Deployable.Status != "success" || item.Deployable.FinishedAt.IsZero() {
 		return nil, errors.New("GitLab deployment record has no matching successful job")
 	}
 	var artifact deploymentArtifact

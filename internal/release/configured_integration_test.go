@@ -66,7 +66,8 @@ func TestPublishConfiguredBatchUsesExactApprovalAndKeepsOtherAssignments(t *test
 
 	approval := callRelease[Approval](t, api, http.MethodPost, scoped.path("approvals"), scoped.selection, http.StatusCreated)
 	if approval.Batch == nil || approval.Batch.ConfigRevision != 2 || approval.Batch.TargetID != "verify" ||
-		approval.Batch.ProductionTargetID != "production-green" || approval.SHA != git.candidate {
+		approval.Batch.ProductionTargetID != "production-green" || approval.SHA != git.candidate ||
+		approval.Targets == nil || approval.Targets.Production == nil || approval.Targets.Production.CI.JobName() != "deploy_green" {
 		t.Fatalf("approval scope was not pinned: %+v", approval)
 	}
 	request := PublishRequest{Selection: scoped.selection, ApprovalID: approval.ID}
@@ -91,7 +92,8 @@ func TestPublishConfiguredBatchUsesExactApprovalAndKeepsOtherAssignments(t *test
 	}
 	dispatch := ci.requests[0]
 	if dispatch.TargetEnvironment != "prod-green" || dispatch.Environment != "prod-green" || dispatch.CandidateSHA != git.candidate ||
-		dispatch.RunID != approval.RunID || dispatch.ArtifactID != approval.ArtifactID {
+		dispatch.RunID != approval.RunID || dispatch.ArtifactID != approval.ArtifactID ||
+		!dispatch.TargetConfig.Equal(approval.Targets.Production) {
 		t.Fatalf("production deployment escaped approved scope: %+v", dispatch)
 	}
 	completed := callRelease[Publish](t, api, http.MethodPost, scoped.path("publish"), request, http.StatusAccepted)
@@ -100,6 +102,7 @@ func TestPublishConfiguredBatchUsesExactApprovalAndKeepsOtherAssignments(t *test
 	}
 	archives := callRelease[[]Archive](t, api, http.MethodGet, "/api/v1/boards/"+scoped.boardID+"/archives", nil, http.StatusOK)
 	if len(archives) != 1 || archives[0].Approval.Batch == nil || archives[0].Approval.Batch.ConfigRevision != 2 ||
+		!archives[0].Approval.Targets.compatible(approval.Targets) ||
 		archives[0].UATDeployment.Environment != "uat-formal" || archives[0].ProductionDeployment == nil ||
 		archives[0].ProductionDeployment.Environment != "prod-green" || len(archives[0].Cards) != 1 ||
 		archives[0].Cards[0] != scoped.cards[0] {
@@ -123,7 +126,8 @@ func installReleaseTopology(t *testing.T, db *store.Store, boardID string) {
 		 {"id":"verify","name":"驗收","kind":"deploy","targetId":"verify"},
 		 {"id":"ship","name":"發版","kind":"release","targetId":"production-green"}]}]'::jsonb,
 		'targets',topology->'targets' || '[{"id":"verify","name":"驗收","environment":"uat-formal"},
-		 {"id":"production-green","name":"正式綠槽","environment":"prod-green"}]'::jsonb)
+		 {"id":"production-green","name":"正式綠槽","environment":"prod-green",
+		  "ci":{"triggerMode":"approval_only","deploymentJob":"deploy_green","artifactPaths":["dist/release.json"]}}]'::jsonb)
 		FROM deployment_line_configs WHERE board_id=$1 AND revision=1`, boardID); err != nil {
 		t.Fatal(err)
 	}
