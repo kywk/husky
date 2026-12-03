@@ -255,6 +255,11 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	if run := f.run(west); run.Status != domain.RunAwaitingReconciliation || len(run.Deployments) != 2 {
 		t.Fatalf("mismatched artifact was treated as confirmed: %+v", run)
 	}
+	var eventCount int
+	check(t, f.db.Pool().QueryRow(f.ctx, `SELECT count(*) FROM deployment_webhook_events WHERE run_id = $1`, west).Scan(&eventCount))
+	if eventCount != 1 {
+		t.Fatalf("configured target has %d events while awaiting evidence, want only its first failed attempt", eventCount)
+	}
 	check(t, f.store.RetryRun(f.ctx, f.board.ID, west, f.now))
 	f.work = f.withProviders(f.repo, &deploymentGit{testGit: f.git}, ci)
 	f.phase(1)
@@ -273,6 +278,32 @@ func TestPostgresDeploymentLineFanoutRetainsArtifactAndRetriesOneTarget(t *testi
 	}
 	if len(f.run(sourceID).Deployments) != 1 || len(f.run(east).Deployments) != 1 || len(f.run(west).Deployments) != 2 {
 		t.Fatal("retry did work on another target")
+	}
+	for _, want := range []struct {
+		runID, targetID, eventType string
+		attempt                    int
+	}{
+		{east, "east", "deploy_succeeded", 0},
+		{west, "west", "deploy_failed", 0},
+		{west, "west", "deploy_succeeded", 1},
+	} {
+		run := f.run(want.runID)
+		attempt := run.Deployments[want.attempt]
+		var boardID, workspaceID, targetID, targetEnvironment, runID, eventType, detail string
+		check(t, f.db.Pool().QueryRow(f.ctx, `
+			SELECT board_id, payload->>'workspaceId', target_id, target_environment, run_id, type,
+			       COALESCE(payload->>'candidateSha', payload->>'status')
+			FROM deployment_webhook_events WHERE operation_id = $1`, attempt.OperationID).
+			Scan(&boardID, &workspaceID, &targetID, &targetEnvironment, &runID, &eventType, &detail))
+		wantDetail := run.CandidateSHA
+		if want.eventType == "deploy_failed" {
+			wantDetail = string(attempt.Status)
+		}
+		if boardID != f.board.ID || workspaceID != f.board.WorkspaceID || targetID != want.targetID ||
+			targetEnvironment != run.TargetEnvironment || runID != want.runID || eventType != want.eventType || detail != wantDetail {
+			t.Fatalf("unexpected configured deployment event for %s: %s/%s/%s/%s/%s %s %s",
+				attempt.OperationID, workspaceID, boardID, targetID, targetEnvironment, runID, eventType, detail)
+		}
 	}
 }
 
