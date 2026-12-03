@@ -189,6 +189,7 @@ test('CC-AC05 具名留言保留本文、重送只一筆，且不跨卡或工作
   expect(mock.posted).toHaveLength(2)
   expect(mock.posted[0].clientRequestId).toBe(mock.posted[1].clientRequestId)
   await detail.getByRole('button', { name: '關閉', exact: true }).click()
+  await expect(page.getByRole('region', { name: '工單欄位' })).toBeFocused()
   await page.getByRole('button', { name: '功能選單', exact: true }).click()
   await page.getByRole('navigation', { name: '功能選單', exact: true })
     .getByRole('button', { name: '登出', exact: true }).click()
