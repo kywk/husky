@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"husky/internal/domain"
 )
 
 type CardPosition struct {
@@ -16,14 +18,14 @@ type CardPosition struct {
 }
 
 type CardPositionVersion struct {
-	RunID        string    `json:"runId"`
-	CandidateID  string    `json:"candidateId"`
-	OperationID  string    `json:"operationId"`
-	SHA          string    `json:"sha"`
-	ArtifactID   string    `json:"artifactId"`
-	PipelineID   string    `json:"pipelineId"`
-	DeploymentID string    `json:"deploymentId"`
-	DeployedAt   time.Time `json:"deployedAt"`
+	RunID        string          `json:"runId"`
+	CandidateID  string          `json:"candidateId"`
+	OperationID  string          `json:"operationId"`
+	SHA          string          `json:"sha"`
+	ArtifactID   string          `json:"artifactId"`
+	Pipeline     domain.Pipeline `json:"pipeline"`
+	DeploymentID string          `json:"deploymentId"`
+	DeployedAt   time.Time       `json:"deployedAt"`
 }
 
 // CardPositions checks membership of the exact card in each known current physical version.
@@ -80,7 +82,7 @@ func (q *Queries) CardPositions(ctx context.Context, boardID, cardID, branchRef 
 		)
 		SELECT c.column_id, c.target_id, COALESCE(c.version->>'lineId', ''), COALESCE(c.version->>'stageId', ''),
 		       c.run_id::text, c.candidate_id::text, c.operation_id, c.version->>'sha', c.version->>'artifactId',
-		       c.version#>>'{pipeline,id}', c.deployment_id, (c.version->>'deployedAt')::timestamptz
+		       c.version#>>'{pipeline,id}', COALESCE(c.version#>>'{pipeline,url}', ''), c.deployment_id, (c.version->>'deployedAt')::timestamptz
 		FROM confirmed c WHERE EXISTS (
 		    SELECT 1 FROM ancestry a JOIN orchestration_runs r ON r.board_id = $1 AND r.id = a.run_id
 		    JOIN orchestration_merge_steps m ON m.run_id = r.id AND m.card_id = $2 AND m.kind = 'card' AND m.status = 'merged'
@@ -98,7 +100,7 @@ func (q *Queries) CardPositions(ctx context.Context, boardID, cardID, branchRef 
 		var p CardPosition
 		v := &p.Version
 		err := row.Scan(&p.ColumnID, &p.TargetID, &p.LineID, &p.StageID, &v.RunID, &v.CandidateID, &v.OperationID,
-			&v.SHA, &v.ArtifactID, &v.PipelineID, &v.DeploymentID, &v.DeployedAt)
+			&v.SHA, &v.ArtifactID, &v.Pipeline.ID, &v.Pipeline.URL, &v.DeploymentID, &v.DeployedAt)
 		v.DeployedAt = v.DeployedAt.UTC()
 		return p, err
 	})

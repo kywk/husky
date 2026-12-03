@@ -42,7 +42,9 @@ async function mockCollaboration(page: Page) {
   })
   await page.route('**/auth/login?*', async (route) => {
     signedIn = true
-    await route.fulfill({ status: 303, headers: { Location: new URL(route.request().url()).searchParams.get('returnTo')! } })
+    const returnTo = new URL(route.request().url()).searchParams.get('returnTo')
+    expect(returnTo).toBe(`${staffPath}?card=${primary}`)
+    await route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(returnTo)})</script>` })
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
@@ -79,7 +81,7 @@ async function mockCollaboration(page: Page) {
         .map((entry) => ({ ...entry, lineName: '預設', stageName: fixture.plannedStage }))
       const positions = board.targets.flatMap(({ current, id, environment }) => current?.cardIds.includes(cardId) ? [{
         columnId: `role:${environment}`, targetId: id,
-        version: { ...current, candidateId: current.runId, operationId: current.runId, pipelineId: current.pipeline.id },
+        version: { ...current, candidateId: current.runId, operationId: current.runId },
       }] : [])
       const step = board.targets.find(({ id }) => id === warning.targetId)?.latestRun?.steps?.find((step) => step.cardId === cardId)
       const items = step ? [{ runId: warning.runId, stepOrdinal: 0, inputSha: step.inputSha, conflictFiles: step.conflictFiles ?? [] }] : []
@@ -207,9 +209,9 @@ test.describe('CC-AC05 手機 390 × 844', () => {
   test('點觸卡片詳情，對話框維持在視窗內', async ({ page }) => {
     await mockCollaboration(page)
     await page.goto(staffPath)
-    await page.locator(`[data-card-id="${warning.cardId}"]`).getByRole('button', { name: '開啟 COM-246 詳情' }).tap()
+    await page.locator(`[data-card-id="${primary}"]`).getByRole('button', { name: '開啟 COM-248 詳情' }).tap()
     const detail = page.getByRole('dialog', { name: /工單詳情/ })
-    await expect(detail.getByText('src/returns.ts', { exact: true })).toBeVisible()
+    await expect(detail.getByText('預設 / SIT')).toBeVisible()
     const bounds = await detail.boundingBox()
     expect(bounds).not.toBeNull()
     expect(bounds!.x).toBeGreaterThanOrEqual(0)
