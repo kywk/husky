@@ -1,6 +1,6 @@
 # CC01 控制中心契約與回歸基準
 
-盤點基準為 `7be7c09`。CC01 定稿 CC-AC01～CC-AC10 使用的請求、回應、資料來源及驗收試件。下列新增端點、欄位與資料表由 CC02～CC09 實作，CC10 負責整合驗收。專案用語、行為及分工依 [PRODUCT](../../../PRODUCT.md)、[產品規格](../../requirements/spec.md#發佈總控制中心交付規格)、[控制中心對接](../../api/control-center.md)、[實作計畫](../implementation-plan.md#本期控制中心實作計畫)及[分工](../tasks.md#本期控制中心分工)。
+正式程式基準為 `7be7c09`，共用試件採 `e57dac3`。CC01 定稿 CC-AC01～CC-AC10 使用的請求、回應、資料來源及驗收條件。下列新增端點、欄位與資料表由 CC02～CC09 實作，CC10 負責整合驗收。專案用語、行為及分工依 [PRODUCT](../../../PRODUCT.md)、[產品規格](../../requirements/spec.md#發佈總控制中心交付規格)、[控制中心對接](../../api/control-center.md)、[實作計畫](../implementation-plan.md#本期控制中心實作計畫)及[分工](../tasks.md#本期控制中心分工)。
 
 ## 正式程式盤點
 
@@ -46,9 +46,15 @@
 
 | 請求 | 200 回應 |
 | --- | --- |
-| `GET /workspaces/{w}/overview` | `Overview`，含 `workspaceId,snapshotId,asOf,expiresAt,totals,columns,rows,warnings`。`totals` 含 `boards,tickets`，以可見的相異 board 及已辨識相異主單計數。首頁單次批次 API 讀取。 |
+| `GET /workspaces/{w}/overview` | `Overview`，含 `workspaceId,snapshotId,asOf,expiresAt,totals,columns,rows,warnings`。`totals.boards` 計可見看板，`totals.tickets` 計可見的活動卡與確認為現行版本成員的已辨識主單聯集。首頁用一支批次 API 讀取，`rows` 依既有 `(name,id)` 看板順序。 |
 | `GET /workspaces/{w}/overview/boards/{b}/cells/{columnId}/tickets?snapshotId=…&targetId=…&limit=25&cursor=…` | `{workspaceId,boardId,columnId,targetId?,snapshotId,totalTickets,items,nextCursor?}`。`snapshotId` 必填，`targetId` 省略時查該格可見槽的去重聯集，指定時查一個實體目標。`items` 是 `TicketRef[]`。LOCAL 可由版本入口導回看板，`…` 也能依同一格取得完整主單。 |
-| `GET /workspaces/{w}/tickets?differentOnly=false&limit=25&cursor=…&snapshotId=…` | `{workspaceId,snapshotId,asOf,expiresAt,columns,totalTickets,items,nextCursor?}`。首次省略 `snapshotId`，續頁一併帶回。`items` 依主單一列，`totalTickets` 是可見且命中篩選的主單數。服務位置包含卡片與目標識別，從主單開明細沿用 `GET /workspaces/{w}/tickets/{key}`。 |
+| `GET /workspaces/{w}/tickets?differentOnly=false&limit=25&cursor=…&snapshotId=…` | `{workspaceId,snapshotId,asOf,expiresAt,columns,totalTickets,items,nextCursor?}`。首次省略 `snapshotId`，續頁一併帶回。`items` 依 `ticketKey` 字串降冪，每主單一列，`totalTickets` 是可見且命中篩選的主單數。服務位置包含卡片與目標識別，從主單開明細沿用 `GET /workspaces/{w}/tickets/{key}`。 |
+
+無可見看板時的首頁 200 範例。
+
+```json
+{"workspaceId":"10000000-0000-4000-8000-000000000003","snapshotId":"snap-empty","asOf":"2026-12-03T01:00:00Z","expiresAt":"2026-12-03T01:15:00Z","totals":{"boards":0,"tickets":0},"columns":[{"id":"local","label":"LOCAL","kind":"local"}],"rows":[],"warnings":[]}
+```
 
 ```text
 TicketRef = { ticketKey, title? }
@@ -58,24 +64,24 @@ Cell = { columnId, coverage: complete | partial | unknown | unconfigured,
          totalTickets: number | null, preview: TicketRef[], targets: Target[] }
 Target = { targetId, name, environment, state: empty | confirmed | deploying | unknown,
            current: Version | null, lastSuccessful: Version | null, latestFailure?: Failure }
-Version = { runId, candidateId, operationId, sha, artifactId, pipelineId, deploymentId, deployedAt, label? }
+Version = { runId, candidateId, operationId, sha, artifactId, pipeline: { id, url }, deploymentId, deployedAt, label? }
 Failure = { runId, operationId, status, at, reason? }
-Warning = { kind: merge_conflict, boardId, cardId, branchRef, ticketKey?, runId, stepOrdinal, lineId?, stageId? }
+Warning = { kind: merge_conflict, boardId, cardId, branchRef, ticketKey?, runId, stepOrdinal, targetId?, lineId?, stageId? }
 TicketRow = { ticketKey, title?, different, services: ServiceProgress[] }
 ServiceProgress = { boardId, name, repository, branches: BranchProgress[] }
 BranchProgress = { cardId?, branchRef, state: local | confirmed | not_current | unknown, positions: Position[] }
 Position = { columnId, targetId?, lineId?, stageId?, version?: Version }
 ```
 
-- 欄依 LOCAL、已辨識角色 DEV／SIT／UAT／PROD、自訂環境、服務限定目標排列。同組內依完整識別值排序。欄 ID 為 `local`、`role:DEV` 等、`env:<完整 GitLab environment>` 或 `target:<boardId>:<targetId>`，URL 使用單段編碼；目標顯示名可改。角色從明確的既有映射、預設階段及發版目標取得，自訂環境按完整路徑且區分大小寫。只有目標顯示名或同一目標角色衝突時保留服務限定欄。舊 `productionEnvironment` 有配置卻缺拓撲對應時，以保留 ID `@legacy-prod` 表示，從舊接入設定讀取，歷史依該次正式派送歸屬。顯示既有角色時，同 repo 共用一個實體目標只計一次，同欄不同槽各自保留版本及下鑽入口。[聚合規格](../../api/control-center.md#聚合讀取與一致性) · [預設映射](../../../internal/store/migrations/0007_deployment_lines.sql)
-- `complete` 提供精確總數及前五筆，已配置且確認空為 `0`。`unconfigured`、`unknown` 的總數是 `null`，`preview:[]`；`partial` 的總數也是 `null`，預覽可列已確認成員。資料不足時聯集下鑽回 409 `evidence_unavailable`，已確認的單槽仍可查完整列表。每格依 `ticketKey` 位元組升冪去重後取前五，完整清單採同順序。主單標題與版本標籤有可信來源才填；否則用主單／分支和已核對的 SHA 或 `artifactId`。未辨識主單的卡可由看板與衝突警示定位。[產品用語](../../../PRODUCT.md) · [對接規格](../../api/control-center.md#聚合讀取與一致性)
+- 欄依 LOCAL、已辨識角色 DEV／SIT／UAT／PROD、自訂環境、服務限定目標排列。同組內依完整識別值排序。欄 ID 為 `local`、`role:DEV` 等、`env:<完整 GitLab environment>` 或 `target:<boardId>:<targetId>`，URL 使用單段編碼；目標顯示名可改。角色從明確的既有映射、預設階段及發版目標取得，自訂環境按完整路徑且區分大小寫。只有目標顯示名或同一目標角色衝突時保留服務限定欄。舊 `productionEnvironment` 有配置卻缺拓撲對應時，以保留 ID `@legacy-prod` 讀取歷史；編輯新 CI 設定前先在拓撲綁定該實體環境的正式目標。同 repo 共用一個實體目標只計一次，同欄不同槽各自保留版本及下鑽入口。[聚合規格](../../api/control-center.md#聚合讀取與一致性) · [預設映射](../../../internal/store/migrations/0007_deployment_lines.sql)
+- `complete` 提供精確總數及前五筆，已配置且確認空為 `0`。`unconfigured`、`unknown` 的總數是 `null`，`preview:[]`；`partial` 的總數也是 `null`，預覽可列已確認成員。資料不足時聯集下鑽回 409 `evidence_unavailable`，已確認的單槽仍可查完整列表。單目標先沿上游再按組版快照順序，同一主單取首次出現。多槽聯集先依 `targetId` 字串升冪再串各槽順序去重，LOCAL 依 `ticketKey` 字串降冪。完整清單與預覽共用排序。主單標題與版本標籤有可信來源才填；否則用主單／分支和已核對的 SHA 或 `artifactId`。未辨識主單的卡可由看板與衝突警示定位。[試件順序](../../api/control-center-cc01.json) · [對接規格](../../api/control-center.md#聚合讀取與一致性)
 - 主單索引合併同區同主單，保留各 repo／分支和可讀的僅封存工單。每分支取有確認證據的最高晉級位置；可比較位置依同線階段順序，跨線與平行無相依順序的槽並列。`not_current` 表示能追溯歷史但目前未包含該分支，`unknown` 反映現況證據不足。`different` 需至少兩個可見服務具可比較且完整的進度，並具有不同的已確認欄位集合；包含已確認 LOCAL，排除未知、僅歷史及服務限定欄造成的假差異。以同區可見集合計數，再篩選與分頁。[工單查詢](../../../internal/board/queries.go) · [進度規格](../../api/control-center.md#聚合讀取與一致性)
 
 ### 固定快照與通用分頁
 
 新分頁預設 `limit=25`、範圍 1～100。首次省略 `cursor`，續頁原樣帶回 `nextCursor` 及原查詢範圍、篩選與頁長。末頁省略 `nextCursor`；空頁回 `items:[]`。新游標為不透明、可驗證的值，綁端點、登入者、完整父資源、篩選、頁長及排序末鍵。格式或範圍不符回 `400 invalid_cursor`，非法頁長回 `400 invalid_limit`。資源授權先於游標檢查。MR 快照及兩種矩陣的游標另綁快照本身。
 
-首頁與主單索引各在同一資料庫一致性讀取中，擷取設定、可見集合、證據及排序後的結果。跨請求由 PostgreSQL 保留計數、預覽與分頁所需的快照資料 15 分鐘，避免限於單一 API 程序。`snapshotId` 為不透明值，綁定登入者、工作區、端點及有效期；本次請求逐次重查可見性，資源不符回 404，可見集合改變回 `409 snapshot_scope_changed`。格式錯誤回 `400 invalid_snapshot`，已到期回 `410 snapshot_expired`，前端重取首頁或索引首頁。新部署只進新快照，舊快照上點 `…` 與翻頁仍回原版本的清單及總數。刷新時取得新快照，單號深連結則讀最新摘要。
+首頁與主單索引各在同一資料庫一致性讀取中擷取設定、可見集合、證據及排序後的結果。跨請求由 PostgreSQL 保留計數、預覽與分頁所需的快照資料 15 分鐘，避免限於單一 API 程序。`snapshotId` 為不透明值，綁定登入者、工作區、端點及有效期；本次請求逐次重查可見性，資源不符回 404，可見集合改變回 `409 snapshot_scope_changed`。缺少必填快照或格式錯誤回 `400 invalid_snapshot`，已到期回 `410 snapshot_expired`，前端重取首頁或索引首頁。資料庫讀取失敗走 `500 internal_error` 並顯示重試。新部署只進新快照，舊快照上點 `…` 與翻頁仍回原版本的清單及總數。刷新取得新快照，單號深連結則讀最新摘要。
 
 ### 部署證據與版本選擇
 
@@ -104,14 +110,14 @@ Position = { columnId, targetId?, lineId?, stageId?, version?: Version }
 | `POST /boards/{b}/cards/{c}/comments` | `{body,clientRequestId}`。具名 session／CSRF，服務端 `Subject.ID` 與當時顯示名寫入作者。正規化外側空白後 1～4,000 字，以純文字轉義顯示。`clientRequestId` 為 UUID，同一卡同作者同 ID、同本文重送 200 原留言，首次 201，內容不同回 `409 comment_request_conflict`，格式或長度錯誤回 `400 invalid_request`。封存卡仍可依相同授權補充交接。 |
 | `GET /boards/{b}/cards/{c}/incoming-merge-requests?limit=25&cursor=…` | 200 `{boardId,cardId,provider,state,fetchedAt,items,nextCursor?}`，`state` 是 `ready` 或 `stale`，`ready` 且 `items:[]` 表示查證後零筆。分別以 403 `mr_access_denied`、502 `mr_unavailable` 呈現外部權限與無可用資料的暫時失敗。 |
 
-留言請求與首次回應。以下的 ID 對應共用試件的 CMS 主分支卡片與具名操作者。
+以 `staff-248-api` 卡片與具名操作者為例。下列 UUID 是 PostgreSQL／HTTP 種子的對應值。
 
 ```json
 {"body":"請一起核對會員折扣。","clientRequestId":"10000000-0000-4000-8000-000000007001"}
 ```
 
 ```json
-{"id":"10000000-0000-4000-8000-000000007011","boardId":"10000000-0000-4000-8000-000000000101","cardId":"10000000-0000-4000-8000-000000001101","author":{"id":"10000000-0000-4000-8000-000000000901","displayName":"驗收成員甲"},"body":"請一起核對會員折扣。","createdAt":"2026-12-03T02:05:00Z"}
+{"id":"10000000-0000-4000-8000-000000007011","boardId":"10000000-0000-4000-8000-000000000102","cardId":"10000000-0000-4000-8000-000000001201","author":{"id":"10000000-0000-4000-8000-000000000901","displayName":"驗收成員甲"},"body":"請一起核對會員折扣。","createdAt":"2026-12-03T00:55:00Z"}
 ```
 
 MR 以 repo provider 介面實作。GitLab adapter 使用目標 GitLab 專案的 list API（`scope=all`、`state=all`、從完整 ref 取短分支作 `target_branch`），逐頁核對 `target_project_id`、`target_branch`，保留多來源與可見的 fork。Husky 已管理的來源 repo 也須通過請求範圍及可見性檢查。項目為 `{provider,id,iid,title,state,url,source:{repository,branchRef},target:{repository,branchRef},updatedAt}`，以 `(updatedAt DESC,id DESC)` 分頁。第一次成功後保留該次完整查詢的排序快照 15 分鐘；暫時故障時可在期內回同範圍 `stale` 及原 `fetchedAt`，權限失效或設定修訂改變即捨棄該快取。游標到期回 410 `snapshot_expired`。討論與衝突走各自查詢，MR provider 介面預留 GitHub。 [GitLab MR API](https://docs.gitlab.com/api/merge_requests/) · [現有 provider](../../../internal/provider)
@@ -154,8 +160,14 @@ Artifact = { id, boardId, runId, candidateId, targetId, operationId, pipelineId,
              receivedAt, expiresAt, state: available | expired }
 ```
 
+Staff DEV 收件成功的 201 範例。收件可先於部署核對，`deploymentArtifactId` 在證據確認後才附上。
+
+```json
+{"id":"10000000-0000-4000-8000-000000007101","boardId":"10000000-0000-4000-8000-000000000102","runId":"10000000-0000-4000-8000-000000002003","candidateId":"10000000-0000-4000-8000-000000002003","targetId":"dev","operationId":"cc-staff-dev-01","pipelineId":"1021","jobId":"11021","candidateSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","path":"dist/release-manifest.json","filename":"release-manifest.json","sizeBytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","receivedAt":"2026-12-03T00:24:00Z","expiresAt":"2027-01-02T00:24:00Z","state":"available"}
+```
+
 - 上傳使用 GitLab `id_tokens` 的專用 audience，逐次核對該 GitLab instance 的簽章、issuer、audience、效期及 `job_project_id,pipeline_id,job_id,ref,sha`。要求該 run 的 dispatch 確屬同 repo、已保存 pipeline 及目標，用 GitLab 查回 job 所屬、名稱與候選 SHA，再比對快照允許的 `deploymentJob` 和 `artifactPaths`。允許部署 job 末段上傳，結果可早於部署證據；pipeline 尚未能對應但身分已驗證時回可重試的 `409 artifact_operation_pending`。缺少或無效身分回 401，身分與操作或允許的 job／路徑不符回 403。GitLab 隔離 lab 的 job claims 與實際驗章交 CC08。 [GitLab CI ID token](https://docs.gitlab.com/ci/secrets/id_token_authentication/) · [現有 Runner 邊界](../../../internal/orchestration/runner.go)
-- `(operationId,jobId,uploadId)` 唯一，同 job 的同一路徑也只建立一筆。檔案限定在凍結的相對路徑清單，拒絕絕對路徑、空路徑段與上層路徑；儲存鍵由伺服器產生。相同路徑、長度及摘要重送回原件，識別或路徑已使用而內容不符回 409 `artifact_content_conflict`。預設每檔上限 100 MiB，超限 413 `artifact_too_large`。實收長度或內容摘要不符回 422 `artifact_checksum_mismatch`，可用原識別重試。收件狀態依序為暫存、驗證、可用／過期，半途失敗可重新上傳且清理暫存物件。完成資料庫與儲存提交之後才可下載。 [收件規格](../../api/control-center.md#新增能力的前後端交接)
+- `(operationId,jobId,uploadId)` 唯一，同 job 的同一路徑也只建立一筆。檔案限定在凍結的相對路徑清單，拒絕絕對路徑、空路徑段與上層路徑；儲存鍵由伺服器產生。相同路徑、長度及摘要重送回原件，識別或路徑已使用而內容不符回 409 `artifact_content_conflict`。預設每檔上限 100 MiB，超限 413 `artifact_too_large`。實收長度或內容摘要不符回 422 `artifact_checksum_mismatch`，儲存暫時失敗回 503 `artifact_storage_unavailable`，均可用原收件識別重試。收件狀態依序為暫存、驗證、可用／過期，半途失敗可重新上傳且清理暫存物件。完成資料庫與儲存提交之後才可下載。 [收件規格](../../api/control-center.md#新增能力的前後端交接)
 - 預設保存 30 天，期限由部署設定調整並在收件時固定 `expiresAt`。到期先停用下載，再由背景清理移除檔案內容，保留摘要、大小及歸屬供稽核。平台交接私有物件儲存容器、可用容量、保留期限、備份／清理及可驗章的 Runner。`deploymentArtifactId` 是既有部署用的識別，有證據才附上；同一候選的 UAT 與正式部署可共用 run／原產物 ID，各檔仍依真實 `(operationId,jobId,targetId)` 界定。檔案接收、雜湊及到期與 `DeploymentEvidence` 分別保存。 [現有部署證據](../../../internal/domain/deployment.go)
 
 ## CC09 條件式外送 webhook
@@ -178,10 +190,10 @@ Artifact = { id, boardId, runId, candidateId, targetId, operationId, pipelineId,
 
 ```json
 {
-  "schemaVersion":1,"eventId":"10000000-0000-4000-8000-000000008001","type":"deploy_succeeded","occurredAt":"2026-12-03T02:00:00Z",
-  "workspaceId":"10000000-0000-4000-8000-000000000001","boardId":"10000000-0000-4000-8000-000000000101","targetId":"dev","targetEnvironment":"dev",
-  "runId":"10000000-0000-4000-8000-000000002001","candidateSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "operationId":"cc-cms-dev-a","pipelineId":"501","deploymentId":"601"
+  "schemaVersion":1,"eventId":"10000000-0000-4000-8000-000000008001","type":"deploy_succeeded","occurredAt":"2026-12-03T00:25:00Z",
+  "workspaceId":"10000000-0000-4000-8000-000000000001","boardId":"10000000-0000-4000-8000-000000000102","targetId":"dev","targetEnvironment":"DEV",
+  "runId":"10000000-0000-4000-8000-000000002003","candidateSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "operationId":"cc-staff-dev-01","pipelineId":"1021","deploymentId":"1201"
 }
 ```
 
@@ -207,7 +219,26 @@ API 與相容 worker 完成升級後再接 React，先開讀取，再開新 CI �
 
 ## 前後端共用試件
 
-Go 與前端 QA 共同讀取[驗收試件](../../api/control-center-cc01.json)。資料庫測試應將其中的識別字對映至測試交易建立的實體 ID，並保留工作區、卡片與證據間的關聯。
+以 `e57dac3` 的共用 JSON 為種子。Go 與 React 測試均讀同一份，`expected` 以試件代號表達預期結果，HTTP 端點依上文 DTO 輸出。試件 `snapshotRunId` 對應版本的 `current.runId`，HTTP 續查用完整工作區的 `snapshotId`；末頁省略 `nextCursor`。範例將 `commerce`、`identity`、`commerce-cms`、`commerce-staff`、`commerce-crm`、`identity-cms`、`staff-248-api`、`staff-dev-01`、具名甲各對應 UUID 尾碼 `1,2,101,102,103,201,1201,2003,901`。UUID 前綴為 `10000000-0000-4000-8000-`，尾碼補齊 12 位。PostgreSQL 種子以試件 instance URL 建立 provider instance，再用資料庫 ID 關聯 repo。測試補上 `operationId`、`candidateId`、組版步驟等完整執行資料。走真實 GitLab／Runner 時，使用實際 ID、候選 SHA 與 `sha256:<digest>` 部署產物識別。 [共用 JSON](../../api/control-center-cc01.json) · [Go 試件](../../../internal/board/control_center_fixture_test.go) · [React 試件](../../../web/tests/control-center-fixture.spec.ts)
+
+| 試件 | 驗收固定值 |
+| --- | --- |
+| 工作區 | `commerce` 有 CMS、Staff、CRM，`identity` 有不同 repo 的同名 CMS。COM-248 可在兩區各有一列與自己的證據，跨區帶錯 board 或 snapshot 回 404。限制策略分別測只見 CMS、CRM 及完全空集合。 |
+| 首頁 | Staff DEV `staff-dev-01` 有 7 張卡片、6 個相異主單，前五依序是 COM-248、COM-247、COM-246、COM-245、COM-244。以 `limit=5` 續頁只回 COM-243。在首頁快照建立後發布候選 B，舊快照仍用 A 的順序與總數，新首頁才採 B。 |
+| 衝突與 LOCAL | Staff DEV 的新 run `staff-dev-02` 在 `staff-246` 有 `src/returns.ts` 衝突，警示定位該卡或 run，已確認的 DEV 版本仍為 `staff-dev-01`。Staff LOCAL 只有 COM-241。COM-243 規劃在 LOCAL，已有 DEV 現行證據。COM-249 也在 LOCAL 規劃，但先前已部署至 `staging/canary`；欄位為待核對、總數 `null`，最近成功是 `staff-staging-01`。 |
+| 跨服務 | `commerce` 的 COM-248 同列 CMS SIT、Staff DEV 與 CRM DEV，Staff 保留 API 和 UI 分支，`different=true`。COM-247 的 Staff 及 CRM 都在 DEV，`different=false`。身分平台的 COM-248 單獨使用 `identity-cms-dev-01`。 |
+
+沿用同一份種子的延伸情境如下。
+
+- CMS 或 Staff 將 `dev` 同時綁預設線與內測線，核對同席位、同證據與一份計數。CRM 加 `experiment/a`、`experiment/b` 獨立槽位，兩槽留各自的現行位置；另外以大小寫不同的完整環境名驗欄映射。新增無服務的工作區，首頁僅 LOCAL 欄與空結果；已配置且確認空的目標回 `0`，未配置欄回 `null`。加一張未辨識主單的卡，從看板與警示可開該卡。
+- 把 Staff DEV 新結果依序改為派送前確定失敗及可能已改環境的未知狀態，分別驗 A 繼續現行及 `current:null,lastSuccessful=A`。以核對到的較舊 operation 驗回滾。加入上游 run 供 Staff DEV 引用，把其中一張原成員移到上游快照，證據完整時仍計六張主單；上游缺欄時標成員不完整。為兩個明確 release 綁定的正式目標 `prod-blue`、`prod-green` 各造同工單的真實正式證據，驗同欄雙槽去重及各槽下鑽；把其中一槽改未知再驗 `partial`。舊 run 缺 `configurationRevision`、僅 UAT／快轉的舊封存、無附件和無端點另測升級。
+- 對 `staff-248-api` 加兩筆同時間留言，驗順序與同請求重送，並用同主單的 `staff-248-ui` 確認討論各自歸屬。MR 使用 API 分支作目標，混入同 repo、可見的 fork 和誤投 UI 分支的項目，按 `limit=1` 翻頁。附件用 Staff DEV 的固定 `deploy_dev`、`dist/release-manifest.json`，上傳 3 位元組 `abc`，SHA-256 為 `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`。外送三端點分別訂閱合併失敗、部署失敗及成功加失敗，讓其中一端點先回 503 再回 204，重播終態與重啟核對同一事件／投遞 ID。
+
+`GET /workspaces/10000000-0000-4000-8000-000000000001/overview/boards/10000000-0000-4000-8000-000000000102/cells/role%3ADEV/tickets?snapshotId=snap-a&targetId=dev&limit=5&cursor=staff-dev-01-page-2` 回以下末頁。正式呼叫使用服務端回傳的 `snapshotId` 及游標。
+
+```json
+{"workspaceId":"10000000-0000-4000-8000-000000000001","boardId":"10000000-0000-4000-8000-000000000102","columnId":"role:DEV","targetId":"dev","snapshotId":"snap-a","totalTickets":6,"items":[{"ticketKey":"COM-243"}]}
+```
 
 ## CC-AC01～CC-AC10 驗收對照
 
@@ -216,10 +247,10 @@ Go 與前端 QA 共同讀取[驗收試件](../../api/control-center-cc01.json)�
 | CC 驗收 | 共用試件、操作與預期 | 已有案例與接手 |
 | --- | --- | --- |
 | CC-AC01 | 具名甲由 `/husky/` 的服務、run 或封存深連結登入後抵達原頁；功能選單展開 A、B，切 B 時只呈現 B 的同名 CMS。故意延遲 A 回應再送達，畫面及快取保持 B。具名乙登入、session 失效及登出各驗資料清除；不可見入口回可用頁。 | AUTH-01～05、AC-12。CC02 驗 React／Go 與兩位 Keycloak 本機使用者，平台依 ID6 驗企業 LDAP／停權／故障。[現有 session 回歸](../../../web/tests/session.spec.ts) · [企業驗收](ID6.md) |
-| CC-AC02 | A 區每看板一列，CMS DEV 去重為 6、顯示前五；切版時 `…` 仍翻完同一快照。點 `COM-246` 警示找到 `1106` 或 `2010`。驗未配置、已配置空、未知、最近 CI 失敗保留已知 A、確認回滾及正式雙槽。 | AC-05～08、11、12，DL-06～07，RR-03～04。CC03 驗 PostgreSQL 及查詢量，CC05 驗首頁與定位。[原部署證據回歸](../../../web/tests/deployment-evidence.spec.ts) |
+| CC-AC02 | A 區每看板一列，Staff DEV 去重為 6、顯示前五；切版時 `…` 仍翻完同一快照。點 COM-246 警示找到 `staff-246` 或 `staff-dev-02`。驗未配置、已配置空、未知、最近 CI 失敗保留已知 A、確認回滾及正式雙槽。 | AC-05～08、11、12，DL-06～07，RR-03～04。CC03 驗 PostgreSQL 及查詢量，CC05 驗首頁與定位。[原部署證據回歸](../../../web/tests/deployment-evidence.spec.ts) |
 | CC-AC03 | COM-248 僅一列；CMS 在 SIT，Staff 與 CRM 在 DEV，Staff 有兩條分支。服務可開對應卡片；篩選後計數再分頁。以限制身分、相同工單在 B 區、大小寫不同環境、平行 A/B 槽及僅封存資料核對。 | AC-11～12、DL-03、06，RR-04。CC03／CC05 使用同試件。[舊摘要批次驗證](../../../internal/board/ticket_queries_test.go) · [摘要基準](FR3.md) |
-| CC-AC04 | 操作五個服務頁籤，多選與同卡不同目的地、批次排序、取消拖卡、鍵盤移動。第二階段以舊 revision 寫入收到 409，重抓伺服器位置後可重試。拖移前後對照已確認部署仍為原版本。 | AC-01、03、09、10，DL-03，RR-05～06。CC04 接服務頁；CC02 合驗導覽。[移卡回歸](../../../web/tests/board.spec.ts) · [部署線回歸](../../../web/tests/deployment-lines.spec.ts) |
-| CC-AC05 | 雙擊、鍵盤與觸控開 `1101`，同主單 `1102` 或 B 區 `2101` 的留言分開。重送只一筆，重新登入可讀。`1106` 衝突對應確切檔案，MR 翻頁只列該分支，分開驗零筆、外部故障、stale 與權限。 | AC-05、11、12。CC06 新增 PostgreSQL、GitLab adapter 與瀏覽器協作案例，沿用 run 明細。[Run 查詢回歸](../../../web/tests/run-queries.spec.ts) |
+| CC-AC04 | 操作五個服務頁籤，多選與同卡不同目的地、批次排序、取消拖卡、鍵盤移動。第二個瀏覽器以舊 revision 寫入收到 409，重抓伺服器位置後可重試。拖移前後對照已確認部署仍為原版本。 | AC-01、03、09、10，DL-03，RR-05～06。CC04 接服務頁；CC02 合驗導覽。[移卡回歸](../../../web/tests/board.spec.ts) · [部署線回歸](../../../web/tests/deployment-lines.spec.ts) |
+| CC-AC05 | 雙擊、鍵盤與觸控開 `staff-248-api`，`staff-248-ui` 與 `identity-cms-248` 的留言各自歸屬。重送只一筆，重新登入可讀。`staff-246` 衝突對應確切檔案，MR 翻頁只列該卡的目標分支，分別驗零筆、外部故障、stale 與權限。 | AC-05、11、12。CC06 新增 PostgreSQL、GitLab adapter 與瀏覽器協作案例，沿用 run 明細。[Run 查詢回歸](../../../web/tests/run-queries.spec.ts) |
 | CC-AC06 | 新增 `tracking`、改名、綁 SIT 即時反映草稿，刪空階段儲存後 SIT 目標和歷史仍可讀。活動指派、預設／配置批次、唯一階段、非法成功分支及兩人同修訂各驗拒絕，另驗樣板、接入、glob、巡檢。 | AC-01、03、12，DL-02、03、09，RR-07～08。CC04／CC07 合驗設定。[部署樣板回歸](../../../web/tests/deployment-templates.spec.ts) · [目錄契約測試](../../../internal/server/workspace_project_catalog_test.go) |
 | CC-AC07 | 由欄位與部署紀錄開同一 `targetId`，儲存觸發、job、路徑再校對新 run 的凍結值。手動目標以已證實候選派送，LOCAL 保留規劃，正式目標只走核准。重送、併發共用目標、CI 遺失回應、補 ref、基底漂移及核准到封存逐一核對。 | AC-04、06～09，DL-04、05、08、09，RR-01～02。CC07 驗 worker＋Runner，CC10 合驗發版。[多目標回歸](../../../internal/orchestration/line_runtime_test.go) · [發版復原](FR1.md) |
 | CC-AC08 | 同部署 job 上傳、依同服務／目標／run 下載，核對 bytes 與 SHA-256。驗同 id 重送、變更內容、斷線、超限、過期、舊 run 空清單、跨 repo job／跨區人員。另核對檔案投遞成功與部署終態各自呈現。 | AC-07、09、12，DL-05、08。CC08 驗 PostgreSQL、真實 GitLab／Runner 與故障儲存替身。[部署證據核對測試](../../../internal/gitlab/gitlab_test.go) |
@@ -228,22 +259,24 @@ Go 與前端 QA 共同讀取[驗收試件](../../api/control-center-cc01.json)�
 
 ### 查詢基準與驗收量測
 
-FR3／FR9 的歷史量測以同機 PostgreSQL 17.11、每 repo 1 或 20 個同主單分支、每卡兩個指派，暖機 5 次、各測 30 次。SQL 欄只計摘要的資料查詢，授權與交易另外記錄；以下是既有單號查詢，工作區矩陣的對照數據待 CC03 實作。 [FR3 量測程式及執行計畫](FR3.md#固定資料集基準) · [FR9 整合](FR9.md#rr-驗收與量測)
+CC01 以 `7be7c09`、隔離 PostgreSQL 16 跑既有單號摘要量測，每組 30 次。FR3 歷史數值來自另一組 PostgreSQL 17.11 環境與設定，各自作基準。兩者 SQL 欄皆只計摘要的資料查詢，授權與交易另計。 [CC01 PostgreSQL 實測](CC01-query.md) · [FR3 量測程式及執行計畫](FR3.md#固定資料集基準)
 
-| 既有情境 | SQL 次數變化 | p95 變化 | 回應 JSON |
-| --- | ---: | ---: | ---: |
-| 3 repo，每 repo 1 分支 | 25 → 5 | 327.57 → 16.88 ms | 9,742 B |
-| 可見 2 repo，每 repo 1 分支 | 17 → 5 | 552.15 → 11.10 ms | 6,732 B |
-| 3 repo，每 repo 20 分支 | 196 → 5 | 831.38 → 34.25 ms | 175,954 B |
-| 可見 2 repo，每 repo 20 分支 | 131 → 5 | 1,154.36 → 29.71 ms | 122,062 B |
+| 既有情境 | FR3 SQL 次數變化 | FR3 p95 變化 | CC01 SQL 次數／p95 | 回應 JSON |
+| --- | ---: | ---: | ---: | ---: |
+| 3 repo，每 repo 1 分支 | 25 → 5 | 327.57 → 16.88 ms | 5／3.052 ms | 9,742 B |
+| 可見 2 repo，每 repo 1 分支 | 17 → 5 | 552.15 → 11.10 ms | 5／2.568 ms | 6,732 B |
+| 3 repo，每 repo 20 分支 | 196 → 5 | 831.38 → 34.25 ms | 5／7.100 ms | 175,954 B |
+| 可見 2 repo，每 repo 20 分支 | 131 → 5 | 1,154.36 → 29.71 ms | 5／5.284 ms | 122,062 B |
 
-FR9 留存組版／封存冷開及前景 60 秒完整看板 GET 為 0 次。100 批、每批 50 卡時，封存首屏 JSON 為 3,991 B，既有完整清單為 1,052,559 B。CC03／CC05 以同一組可見範圍與固定試件量 `GET /overview`、單格翻頁、索引首／續頁及既有單號下鑽，記 HTTP 請求數、SQL 往返（含與不含授權）、原始 JSON bytes、暖機後 p95 與慢查詢計畫。同一可見看板集合增加卡片／目標／指派數時，SQL 往返固定；首頁從一支聚合資料請求取得矩陣及警示，五筆上限與 `totalTickets` 另外核對。 [FR9 歷史證據](FR9.md#rr-驗收與量測)
+CC01 瀏覽器替身的組版／封存冷開及前景 60 秒完整看板 GET 為 0 次。100 批、每批 50 卡的封存首屏原始 JSON 為 2,604 B，舊完整清單為 841,610 B。舊根路徑從 session 探測至第一個看板完成共 8 筆 GET、4,023 B 原始 JSON，完整看板為 2,266 B。 [CC01 前端量測](CC01-baseline.md#rr-06-封存首屏與正式入口資料量) · [FR9 歷史證據](FR9.md#rr-驗收與量測)
+
+CC03／CC05 用同一可見範圍與固定試件量 `GET /overview`、單格翻頁、索引首／續頁及既有單號下鑽，記 HTTP 數、SQL 往返（含與不含授權）、原始 JSON 大小、暖機後 p95 與慢查詢計畫。同一可見看板集合增加卡片／目標／指派數時，SQL 往返固定；首頁從一支聚合資料請求取得矩陣及警示，五筆上限與 `totalTickets` 另外核對。
 
 ### 原型與本次檢查狀態
 
 | 來源 | 操作與結果 |
 | --- | --- |
-| 桌機與手機原型基準 | 依 `shell.css` 的 761／760 px 分界，桌機為固定側欄，390 px 手機為橫向捲動的導覽、獨立矩陣捲動與黏附列名。`releases.css` 有 40 px 設定控制項與 620 px 以下單欄。從 `shell.js`、`matrix.js`、`board.js`、`environment.js` 對照功能選單、Logo、前五筆、警示、卡片對話框與目標分頁。原型以示範資料及頁內狀態運作，焦點返回、觸控及實際尺寸留瀏覽器合驗。 [原型](../../../lab/ui-options/index.html) · [DESIGN](../../../DESIGN.md) |
-| 本次本機靜態檢查 | Node VM 執行原型 `data.js`，CMS DEV 共 7 筆示範資料，COM-248 是 CMS SIT、Staff／CRM DEV，衝突為 CMS COM-246，切至 identity 後資料與 repo 路徑同步切換。另比對上述 CSS 分界、捲動及 40 px 宣告。這組示範資料的 7 筆與正式共用試件的 6 個去重主單各用於對應情境。兩種 Chrome headless 啟動中止，瀏覽器工具的 host 也無法使用，桌機／手機動態走查待驗。 |
-| 同版既有本機輸出 | 比對回歸副本 245 個 Go、SQL、前端與原型相關檔案皆與 `7be7c09` 工作目錄一致。既有 `npm ci`、`npm run build` 成功。`go test` 紀錄 113 通過、49 略過、2 失敗，其中 DB 沒有執行條件，兩個失敗是 Git HTTPS、OIDC callback 的本機 listener 被拒。Playwright 標準測試的 web server 因 `EPERM` 無法啟動。此列記錄同版既有結果，FR9 的 PostgreSQL 與 GitLab 實機結果另見歷史證據。 [FR9 實機結果](FR9.md#pm-實機驗收) |
+| 桌機與手機原型 | `1440 × 900` 與觸控模擬 `390 × 844` 的走查已記錄。桌機固定側欄，手機導覽及矩陣各自捲動，實測矩陣可視 356 px、內容 760 px、整頁仍為 390 px。警示及目標對話框 Esc 回焦，抽查的設定欄與分頁為 40 px。原型 CMS DEV 有 7 張示範主單，正式共用試件則驗 Staff DEV 7 卡去重成 6 張。Node VM 也核對原型的 COM-248 進度、CMS COM-246 警示與切區。 [桌機及手機證據](CC01-baseline.md#原型對照) · [設計規範](../../../DESIGN.md) |
+| 本交接重驗 | `go test ./internal/board -run '^TestCC01Fixture$' -count=1 -v` 的四個子案例通過。以 Playwright 在隔離目錄執行 `tests/control-center-fixture.spec.ts`，四案通過。Chromium Headless Shell 158 重跑桌機及手機原型的警示、跨服務篩選與切區，主單列為 8 → 6，手機矩陣局部捲動 160 px，兩種尺寸均無頁面例外。 |
+| 正式程式回歸 | `7be7c09` 離線安裝、TypeScript／Vite 建置通過。Playwright 的標準 Vite 入口受本機 `EPERM` 阻擋，攔截正式建置資源與 API 後，根路徑 35／35、子路徑登入子集 3／3 通過。暫存測試以同網址導覽代替模擬 303，實際 IdP 回呼列入實機驗收。Go 略過三個需要 TCP listener 的案例後，147 個測試及子測試通過、57 略過，PostgreSQL 單號量測由另一隔離環境補驗。 [回歸命令與限制](CC01-baseline.md#建置及主要回歸) · [PostgreSQL 量測](CC01-query.md) |
 | CC10 實測條件 | 使用隔離 `HUSKY_TEST_DATABASE_URL` 執行 `go test ./...`，核對 DB 分支確實執行。在 `web/` 執行 `npm ci`、`npm run build`、`npm test`。備齊兩位具名使用者、企業來源依 ID6、隔離 GitLab／專案 Runner、私有儲存和受控接收器。保留各環境的提交、資料、命令、操作結果、對應 operation／pipeline／job／artifact 與回切證據。 [整合計畫](../implementation-plan.md#本期控制中心實作計畫) · [QA 入口](../../../scripts/qa/README.md) |
