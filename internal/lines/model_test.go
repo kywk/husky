@@ -2,10 +2,50 @@ package lines
 
 import (
 	"errors"
+	"maps"
 	"testing"
 
 	"husky/internal/store"
 )
+
+func TestStageUsageProtectsActiveBatchesAndAssignments(t *testing.T) {
+	legacyVerification := Destination{LineID: "default", StageID: "uat"}
+	legacyRelease := Destination{LineID: "default", StageID: "release"}
+	configuredVerification := Destination{LineID: "internal", StageID: "qa"}
+	configuredRelease := Destination{LineID: "internal", StageID: "publish"}
+	assigned := Destination{LineID: "internal", StageID: "tracking"}
+	empty := Destination{LineID: "internal", StageID: "spare"}
+	previous := map[Destination]Stage{
+		legacyVerification: {Kind: deploy}, legacyRelease: {Kind: release},
+		configuredVerification: {Kind: deploy}, configuredRelease: {Kind: release},
+		assigned: {Kind: tracking}, empty: {Kind: deploy, TargetID: "sit"},
+	}
+	view := View{
+		Assignments: []Assignment{{Destination: assigned}},
+		ReleaseBatches: []ReleaseBatch{
+			{LineID: "default", StageID: "uat", ReleaseStageID: "release"},
+			{LineID: "internal", StageID: "qa", ReleaseStageID: "publish"},
+		},
+	}
+	for _, stage := range []Destination{assigned, legacyVerification, legacyRelease, configuredVerification, configuredRelease, empty} {
+		t.Run(stage.LineID+"/"+stage.StageID, func(t *testing.T) {
+			next := maps.Clone(previous)
+			delete(next, stage)
+			err := validateStageUsage(view, previous, next)
+			if stage != empty && !errors.Is(err, errStageInUse) || stage == empty && err != nil {
+				t.Fatalf("remove %v returned %v", stage, err)
+			}
+		})
+	}
+	old := maps.Clone(previous)
+	delete(old, legacyRelease)
+	if err := validateStageUsage(view, old, old); err != nil {
+		t.Fatalf("existing orphaned default batch blocked an unrelated update: %v", err)
+	}
+	if err := validateStageUsage(view, old, previous); err != nil {
+		t.Fatalf("restoring the original stage returned %v", err)
+	}
+}
 
 func TestTopologyValidation(t *testing.T) {
 	for _, tc := range []struct {

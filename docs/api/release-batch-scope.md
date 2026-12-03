@@ -11,4 +11,4 @@
 
 設定與執行契約分別見 deployment-lines.md 與 deployment-line-runtime.md。實體權重若有值可讀取部署證據的 routing。產品僅呈現可信任 CI 從控制器讀回、已核對候選與目標的部署當時資料。
 
-建立批次沿用 `POST /api/v1/boards/{id}/releases`，自訂線傳入 `{releaseKey,lineId,stageId,releaseStageId,expectedRevision}` 並回傳 Board。設定修訂檢查使用部署線寫入的 revision。沿用舊格式時只傳 releaseKey。DL1 在 0007 建立 `deployment_line_release_batches(board_id,list_id,line_id,stage_id,release_stage_id)` 並解除指派與意圖限定 default/uat 的檢查；DL4 負責上述入口及核准。不相符的批次／線／階段組合須被拒絕。自訂線可在同一驗收階段有一般組版及指定批次，正式核准只採指定批次以 main 及該批已審卡片建立的組版。
+建立批次沿用 `POST /api/v1/boards/{id}/releases`，自訂線傳入 `{releaseKey,lineId,stageId,releaseStageId,expectedRevision}` 並回傳 Board。設定修訂檢查使用部署線寫入的 revision。沿用舊格式時只傳 `releaseKey`，並使用預設線的 `uat` 與 `release`。目前拓撲缺少任一階段時，建立預設批次回 `400 invalid_release_scope`。DL1 在 0007 建立 `deployment_line_release_batches(board_id,list_id,line_id,stage_id,release_stage_id)` 並解除指派與意圖限定 default/uat 的檢查；DL4 負責上述入口及核准。不相符的批次／線／階段組合須被拒絕。自訂線可在同一驗收階段有一般組版及指定批次，正式核准只採指定批次以 main 及該批已審卡片建立的組版。

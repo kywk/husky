@@ -1,6 +1,7 @@
 import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Board, DeploymentVersion, Environment } from './contracts'
 import { queries } from './queries'
@@ -8,10 +9,11 @@ import { runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
 import { Badge, LoadError, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
 
-export function EnvironmentPanel({ board, environment, origin }: {
+export function EnvironmentPanel({ board, environment, origin, renderVersion }: {
   board: Board
   environment: Environment
   origin?: string
+  renderVersion?: (runId: string, sha: string) => ReactNode
 }) {
   const state = board.environments[environment]
   const current = state?.state !== 'unknown' ? state?.current : null
@@ -22,6 +24,12 @@ export function EnvironmentPanel({ board, environment, origin }: {
   const failures = useQuery(queries.environmentRunFailure(board.workspaceId, board.id, environment))
   const failure = failures.isError ? undefined : failures.data?.failure
   const laterFailure = failure && (!last || Date.parse(failure.at) > Date.parse(last.deployedAt))
+
+  function versionPanel(label: string, version: DeploymentVersion) {
+    return <Version label={label} version={version} href={href(version.runId)}>
+      {renderVersion?.(version.runId, version.sha)}
+    </Version>
+  }
 
   return <section className="uat-panel" aria-labelledby="uat-heading">
     <div className="uat-header">
@@ -37,14 +45,12 @@ export function EnvironmentPanel({ board, environment, origin }: {
     <div className="uat-body">
       <div className="uat-version">
         {current && state?.state === 'confirmed'
-          ? <Version label={`${environment} 現行`} version={current} href={href(current.runId)} />
-          : last ? <Version label="最近成功" version={last} href={href(last.runId)} />
-          : current ? <Version label="先前確認的版本" version={current} href={href(current.runId)} />
+          ? versionPanel(`${environment} 現行`, current)
+          : last ? versionPanel('最近成功', last)
+          : current ? versionPanel('先前確認的版本', current)
           : <p className="muted">尚無已確認的 {environment} 部署版本。</p>}
         {current && last && current.runId !== last.runId ? <>
-          <Version label={state?.state === 'confirmed' ? '最近成功' : '先前確認的版本'}
-            version={state?.state === 'confirmed' ? last : current}
-            href={href(state?.state === 'confirmed' ? last.runId : current.runId)} />
+          {state?.state === 'confirmed' ? versionPanel('最近成功', last) : versionPanel('先前確認的版本', current)}
         </> : null}
       </div>
       <div className="uat-activity">
@@ -84,7 +90,7 @@ export function EnvironmentPanel({ board, environment, origin }: {
   </section>
 }
 
-function Version({ label, version, href }: { label: string; version: DeploymentVersion; href: string }) {
+function Version({ label, version, href, children }: { label: string; version: DeploymentVersion; href: string; children?: ReactNode }) {
   return <div className="version-block">
     <div className="version-head">
       <h3>{label}</h3>
@@ -97,5 +103,6 @@ function Version({ label, version, href }: { label: string; version: DeploymentV
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={version.pipeline} /></dd></div>
       {version.routing ? <RoutingReading reading={version.routing} /> : null}
     </dl>
+    {children}
   </div>
 }

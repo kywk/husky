@@ -3,7 +3,7 @@ import { base, deploying, mockApi, signIn, unknown } from './fixtures'
 
 const readPages = [
   { path: 'runs', tab: '組版紀錄', empty: '尚無組版紀錄' },
-  { path: 'archives', tab: '封存', empty: '尚無發版封存' },
+  { path: 'archives', tab: '發版封存', empty: '尚無發版封存' },
 ]
 
 for (const { path, tab, empty } of readPages) {

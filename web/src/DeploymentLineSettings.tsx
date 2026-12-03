@@ -1,15 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, PanelsTopLeft, Plus, Trash2 } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import type {
   DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
 } from './deploymentLineContracts'
 import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { useBoardSummary } from './routes'
+import { boardEnvironmentsUrl, boardLineSettingsUrl, useBoardSummary, workspaceUrl } from './routes'
 import { describeSuccessBranchOverlap } from './successBranchOverlap'
 import { LoadError, Loading, Notice } from './ui'
 
@@ -67,8 +67,8 @@ function requestFrom(draft: Draft): DeploymentLineSettings {
         upstreamTargetId: kind === 'deploy' ? targetId(upstreamKey) : undefined,
       })),
     })),
-    targets: draft.targets.map(({ id, name, environment, successBranch }) => ({
-      id, name: name.trim(), environment: environment.trim(), successBranch: successBranch || undefined,
+    targets: draft.targets.map(({ key: _key, isNew: _isNew, name, environment, successBranch, ...target }) => ({
+      ...target, name: name.trim(), environment: environment.trim(), successBranch: successBranch || undefined,
     })),
   }
 }
@@ -140,16 +140,24 @@ function reorder<T>(items: T[], index: number, offset: number) {
 }
 
 export function DeploymentLineSettingsPage() {
-  const board = useBoardSummary()
   const [params] = useSearchParams()
+  return <DeploymentLineSettingsForm key={params.toString()} params={params} />
+}
+
+function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
+  const board = useBoardSummary()
+  const navigate = useNavigate()
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
+  const services = useQuery(queries.boards(board.workspaceId)).data?.filter(({ workspaceId }) => workspaceId === board.workspaceId) ?? []
+  const workspace = useQuery(queries.workspaces()).data?.find(({ id }) => id === board.workspaceId)
   const [draft, setDraft] = useState<Draft>()
   const [section, setSection] = useState<'flow' | 'targets'>(params.get('section') === 'targets' ? 'targets' : 'flow')
-  const [lineKey, setLineKey] = useState('')
-  const [stageKey, setStageKey] = useState('')
-  const [targetKey, setTargetKey] = useState('')
+  const [lineKey, setLineKey] = useState(() => `line-${params.get('line') ?? ''}`)
+  const [stageKey, setStageKey] = useState(() => `stage-${params.get('stage') ?? ''}`)
+  const [targetKey, setTargetKey] = useState(() => savedTargetKey(params.get('target') ?? ''))
   const sequence = useRef(0)
+  const pipeline = useRef<HTMLOListElement>(null)
   const errorSummary = useRef<HTMLDivElement>(null)
   const errorId = useId()
   const [validationError, setValidationError] = useState('')
@@ -160,6 +168,7 @@ export function DeploymentLineSettingsPage() {
       const updated = await api.updateDeploymentLines(board.id, input)
       await cacheDeploymentLines(client, board.workspaceId, board.id, updated)
       void client.invalidateQueries({ queryKey: queries.board(board.workspaceId, board.id).queryKey, exact: true })
+      void client.invalidateQueries({ queryKey: [...queries.lines(board.workspaceId, board.id).queryKey, 'targets'] })
     },
     onSuccess: () => {
       setDraft(undefined)
@@ -181,7 +190,9 @@ export function DeploymentLineSettingsPage() {
   const current = draft ?? snapshot(data)
   const activeLine = current.lines.find(line => line.key === lineKey) ?? current.lines[0]
   const activeStage = activeLine?.stages.find(stage => stage.key === stageKey) ?? activeLine?.stages[0]
-  const activeTarget = current.targets.find(target => target.key === targetKey) ?? current.targets[0]
+  const missingTarget = params.has('target') && targetKey === savedTargetKey(params.get('target') ?? '') &&
+    !current.targets.some(({ key }) => key === targetKey)
+  const activeTarget = current.targets.find(target => target.key === targetKey) ?? (missingTarget ? undefined : current.targets[0])
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const branchOverlap = outdated ? undefined : describeSuccessBranchOverlap(save.error, current.targets)
@@ -194,7 +205,7 @@ export function DeploymentLineSettingsPage() {
   }
   const batchStages = new Set(batches.flatMap((batch) => {
     const { lineId, stageId, releaseStageId } = batchScope(batch)
-    return lineId === 'default' ? [] : [`${lineId}/${stageId}`, `${lineId}/${releaseStageId}`]
+    return [`${lineId}/${stageId}`, `${lineId}/${releaseStageId}`]
   }))
   function newRow(): DraftRow { return { key: `new-${++sequence.current}`, isNew: true } }
 
@@ -267,9 +278,12 @@ export function DeploymentLineSettingsPage() {
 
   return <section className="page-stack" aria-labelledby="line-settings-title">
     <div className="section-heading">
-      <div><h2 id="line-settings-title">部署線設定</h2>
-        <p>選取流程中的階段，調整晉級順序、部署目標與組版來源。</p></div>
-      <p className="muted">設定版本 {data.configRevision}</p>
+      <div><h2 id="line-settings-title">發佈線設定</h2><p>設定版本 {data.configRevision}</p></div>
+      {services.length > 1 ? <label className="settings-service-picker">設定服務
+        <select value={board.id} onChange={(event) => navigate(boardLineSettingsUrl(board.workspaceId, event.target.value))}>
+          {services.map(({ id, name, repository }) => <option key={id} value={id}>{name || repository.path || repository.projectId}</option>)}
+        </select>
+      </label> : null}
     </div>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
@@ -283,8 +297,11 @@ export function DeploymentLineSettingsPage() {
         {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
       </div>
       <div className="flow-switch" role="group" aria-label="設定項目">
-        <button type="button" aria-pressed={section === 'flow'} onClick={() => setSection('flow')}><GitBranch size={16} />部署流程</button>
-        <button type="button" aria-pressed={section === 'targets'} onClick={() => setSection('targets')}><Layers size={16} />部署目標</button>
+        <button type="button" aria-pressed={section === 'flow'} onClick={() => setSection('flow')}><GitBranch size={16} aria-hidden="true" />部署流程</button>
+        <button type="button" aria-pressed={section === 'targets'} onClick={() => setSection('targets')}><Layers size={16} aria-hidden="true" />實體目標</button>
+        {workspace?.canManageDeploymentTemplates ? <Link to={`${workspaceUrl(board.workspaceId)}/deployment-templates`}>
+          <PanelsTopLeft size={16} aria-hidden="true" />工作區樣板
+        </Link> : null}
       </div>
       {section === 'flow' ? (
       <section className="form flow-pane" aria-labelledby="lines-heading">
@@ -308,27 +325,31 @@ export function DeploymentLineSettingsPage() {
           return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
             <legend className="flow-sr">{name}</legend>
             <div className="pipeline-canvas">
-              <div className="settings-group-heading">
               <div className="pipeline-caption"><GitBranch size={16} aria-hidden="true" />晉級順序</div>
-              <button className="button flow-add-stage" type="button" onClick={() => {
-                const stage = newStage()
-                setStageKey(stage.key)
-                updateLine(line.key, row => ({ ...row, stages: [...row.stages, stage] }))
-              }}><Plus size={15} aria-hidden="true" />新增階段</button>
-              </div>
-              <ol className="pipeline-track" aria-label="階段晉級順序">
+              <ol className="pipeline-track" ref={pipeline} aria-label="階段晉級順序">
                 {line.stages.map((stage, i) => {
                   const target = current.targets.find(t => t.key === stage.targetKey)
                   const Icon = stage.kind === 'release' ? Flag : stage.kind === 'tracking' ? ListChecks : Box
+                  const binding = stage.kind === 'tracking' ? '僅追蹤工單'
+                    : target ? `目標 · ${target.name || target.id || '新部署目標'}` : '未綁定部署目標'
                   return <li key={stage.key}>
-                    {i > 0 && <ArrowRight className="flow-arrow" size={19} aria-hidden="true" />}
+                    {i > 0 ? <ArrowRight className="flow-arrow" size={19} aria-hidden="true" /> : null}
                     <button type="button" className="pipeline-node" aria-pressed={stage.key === activeStage?.key}
-                      aria-label={`編輯階段 ${stage.name || '新階段'}`} onClick={() => setStageKey(stage.key)}>
+                      aria-label={`編輯階段 ${stage.name || '新階段'}`} aria-describedby={`binding-${stage.key}`}
+                      onClick={() => setStageKey(stage.key)}>
                       <span><Icon size={16} aria-hidden="true" />{stage.name || '新階段'}</span>
-                      <small>{target ? `部署至 ${target.name || target.id || '新部署目標'}` : stageKinds[stage.kind]}</small>
+                      <small id={`binding-${stage.key}`}>{binding}</small>
                     </button>
                   </li>
                 })}
+                <li>
+                  <button className="button flow-add-stage" type="button" onClick={() => {
+                    const stage = newStage()
+                    setStageKey(stage.key)
+                    updateLine(line.key, row => ({ ...row, stages: [...row.stages, stage] }))
+                    requestAnimationFrame(() => pipeline.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
+                  }}><Plus size={16} aria-hidden="true" />新增階段</button>
+                </li>
               </ol>
 
             </div>
@@ -358,9 +379,12 @@ export function DeploymentLineSettingsPage() {
                     ...row, stages: row.stages.map((item) => item.key === stage.key ? { ...item, ...change } : item),
                   }))}
                   onMove={(offset) => updateLine(line.key, (row) => ({ ...row, stages: reorder(row.stages, stageIndex, offset) }))}
-                  onRemove={() => updateLine(line.key, (row) => ({
-                    ...row, stages: row.stages.filter(({ key }) => key !== stage.key),
-                  }))} />
+                  onRemove={() => {
+                    const nextStage = line.stages[stageIndex - 1] ?? line.stages[stageIndex + 1]
+                    updateLine(line.key, (row) => ({ ...row, stages: row.stages.filter(({ key }) => key !== stage.key) }))
+                    setStageKey(nextStage?.key ?? '')
+                    requestAnimationFrame(() => pipeline.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
+                  }} />
               </div>)}
             </div>
             {activeStage?.targetKey && <button type="button" className="button" onClick={() => {
@@ -386,14 +410,16 @@ export function DeploymentLineSettingsPage() {
           {current.targets.map(t => <button type="button" key={t.key} aria-pressed={activeTarget?.key === t.key}
             onClick={() => setTargetKey(t.key)}>{t.name || t.id || '新部署目標'}</button>)}
         </div>
+        {missingTarget ? <Notice tone="warning">找不到指定的部署目標。請從目前的目標清單選取。</Notice> : null}
         {current.targets.filter(t => t.key === activeTarget?.key).map((target) => {
-          const inUse = current.lines.some((line) => line.stages.some((stage) =>
-            stage.targetKey === target.key || stage.upstreamKey === target.key))
+          const boundStages = current.lines.flatMap((line) => line.stages.filter(({ targetKey }) => targetKey === target.key)
+            .map((stage) => `${line.name} / ${stage.name}`))
+          const inUse = boundStages.length > 0 || current.lines.some((line) => line.stages.some(({ upstreamKey }) => upstreamKey === target.key))
           const branchInvalid = branchOverlap?.targetIds.includes(target.id)
           const helpId = `success-branch-help-${target.key}`
           return <fieldset disabled={locked} key={target.key}>
             <legend>{target.name || '新部署目標'}</legend>
-            <div className="field-grid three">
+            <div className="field-grid">
               <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target.key, { id })} />
               <label>目標名稱<input required name="target-name" value={target.name}
                 onChange={(event) => updateTarget(target.key, { name: event.target.value })} /></label>
@@ -412,6 +438,10 @@ export function DeploymentLineSettingsPage() {
               </div>
             </div>
             <div className="settings-row-actions">
+              <span className="muted">{boundStages.length ? boundStages.join('、') : '尚無階段綁定'}</span>
+              {!target.isNew ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, target.id)}>
+                查看環境部署
+              </Link> : null}
               {inUse ? <span className="muted">已有階段使用</span> : null}
               <RemoveButton label={`移除目標 ${target.name || target.id || '新部署目標'}`} disabled={inUse}
                 onClick={() => edit((value) => ({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) }))} />
@@ -455,6 +485,12 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
   onRemove: () => void
 }) {
   const name = stage.name || stage.id || '新階段'
+  const reasonId = useId()
+  const deleteReasons = [
+    count ? `有 ${count} 筆活動指派` : '',
+    hasBatch ? '有發版批次使用此階段' : '',
+    length === 1 ? '每條部署線須至少保留一個階段' : '',
+  ].filter(Boolean)
   const choices = (selected?: string) => <>
     {selected && !targets.some(({ key }) => key === selected)
       ? <option value={selected}>{savedTargetId(selected) ?? selected}（未設定）</option> : null}
@@ -462,8 +498,16 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
       <option key={target.key} value={target.key}>{target.name || target.id || '新部署目標'}</option>)}
   </>
   return <fieldset className="stage-settings">
-    <legend>{name} 階段設定</legend>
-    <div className="field-grid three">
+    <legend className="flow-sr">{name} 階段設定</legend>
+    <div className="stage-settings-heading">
+      <h3>{name} 階段設定</h3>
+      <button className="button" type="button" disabled={deleteReasons.length > 0}
+        aria-describedby={deleteReasons.length ? reasonId : undefined} onClick={onRemove}>
+        <Trash2 size={16} aria-hidden="true" />刪除階段
+      </button>
+    </div>
+    {deleteReasons.length ? <p className="muted stage-delete-reason" id={reasonId}>{deleteReasons.join('、')}。</p> : null}
+    <div className="field-grid">
       <Identifier label="階段識別碼" row={stage} onChange={(id) => onChange({ id })} />
       <label>階段名稱<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
       <label>階段用途<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0 || hasBatch}
@@ -482,14 +526,11 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
       </select><small id="stage-upstream-help" className="muted">組版時納入所選目標最近成功的版本。</small></label> : null}
     </div>
     <div className="settings-row-actions">
-      {count ? <span className="muted">{count} 筆活動指派</span> : null}
-      {hasBatch ? <span className="muted">有發版批次</span> : null}
       <span className="muted">順序 {index + 1} / {length}</span>
       <button className="button flow-order" type="button" disabled={index === 0} onClick={() => onMove(-1)}>
         <ArrowLeft size={15} aria-hidden="true" />提前</button>
       <button className="button flow-order" type="button" disabled={index === length - 1} onClick={() => onMove(1)}>
         延後<ArrowRight size={15} aria-hidden="true" /></button>
-      <RemoveButton label={`移除階段 ${name}`} disabled={count > 0 || hasBatch || length === 1} onClick={onRemove} />
     </div>
   </fieldset>
 }

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, History, LayoutPanelLeft, Plus, Settings } from 'lucide-react'
-import { Fragment, lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
 import { queries } from './queries'
-import { boardUrl, useBoardSummary, useWorkspace, workspaceUrl } from './routes'
-import type { BoardScope } from './routes'
+import { useBoardSummary, useWorkspace, workspaceUrl } from './routes'
+import type { BoardRouteScope, BoardScope } from './routes'
+import { ServiceNavigation } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 import { WorkspaceHomePage } from './WorkspaceHomePage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
@@ -15,6 +16,7 @@ import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const BoardEnvironmentsPage = lazy(() => import('./BoardEnvironmentsPage').then((module) => ({ default: module.BoardEnvironmentsPage })))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
 const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
 const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
@@ -41,6 +43,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
             <Route index element={<BoardPage />} />
             <Route path="releases/:releaseId" element={<ReleasePage />} />
           </Route>
+          <Route path="environments" element={<BoardEnvironmentsPage />} />
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
@@ -128,18 +131,12 @@ function BoardLayout() {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
   }
 
-  const base = boardUrl(workspace.id, summary.id)
-  return <Fragment key={summary.id}>
-    <nav className="tabs" aria-label="服務看板功能">
-      <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
-      <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
-      <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
-      <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
-    </nav>
+  return <div className="service-surface" key={summary.id}>
+    <ServiceNavigation board={summary} />
     <Suspense fallback={<Loading />}>
-      <Outlet context={summary} />
+      <Outlet context={{ board: summary, workspace } satisfies BoardRouteScope} />
     </Suspense>
-  </Fragment>
+  </div>
 }
 
 function BoardDataBoundary() {

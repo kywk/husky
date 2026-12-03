@@ -203,6 +203,72 @@ func TestDeploymentLinesPostgres(t *testing.T) {
 	}
 }
 
+func TestDeploymentLineStageDeletionPostgres(t *testing.T) {
+	ctx, db := lineTestStore(t)
+	b := newBoard(t, ctx, db, "79")
+	const admin = "cc04-admin"
+	api, err := server.New(db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: admin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HUSKY_RUNNER_TOKEN_REFS", "")
+	if err := application.RegisterRoutes(api, db); err != nil {
+		t.Fatal(err)
+	}
+	boardPath := "/api/v1/boards/" + b.ID
+	path := boardPath + "/lines"
+	read := func() lines.View {
+		return call[lines.View](t, api, http.MethodGet, path, admin, nil, http.StatusOK)
+	}
+	view := read()
+	withTrial := view.Topology
+	withTrial.Lines = append(withTrial.Lines, lines.Line{ID: "trial", Name: "試行", Stages: []lines.Stage{
+		{ID: "collect", Name: "收件", Kind: "tracking"}, {ID: "verify", Name: "整合測試", Kind: "deploy", TargetID: "sit"},
+		{ID: "publish", Name: "正式發版", Kind: "release"},
+	}})
+	view = call[lines.View](t, api, http.MethodPut, path, admin, configUpdate{view.Revision, withTrial}, http.StatusOK)
+	withoutStage := func(lineID, stageID string) lines.Topology {
+		topology := view.Topology
+		topology.Lines = slices.Clone(topology.Lines)
+		for i, line := range topology.Lines {
+			if line.ID == lineID {
+				topology.Lines[i].Stages = slices.DeleteFunc(slices.Clone(line.Stages), func(stage lines.Stage) bool { return stage.ID == stageID })
+			}
+		}
+		return topology
+	}
+	removed := withoutStage("trial", "verify")
+	view = call[lines.View](t, api, http.MethodPut, path, admin, configUpdate{view.Revision, removed}, http.StatusOK)
+	if !slices.ContainsFunc(view.Targets, func(target lines.Target) bool { return target.ID == "sit" }) {
+		t.Fatal("deleting a stage removed its physical target")
+	}
+	call[any](t, api, http.MethodGet, boardPath+"/deployment-lines/targets/sit/runtime", admin, nil, http.StatusOK)
+	releasePath := boardPath + "/releases"
+	withoutLegacyRelease := withoutStage("default", "release")
+	view = call[lines.View](t, api, http.MethodPut, path, admin, configUpdate{view.Revision, withoutLegacyRelease}, http.StatusOK)
+	unbound := call[conflict](t, api, http.MethodPost, releasePath, admin, map[string]string{"releaseKey": "legacy-1"}, http.StatusBadRequest)
+	if unbound.Code != "invalid_release_scope" {
+		t.Fatalf("creating a legacy batch without its release stage returned %+v", unbound)
+	}
+	view = call[lines.View](t, api, http.MethodPut, path, admin, configUpdate{view.Revision, withTrial}, http.StatusOK)
+	call[domain.Board](t, api, http.MethodPost, releasePath, admin, map[string]string{"releaseKey": "legacy-1"}, http.StatusCreated)
+	view = read()
+	call[domain.Board](t, api, http.MethodPost, releasePath, admin, map[string]any{
+		"releaseKey": "trial-1", "lineId": "trial", "stageId": "verify", "releaseStageId": "publish", "expectedRevision": view.Revision,
+	}, http.StatusCreated)
+	view = read()
+	for _, pair := range [][2]string{{"default", "uat"}, {"default", "release"}, {"trial", "verify"}, {"trial", "publish"}} {
+		got := call[conflict](t, api, http.MethodPut, path, admin,
+			configUpdate{view.Revision, withoutStage(pair[0], pair[1])}, http.StatusConflict)
+		if got.Code != "stage_in_use" {
+			t.Fatalf("removing %v returned %+v", pair, got)
+		}
+	}
+	if read().Revision != view.Revision {
+		t.Fatal("a rejected configuration changed the revision")
+	}
+}
+
 type configUpdate struct {
 	ExpectedRevision domain.Revision `json:"expectedRevision"`
 	lines.Topology

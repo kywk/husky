@@ -149,7 +149,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await expect(track.getByRole('button').nth(1)).toHaveAccessibleName('編輯階段 UAT')
   await page.getByRole('button', { name: '延後', exact: true }).click()
   await page.getByText('部署線名稱與排序', { exact: true }).click()
-  await expect(page.getByRole('button', { name: '移除階段 UAT' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '刪除階段' })).toBeDisabled()
   await page.getByLabel('部署線名稱').fill('我的草稿')
   const save = page.getByRole('button', { name: '儲存部署線設定' })
   await save.click()
@@ -160,7 +160,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await page.getByRole('button', { name: '載入最新設定並捨棄草稿' }).click()
   await expect(page.getByLabel('部署線名稱')).toHaveValue('正式')
 
-  await page.getByRole('button', { name: '部署目標', exact: true }).click()
+  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
   const newTarget = page.getByRole('group', { name: '新部署目標' })
   await newTarget.getByLabel('目標識別碼').fill('staging')
@@ -219,7 +219,7 @@ test('逐字輸入新目標 dev2 會保留既有 dev 的部署及組版來源', 
     },
   })
   await signIn(page, `${base}/lines/settings`)
-  await page.getByRole('button', { name: '部署目標', exact: true }).click()
+  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
   const target = page.getByRole('group', { name: '新部署目標' })
   await target.getByLabel('目標識別碼').pressSequentially('dev2')

@@ -23,7 +23,7 @@ test('RR-07 部署線保留路徑衝突草稿並可重新儲存', async ({ page 
     },
   })
   await signIn(page, `${base}/lines/settings`)
-  await page.getByRole('button', { name: '部署目標', exact: true }).click()
+  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: 'DEV', exact: true }).click()
   const branch = page.getByRole('group', { name: 'DEV', exact: true }).getByLabel('成功部署分支（選填）')
   await branch.fill('deploy/staging/next')

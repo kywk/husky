@@ -110,7 +110,7 @@ test('具名登入保留看板深層連結、重新整理、CSRF 寫入及登出
 test('受保護 API 回 401 時在目前路徑回到登入', async ({ page }) => {
   const mocked = await mockNamedSession(page, true)
   await page.goto(deepLink)
-  const archiveLink = page.getByRole('link', { name: '封存', exact: true })
+  const archiveLink = page.getByRole('link', { name: '發版封存', exact: true })
   await expect(archiveLink).toBeVisible()
 
   mocked.expire()

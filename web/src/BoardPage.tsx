@@ -1,19 +1,20 @@
 import './board-workspace.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, Plus, RadioTower, RefreshCw, Ticket } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, Plus, RadioTower, RefreshCw, Settings2, Ticket } from 'lucide-react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import { AddAssignmentsDialog, MoveDialog, ReleaseDialog } from './BoardCardDialogs'
+import { BoardCardDetail } from './BoardCardDetail'
 import type { Board, MoveCard } from './contracts'
 import type { AssignmentChange, AssignmentLocation, CreateRelease, DeploymentLine, ReleaseBatch } from './deploymentLineContracts'
 import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { boardUrl, runUrl, useBoard } from './routes'
+import { boardLineSettingsUrl, boardUrl, runUrl, useBoard } from './routes'
 import { TargetDialog } from './TargetPanel'
 import { Badge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
@@ -23,6 +24,26 @@ interface DropTarget {
 }
 
 type PlacementChange = AssignmentChange | { cardId: string; localOrder: MoveCard }
+
+const compactBoard = '(max-width: 47rem)'
+
+function watchBoardWidth(notify: () => void) {
+  const media = window.matchMedia(compactBoard)
+  media.addEventListener('change', notify)
+  return () => media.removeEventListener('change', notify)
+}
+
+function isCompactBoard() {
+  return window.matchMedia(compactBoard).matches
+}
+
+function edgeScroll(point: number, start: number, end: number) {
+  if (point < start || point > end || start >= end) return 0
+  const edge = Math.min(48, (end - start) / 3)
+  if (point < start + edge) return -Math.ceil(14 * (1 - (point - start) / edge))
+  if (point > end - edge) return Math.ceil(14 * (1 - (end - point) / edge))
+  return 0
+}
 
 export function BoardPage() {
   return <>
@@ -62,6 +83,7 @@ function BoardWorkspace() {
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
   const focusedAssignment = search.get('assignment')
+  const wantsDetail = search.get('detail') === '1'
   const boardKey = queries.board(board.workspaceId, board.id).queryKey
   const lines = useQuery(queries.lines(board.workspaceId, board.id))
   const linesKey = queries.lines(board.workspaceId, board.id).queryKey
@@ -71,15 +93,23 @@ function BoardWorkspace() {
     : runSummary.data?.lists.map((run) => [run.listId, run] as const)), [runSummary.data, runSummary.isError])
   const placements = useMemo(() => lines.data && buildBoardColumns(board, lines.data), [board, lines.data])
   const client = useQueryClient()
-  const [onlyOccupied, setOnlyOccupied] = useState(true)
+  const layout = useSyncExternalStore(watchBoardWidth, isCompactBoard) ? 'compact' : 'wide'
+  const [occupiedByLayout, setOccupiedByLayout] = useState({ compact: true, wide: false })
+  const onlyOccupied = occupiedByLayout[layout]
   const laneRegion = useRef<HTMLDivElement>(null)
   const drag = useRef<CardSelection | null>(null)
+  const detailTrigger = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef<{ columnId: string; cardId: string } | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
   const [targetDialog, setTargetDialog] = useState<{ id: string; title: string }>()
   const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
+
+  function setOnlyOccupied(value: boolean) {
+    setOccupiedByLayout((current) => ({ ...current, [layout]: value }))
+  }
 
   async function acceptBoard(updated: Board) {
     if (updated.id !== board.id || updated.workspaceId !== board.workspaceId) {
@@ -114,8 +144,20 @@ function BoardWorkspace() {
       setAction(undefined)
       setFeedback({ text: 'operation' in change && change.operation === 'add'
         ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。' })
+      const destination = moveFocus.current
+      moveFocus.current = null
+      if (destination) requestAnimationFrame(() => {
+        const column = `[data-column-id="${CSS.escape(destination.columnId)}"]`
+        const card = `[data-card-id="${CSS.escape(destination.cardId)}"]`
+        const trigger = laneRegion.current?.querySelector<HTMLButtonElement>(`${column} ${card} [data-move-card]`)
+        if (trigger?.getClientRects().length) {
+          trigger.closest('.work-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          trigger.focus({ preventScroll: true })
+        } else laneRegion.current?.focus({ preventScroll: true })
+      })
     },
     onError: async (error) => {
+      moveFocus.current = null
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         setAction(undefined)
         setFeedback({ text: '看板順序已有更新，正在重新載入。' })
@@ -128,6 +170,12 @@ function BoardWorkspace() {
         return
       }
       setFeedback({ text: error.message, error: true })
+      try {
+        await refresh(true)
+      } catch {
+        setAction(undefined)
+        setFeedback({ text: `${error.message} 重新載入失敗，請重新整理看板。`, error: true })
+      }
     },
   })
   const create = useMutation({
@@ -148,6 +196,42 @@ function BoardWorkspace() {
     },
   })
 
+  const scrollDrag = useEffectEvent((x: number, y: number) => {
+    const region = laneRegion.current
+    const root = document.scrollingElement
+    const selected = drag.current
+    if (!region || !root || !selected) return
+    const bounds = region.getBoundingClientRect()
+    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return
+    const left = region.scrollLeft
+    const top = root.scrollTop
+    region.scrollLeft += edgeScroll(x, bounds.left, bounds.right)
+    root.scrollTop += edgeScroll(y, 0, window.innerHeight)
+    if (left === region.scrollLeft && top === root.scrollTop) return
+    const lane = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-column-id]')
+    const column = lane && columns.find(({ id }) => lane.dataset.columnId === id)
+    if (lane && column && canDrop(column)) markTarget(lane, column, selected, y)
+    else setDropTarget(null)
+  })
+
+  useEffect(() => {
+    if (!dragging) return
+    let point: { x: number; y: number } | undefined
+    let frame: number
+    const track = (event: globalThis.DragEvent) => { point = { x: event.clientX, y: event.clientY } }
+    const tick = () => {
+      if (!drag.current) return
+      if (point) scrollDrag(point.x, point.y)
+      frame = requestAnimationFrame(tick)
+    }
+    window.addEventListener('dragover', track, { capture: true, passive: true })
+    frame = requestAnimationFrame(tick)
+    return () => {
+      window.removeEventListener('dragover', track, true)
+      cancelAnimationFrame(frame)
+    }
+  }, [dragging])
+
   if (lines.isPending) return <Loading label="讀取部署線…" />
   if (lines.isError && (!lines.data || isUnavailable(lines.error))) {
     return <LoadError error={lines.error} retry={() => void lines.refetch()} />
@@ -157,7 +241,8 @@ function BoardWorkspace() {
   const { local, byLine, sourceCards } = placements
   const requestedLine = search.get('line')
   const activeLine = data.lines.find(({ id }) => id === requestedLine)
-    ?? data.lines.find(({ id }) => focusedCard && data.assignments.some((a) => a.cardId === focusedCard && a.lineId === id))
+    ?? data.lines.find(({ id }) => focusedCard && data.assignments.some((a) =>
+      a.cardId === focusedCard && a.lineId === id && (!focusedAssignment || a.id === focusedAssignment)))
     ?? data.lines[0]
   if (!activeLine) return <Notice tone="warning">此看板尚未設定部署線。</Notice>
 
@@ -168,7 +253,9 @@ function BoardWorkspace() {
     ? entry.assignment?.id === focusedAssignment && entry.card.id === focusedCard
     : entry.card.id === focusedCard
   const focusedColumn = focusedCard && columns.find((column) => column.entries.some(isFocused))
+  const detailCard = wantsDetail && focusedCard ? sourceCards.get(focusedCard) : undefined
   const batchStage = activeLine.stages.find((stage) => isReleaseBatchStage(activeLine.id, stage))
+  const canCreateDefaultBatch = Boolean(batchStage && activeLine.stages.some(({ id, kind }) => id === 'release' && kind === 'release'))
   const canCreateScopedBatch = activeLine.id !== 'default' && verificationStages(activeLine).length > 0
   const targets = new Map(data.targets.map((target) => [target.id, target]))
   const uatTarget = batchStage?.targetId ? targets.get(batchStage.targetId) : undefined
@@ -186,6 +273,30 @@ function BoardWorkspace() {
     const next = new URLSearchParams(search)
     next.set('line', id)
     setSearch(next, { replace: true })
+  }
+
+  function openDetail(selected: CardSelection, trigger?: HTMLButtonElement | null) {
+    detailTrigger.current = trigger ?? null
+    trigger?.focus({ preventScroll: true })
+    const next = new URLSearchParams(search)
+    next.set('line', activeLine.id)
+    next.set('card', selected.entry.card.id)
+    next.set('detail', '1')
+    if (selected.entry.assignment) next.set('assignment', selected.entry.assignment.id)
+    else next.delete('assignment')
+    setSearch(next, { replace: true })
+  }
+
+  function closeDetail() {
+    const next = new URLSearchParams(search)
+    next.delete('detail')
+    setSearch(next, { replace: true })
+    const trigger = detailTrigger.current
+    detailTrigger.current = null
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+      else laneRegion.current?.focus({ preventScroll: true })
+    })
   }
 
   function selection(column: BoardColumn, entry: BoardEntry, index: number): CardSelection {
@@ -207,6 +318,7 @@ function BoardWorkspace() {
     }
     setFeedback(undefined)
     const { card, assignment } = selected.entry
+    if (action?.kind === 'move') moveFocus.current = { columnId: column.id, cardId: card.id }
     const input = { expectedRevision: selected.revision, cardId: card.id }
     if (column.location) {
       const destination = { ...column.location, beforeAssignmentId: beforeId }
@@ -250,9 +362,9 @@ function BoardWorkspace() {
     setDropTarget(null)
   }
 
-  function beforeEntry(event: DragEvent<HTMLElement>, selected: CardSelection, column: BoardColumn) {
+  function beforeEntry(lane: HTMLElement, selected: CardSelection, column: BoardColumn, y: number) {
     if (column.id === local.id && selected.entry.assignment) return undefined
-    const list = Array.from(event.currentTarget.children).find((child) => child.classList.contains('cards'))
+    const list = Array.from(lane.children).find((child) => child.classList.contains('cards'))
     if (!list) return undefined
     const cards = list.children
     const count = cards.length
@@ -262,7 +374,7 @@ function BoardWorkspace() {
     while (start < end) {
       const index = Math.floor((start + end) / 2)
       const bounds = cards[index].getBoundingClientRect()
-      if (event.clientY < bounds.top + bounds.height / 2) end = index
+      if (y < bounds.top + bounds.height / 2) end = index
       else start = index + 1
     }
     for (let index = start; index < count; index++) {
@@ -274,13 +386,12 @@ function BoardWorkspace() {
     return undefined
   }
 
-  function dragOver(event: DragEvent<HTMLElement>, column: BoardColumn) {
-    const selected = drag.current
-    if (locked || !selected || (!column.location && column.id !== local.id)) return
-    event.preventDefault()
-    event.stopPropagation()
-    event.dataTransfer.dropEffect = 'move'
-    const beforeId = beforeEntry(event, selected, column)
+  function canDrop(column: BoardColumn) {
+    return !locked && (Boolean(column.location) || column.id === local.id)
+  }
+
+  function markTarget(lane: HTMLElement, column: BoardColumn, selected: CardSelection, y: number) {
+    const beforeId = beforeEntry(lane, selected, column, y)
     if (isNoOp(selected, column, beforeId)) {
       setDropTarget(null)
       return
@@ -289,12 +400,21 @@ function BoardWorkspace() {
       ? current : { columnId: column.id, beforeId })
   }
 
-  function drop(event: DragEvent<HTMLElement>, column: BoardColumn) {
+  function dragOver(event: DragEvent<HTMLElement>, column: BoardColumn) {
     const selected = drag.current
-    if (locked || !selected || (!column.location && column.id !== local.id)) return
+    if (!selected || !canDrop(column)) return
     event.preventDefault()
     event.stopPropagation()
-    const beforeId = beforeEntry(event, selected, column)
+    event.dataTransfer.dropEffect = 'move'
+    markTarget(event.currentTarget, column, selected, event.clientY)
+  }
+
+  function drop(event: DragEvent<HTMLElement>, column: BoardColumn) {
+    const selected = drag.current
+    if (!selected || !canDrop(column)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const beforeId = beforeEntry(event.currentTarget, selected, column, event.clientY)
     endDrag()
     moveCard(selected, column, beforeId)
   }
@@ -328,11 +448,11 @@ function BoardWorkspace() {
             void runSummary.refetch()
             void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
           }}><RefreshCw size={16} aria-hidden="true" /><span className="refresh-label">重新整理</span></button>
-          {batchStage || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
+          {canCreateDefaultBatch || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
             onClick={() => {
               setFeedback(undefined)
               create.reset()
-              setCreating(batchStage ? {} : { scope: { line: activeLine, revision: data.revision } })
+              setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
             }}>
             <Plus size={17} aria-hidden="true" />新增 release
           </button> : null}
@@ -367,9 +487,10 @@ function BoardWorkspace() {
                 requestAnimationFrame(() => {
                   if (!lane.isConnected) return
                   lane.focus({ preventScroll: true })
-                  lane.scrollIntoView({ block: 'start', inline: 'nearest' })
+                  lane.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                 })
-              }}><span>{compactId(column.name)}</span><span>{column.entries.length} 張</span></button>
+              }}><span>{compactId(column.name)}</span><span>{column.releaseBatches
+                ? `${column.releaseBatches.length} 批` : `${column.entries.length} 張`}</span></button>
             </li>)}</ul>
           </details>
         </div>
@@ -386,8 +507,12 @@ function BoardWorkspace() {
             const steps = new Map(run?.steps.map((step) => [step.cardId, step]))
             const batch = column.batch
             const releaseStage = column.stage?.kind === 'release'
+            const localColumn = column.id === local.id
+            const count = column.releaseBatches?.length ?? column.entries.length
+            const settings = localColumn ? `${base}/settings` : boardLineSettingsUrl(board.workspaceId, board.id,
+              target ? { target: target.id } : { line: activeLine.id, stage: column.stage?.id })
             return <section className="kanban-column" key={column.id} aria-labelledby={id} tabIndex={-1} data-empty={!column.entries.length}
-              data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}
+              data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}
               onDragOver={(event) => dragOver(event, column)} onDrop={(event) => drop(event, column)}
               onDragLeave={(event) => {
                 if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
@@ -397,7 +522,10 @@ function BoardWorkspace() {
                 <div className="column-title">
                   {column.id === local.id ? <Inbox className="lane-icon" size={17} aria-hidden="true" /> : <span className="lane-mark" aria-hidden="true" />}
                   <h3 id={id} title={column.name} aria-label={column.name}>{shortName(column.name)}</h3>
-                  {!releaseStage ? <span className="count">{column.entries.length}</span> : null}
+                  <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
+                  <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
+                    <Settings2 size={16} aria-hidden="true" />
+                  </Link>
                   {batch ? <Link className="icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
                     <ChevronRight size={17} aria-hidden="true" />
                   </Link> : null}
@@ -436,11 +564,13 @@ function BoardWorkspace() {
                     </Link> : undefined}
                     onMove={() => openCardAction('move', selected)}
                     onAdd={hasDestinations ? () => openCardAction('add', selected) : undefined}
+                    onDetail={(trigger) => openDetail(selected, trigger)}
                     onDragStart={(event) => beginDrag(event, selected)} onDragEnd={endDrag}
                   />
                 })}
               </ol> : !releaseStage ? <p className="column-empty">
-                {column.id === local.id || column.location ? '沒有卡片' : '新增 release 後可指派卡片。'}
+                {localColumn || column.location ? '沒有卡片'
+                  : canCreateDefaultBatch ? '新增 release 後可指派卡片。' : '請在發佈線設定加入正式發版階段。'}
               </p> : null}
               {dropTarget?.columnId === column.id && !dropTarget.beforeId ? <div className="drop-end" aria-hidden="true" /> : null}
             </section>
@@ -448,6 +578,12 @@ function BoardWorkspace() {
         </div>
       </DeploymentLineTabs>
     </section>
+    {detailCard ? <BoardCardDetail key={detailCard.id} board={board} card={detailCard}
+      locations={[{ label: local.name, columns: [local] }, ...data.lines.map((line) => ({
+        label: line.name, columns: byLine.get(line.id) ?? [],
+      }))].flatMap(({ label, columns }) => columns.flatMap(({ entries, name }) => entries.some(({ card }) => card.id === detailCard.id)
+        ? [label === name ? name : `${label} / ${name}`] : []))}
+      onClose={closeDetail} /> : null}
     {action?.kind === 'move' ? <MoveDialog selection={action.selection} groups={groups} local={local}
       locked={locked} busy={place.isPending} error={place.error} onClose={() => setAction(undefined)} onMove={moveCard} /> : null}
     {action?.kind === 'add' ? <AddAssignmentsDialog selection={action.selection} groups={groups}
@@ -465,7 +601,7 @@ function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 
-function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd,
+function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd, onDetail,
   onDragStart, onDragEnd }: {
   entry: BoardEntry
   focused: boolean
@@ -475,11 +611,13 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
   status?: ReactNode
   onMove: () => void
   onAdd?: () => void
+  onDetail: (trigger: HTMLButtonElement | null) => void
   onDragStart: (event: DragEvent) => void
   onDragEnd: () => void
 }) {
   const { card } = entry
   const ref = useRef<HTMLLIElement>(null)
+  const detail = useRef<HTMLButtonElement>(null)
   const pressedControl = useRef(false)
   const name = card.ticketKey ?? card.branchRef
   useEffect(() => {
@@ -498,11 +636,14 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
       onDragStart(event)
     }}
     onDragEnd={onDragEnd}
+    onDoubleClick={(event) => {
+      if (event.target instanceof Element && !event.target.closest('button, a')) onDetail(detail.current)
+    }}
     data-focused={focused} data-dragging={dragging} data-before={before}>
     <div className="card-top">
       <span className="card-key"><Ticket size={15} aria-hidden="true" /><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
-        <button className="icon-button" type="button" disabled={disabled} onClick={onMove}
+        <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={onMove}
           aria-label={`移動 ${name}`} aria-haspopup="dialog" title="移動卡片">
           <ArrowRightLeft size={16} aria-hidden="true" />
         </button>
@@ -515,6 +656,8 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
     <p className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
     <div className="card-meta"><GitCommitHorizontal size={14} aria-hidden="true" /><Sha value={card.sha} /><Time value={card.updatedAt} />
     </div>
+    <button ref={detail} type="button" className="card-detail" aria-label={`${name} 詳情`} aria-haspopup="dialog"
+      onClick={() => onDetail(detail.current)}>詳情</button>
     {!card.branchPresent || status ? <div className="card-status">
       {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}
       {status}
