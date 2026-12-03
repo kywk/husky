@@ -199,7 +199,7 @@ async function runAcceptance(config) {
 
   async function saveTemplate(page, workspace, name, actor, previous) {
     const path = previous ? template(workspace, previous) : templates(workspace)
-    if (previous) await expect(page.getByRole('heading', { name: previous.name, exact: true })).toBeVisible()
+    if (previous) await expect(page.getByRole('heading').and(page.getByTitle(previous.name, { exact: true }))).toBeVisible()
     await button(page, previous ? '編輯最新版' : '新增樣板').click()
     await page.getByLabel('樣板名稱').fill(name)
     const response = await submit(page, previous ? 'PUT' : 'POST', apiURL(path),
@@ -211,7 +211,7 @@ async function runAcceptance(config) {
       version.version === (previous ? previous.version + 1 : 1) && version.createdBy === actor,
       '樣板版本須保存當次工作區、名稱、版本及實際操作者')
     if (previous) check(version.templateId === previous.templateId, '更新後的樣板識別碼須維持一致')
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(page.getByRole('heading').and(page.getByTitle(name, { exact: true }))).toBeVisible()
     return version
   }
 

@@ -94,3 +94,5 @@ python3 -B lab/lab.py --instance cc10-control qa-runner-down "$CC10_PROJECT_ID"
 本機輸出為 `/private/tmp/husky-cc10-final-go.log`、`/private/tmp/husky-cc10-production-tests.log`、`/private/tmp/husky-cc10-subpath-tests.log`、`/private/tmp/husky-cc10-final-runner.log` 與 `/private/tmp/husky-cc10-release-live.log`。兩份實機日誌首行記錄各自的證據目錄。
 
 CC09 的實機投遞驗到 outbox。外部接收端的簽章、503 後重試與最終送達，仍需依本頁提供可驗章的 HTTPS 接收端完成。企業 LDAP／AD 仍待企業環境實測。
+
+具名瀏覽器端到端以正式前端、Husky HTTPS、PostgreSQL 與隔離 Keycloak 執行。使用 Chrome 執行 `bash lab/keycloak/verify-local.sh --cc10-named`，批次 `id5-qa-8c842fe9-4f40-4beb-add1-406caf872309` 通過 AUTH-01～05。兩位使用者從首頁及深連結登入，各自建立工作區、編輯樣板與核對版本操作者。另驗證 CSRF 拒絕、跨區錯配、過期版本與登出後舊 Cookie 失效。走查已改用標題的完整名稱核對長字串。執行紀錄位於 `/private/tmp/husky-cc10-named-live3.log`。

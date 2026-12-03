@@ -15,7 +15,7 @@
 | CC07 環境設定與 CI/CD 執行對接 | Go、worker、平台、React；依 CC01，整合入口依 CC04，已納入 feature，待 CC10 合驗（[交接](handoff/CC07.md)） | 統一環境設定、目標執行與部署紀錄入口。串接觸發時機、Job、設定快照與既有派送／核對；多人改設定回修訂衝突。候選／正式核准綁定、重試不產生第二次有效派送，同 repo 共用目標的互斥維持。 | CC-AC06、CC-AC07 |
 | CC08 CI 產物收件與下載 | Go、儲存／Runner、React；依 CC01，環境面板合驗依 CC07，已納入 feature，待 CC10 合驗（[交接](handoff/CC08.md)） | 定稿檔案儲存介面、Runner 驗證、run／產物關聯、保留與清理規則；新增 CI 範本、授權下載與舊 run 空狀態。真實 pipeline 上傳後檔案雜湊一致，演練半途失敗、重送、大小超限及跨 repo／跨區拒絕。 | CC-AC08 |
 | CC09 條件式外送 Webhook | Go、worker、React；依 CC01，環境面板合驗依 CC07，已納入 feature，待 CC10 合驗（[交接](handoff/CC09.md)） | 每個實體目標支援多端點與各自條件，串接已確認的合併失敗、部署失敗、部署成功事件。持久化投遞、簽章／憑證與出站限制、重試及結果；驗證重複回報、端點故障不妨礙其他端點或正式發版、既有入站 GitLab 路徑可用。 | CC-AC09 |
-| CC10 整合發版與交接 | QA、平台、Tech Lead；CC02～CC09 已合併，整合回歸與專用 Runner 實測中（[實機交接](handoff/CC10-live.md)） | 以同一提交執行 Go／PostgreSQL、React build、Playwright 與隔離 GitLab／Runner 全流程；具名登入、批次核准／發布／封存、下載／投遞與回切均留證據。同步操作指南與上線配置，分列已驗證環境、受控替身及待驗企業條件。 | CC-AC01～CC-AC10 |
+| CC10 整合發版與交接 | QA、平台、Tech Lead；CC02～CC09 已合併，整合回歸、具名登入、專用 Runner 與發版回切已通過，待核准 HTTPS 接收端驗證送達與 503 重試（[實機交接](handoff/CC10-live.md)） | 以同一提交執行 Go／PostgreSQL、React build、Playwright 與隔離 GitLab／Runner 全流程；具名登入、批次核准／發布／封存、下載／投遞與回切均留證據。同步操作指南與上線配置，分列已驗證環境、受控替身及待驗企業條件。 | CC-AC01～CC-AC10 |
 
 CC01 完成後，CC02、CC03、CC04 的元件工作、CC06～CC09 的契約實作可平行；各列指明合驗時需要的入口。共享檔案（前端 API client、路由註冊、server 路由、migrations）由整合者協調套入。跨區資料、派送結果或核准候選不一致時應先在該功能修復並重驗，再交付受影響路徑。
 
