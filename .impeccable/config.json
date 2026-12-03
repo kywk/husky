@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-12-02T05:06:52.484Z",
+        "reason": "Codex: 099cf5b 的部署工作台設計採用 Instrument Sans 作為字型首選，Inter 為備援。提醒命中既有字型堆疊。"
+      }
+    ]
+  }
+}
