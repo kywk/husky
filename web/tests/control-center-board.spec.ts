@@ -276,7 +276,7 @@ test('環境部署直達可重試，區分待核對與空目標', async ({ page 
   await expect(page.getByRole('link', { name: `組版 #${confirmed.runId}` }))
     .toHaveAttribute('href', prefix + runUrl(staff.workspaceId, staff.id, confirmed.runId))
   await expect(page.getByText('現行版本', { exact: true })).toHaveCount(0)
-  await page.getByRole('combobox', { name: '部署目標' }).selectOption('sit')
+  await page.getByRole('combobox', { name: '部署目標', exact: true }).selectOption('sit')
   await expect(page.getByText('尚無成功部署', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: '發佈線的實體目標設定' }).click()
   await expect(page).toHaveURL(`${prefix}${staffBase}/lines/settings?section=targets&target=sit`)

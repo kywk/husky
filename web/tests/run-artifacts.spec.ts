@@ -107,6 +107,13 @@ test('目標頁籤按需查詢、下載原始位元組、翻頁與顯示過期',
 test('環境部署按需載入相符實體目標與版本的附件', async ({ page, baseURL }) => {
   let targetEnvironment = 'retired-dev'
   let reads = 0
+  let completedReads = 0
+  // StrictMode can cancel the first read when the artifact panel mounts.
+  page.on('requestfinished', (request) => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith(`/api/v1${artifactPath}`)) {
+      completedReads++
+    }
+  })
   await mockApi(page, {
     'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [cms] }),
     [`GET /boards/${cms.id}/lines`]: (route) => route.fulfill({ json: lineView(board) }),
@@ -130,7 +137,7 @@ test('環境部署按需載入相符實體目標與版本的附件', async ({ pa
   await panel.getByRole('button', { name: '重新載入', exact: true }).click()
   await expect(panel.getByText(attachment.filename, { exact: true })).toBeVisible()
   await expect(panel.getByLabel('執行與版本')).toHaveValue(current.runId)
-  expect(reads).toBe(1)
+  await expect.poll(() => completedReads).toBe(1)
 })
 
 test('手機組版明細顯示舊 run 空清單及附件讀取錯誤', async ({ page }) => {
