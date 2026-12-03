@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -428,7 +429,7 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	validate(body, "test-runner", 403)
 	got, claimed, err := f.store.ClaimedDispatch(f.ctx, repo, id)
 	check(t, err)
-	if !claimed || got.Request != req || got.Rejection != rejection {
+	if !claimed || !reflect.DeepEqual(got.Request, req) || got.Rejection != rejection {
 		t.Fatalf("closed operation lost its immutable claim: %+v claimed=%v", got, claimed)
 	}
 
