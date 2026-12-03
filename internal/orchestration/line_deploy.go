@@ -140,14 +140,16 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 	case domain.DeploymentDeploying:
 		runStatus = domain.RunDeploying
 	}
+	if finished != nil {
+		if err := closeDispatch(ctx, tx, run.boardID, a.request.OperationID, now); err != nil {
+			return err
+		}
+	}
 	if err := writeAttempt(ctx, tx, a.request.OperationID, status, pipeline, deploymentID, evidence, reason, finished); err != nil {
 		return err
 	}
 	if finished == nil {
 		return setRunStatus(ctx, tx, run.id, runStatus, reason, &next)
-	}
-	if err := closeDispatch(ctx, tx, run.boardID, a.request.OperationID, now); err != nil {
-		return err
 	}
 	if evidence != nil {
 		if _, err := tx.Exec(ctx, `UPDATE orchestration_runs SET artifact_id = $2 WHERE id = $1`, run.id, evidence.ArtifactID); err != nil {

@@ -1,32 +1,5 @@
-dialog:has(.target-dialog-tabs), dialog:has(.webhooks-panel) {
+dialog:has(.target-tabs), dialog:has(.webhooks-panel) {
   inline-size: min(56rem, calc(100% - 2rem));
-}
-
-.target-dialog-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .25rem .75rem;
-  border-block-end: 1px solid #d5e0e6;
-  margin-block-end: 1rem;
-}
-
-.target-dialog-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  min-block-size: 40px;
-  padding-inline: .5rem;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  background: transparent;
-  color: #526a7a;
-  font: inherit;
-  font-weight: 650;
-}
-
-.target-dialog-tabs button[aria-pressed="true"] {
-  color: #193448;
-  border-block-end-color: #276c94;
 }
 
 .webhooks-panel, .webhook-history {
