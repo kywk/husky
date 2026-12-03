@@ -11,7 +11,7 @@ import (
 )
 
 type versionMembers struct {
-	branches map[branchIdentity]struct{}
+	branches []branchIdentity
 	complete bool
 }
 
@@ -70,7 +70,8 @@ func readMembers(ctx context.Context, db orchestration.Queryer, targets map[targ
 type mergeInput struct{ cardID, sha string }
 
 func collectMembers(lineage []candidateContents) versionMembers {
-	members := versionMembers{branches: make(map[branchIdentity]struct{})}
+	var members versionMembers
+	var groups [][]branchIdentity
 	complete := true
 	for i, candidate := range lineage {
 		var snapshot struct {
@@ -100,6 +101,7 @@ func collectMembers(lineage []candidateContents) versionMembers {
 			}
 		}
 		complete = complete && cardsValid && stepCount == len(cards)
+		var direct []branchIdentity
 		for _, card := range cards {
 			key := mergeInput{card.CardID, card.SHA}
 			if card.CardID == "" || card.SHA == "" || !strings.HasPrefix(card.BranchRef, "refs/heads/") || cardSteps[key] != 1 {
@@ -108,9 +110,10 @@ func collectMembers(lineage []candidateContents) versionMembers {
 			}
 			delete(cardSteps, key)
 			if card.TicketKey != "" {
-				members.branches[branchIdentity{card.CardID, card.TicketKey, card.BranchRef}] = struct{}{}
+				direct = append(direct, branchIdentity{card.CardID, card.TicketKey, card.BranchRef})
 			}
 		}
+		groups = append(groups, direct)
 		if snapshot.Upstream == nil {
 			members.complete = complete && upstreamCount == 0 && i == len(lineage)-1
 			break
@@ -118,6 +121,15 @@ func collectMembers(lineage []candidateContents) versionMembers {
 		if upstreamCount != 1 || !upstreamMerged || i+1 == len(lineage) || lineage[i+1].runID != snapshot.Upstream.RunID ||
 			lineage[i+1].sha != snapshot.Upstream.SHA {
 			break
+		}
+	}
+	seen := make(map[branchIdentity]bool)
+	for _, group := range slices.Backward(groups) {
+		for _, branch := range group {
+			if !seen[branch] {
+				seen[branch] = true
+				members.branches = append(members.branches, branch)
+			}
 		}
 	}
 	return members

@@ -33,6 +33,7 @@ type acceptanceFixture struct {
 				BoardID, TargetID, SnapshotRunID string
 				Total                            int
 				Preview                          []string
+				Pages                            []struct{ Items []string }
 			}
 			LocalCell struct {
 				BoardID string
@@ -40,7 +41,7 @@ type acceptanceFixture struct {
 				Preview []string
 			}
 			UnknownCell struct{ BoardID, TargetID, LastSuccessfulRunID string }
-			Warning     struct{ BoardID, CardID, RunID string }
+			Warning     struct{ BoardID, CardID, RunID, TargetID string }
 		}
 		Progress []struct {
 			WorkspaceID, TicketKey string

@@ -95,11 +95,11 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		tickets, local := m.ticketRows()
+		tickets, local := m.overviewTickets()
 		rows, contents := m.overviewRows(local)
 		snapshot, err := createSnapshot(ctx, tx, scope, m.columns, false, contents)
 		result.Snapshot, result.Rows = snapshot.Snapshot, rows
-		result.Totals = Totals{Boards: len(m.boards), Tickets: len(tickets)}
+		result.Totals = Totals{Boards: len(m.boards), Tickets: tickets}
 		return err
 	})
 	respond(w, result, err)
@@ -186,14 +186,14 @@ func (h handler) ticketIndex(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		rows, _ := m.ticketRows()
+		rows := m.ticketRows()
 		items := make([]TicketRow, 0, min(len(rows), limit))
 		contents := newSnapshotContents()
 		for _, row := range rows {
 			if differentOnly && !row.Different {
 				continue
 			}
-			contents.members = append(contents.members, snapshotMember{Scope: ticketIndex, SortKey: row.TicketKey, Item: row})
+			contents.members = append(contents.members, snapshotMember{Scope: ticketIndex, SortKey: len(contents.members) + 1, Item: row})
 			if len(items) < limit {
 				items = append(items, row)
 			}
@@ -203,7 +203,7 @@ func (h handler) ticketIndex(w http.ResponseWriter, r *http.Request) {
 		snapshot, err := createSnapshot(ctx, tx, scope, m.columns, differentOnly, contents)
 		result = TicketPage{Snapshot: snapshot.Snapshot, TotalTickets: total, Items: items}
 		if total > limit {
-			result.NextCursor = snapshot.cursor(ticketIndex, items[len(items)-1].TicketKey, limit)
+			result.NextCursor = snapshot.cursor(ticketIndex, len(items), limit)
 		}
 		return err
 	})

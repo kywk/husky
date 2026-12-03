@@ -71,6 +71,7 @@ export interface Warning {
   ticketKey?: string
   runId: string
   stepOrdinal: number
+  targetId?: string
   lineId?: string
   stageId?: string
 }

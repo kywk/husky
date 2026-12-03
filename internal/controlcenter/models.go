@@ -78,6 +78,7 @@ type Warning struct {
 	TicketKey   string `json:"ticketKey,omitempty"`
 	RunID       string `json:"runId"`
 	StepOrdinal int    `json:"stepOrdinal"`
+	TargetID    string `json:"targetId,omitempty"`
 	LineID      string `json:"lineId,omitempty"`
 	StageID     string `json:"stageId,omitempty"`
 }
