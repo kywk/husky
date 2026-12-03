@@ -44,7 +44,8 @@ type Endpoint = (route: Route) => Promise<void>
 export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {}) {
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname.slice('/api/v1'.length)
+    const pathname = new URL(request.url()).pathname
+    const path = pathname.slice(pathname.indexOf('/api/v1/') + '/api/v1'.length)
     if (path === '/session') {
       await route.fulfill({ status: 404, json: { code: 'oidc_not_enabled' } })
       return

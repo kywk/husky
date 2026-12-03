@@ -50,10 +50,8 @@ func insertRelease(ctx context.Context, tx pgx.Tx, board store.Board, request cr
 	if _, err := lockRevision(ctx, tx, board); err != nil {
 		return err
 	}
-	if request.configured() {
-		if err := validateReleaseScope(ctx, tx, board.ID, request); err != nil {
-			return err
-		}
+	if err := validateReleaseScope(ctx, tx, board.ID, request); err != nil {
+		return err
 	}
 	var listID string
 	err := tx.QueryRow(ctx, `
@@ -81,6 +79,10 @@ func insertRelease(ctx context.Context, tx pgx.Tx, board store.Board, request cr
 }
 
 func validateReleaseScope(ctx context.Context, tx pgx.Tx, boardID string, request createReleaseRequest) error {
+	configured := request.configured()
+	if !configured {
+		request.LineID, request.StageID, request.ReleaseStageID = "default", "uat", "release"
+	}
 	var revision domain.Revision
 	var valid bool
 	err := tx.QueryRow(ctx, `
@@ -89,17 +91,18 @@ func validateReleaseScope(ctx context.Context, tx pgx.Tx, boardID string, reques
 			CROSS JOIN LATERAL jsonb_array_elements(line.data->'stages') WITH ORDINALITY AS source(data, step)
 			CROSS JOIN LATERAL jsonb_array_elements(line.data->'stages') WITH ORDINALITY AS formal(data, step)
 			WHERE line.data->>'id' = $2 AND source.data->>'id' = $3 AND formal.data->>'id' = $4
-			  AND source.data->>'kind' = 'deploy' AND formal.data->>'kind' = 'release' AND source.step < formal.step
+			  AND source.data->>'kind' = 'deploy' AND formal.data->>'kind' = 'release'
+			  AND (NOT $5::boolean OR source.step < formal.step)
 		) FROM boards b JOIN deployment_line_configs c
 		  ON (c.board_id,c.revision) = (b.id,b.lines_config_revision) WHERE b.id=$1
-	`, boardID, request.LineID, request.StageID, request.ReleaseStageID).Scan(&revision, &valid)
+	`, boardID, request.LineID, request.StageID, request.ReleaseStageID, configured).Scan(&revision, &valid)
 	if err != nil {
 		return err
 	}
-	if request.ExpectedRevision != revision {
+	if configured && request.ExpectedRevision != revision {
 		return revisionConflict{revision}
 	}
-	if !valid || request.LineID == "default" {
+	if !valid || (configured && request.LineID == "default") {
 		return errReleaseScope
 	}
 	return nil

@@ -1,8 +1,8 @@
 import './shell.css'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Boxes, Menu, X, GitBranch, History, LayoutPanelLeft, PanelsTopLeft, Plus, Search, Settings, Workflow } from 'lucide-react'
-import { Fragment, lazy, Suspense, useRef, useState } from 'react'
+import { Boxes, Menu, X, GitBranch, PanelsTopLeft, Plus, Search, Settings } from 'lucide-react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams } from 'react-router'
 import { api, isUnavailable } from './api'
@@ -10,10 +10,12 @@ import type { Workspace } from './contracts'
 import { queries } from './queries'
 import { boardUrl, ticketUrl, useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardScope, WorkspaceScope } from './routes'
+import { ServiceNavigation, WorkspaceLineSettingsLink } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const BoardPage = lazy(() => import('./BoardPage').then((module) => ({ default: module.BoardPage })))
+const BoardEnvironmentsPage = lazy(() => import('./BoardEnvironmentsPage').then((module) => ({ default: module.BoardEnvironmentsPage })))
 const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
 const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
 const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
@@ -39,6 +41,7 @@ export function App({ account }: { account: ReactNode }) {
             <Route index element={<BoardPage />} />
             <Route path="releases/:releaseId" element={<ReleasePage />} />
           </Route>
+          <Route path="environments" element={<BoardEnvironmentsPage />} />
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
@@ -159,6 +162,7 @@ function WorkspaceShell({ workspace, workspaces, account }: {
           {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
           <div className="rail-tools">
             <NavLink className="side-link" to={ticketUrl(workspace.id)}><Search size={17} aria-hidden="true" />工單摘要</NavLink>
+            <WorkspaceLineSettingsLink workspaceId={workspace.id} boards={visible} />
             {workspace.canManageDeploymentTemplates ? <NavLink className="side-link" to={`${base}/deployment-templates`}>
               <PanelsTopLeft size={17} aria-hidden="true" />部署樣板
             </NavLink> : null}
@@ -202,27 +206,20 @@ function BoardLayout() {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回服務看板</Link></Empty>
   }
 
-  const base = boardUrl(workspace.id, summary.id)
   const repository = summary.repository.path || summary.repository.projectId
   const name = summary.name || repository.split('/').at(-1) || '服務看板'
-  return <Fragment key={summary.id}>
+  return <div className="service-surface" key={summary.id}>
     <header className="board-heading">
       <div className="board-title">
         <div className="repository-mark"><GitBranch size={25} aria-hidden="true" /></div>
         <div><h1 title={name}>{shortName(name)}</h1><p title={repository}>{shortName(repository)}</p></div>
       </div>
     </header>
-    <nav className="tabs" aria-label="服務看板功能">
-      <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
-      <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
-      <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />封存</NavLink>
-      <NavLink to={`${base}/lines/settings`}><Workflow size={17} aria-hidden="true" />部署線設定</NavLink>
-      <NavLink to={`${base}/settings`}><Settings size={17} aria-hidden="true" />接入設定</NavLink>
-    </nav>
+    <ServiceNavigation board={summary} />
     <Suspense fallback={<Loading />}>
       <Outlet context={summary} />
     </Suspense>
-  </Fragment>
+  </div>
 }
 
 function BoardDataBoundary() {

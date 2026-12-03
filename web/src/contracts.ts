@@ -428,4 +428,5 @@ export interface Archive extends ArchiveSummary {
   publishedBy: string
   pipeline?: Pipeline
   deploymentId?: string
+  productionDeployment?: DeploymentEvidence
 }
