@@ -9,6 +9,9 @@ import type {
 import type {
   ApplyDeploymentTemplate, BoardTemplateState, DeploymentTemplateCatalog, DeploymentTemplateDraft, DeploymentTemplateVersion,
 } from './deploymentTemplateContracts'
+import type {
+  CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, TicketIndexPage, TicketIndexQuery,
+} from './controlCenterContracts'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
@@ -142,6 +145,14 @@ async function submitCommand(path: string) {
   }
 }
 
+function snapshotPageParams(query: SnapshotPageQuery) {
+  const params = new URLSearchParams()
+  if (query.snapshotId !== undefined) params.set('snapshotId', query.snapshotId)
+  if (query.cursor !== undefined) params.set('cursor', query.cursor)
+  if (query.limit !== undefined) params.set('limit', String(query.limit))
+  return params
+}
+
 export const api = {
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
   workspaceGitLab: (id: string, signal: AbortSignal) =>
@@ -177,6 +188,20 @@ export const api = {
   environmentRunFailure: (boardId: string, environment: Environment, signal: AbortSignal) =>
     request<EnvironmentRunFailure>(`${boardPath(boardId)}/environments/${environment}/run-failure`, { signal }),
   run: (boardId: string, id: string, signal: AbortSignal) => request<Run>(runPath(boardId, id), { signal }),
+  overview: (workspaceId: string, signal: AbortSignal) =>
+    request<Overview>(`${workspacePath(workspaceId)}/overview`, { signal }),
+  overviewCellTickets: (workspaceId: string, boardId: string, columnId: string, query: CellTicketQuery, signal: AbortSignal) => {
+    const params = snapshotPageParams(query)
+    if (query.targetId !== undefined) params.set('targetId', query.targetId)
+    return request<CellTicketPage>(
+      `${workspacePath(workspaceId)}/overview${boardPath(boardId)}/cells/${segment(columnId)}/tickets?${params}`, { signal },
+    )
+  },
+  ticketIndex: (workspaceId: string, query: TicketIndexQuery, signal: AbortSignal) => {
+    const params = snapshotPageParams(query)
+    if (query.differentOnly !== undefined) params.set('differentOnly', String(query.differentOnly))
+    return request<TicketIndexPage>(`${workspacePath(workspaceId)}/tickets?${params}`, { signal })
+  },
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(
