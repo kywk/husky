@@ -6,6 +6,8 @@ workflow:
 deploy_fake:
   stage: deploy
   tags: [husky-lines]
+  rules:
+    - if: '$HUSKY_DEPLOYMENT_JOB == null || $HUSKY_DEPLOYMENT_JOB == "deploy_fake"'
   environment:
     name: $HUSKY_ENVIRONMENT
   script:

@@ -5,6 +5,8 @@ workflow:
 
 deploy_fake:
   tags: [husky-t11]
+  rules:
+    - if: '$HUSKY_DEPLOYMENT_JOB == null || $HUSKY_DEPLOYMENT_JOB == "deploy_fake"'
   environment:
     name: $HUSKY_ENVIRONMENT
   script:
