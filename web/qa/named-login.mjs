@@ -78,12 +78,6 @@ const templates = (workspace) => `${workspacePath(workspace)}/deployment-templat
 const template = (workspace, version) => `${templates(workspace)}/${encodeURIComponent(version.templateId)}`
 const loginTitle = (page) => page.getByRole('heading', { name: '登入工作區', exact: true })
 
-async function revealInMenu(page, control) {
-  const menu = button(page, '功能選單')
-  await expect(menu.or(control).filter({ visible: true }).first()).toBeVisible()
-  if (!await control.isVisible()) await menu.click()
-  return control
-}
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
 async function step(label, run) {
@@ -109,6 +103,13 @@ async function runAcceptance(config) {
   const issuerURL = (path) => new URL(`${issuer.pathname}/${path}`, issuer)
   const callbackURL = appURL('auth/callback')
   const runID = `id5-qa-${randomUUID()}`
+
+  async function revealInMenu(page, control) {
+    const menu = button(page, '功能選單')
+    await expect(menu.or(control).filter({ visible: true }).first()).toBeVisible()
+    if (!await control.isVisible()) await menu.click()
+    return control
+  }
 
   async function api(page, path, status, { method = 'GET', data, csrf, bearer, code } = {}) {
     // 透過 Chromium 請求，同時使用瀏覽器的 Cookie 與 edge 憑證 SPKI 設定。
