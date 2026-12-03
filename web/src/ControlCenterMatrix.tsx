@@ -18,7 +18,7 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
       style={{ '--cc-column-count': columns.length } as CSSProperties}>
       <thead><tr>
         <th scope="col">{rowLabel}</th>
-        {columns.map((column) => <th key={column.id} scope="col">
+        {columns.map((column) => <th key={column.id} scope="col" data-kind={column.kind}>
           <span className="cc-column-label" data-role={column.role}>{column.label}</span>
           {column.kind === 'local' ? <small>本機開發</small>
             : column.role ? <small>{roleLabels[column.role]}</small>

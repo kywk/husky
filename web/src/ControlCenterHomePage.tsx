@@ -178,10 +178,11 @@ function CellTarget({ workspaceId, row, target, showName, onOpen }: {
   const href = (runId: string) => runUrl(workspaceId, row.boardId, runId)
   return <div className="cc-target">
     {showName ? <small title={target.environment}>{targetName(target)}</small> : null}
-    {current ? <button type="button" className="cc-current" aria-haspopup="dialog" title={current.sha}
+    {current ? <button type="button" className="cc-current" aria-haspopup="dialog"
+      title={current.label ? `${current.label} · ${current.sha}` : current.sha}
       aria-label={`${serviceName(row)} ${targetName(target)} 現行版本 ${versionName(current)}`}
       onClick={(event) => onOpen(event.currentTarget, [target], target.targetId)}>
-      {versionName(current)}
+      <span>{versionName(current)}</span>
     </button> : null}
     {target.state === 'deploying' ? <span className="cc-evidence-pending">部署中</span>
       : target.state === 'empty' ? <span className="cc-muted">尚無部署</span>
