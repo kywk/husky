@@ -104,7 +104,7 @@ test('目標頁籤按需查詢、下載原始位元組、翻頁與顯示過期',
   await expect(open).toBeFocused()
 })
 
-test('環境部署按需載入相符實體目標與版本的附件', async ({ page }) => {
+test('環境部署按需載入相符實體目標與版本的附件', async ({ page, baseURL }) => {
   let targetEnvironment = 'retired-dev'
   let reads = 0
   await mockApi(page, {
@@ -120,7 +120,8 @@ test('環境部署按需載入相符實體目標與版本的附件', async ({ pa
       return route.fulfill({ json: { boardId: cms.id, runId: current.runId, items: [attachment] } })
     },
   })
-  await signIn(page, `${boardPath}/environments?target=${target.id}`)
+  const prefix = new URL(baseURL!).pathname.replace(/\/$/, '')
+  await signIn(page, `${prefix}${boardPath}/environments?target=${target.id}`)
   await page.getByRole('tab', { name: '產物下載' }).click()
   const panel = page.getByRole('tabpanel', { name: '產物下載' })
   await expect(panel.getByRole('alert')).toContainText('實體目標已變更')
