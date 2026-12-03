@@ -96,7 +96,7 @@ test('同步警示只屬於目前可存取的看板，離開看板頁停止查�
 
   await page.getByRole('link', { name: '發票服務', exact: true }).click()
   await expect(status).toHaveText('尚無成功巡檢紀錄。')
-  await page.getByRole('link', { name: '封存', exact: true }).click()
+  await page.getByRole('link', { name: '發版封存', exact: true }).click()
   await expect(status).toHaveCount(0)
   const stopped = anotherSyncReads
   await page.clock.fastForward(10_400)

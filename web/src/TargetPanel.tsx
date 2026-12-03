@@ -1,13 +1,15 @@
 import { compactId } from './displayText'
 import { useQuery } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
+import { useId } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from './api'
-import type { Board } from './contracts'
+import type { Board, BoardSummary } from './contracts'
 import type { DeploymentLines, DeploymentTarget, TargetRun } from './deploymentLineContracts'
 import { legacyEnvironment } from './lineBoard'
 import { queries } from './queries'
-import { runUrl } from './routes'
+import { lineSettingsUrl, runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
 import { TargetArtifactDownloads, TargetArtifactTabs } from './TargetArtifactPanel'
 import { EnvironmentPanel } from './UatPanel'
@@ -20,15 +22,34 @@ export function TargetDialog({ target, title, board, data, onClose }: {
   data: DeploymentLines
   onClose: () => void
 }) {
+  return <Dialog title={title} onClose={onClose}>
+    <TargetDetails target={target} board={board} data={data} />
+  </Dialog>
+}
+
+export function TargetDetails({ target, board, data, renderVersion }: {
+  target: DeploymentTarget
+  board: BoardSummary
+  data: DeploymentLines
+  renderVersion?: (runId: string, sha: string) => ReactNode
+}) {
   const query = useQuery(queries.target(board.workspaceId, board.id, target.id))
-  const environment = legacyEnvironment(target.id)
+  const heading = useId()
   const defaultLine = data.lines.find(({ id }) => id === 'default')
-  const runtime = query.data
+  const legacyStage = defaultLine?.stages.find(({ id, targetId }) => id === target.id && targetId === id)
+  const environment = legacyStage ? legacyEnvironment(target.id) : undefined
+  const runtime = !query.isError && query.data?.targetEnvironment === target.environment ? query.data : undefined
   const missing = query.error instanceof ApiError && query.error.status === 404
-  const physicalEnvironment = runtime && !query.isError ? runtime.targetEnvironment : missing && environment ? undefined : target.environment
+  const loadLegacy = missing && environment !== undefined
+  const legacyQuery = useQuery({ ...queries.board(board.workspaceId, board.id), enabled: loadLegacy })
+  const legacyBoard = loadLegacy && legacyQuery.isSuccess && legacyQuery.data.id === board.id &&
+    legacyQuery.data.workspaceId === board.workspaceId ? legacyQuery.data : undefined
+  const legacyState = legacyBoard && environment ? legacyBoard.environments[environment] : undefined
+  const legacyMatches = [legacyState?.current, legacyState?.lastSuccessful]
+    .every((version) => !version || version.environment === target.environment)
+  const legacy = legacyMatches ? legacyState : undefined
   const latest = runtime?.latest && runtime.latest.runId !== runtime.active?.runId && runtime.latest.runId !== runtime.current?.runId
     ? runtime.latest : undefined
-  const legacy = missing && environment ? board.environments[environment] : undefined
   const current = runtime?.current ?? legacy?.current ?? legacy?.lastSuccessful
   const active = runtime?.active ?? legacy?.active
   const artifactRuns = [
@@ -65,18 +86,28 @@ export function TargetDialog({ target, title, board, data, onClose }: {
     </>
   }
 
-  const deployment = <>
-    {physicalEnvironment ? <p className="target-environment">GitLab 環境 <code>{physicalEnvironment}</code></p> : null}
-    {query.isPending ? <Loading label="讀取部署目標…" /> : null}
-    {missing && environment ? <EnvironmentPanel board={board} environment={environment}
-      origin={defaultLine?.name} /> : null}
-    {missing && !environment ? <p className="muted">暫無此目標的部署資料。</p> : null}
-    {query.isError && !missing ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
-    {runtime && !query.isError ? <section className="uat-panel" aria-labelledby="target-heading">
+  const pending = query.isPending || (loadLegacy && legacyQuery.isPending)
+  const error = loadLegacy ? legacyQuery.error : missing ? null : query.error
+  const retry = loadLegacy ? legacyQuery.refetch : query.refetch
+  const loadState = pending ? <Loading label={loadLegacy ? '讀取環境部署…' : '讀取部署目標…'} />
+    : error || (query.isSuccess && !runtime) ? <LoadError
+      error={error ?? new Error('實體目標已變更，請重新載入部署資訊。')} retry={() => void retry()} /> : null
+
+  const deployment = <div className="section-stack target-details">
+    <div className="button-row">
+      {!loadLegacy ? <p className="target-environment">GitLab 環境 <code>{target.environment}</code></p> : null}
+      <Link className="button" to={lineSettingsUrl(board.workspaceId, board.id, { target: target.id })}>
+        {target.name} 環境設定
+      </Link>
+    </div>
+    {loadState ?? (missing ? legacyBoard && legacyMatches && environment
+      ? <EnvironmentPanel board={legacyBoard} environment={environment} origin={defaultLine?.name} renderVersion={renderVersion} />
+      : <p className="muted">暫無此目標的部署資料。</p> : null)}
+    {runtime ? <section className="uat-panel" aria-labelledby={heading}>
       <div className="uat-header">
         <div className="section-title">
           <div className="environment-mark"><RadioTower size={21} aria-hidden="true" /></div>
-          <h2 id="target-heading">{target.name}</h2>
+          <h3 id={heading}>{renderVersion ? '部署狀態' : target.name}</h3>
         </div>
         {runtime.state === 'unknown' ? <Badge tone="warning">部署狀態待核對</Badge>
           : runtime.state === 'deploying' ? <Badge tone="info">部署中</Badge>
@@ -101,6 +132,7 @@ export function TargetDialog({ target, title, board, data, onClose }: {
               <div><dt>CI/CD</dt><dd><PipelineLink pipeline={runtime.current.pipeline} /></dd></div>
               {runtime.current.routing ? <RoutingReading reading={runtime.current.routing} /> : null}
             </dl>
+            {renderVersion?.(runtime.current.runId, runtime.current.sha)}
           </div> : <p className="muted">尚無已確認的部署版本。</p>}
         </div>
         <div className="uat-activity">
@@ -121,11 +153,10 @@ export function TargetDialog({ target, title, board, data, onClose }: {
         </div>
       </div>
     </section> : null}
-  </>
-  return <Dialog title={title} onClose={onClose}>
-    <TargetArtifactTabs key={target.id} artifacts={query.isPending ? <Loading label="讀取部署目標…" />
-      : query.isError && !missing ? <LoadError error={query.error} retry={() => void query.refetch()} />
-      : <TargetArtifactDownloads board={board} targetId={target.id} environment={physicalEnvironment ?? target.environment}
-        runs={artifactRuns} />}>{deployment}</TargetArtifactTabs>
-  </Dialog>
+  </div>
+
+  return <TargetArtifactTabs key={`${target.id}/${target.environment}`} artifacts={loadState ??
+    <TargetArtifactDownloads board={board} targetId={target.id} environment={target.environment} runs={artifactRuns} />}>
+    {deployment}
+  </TargetArtifactTabs>
 }

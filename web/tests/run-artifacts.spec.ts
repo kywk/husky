@@ -104,6 +104,34 @@ test('目標頁籤按需查詢、下載原始位元組、翻頁與顯示過期',
   await expect(open).toBeFocused()
 })
 
+test('環境部署按需載入相符實體目標與版本的附件', async ({ page }) => {
+  let targetEnvironment = 'retired-dev'
+  let reads = 0
+  await mockApi(page, {
+    'GET /workspaces/commerce/boards': (route) => route.fulfill({ json: [cms] }),
+    [`GET /boards/${cms.id}/lines`]: (route) => route.fulfill({ json: lineView(board) }),
+    [`GET /boards/${cms.id}/deployment-lines/targets/${target.id}/runtime`]: (route) => route.fulfill({ json: {
+      targetId: target.id, targetEnvironment, state: 'confirmed', queue: [],
+      current: { ...current, lineId: 'default', stageId: target.id },
+    } satisfies TargetRuntime }),
+    [`GET ${artifactPath}`]: (route) => {
+      reads++
+      expect(new URL(route.request().url()).searchParams.get('targetId')).toBe(target.id)
+      return route.fulfill({ json: { boardId: cms.id, runId: current.runId, items: [attachment] } })
+    },
+  })
+  await signIn(page, `${boardPath}/environments?target=${target.id}`)
+  await page.getByRole('tab', { name: '產物下載' }).click()
+  const panel = page.getByRole('tabpanel', { name: '產物下載' })
+  await expect(panel.getByRole('alert')).toContainText('實體目標已變更')
+  expect(reads).toBe(0)
+  targetEnvironment = target.environment
+  await panel.getByRole('button', { name: '重新載入', exact: true }).click()
+  await expect(panel.getByText(attachment.filename, { exact: true })).toBeVisible()
+  await expect(panel.getByLabel('執行與版本')).toHaveValue(current.runId)
+  expect(reads).toBe(1)
+})
+
 test('手機組版明細顯示舊 run 空清單及附件讀取錯誤', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const legacyPath = `/boards/${cms.id}/runs/${legacy.runId}/artifacts`

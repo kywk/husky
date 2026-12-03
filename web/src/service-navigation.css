@@ -1,0 +1,31 @@
+.service-surface {
+  --ink: #193448;
+  --muted: #526a7a;
+  --border: #d5e0e6;
+  --wash: #eef3f7;
+  --tint: #f5f7f9;
+  --accent-border: #aec8d8;
+  --accent: #276c94;
+  --accent-dark: #175477;
+  --accent-light: #e5f0f7;
+  --focus: var(--accent);
+  min-inline-size: 0;
+  color: var(--ink);
+  accent-color: var(--accent);
+}
+.service-navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem;
+  margin-block-end: 1.15rem;
+}
+.shell .service-tabs { min-inline-size: 0; margin: 0; }
+.shell .service-tabs a { min-block-size: 40px; }
+.service-line-settings { min-block-size: 40px; }
+.service-line-settings[aria-current="page"] { border-color: var(--accent); color: var(--accent-dark); }
+
+@media (max-width: 48rem) {
+  .service-navigation { grid-template-columns: minmax(0, 1fr); }
+  .service-line-settings { justify-self: end; }
+}

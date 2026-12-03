@@ -15,7 +15,7 @@ import (
 
 var (
 	snapshotRead  = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
-	errStageInUse = errors.New("stage has active assignments")
+	errStageInUse = errors.New("stage has active assignments or release batches")
 )
 
 type revisionConflict struct{ current domain.Revision }
@@ -116,20 +116,8 @@ func UpdateConfigTx(ctx context.Context, tx pgx.Tx, board store.Board, expected 
 		return view, err
 	}
 	nextStages, previousStages := topology.stages(), view.Topology.stages()
-	for _, a := range view.Assignments {
-		key := a.Destination.stage()
-		if nextStages[key].Kind != previousStages[key].Kind {
-			return View{}, errStageInUse
-		}
-	}
-	for _, batch := range view.ReleaseBatches {
-		if batch.LineID == "default" && batch.StageID == "uat" && batch.ReleaseStageID == "release" {
-			continue
-		}
-		if nextStages[(Destination{LineID: batch.LineID, StageID: batch.StageID})].Kind != deploy ||
-			nextStages[(Destination{LineID: batch.LineID, StageID: batch.ReleaseStageID})].Kind != release {
-			return View{}, errStageInUse
-		}
+	if err := validateStageUsage(view, previousStages, nextStages); err != nil {
+		return View{}, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO deployment_line_configs (board_id, revision, topology) VALUES ($1, $2, $3)`,
 		board.ID, view.ConfigRevision+1, topology); err != nil {
@@ -146,6 +134,26 @@ func UpdateConfigTx(ctx context.Context, tx pgx.Tx, board store.Board, expected 
 		return View{}, err
 	}
 	return readView(ctx, tx, board)
+}
+
+func validateStageUsage(view View, previous, next map[Destination]Stage) error {
+	for _, assignment := range view.Assignments {
+		key := assignment.Destination.stage()
+		if next[key].Kind != previous[key].Kind {
+			return errStageInUse
+		}
+	}
+	for _, batch := range view.ReleaseBatches {
+		verification := Destination{LineID: batch.LineID, StageID: batch.StageID}
+		publication := Destination{LineID: batch.LineID, StageID: batch.ReleaseStageID}
+		legacy := verification.isReleaseBatch() && publication.StageID == "release"
+		// Older configurations may already lack a default stage referenced by a legacy batch.
+		if (next[verification].Kind != deploy && (!legacy || previous[verification].Kind == deploy)) ||
+			(next[publication].Kind != release && (!legacy || previous[publication].Kind == release)) {
+			return errStageInUse
+		}
+	}
+	return nil
 }
 
 func restoreLegacyPlacements(ctx context.Context, tx pgx.Tx, boardID string, previous, next map[Destination]Stage) error {
