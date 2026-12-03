@@ -17,6 +17,8 @@
 | `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | 工單摘要列陣列 |
 | `GET /api/v1/boards/payments/archives` | 200 | 封存快照陣列，最近發版者優先 |
 
+新版控制中心的畫面對應、沿用能力及待實作契約見[控制中心對接](control-center.md)。
+
 ## 工作區 GitLab
 
 - `GET /api/v1/workspaces/{id}/gitlab` 回傳工作區連線。初始 `revision` 為 0，`baseUrl` 為空字串。回應提供驗證方式與參照，Access Token 欄位只接受寫入。
@@ -32,7 +34,7 @@
 - `revision` 是看板列表與卡片位置的樂觀鎖。`lists[].revision` 表示該列表的組版內容版本，來源 SHA 或分支存在狀態改變時也會遞增。移卡與受影響列表的修訂版及重算意圖在同一交易更新。
 - `beforeCardId` 指定目的列表中的下一張卡。移卡時先從舊位置移除該卡，再定位相鄰卡。省略位置表示移至末尾。成功回傳 HTTP 200 與更新後的看板。遇到 `revision_conflict` 時重新讀取看板。
 - 新 release 接在既有列表之後，使用可作為單一 Git ref 路徑片段的 `releaseKey`。同一看板內重複使用已登記的 key 回傳 HTTP 409 `release_exists`。
-- 看板與 run 的 workspace 由服務端依資源查得。一般成員須同時具備 workspace 成員資格與 repo 讀取權。移卡還須通過卡片策略。
+- 看板與 run 的 workspace 由服務端依資源查得。授權以服務端政策判定。現行具名登入採全域管理政策，工作區與 repo 仍限定資料查詢範圍。詳見[工作階段契約](session.md)。
 
 ## 組版與部署
 

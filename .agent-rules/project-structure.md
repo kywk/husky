@@ -15,6 +15,7 @@
 ├── internal/           # 領域契約、資料層、GitLab、排程與正式發版
 ├── web/                # React 看板與瀏覽器測試
 ├── lab/                # 本機 GitLab、專案 Runner 與 PostgreSQL
+│   └── ui-options/      # 控制中心可操作設計稿，以示範資料運作
 ├── scripts/qa/         # 固定 commit 的整合驗收與畫面走查
 ├── docs/
 │   ├── api/           # REST 與 JSON 範例

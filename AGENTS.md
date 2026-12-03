@@ -1,12 +1,13 @@
 # Husky 專案規範
 
-使用繁體中文與台灣用語。產品行為以 [產品規格](docs/requirements/spec.md) 為準；變更模組邊界時參閱 [架構圖](docs/architecture/overview.md)。按任務載入對應細則。
+使用繁體中文與台灣用語。一張主工單是一個業務專案。跨服務工單沿用相同主單號，工作區界定團隊的資料範圍。撰寫需求、規格與交接時沿用 [PRODUCT.md](PRODUCT.md) 的用語。
 
-| 細則 | 用途 |
+開工時從[分工任務](docs/tracking/tasks.md)選取相依已解除的項目，依[實作計畫](docs/tracking/implementation-plan.md)確認責任邊界，再按任務載入文件。
+
+| 任務 | 讀取依據 |
 | --- | --- |
-| [tech-stack.md](.agent-rules/tech-stack.md) | 技術堆疊 |
-| [project-structure.md](.agent-rules/project-structure.md) | 目錄結構 |
-| [tracking.md](.agent-rules/tracking.md) | 任務與交接 |
-| [verification.md](.agent-rules/verification.md) | 驗收原則 |
-
-開始實作前從 [分工計畫](docs/tracking/tasks.md) 選取已解除相依的任務，依 [實作計畫](docs/tracking/implementation-plan.md) 串接。變更使用者可見流程時，同步更新 [操作指南](docs/guides/user-guide.md)。
+| 判定產品行為與驗收條件 | [產品規格](docs/requirements/spec.md) |
+| 實作頁面、拖卡、導覽或設定表單 | [設計規範](DESIGN.md)與[可操作原型](lab/ui-options/index.html)。正式介接落在 `web/`，以 API 回應取代示範資料。 |
+| 接現有 API 或新增控制中心能力 | [既有 API](docs/api/README.md)、[控制中心對接](docs/api/control-center.md)。先辨識資料來源、資源範圍及現有寫入流程。 |
+| 變更模組邊界、平台或部署證據 | [架構圖](docs/architecture/overview.md)、[技術堆疊](.agent-rules/tech-stack.md)、[目錄結構](.agent-rules/project-structure.md) |
+| 驗收及交接 | [驗收原則](.agent-rules/verification.md)、[追蹤規則](.agent-rules/tracking.md)。正式使用者流程變更時同步更新[操作指南](docs/guides/user-guide.md)。 |

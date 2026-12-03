@@ -1,4 +1,36 @@
-# Husky 初版實作計畫
+# Husky 實作計畫
+
+## 本期控制中心實作計畫
+
+本期將[互動原型](../../lab/ui-options/index.html)的核定流程接入正式 React、Go API、worker、PostgreSQL、GitLab 與 Runner。功能以[產品規格](../requirements/spec.md)的 CC-AC01～CC-AC10 為準，視覺依[設計規範](../../DESIGN.md)，契約差異依[控制中心對接規格](../api/control-center.md)。以下是待實作工作。舊版的 T、DL、ID、FR 驗收紀錄僅作既有能力基線。認領順序見[本期任務](tasks.md#本期控制中心分工)。
+
+### 畫面與正式系統接點
+
+| 操作面 | 現有正式入口與能力 | 本期實作與相容要求 |
+| --- | --- | --- |
+| 登入、選工作區 | `web/src/Session.tsx`、`App.tsx`、`api.ts` 與 `internal/server` 已提供 OIDC、session、CSRF、登出與工作區列表。[具名登入契約](../api/session.md) | 將品牌登入入口接到既有重導，LDAP 帳密交由身分提供者處理。左下選單攤平 API 傳回的可見工作區，帶回合法深連結；快取、最近使用的工作區及非同步回應依使用者與工作區隔離。沿用目前具名使用者全域管理政策；前端依服務端回應呈現。 |
+| 首頁、跨服務開發進度 | `TicketPage.tsx` 與 `api.ticket` 支援依單號查活動及封存，`internal/board` 提供工單摘要，`internal/orchestration`、`internal/release` 保存部署與正式發版證據 | 增加工作區批次讀取與分頁。首頁依各服務／實體目標的已確認現行版本列工單，取版本快照實際納入的單號、去重總數、前五筆及續查入口；由 run 的衝突步驟連到卡片。跨服務用同一主單合併多個 repo，按部署證據放置服務。以動態部署線／目標建立欄位，保留共用目標、平行槽與無可比較順序的資訊。未知或不完整證據與確定尚未部署的 LOCAL 分開顯示。 |
+| 服務看板及發版 | `BoardPage.tsx`、`BoardCardDialogs.tsx`、`lineBoard.ts`、`TargetPanel.tsx`、`RunPages.tsx`、`ReleasePage.tsx`、`ArchivePage.tsx`；可移卡、指派、建批次、重試、派送、核准、發版及封存 | 以現有看板名稱及 repo 導覽各圖示分頁。拖曳完成只送一次既有命令，沿用 revision、重算、目標互斥與失敗復原。環境部署整合 target runtime、UAT 批次及正式版本；保留多條部署線的活動指派、deep link 與按需讀取。 |
+| 卡片詳情 | 現有 card ID、repo 分支、run 快照與 merge steps 可定位衝突。`internal/provider` 與 `internal/gitlab` 管理平台介面與實作 | 同一主單下每個 repo／分支可有不同卡片。以可見看板與穩定卡片 ID 查詳情，新增具名留言的持久化與分頁，以及以該分支為目標的 GitLab MR 查詢。provider 預留 GitHub 能力。MR 暫時失敗時，討論與衝突仍可讀。 |
+| 工作區、接入及部署線進階設定 | `WorkspaceGitLab.tsx`、`BoardSettings.tsx`、`DeploymentLineSettings.tsx`、`DeploymentTemplatesPage.tsx`、`internal/lines` 與 `internal/templates`；含 GitLab 搜尋接入、分支規則／巡檢、對帳、跨線目標共用、樣板版本／預設／套用 | 低頻功能集中到功能選單，服務接入設定留頁籤。重用設定草稿、revision、分支前綴衝突提示與活動指派／批次／末階段刪除保護。階段節點即時顯示追蹤或所綁目標；刪除階段並儲存後仍能查目標及歷史 run。新目標欄位由同一設定來源供流程圖與環境對話框讀寫。 |
+| 環境 CI/CD、檔案及通知 | `internal/orchestration` 已存 run、SHA、candidate／artifact ID、派送與核對，`internal/release` 管正式發版。既有 GitLab 入站 webhook、Runner 回報各有驗證 | 擴充目標觸發模式及 Job 等設定，於建立 run 時固定其版本；沿用候選、核准、claim、重試語意。新增 CI 對 Husky 的檔案上傳、授權下載及依條件的多端點外送，分別記錄檔案收件與通知投遞。artifact ID 仍供部署核對；檔案傳輸或通知失敗可各自重試。 |
+
+### 開工、整合與上線順序
+
+1. **契約與基準。** CC01 由既有路由、DTO、SQL、CI 回報和原型建立案例對照。先固定樣本再動程式，涵蓋兩個 workspace 同名 repo／同主單、同服務多分支、一單跨 CMS／Staff／CRM、DEV 超過五單、共用目標、多槽、舊 run 缺欄、資料為空與讀取失敗。用現有 FR9 基準量測查詢次數及首頁資料量。於對接規格補齊新增 DTO、錯誤、分頁、事件與識別碼的 fixture，前後端共同消費。
+2. **可平行開工。** 契約固定後，分別進行工作區聚合讀取、看板與設定搬接、卡片協作、環境執行設定、CI 檔案傳輸、外送通知。React 可先用契約替身驗畫面，完工條件包含正式 API 串通。資料表及 migration 編號由整合主責統一分配；前後端各自擁有單一 DTO 映射入口，避免複製原型資料模型。
+3. **資料升級與並存。** PostgreSQL 採可向後讀取的新增欄位／表與索引。舊目標沿用現行派送預設；舊 run 缺檔案時回空清單，外送端點預設空。利用現有 run／archive 快照建立可核對的讀取結果；找不到證據時保留未知狀態。回填可分批續跑且重跑結果一致；API／worker 先部署，驗證新舊路由與舊資料後切換前端。下載存放位置、容量／保留策略與出站目的地政策在對應功能啟用前由平台交接。
+4. **整合與回切。** 使用同一版 API、worker、前端與 lab CI 範本走通 CC10。發布時先啟用工作區與讀取頁，再接入具名寫入、CI 上傳及投遞。發生回歸可先回切前端，暫停新外送或收件入口，保留資料、既有工作與 pending 投遞；核對恢復進度後按唯一識別重啟。正式發版與重試仍依[復原契約](../api/recovery-and-reads.md)處理。
+
+### 驗證與交付
+
+- **後端與資料庫。** 執行 `go test ./...`，設置隔離的 `HUSKY_TEST_DATABASE_URL` 後確認 PostgreSQL 測試確實執行。測試既有資料升級、同主單多卡去重、舊修訂遭拒、跨區 ID 查詢與變更、併發留言／CI 重送／worker 重啟。每次執行記錄略過的外部條件。
+- **正式前端。** 在 `web/` 執行 `npm ci`、`npm run build`、`npm test`。擴充既有 shell、session、board、deployment-evidence、deployment-lines、deployment-templates、run、archive 與 workspace-gitlab 測試，涵蓋鍵盤與觸控、雙擊與拖曳的區別、40 px 表單控制項、390 px 手機及桌面、帳號與工作區切換後的延遲回應。保留舊網址、具名登入子路徑及封存深連結。
+- **服務整合。** 以[隔離 lab](../../lab/README.md)、[QA 工具](../../scripts/qa/README.md)及[企業來源交接](handoff/ID6.md)走完 push → 移卡 → 組版衝突 → 解決後 CI → 已確認部署 → UAT 核准 → 正式發版 → 封存。核對同一 workspace、repo、run、SHA、版本、產物及主單，實際上傳／下載並比對雜湊，讓測試接收器驗證三種事件的條件分流與重送。Keycloak 本機帳號、企業目錄、GitLab／Runner 與通知接收器的證據分開記錄。
+- **完成定義。** 每個任務在 handoff 或 devlog 留下編號、對應 CC-AC、提交版本、測試資料、操作、預期、實際與未驗證項；正式行為交付時同步修訂[操作指南](../guides/user-guide.md)。瀏覽器 fixture 的結果與 lab 端到端結果各自列明；企業環境不可用時記錄具體依賴與接手人。
+
+
+## 初版與既有交付紀錄
 
 產品行為與驗收情境見 [產品規格](../requirements/spec.md)，可分派工作見 [分工任務](tasks.md)。
 
