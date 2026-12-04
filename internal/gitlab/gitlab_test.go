@@ -335,10 +335,15 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 		{"deployment failure", "failed", "failed", "", "", domain.DeploymentFailed},
 		{"build failure", "failed", "", "", skippedDeployJobs, domain.DeploymentCIFailed},
 		{"build failure with skipped deployment", "failed", "skipped", "", skippedDeployJobs, domain.DeploymentCIFailed},
+		{"successful pipeline with skipped deployment", "success", "skipped", "", skippedDeployJobs, domain.DeploymentCIFailed},
+		{"successful pipeline with skipped jobs only", "success", "", "", skippedDeployJobs, domain.DeploymentCIFailed},
 		{"skipped deployment with earlier started job", "failed", "skipped", "", skippedWithStartedRetry, domain.DeploymentUnknown},
+		{"successful pipeline with earlier started job", "success", "skipped", "", skippedWithStartedRetry, domain.DeploymentUnknown},
 		{"skipped deployment without a matching job", "failed", "skipped", "", `[]`, domain.DeploymentUnknown},
+		{"successful pipeline with an unplayed job", "success", "", "", `[{"id":8,"stage":"deploy","status":"manual","started_at":null}]`, domain.DeploymentUnknown},
+		{"skipped deploy job with a runnable retry", "success", "", "", `[{"id":8,"stage":"deploy","status":"skipped","started_at":null},{"id":9,"stage":"deploy","status":"pending","started_at":null}]`, domain.DeploymentUnknown},
 		{"skipped deployment while pipeline runs", "running", "skipped", "", "", domain.DeploymentUnknown},
-		{"pipeline success alone", "success", "", "", "", domain.DeploymentUnknown},
+		{"pipeline success alone", "success", "", "", `[]`, domain.DeploymentUnknown},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			created := time.Date(2026, 11, 29, 1, 30, 0, 0, time.UTC)
@@ -383,15 +388,18 @@ func TestLookupChecksDeploymentAndArtifact(t *testing.T) {
 func TestObserveTargetAfterSkippedDeployment(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	for _, tt := range []struct {
-		name, jobs, previousStatus string
-		wantID                     string
-		wantError                  bool
+		name, pipelineStatus, jobs, previousStatus, jobName string
+		wantID                                              string
+		wantError                                           bool
 	}{
-		{"only an unstarted deployment", skippedDeployJobs, "", "", false},
-		{"earlier verified deployment on next page", skippedDeployJobs, "success", "6", false},
-		{"earlier deployment failure remains unconfirmed", skippedDeployJobs, "failed", "", true},
-		{"retried deploy job started", skippedWithStartedRetry, "success", "", true},
-		{"missing job start information", `[{"id":8,"stage":"deploy","status":"skipped"}]`, "success", "", true},
+		{"only an unstarted deployment", "failed", skippedDeployJobs, "", "", "", false},
+		{"earlier verified deployment on next page", "failed", skippedDeployJobs, "success", "", "6", false},
+		{"earlier verified deployment after a successful pipeline skipped deploy", "success", skippedDeployJobs, "success", "", "6", false},
+		{"earlier deployment failure remains unconfirmed", "failed", skippedDeployJobs, "failed", "", "", true},
+		{"retried deploy job started", "failed", skippedWithStartedRetry, "success", "", "", true},
+		{"missing job start information", "failed", `[{"id":8,"stage":"deploy","status":"skipped"}]`, "success", "", "", true},
+		{"pinned job outside deploy stage", "failed", `[{"id":8,"name":"rollout","stage":"promote","status":"skipped","started_at":null},
+			{"id":9,"name":"other","stage":"deploy","status":"success","started_at":"2026-11-29T01:30:40Z"}]`, "success", "rollout", "6", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			client := testClient(t, func(r *http.Request) (int, http.Header, string) {
@@ -406,9 +414,17 @@ func TestObserveTargetAfterSkippedDeployment(t *testing.T) {
 					if tt.previousStatus != "" {
 						header = http.Header{"X-Next-Page": {"2"}}
 					}
-					return 200, header, fmt.Sprintf(`[{"id":7,"ref":"preview/dev/failed","sha":%q,"status":"skipped","environment":{"id":3,"name":"dev"},"deployable":{"id":8,"status":"skipped","started_at":null,"finished_at":null,"pipeline":{"id":10}}}]`, sha)
+					return 200, header, fmt.Sprintf(`[{"id":7,"ref":"preview/dev/failed","sha":%q,"status":"skipped","environment":{"id":3,"name":"dev"},"deployable":{"id":8,"name":%q,"status":"skipped","started_at":null,"finished_at":null,"pipeline":{"id":10}}}]`, sha, tt.jobName)
 				case "/pipelines/10":
-					return 200, nil, fmt.Sprintf(`{"id":10,"project_id":17,"status":"failed","ref":"preview/dev/failed","sha":%q,"web_url":"https://gitlab.example/pipelines/10"}`, sha)
+					if tt.jobName != "" {
+						return 200, nil, fmt.Sprintf(`{"id":10,"project_id":17,"name":"husky:skipped-op","source":"api","status":%q,"ref":"preview/dev/failed","sha":%q,"web_url":"https://gitlab.example/pipelines/10"}`, tt.pipelineStatus, sha)
+					}
+					return 200, nil, fmt.Sprintf(`{"id":10,"project_id":17,"status":%q,"ref":"preview/dev/failed","sha":%q,"web_url":"https://gitlab.example/pipelines/10"}`, tt.pipelineStatus, sha)
+				case "/pipelines/10/variables":
+					config := fmt.Sprintf(`{"targetId":"dev","environment":"dev","ci":{"triggerMode":"after_merge","deploymentJob":%q,"artifactPaths":[]}}`, tt.jobName)
+					return 200, nil, fmt.Sprintf(`[{"key":"HUSKY_OPERATION_ID","value":"skipped-op"},{"key":"HUSKY_RUN_ID","value":"skipped-run"},
+						{"key":"HUSKY_CANDIDATE_SHA","value":%q},{"key":"HUSKY_ENVIRONMENT","value":"dev"},{"key":"HUSKY_LOGICAL_ENVIRONMENT","value":"DEV"},
+						{"key":"HUSKY_TARGET_CONFIG","value":%q},{"key":"HUSKY_DEPLOYMENT_JOB","value":%q}]`, sha, config, tt.jobName)
 				case "/pipelines/10/jobs":
 					if r.URL.Query().Get("include_retried") != "true" {
 						t.Fatalf("lookup omitted retried GitLab jobs: %s", r.URL)

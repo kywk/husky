@@ -167,6 +167,99 @@ func TestPostgresGitLabAdapterAndRealGitRefRecovery(t *testing.T) {
 	}
 }
 
+func TestPostgresGitLabSkippedJobReleasesTarget(t *testing.T) {
+	f, _, git := deploymentFixture(t)
+	first, next := f.release("A", 3), f.release("B", 4)
+	f.card(first, "PAY-1", sha("b"), 0)
+	f.card(next, "PAY-2", sha("c"), 0)
+	f.queue(first, true)
+	f.now = f.now.Add(time.Second)
+	f.queue(next, true)
+	f.now = f.now.Add(10 * time.Second)
+
+	var wire struct {
+		Ref       string
+		Variables []struct{ Key, Value string }
+	}
+	vars := map[string]string{}
+	posts, pipelineStatus := 0, "running"
+	pipeline := func() map[string]any {
+		return map[string]any{
+			"id": 9 + posts, "project_id": 42, "name": "husky:" + vars["HUSKY_OPERATION_ID"], "source": "api",
+			"ref": wire.Ref, "sha": vars["HUSKY_CANDIDATE_SHA"], "status": pipelineStatus,
+			"web_url": "https://git.example.test/pipelines/current", "created_at": f.now,
+		}
+	}
+	httpClient := &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/v4/projects/42")
+		var value any = []any{}
+		switch {
+		case path == "/environments":
+			value = []map[string]any{{"id": 3, "name": "UAT", "state": "available"}}
+		case strings.HasPrefix(path, "/repository/branches/"):
+			name := strings.TrimPrefix(path, "/repository/branches/")
+			value = map[string]any{"name": name, "commit": map[string]string{"id": f.repo.refs["refs/heads/"+name]}}
+		case path == "/pipeline" && r.Method == http.MethodPost:
+			check(t, json.NewDecoder(r.Body).Decode(&wire))
+			for _, entry := range wire.Variables {
+				vars[entry.Key] = entry.Value
+			}
+			posts++
+			value = pipeline()
+		case path == "/pipelines":
+			if posts > 0 && r.URL.Query().Get("name") == "husky:"+vars["HUSKY_OPERATION_ID"] {
+				value = []any{pipeline()}
+			}
+		case path == "/pipelines/10":
+			value = pipeline()
+		case path == "/pipelines/10/variables":
+			value = wire.Variables
+		case path == "/pipelines/10/jobs":
+			value = []map[string]any{{"id": 14, "stage": "deploy", "status": "skipped", "started_at": nil}}
+		case path == "/deployments":
+			value = []map[string]any{{
+				"id": 12, "ref": wire.Ref, "sha": vars["HUSKY_CANDIDATE_SHA"], "status": "skipped",
+				"environment": map[string]any{"id": 3, "name": "UAT"},
+				"deployable":  map[string]any{"id": 14, "status": "skipped", "started_at": nil, "pipeline": map[string]int{"id": 10}},
+			}}
+		default:
+			t.Fatalf("unexpected GitLab request: %s %s", r.Method, r.URL)
+		}
+		body, err := json.Marshal(value)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(body)), Header: http.Header{}}, err
+	})}
+	client := gitlab.New(httpClient, func(context.Context, domain.RepositoryID) (gitlab.Connection, error) {
+		return gitlab.Connection{BaseURL: "https://git.example.test", AllowAnonymous: true}, nil
+	}, nil)
+	f.work = f.withProviders(f.repo, git, gitlab.NewCI(client, f.store))
+
+	run := f.buildNext(first)
+	f.phase(1)
+	f.now = f.now.Add(5 * time.Second)
+	f.phase(1)
+	check(t, f.work.Schedule(f.ctx))
+	if env := f.environments()[domain.EnvUAT]; posts != 1 || env.Active == nil || env.Active.RunID != run.ID || len(env.Queue) != 1 {
+		t.Fatalf("running pipeline did not retain its target: starts=%d environment=%+v", posts, env)
+	}
+
+	pipelineStatus = "success"
+	f.now = f.now.Add(5 * time.Second)
+	f.phase(3)
+	if got := f.run(run.ID); got.Status != domain.RunFailed || got.Deployments[0].Status != domain.DeploymentCIFailed ||
+		got.Deployments[0].Evidence != nil || git.fixedWrites != 0 {
+		t.Fatalf("skipped deployment did not finish as a CI failure: %+v", got)
+	}
+	if env := f.environments()[domain.EnvUAT]; env.State != domain.EnvironmentEmpty || env.Active != nil || len(env.Queue) != 1 {
+		t.Fatalf("skipped deployment did not release its target: %+v", env)
+	}
+
+	queued := f.buildNext(next)
+	f.phase(1)
+	if posts != 2 || vars["HUSKY_RUN_ID"] != queued.ID || queued.Environment != domain.EnvUAT {
+		t.Fatalf("next work did not dispatch to the released target: starts=%d run=%+v", posts, queued)
+	}
+}
+
 type localRefRepository struct {
 	provider.Repository
 	bare string

@@ -163,7 +163,7 @@ func (item deployment) matches(op operation) bool {
 
 func (p project) pipelineEndedBeforeDeployment(ctx context.Context, pipeline pipeline, name string, skippedJobID int64) (bool, error) {
 	switch pipeline.Status {
-	case "failed", "canceled", "skipped":
+	case "failed", "canceled", "skipped", "success":
 	default:
 		return false, nil
 	}
@@ -175,7 +175,9 @@ func (p project) pipelineEndedBeforeDeployment(ctx context.Context, pipeline pip
 		Status    string
 		StartedAt json.RawMessage `json:"started_at"`
 	}
-	foundSkippedJob := skippedJobID == 0
+	succeeded := pipeline.Status == "success"
+	requireSkippedJob := succeeded || skippedJobID != 0
+	foundSkippedJob := false
 	for number := 1; number != 0; {
 		items, next, err := getPage[job](ctx, p, path, url.Values{"include_retried": {"true"}}, number)
 		if err != nil {
@@ -185,20 +187,24 @@ func (p project) pipelineEndedBeforeDeployment(ctx context.Context, pipeline pip
 			if (name == "" && item.Stage != "deploy") || (name != "" && item.Name != name) {
 				continue
 			}
-			// When a deployment exists, require explicit start information for every deploy job.
-			if len(item.StartedAt) == 0 && skippedJobID == 0 {
+			// Confirm a skip only with explicit start information for every matching job.
+			if len(item.StartedAt) == 0 && !requireSkippedJob {
 				continue
 			}
 			if string(item.StartedAt) != "null" {
 				return false, nil
 			}
-			if item.ID == skippedJobID && item.Status == "skipped" {
+			// A successful pipeline can still have jobs that are runnable.
+			if succeeded && item.Status != "skipped" && item.Status != "canceled" {
+				return false, nil
+			}
+			if item.Status == "skipped" && item.ID > 0 && (skippedJobID == 0 || item.ID == skippedJobID) {
 				foundSkippedJob = true
 			}
 		}
 		number = next
 	}
-	return foundSkippedJob, nil
+	return !requireSkippedJob || foundSkippedJob, nil
 }
 
 func (p project) readEvidence(ctx context.Context, op operation, item deployment) (*domain.DeploymentEvidence, error) {
@@ -310,7 +316,18 @@ func (p project) latestDeployment(ctx context.Context, target string, environmen
 			if err != nil {
 				return nil, err
 			}
-			ended, err := p.pipelineEndedBeforeDeployment(ctx, pipeline, "", jobID)
+			jobName := ""
+			if pipeline.Source == "api" && strings.HasPrefix(pipeline.Name, pipelineNameStart) {
+				op, err := p.operationForPipeline(ctx, pipeline)
+				if err != nil {
+					return nil, err
+				}
+				if !item.matches(op) {
+					return nil, errors.New("GitLab skipped deployment does not match the environment candidate")
+				}
+				jobName = op.deploymentJob()
+			}
+			ended, err := p.pipelineEndedBeforeDeployment(ctx, pipeline, jobName, jobID)
 			if err != nil {
 				return nil, err
 			}

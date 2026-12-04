@@ -22,7 +22,7 @@
 
 新組版與候選派送的 `Run.targetConfig` 保存 `targetId`、`environment`、`successRef`、`configurationRevision` 與有效 `ci`。原始候選及後續目的地各有自己的設定修訂版。建立於 migration 0024 前的 run 可能省略此欄，並沿用既有部署協定。正式部署完成封存後，其實體目標的 `current.archiveId` 可連到該筆正式發版封存。
 
-Husky 觸發 GitLab pipeline 時，以 `HUSKY_TARGET_CONFIG` 傳遞同一份 JSON。部署 Job 有指定名稱時，另傳 `HUSKY_DEPLOYMENT_JOB` 供 CI 的 `rules` 選擇 Job。Job 可從 JSON 的 `ci.artifactPaths` 讀取路徑。成功核對需要符合該 Job 的 GitLab deployment、候選 SHA、實體環境、pipeline 及 `husky-deployment.json`。GitLab 回報失敗且未見指定 Job 啟動時可判定部署前 CI 失敗。 [Deployments API](https://docs.gitlab.com/api/deployments/) · [Jobs API](https://docs.gitlab.com/api/jobs/)
+Husky 觸發 GitLab pipeline 時，以 `HUSKY_TARGET_CONFIG` 傳遞同一份 JSON。部署 Job 有指定名稱時，另傳 `HUSKY_DEPLOYMENT_JOB` 供 CI 的 `rules` 選擇 Job。Job 可從 JSON 的 `ci.artifactPaths` 讀取路徑。成功核對需要符合該 Job 的 GitLab deployment、候選 SHA、實體環境、pipeline 及 `husky-deployment.json`。GitLab 回報失敗且未見指定 Job 啟動時可判定部署前 CI 失敗。Pipeline 回報成功且確認部署 Job 被略過、含重試的相關 Job 均未開始且已略過或取消時，也會記為 `ci_failed`，核對後釋放目標給下一筆排隊工作。 [Deployments API](https://docs.gitlab.com/api/deployments/) · [Jobs API](https://docs.gitlab.com/api/jobs/)
 
 ## DL1、DL2、DL4 協調
 
