@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, api } from './api'
+import { FreezeSettings } from './FreezeSettings'
 import type { GovernancePolicy } from './governanceContracts'
 import { queries } from './queries'
 import { useBoardSummary } from './routes'
@@ -18,6 +19,7 @@ export function BoardGovernanceSettings() {
     {policy.isPending ? <Loading label="讀取治理政策…" />
       : policy.isError ? <LoadError error={policy.error} retry={() => void policy.refetch()} />
       : <SecondApproverForm policy={policy.data} />}
+    <FreezeSettings />
   </section>
 }
 

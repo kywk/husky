@@ -152,6 +152,11 @@ func (s Selection) validate() error {
 }
 
 func writeCommandError(w http.ResponseWriter, err error) {
+	var frozen *frozenError
+	if errors.As(err, &frozen) {
+		server.WriteJSON(w, http.StatusConflict, frozen.response())
+		return
+	}
 	var issue *problem
 	if !errors.As(err, &issue) {
 		server.WriteError(w, err)

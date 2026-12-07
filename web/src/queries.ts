@@ -120,6 +120,10 @@ export const queries = {
       return data
     },
   }),
+  freezes: (workspaceId: string) => queryOptions({
+    queryKey: ['workspaces', workspaceId, 'freezes'],
+    queryFn: ({ signal }) => api.freezes(workspaceId, signal),
+  }),
   governanceEvents: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'events', cursor],
     queryFn: ({ signal }) => api.governanceEvents(boardId, cursor, signal),

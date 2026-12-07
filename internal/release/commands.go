@@ -164,6 +164,9 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	if open {
 		return job{}, errPublishing
 	}
+	if err := checkFreeze(ctx, tx, boardID); err != nil {
+		return job{}, err
+	}
 	approval, evidence, err := scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
 		WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND (NULLIF($5,'') IS NULL OR id=NULLIF($5,'')::uuid)
 		ORDER BY ($6 AND actor_id=$7),approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID,

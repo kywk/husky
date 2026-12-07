@@ -13,6 +13,8 @@ const actionNames: Record<string, string> = {
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',
   'policy.updated': '修改發版治理政策',
+  'freeze.created': '建立凍結期',
+  'freeze.cancelled': '取消凍結期',
   'gitlab.connection_saved': '儲存工作區 GitLab 連線',
   'gitlab.board_connected': '接入 GitLab 專案',
 }
@@ -34,7 +36,7 @@ export function GovernanceEventsPage() {
     {query.isPending ? <Loading label="讀取操作紀錄…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : query.data.items.length === 0 ? <Empty title={cursor ? '這一頁沒有操作紀錄' : '尚無操作紀錄'}>
-        {cursor ? null : '核准、發版、治理政策與 GitLab 連線異動會記錄在這裡。'}
+        {cursor ? null : '核准、發版、治理政策、凍結期與 GitLab 連線異動會記錄在這裡。'}
       </Empty>
       : <div className="table-wrap run-register" role="region" aria-labelledby="governance-heading" tabIndex={0}>
         <table>
@@ -80,6 +82,8 @@ function EventDetail({ detail }: { detail: GovernanceEvent['detail'] }) {
     {detail.skipTlsVerify === true ? <span>忽略 TLS 憑證驗證</span> : null}
     {typeof detail.requireSecondApprover === 'boolean'
       ? <span>雙人規則：{detail.requireSecondApprover ? '開啟' : '關閉'}</span> : null}
+    {text('startsAt') && text('endsAt')
+      ? <span><Time value={text('startsAt')} /> 至 <Time value={text('endsAt')} /></span> : null}
     {text('reason') ? <span>原因：{text('reason')}</span> : null}
   </div>
 }

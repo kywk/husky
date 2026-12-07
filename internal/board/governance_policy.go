@@ -17,6 +17,8 @@ type governancePolicy struct {
 	// RequireSecondApprover 是看板自己的開關；實際生效值另含 SecondApproverForced。
 	RequireSecondApprover bool `json:"requireSecondApprover"`
 	SecondApproverForced  bool `json:"secondApproverForced"`
+	// ActiveFreeze 是目前阻擋新發版工作的凍結期。
+	ActiveFreeze *governance.Freeze `json:"activeFreeze,omitempty"`
 }
 
 type queryRow interface {
@@ -38,6 +40,9 @@ func (h handler) getGovernance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy, err := h.readGovernance(ctx, h.db.Pool(), board.ID, "")
+	if err == nil {
+		policy.ActiveFreeze, err = governance.ActiveFreeze(ctx, h.db.Pool(), board.ID)
+	}
 	respond(w, http.StatusOK, policy, err)
 }
 
@@ -90,5 +95,8 @@ func (h handler) putGovernance(w http.ResponseWriter, r *http.Request) {
 			Action: governance.PolicyUpdated, SubjectID: board.ID,
 			Detail: map[string]any{"requireSecondApprover": required, "revision": policy.Revision}})
 	})
+	if err == nil {
+		policy.ActiveFreeze, err = governance.ActiveFreeze(ctx, h.db.Pool(), board.ID)
+	}
 	respond(w, http.StatusOK, policy, err)
 }

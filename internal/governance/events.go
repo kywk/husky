@@ -22,6 +22,9 @@ const (
 
 	PolicyUpdated Action = "policy.updated"
 
+	FreezeCreated   Action = "freeze.created"
+	FreezeCancelled Action = "freeze.cancelled"
+
 	// gitlab.* 事件含連線位置與參照名稱，查詢時只回給看板管理者。
 	GitLabConnectionSaved Action = "gitlab.connection_saved"
 	GitLabBoardConnected  Action = "gitlab.board_connected"
