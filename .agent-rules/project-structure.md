@@ -11,7 +11,7 @@
 │   ├── tech-stack.md  # 技術堆疊
 │   ├── tracking.md  # 任務與交接
 │   └── verification.md  # 驗收原則
-├── cmd/                # API 與 worker 進入點
+├── cmd/                # API、worker 與維運指令進入點
 ├── internal/           # 領域契約、資料層、GitLab、排程與正式發版
 ├── web/                # React 看板與瀏覽器測試
 ├── lab/                # 本機 GitLab、專案 Runner 與 PostgreSQL

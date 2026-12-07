@@ -107,6 +107,7 @@ class Lab:
             "HUSKY_API_ADDR": "0.0.0.0:8080",
             "HUSKY_DEV_ADMIN_ENABLED": "true",
             "HUSKY_DEV_ADMIN_TOKEN": secrets.token_hex(24),
+            "HUSKY_GITLAB_ALLOWED_HOSTS": urlsplit(self.config["gitlab_internal_url"]).netloc,
         }
         self.containers = {}
         self.runner_projects = []
@@ -174,6 +175,10 @@ class Lab:
         self.app_env[project.env_key("GITLAB_TOKEN")] = token
         self.app_env[project.env_key("HOOK_SECRET")] = secrets.token_hex(24)
         self.app_env[project.env_key("RUNNER_TOKEN")] = runner_token
+        self.app_env["HUSKY_ALLOWED_SECRET_REFS"] = ",".join(filter(None, [
+            self.app_env.get("HUSKY_ALLOWED_SECRET_REFS"),
+            project.env_key("GITLAB_TOKEN"), project.env_key("HOOK_SECRET"),
+        ]))
         self.evidence.record("QA CI 與專用 Runner 已就緒", role=role, project_id=project_id, base_sha=base,
                              runner_id=project.runner_id)
         return project

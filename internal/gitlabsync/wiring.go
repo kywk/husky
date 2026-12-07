@@ -11,6 +11,7 @@ import (
 	"husky/internal/domain"
 	"husky/internal/gitlab"
 	"husky/internal/provider"
+	"husky/internal/secrets"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -43,7 +44,7 @@ func NewClient(db *store.Store, httpClient *http.Client) *gitlab.Client {
 		if err != nil {
 			return gitlab.WebhookBinding{}, err
 		}
-		secret, err := store.ResolveSecretRef(binding.Connection.WebhookSecretRef)
+		secret, err := secrets.Resolve(binding.Connection.WebhookSecretRef)
 		if err != nil {
 			return gitlab.WebhookBinding{}, err
 		}

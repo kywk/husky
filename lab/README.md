@@ -61,7 +61,7 @@ python3 lab/lab.py qa-config
 `qa-config` 產生或沿用 `husky-qa` 的短效 PAT，將 `qa.json` 的路徑輸出至 stdout。清單的 `provision_token_file` 指向該 PAT。`gitlab_url` 給宿主機程序使用，`gitlab_internal_url` 給容器使用。`postgres` 內含連線欄位和 `password_file`，`network` 是可接入的專屬 Docker 網路。
 
 1. 以 PAT 呼叫 `POST /api/v4/projects`，為每個 QA repo 建立獨立私有專案。使用預設個人命名空間 `husky-qa`，設定 `visibility=private`、`shared_runners_enabled=false`、`initialize_with_readme=true`、`default_branch=main`。 [GitLab Projects API](https://docs.gitlab.com/api/projects/)
-2. 對每個 repo 呼叫 `POST /api/v4/projects/<project_id>/access_tokens`，使用 Maintainer (`40`) 與 `api`、`write_repository` scopes，指定到期日。把回傳的 token 寫入各自權限為 `0600` 的檔案，透過產品憑證解析器設定各 repo 的 `credentialRef`。QA 清單可記參照名稱和檔案位置。 [GitLab Project Access Tokens API](https://docs.gitlab.com/api/project_access_tokens/)
+2. 對每個 repo 呼叫 `POST /api/v4/projects/<project_id>/access_tokens`，使用 Maintainer (`40`) 與 `api`、`write_repository` scopes，指定到期日。把回傳的 token 寫入各自權限為 `0600` 的檔案，透過產品憑證解析器設定各 repo 的 `credentialRef`。QA 清單可記參照名稱和檔案位置。啟動 Husky 時，將這些參照名稱與 webhook 參照列入 `HUSKY_ALLOWED_SECRET_REFS`，並將 `gitlab_internal_url`（或宿主機程序使用的 `gitlab_url`）的 `host[:port]` 列入 `HUSKY_GITLAB_ALLOWED_HOSTS`。 [GitLab Project Access Tokens API](https://docs.gitlab.com/api/project_access_tokens/)
 3. 執行 `python3 lab/lab.py qa-runner <project_id>`。這會啟動單獨的 Runner 容器與設定 volume，Runner 鎖定該專案。輸出的 JSON 含 `project_id`、`runner_id` 和標籤 `husky-t11`。`qa-runner-down <project_id>` 停止該容器並保留註冊設定。
 4. 依 `qa.json` 的 `ci_files` 將下表檔案放入各 QA repo。在隔離專案設定所列的 masked CI variables，並讓 QA 預覽分支可以讀取。
 

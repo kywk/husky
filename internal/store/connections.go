@@ -2,21 +2,17 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
-	"os"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"husky/internal/domain"
+	"husky/internal/secrets"
 )
-
-var secretRefPattern = regexp.MustCompile(`^env:[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Connection struct {
 	ID, WorkspaceID, Instance, BaseURL, CredentialRef, WebhookSecretRef string
@@ -46,18 +42,6 @@ func (s *Store) ConnectionByID(ctx context.Context, id string) (Connection, erro
 	return conn, notFound(err)
 }
 
-// ResolveSecretRef 在需要呼叫平台時取得機密。
-func ResolveSecretRef(ref string) (string, error) {
-	if !secretRefPattern.MatchString(ref) {
-		return "", errors.New("invalid secret reference")
-	}
-	value := os.Getenv(strings.TrimPrefix(ref, "env:"))
-	if value == "" {
-		return "", errors.New("secret reference is unset or empty")
-	}
-	return value, nil
-}
-
 func (gitlab GitLabBinding) normalized() (GitLabBinding, error) {
 	baseURL, err := normalizeGitLabURL(gitlab.BaseURL)
 	if err != nil {
@@ -67,14 +51,25 @@ func (gitlab GitLabBinding) normalized() (GitLabBinding, error) {
 	if err != nil || projectID <= 0 || strconv.FormatInt(projectID, 10) != gitlab.ProjectID {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.projectId must be a positive decimal ID string", ErrInvalid)
 	}
-	if gitlab.WorkspaceConnectionID == "" && !secretRefPattern.MatchString(gitlab.CredentialRef) {
+	if gitlab.WorkspaceConnectionID == "" && !secrets.ValidRef(gitlab.CredentialRef) {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.credentialRef must use env:NAME", ErrInvalid)
 	}
-	if gitlab.WebhookSecretRef != "" && !secretRefPattern.MatchString(gitlab.WebhookSecretRef) {
+	if gitlab.WebhookSecretRef != "" && !secrets.ValidRef(gitlab.WebhookSecretRef) {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.webhookSecretRef must use env:NAME", ErrInvalid)
 	}
 	if strings.ContainsRune(gitlab.ProjectPath, 0) {
 		return GitLabBinding{}, fmt.Errorf("%w: gitlab.projectPath contains a null character", ErrInvalid)
+	}
+	if err := secrets.CheckGitLabURL(baseURL); err != nil {
+		return GitLabBinding{}, err
+	}
+	for _, ref := range []string{gitlab.CredentialRef, gitlab.WebhookSecretRef} {
+		if ref == "" {
+			continue
+		}
+		if err := secrets.CheckRef(ref); err != nil {
+			return GitLabBinding{}, err
+		}
 	}
 	gitlab.BaseURL = baseURL
 	gitlab.ProjectPath = strings.TrimSpace(gitlab.ProjectPath)

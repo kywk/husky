@@ -104,6 +104,7 @@ class ControlLab(Lab):
             "SSL_CERT_FILE": "/cc10/ca.crt",
             "GIT_SSL_CAINFO": "/cc10/ca.crt",
             "NO_PROXY": "cc10-gitlab.test,cc10-husky.test",
+            "HUSKY_GITLAB_ALLOWED_HOSTS": urlsplit(ISSUER).netloc,
             "HUSKY_ARTIFACT_DIRECTORY": "/cc10/artifacts",
             "HUSKY_ARTIFACT_AUDIENCE": AUDIENCE,
             "HUSKY_WEBHOOK_PAUSED": "true",

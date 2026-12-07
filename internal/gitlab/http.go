@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/secrets"
 )
 
 const (
@@ -104,6 +105,9 @@ func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project
 	base, err := url.Parse(connection.BaseURL)
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return project{}, errors.New("invalid GitLab base URL")
+	}
+	if err := secrets.CheckGitLabURL(connection.BaseURL); err != nil {
+		return project{}, err
 	}
 	if !connection.AllowAnonymous && strings.TrimSpace(connection.AccessToken) == "" {
 		return project{}, errors.New("GitLab service token is unavailable")
