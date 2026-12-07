@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Archive, ArchiveSummary } from './contracts'
 import { queries } from './queries'
+import { RollbackEntry } from './RollbackNotices'
 import { boardUrl, useBoardSummary } from './routes'
 import { Empty, LoadError, Loading, PipelineLink, Sha, Time } from './ui'
 
@@ -17,7 +18,10 @@ export function ArchivePage() {
   const listPath = `${boardUrl(board.workspaceId, board.id)}/archives`
 
   return <section className="page-stack" aria-labelledby="archives-heading">
-    <div className="section-heading"><h2 id="archives-heading">發版封存</h2></div>
+    <div className="section-heading">
+      <h2 id="archives-heading">發版封存</h2>
+      <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
+    </div>
     {archiveId ? <>
       <div className="button-row"><Link className="button" to={listPath}>回到封存清單</Link></div>
       <ArchiveDetail key={archiveId} archiveId={archiveId} standalone />
@@ -91,6 +95,7 @@ function ArchiveSnapshot({ archive }: { archive: Archive }) {
       <div><dt>發版操作者</dt><dd>{compactId(archive.publishedBy)} · <Time value={archive.publishedAt} /></dd></div>
       {archive.policy ? <div><dt>雙人規則</dt><dd>{archive.policy.secondApproverRequired ? '已啟用' : '未啟用'}</dd></div> : null}
       {archive.policy?.freezeOverride ? <div><dt>凍結期覆寫</dt><dd>{archive.policy.freezeOverride.reason}</dd></div> : null}
+      {archive.policy?.rollbackAcknowledgement ? <div><dt>退版處理說明</dt><dd>{archive.policy.rollbackAcknowledgement.note}</dd></div> : null}
       <div><dt>部署 ID</dt><dd>{compactId(archive.deploymentId ?? '—')}</dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>
       {production ? <>
