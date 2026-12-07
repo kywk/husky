@@ -34,6 +34,11 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if value := os.Getenv("HUSKY_REQUIRE_SECOND_APPROVER"); value != "" {
+		if options.RequireSecondApprover, err = strconv.ParseBool(value); err != nil {
+			return errors.New("HUSKY_REQUIRE_SECOND_APPROVER must be a boolean")
+		}
+	}
 	embedded, deprecated, err := embeddedWorker(os.Getenv)
 	if err != nil {
 		return err

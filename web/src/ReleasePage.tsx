@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { ApiError, api } from './api'
+import { ApiError, api, apiSessionScope } from './api'
 import type { Board, Candidate, PublishInput, PublishStatus } from './contracts'
 import { queries } from './queries'
 import { boardUrl, runUrl, useBoard } from './routes'
@@ -50,6 +50,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const legacy = useQuery(queries.legacyReleaseCandidates(board.workspaceId, board.id, releaseId, releaseScope ? undefined : release?.revision))
   const configured = useQuery(queries.releaseCandidates(board.workspaceId, board.id, releaseId, Boolean(releaseScope)))
   const job = useQuery(queries.publish(board.workspaceId, board.id, id))
+  const policy = useQuery(queries.governancePolicy(board.workspaceId, board.id))
+  const secondApprover = Boolean(policy.data?.secondApproverForced || policy.data?.requireSecondApprover)
   const [selection, setSelection] = useState('')
   const [operation, setOperation] = useState<Operation>()
   const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
@@ -99,6 +101,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const base = boardUrl(board.workspaceId, board.id)
   const returnToBoard = releaseScope ? `${base}?line=${encodeURIComponent(releaseScope.lineId)}` : base
   const approvalReceipt = approval.data
+  const ownApproval = approvalReceipt?.actorId === apiSessionScope().userId
   const operationError = operation?.kind === 'approve' ? approval.error : publish.error
   const validOperation = operation && !stale && (
     operation.kind === 'approve' ? sameCandidate(current, operation.candidate)
@@ -124,7 +127,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       runId,
       artifactId,
       approvalId: (operation.kind === 'resume' ? work?.approvalId : undefined)
-        ?? (sameCandidate(approvalReceipt, operation.candidate) ? approvalReceipt?.id : undefined),
+        // 雙人規則下自己的核准不能用來發版，交由伺服器挑選其他人的核准。
+        ?? (sameCandidate(approvalReceipt, operation.candidate) && !(secondApprover && ownApproval)
+          ? approvalReceipt?.id : undefined),
     })
   }
 
@@ -152,6 +157,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       </section>
       <section className="surface section-stack" aria-labelledby="publish-heading">
         <h3 id="publish-heading">正式發版</h3>
+        {secondApprover ? <Notice tone={ownApproval ? 'warning' : 'info'}>
+          此看板啟用雙人規則，核准者不得為發版者。{ownApproval ? '你已核准這個候選，請由另一位成員發版。' : null}
+        </Notice> : null}
         {candidateQuery.isPending ? <Loading label="讀取候選版本…" />
           : candidateQuery.isError ? <LoadError error={candidateQuery.error} retry={() => void candidateQuery.refetch()} />
           : candidate ? <>

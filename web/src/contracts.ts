@@ -391,6 +391,10 @@ export interface Approval extends Candidate {
   targetConfigs?: { verification: TargetConfig; production?: TargetConfig }
 }
 
+export interface ReleasePolicy {
+  secondApproverRequired: boolean
+}
+
 export interface PublishInput extends Candidate {
   approvalId?: string
 }
@@ -408,6 +412,7 @@ export interface PublishJob extends Candidate {
   mainSha?: string
   pipeline?: Pipeline
   archiveId?: string
+  policy?: ReleasePolicy
 }
 
 export interface ArchiveSummary {
@@ -433,4 +438,5 @@ export interface Archive extends ArchiveSummary {
   pipeline?: Pipeline
   deploymentId?: string
   productionDeployment?: DeploymentEvidence
+  policy?: ReleasePolicy
 }

@@ -1,6 +1,6 @@
 # 上線強化與發版治理契約
 
-本文是 HD 期新增或變更的設定、端點與欄位。HD01、HD02、HD05～HD08、HD10 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+本文是 HD 期新增或變更的設定、端點與欄位。HD01、HD02、HD05～HD08、HD10、HD11 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
 
 ## 啟動設定
 
@@ -49,6 +49,7 @@
 | 400 | `secret_ref_not_allowed` | 參照未列入白名單或為保留名稱 |
 | 400 | `gitlab_host_not_allowed` | GitLab 主機未列入白名單 |
 | 409 | `second_approver_required` | 沒有發版者以外的有效核准 |
+| 409 | `second_approver_forced` | 部署層強制雙人規則時，嘗試關閉看板開關 |
 | 409 | `release_frozen` | 凍結期內，`details` 含 `freezeId,endsAt,reason` |
 | 409 | `rollback_disabled` | 部署未啟用退版 |
 | 409 | `rollback_in_progress` | 看板有未結束的退版 |
@@ -66,6 +67,14 @@
 | `PUT /boards/{b}/governance` `{expectedRevision,requireSecondApprover}` | 200 同上；過期 409 `revision_conflict` |
 | `GET /boards/{b}/governance/events?cursor=&limit=25` | `{items:[{id,at,actorId,actorName,action,subjectId,detail}],nextCursor?}`，新到舊 |
 
+雙人規則（HD11）：
+
+- `GET` 看板可讀者即可查詢；`PUT` 需看板管理權。`activeFreeze`、`rollbackHold` 隨 HD12、HD14 加入。
+- `requireSecondApprover` 是看板開關，`secondApproverForced` 為 `HUSKY_REQUIRE_SECOND_APPROVER`；任一為真即生效。強制時送 `false` 回 409 `second_approver_forced`。值未改變時不遞增 `revision`、不記事件。
+- 發版與續作由 API 檢查，續作取目前政策與發版當時政策的嚴者。worker 沿用工作固定的快照。
+- 發版未帶 `approvalId` 時，雙人規則下優先取發版者以外的最新核准。
+- 發版工作與封存的 `policy` 在升級前建立者省略。
+
 稽核事件查詢（HD10）：
 
 - 看板可讀者即可查詢。`limit` 為 1–100；無效時回 400 `invalid_limit`，游標無效回 `invalid_cursor`。
@@ -78,6 +87,7 @@
 | `release.approved` | 核准 ID | `releaseKey,releaseListId,approvalId,runId,sha,artifactId` |
 | `release.publish_requested` | 發版工作 ID | 同上 |
 | `release.publish_resumed` | 發版工作 ID | 同上，加 `previousCode` |
+| `policy.updated` | 看板 ID | `requireSecondApprover,revision` |
 | `gitlab.connection_saved` | 連線 ID | `baseUrl,groupIdentifier,includeSubgroups,skipTlsVerify,authentication,tokenReplaced,credentialRef,webhookSecretRef,revision` |
 | `gitlab.board_connected` | 看板 ID | `baseUrl,projectPath,credentialRef,webhookSecretRef`（僅手動填寫連線時） |
 

@@ -20,6 +20,8 @@ const (
 	ReleasePublishRequested Action = "release.publish_requested"
 	ReleasePublishResumed   Action = "release.publish_resumed"
 
+	PolicyUpdated Action = "policy.updated"
+
 	// gitlab.* 事件含連線位置與參照名稱，查詢時只回給看板管理者。
 	GitLabConnectionSaved Action = "gitlab.connection_saved"
 	GitLabBoardConnected  Action = "gitlab.board_connected"

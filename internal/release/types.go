@@ -17,6 +17,11 @@ type PublishRequest struct {
 	ApprovalID string `json:"approvalId,omitempty"`
 }
 
+// Policy 是發版要求當下生效的治理政策，隨候選快照固定。
+type Policy struct {
+	SecondApproverRequired bool `json:"secondApproverRequired"`
+}
+
 type Approval struct {
 	ID            string           `json:"id"`
 	BoardID       string           `json:"boardId"`
@@ -74,6 +79,7 @@ type Publish struct {
 	Pipeline      *domain.Pipeline `json:"pipeline,omitempty"`
 	RequestedBy   string           `json:"requestedBy"`
 	RequestedAt   time.Time        `json:"requestedAt"`
+	Policy        *Policy          `json:"policy,omitempty"`
 }
 
 // Archive is the complete release snapshot. Read it using an authorized board ID.
@@ -94,6 +100,7 @@ type Archive struct {
 	DeploymentID         string                     `json:"deploymentId"`
 	UATDeployment        domain.DeploymentEvidence  `json:"uatDeployment"`
 	ProductionDeployment *domain.DeploymentEvidence `json:"productionDeployment,omitempty"`
+	Policy               *Policy                    `json:"policy,omitempty"`
 }
 
 type problem struct {
@@ -111,6 +118,8 @@ var (
 	errApprovalRequired = &problem{"approval_required", "找不到這個候選及產物的 UAT 核准。"}
 	errPublishing       = &problem{"release_publishing", "此 repo 仍有發版工作，請先完成該工作。"}
 	errArchived         = &problem{"release_archived", "這個 release 已封存。"}
+	errSecondApprover   = &problem{"second_approver_required",
+		"此看板要求核准者與發版者不同。你是這個候選的核准者，請由另一位成員發版或續作，或由另一位成員核准後再發版。"}
 )
 
 type phase string
@@ -133,6 +142,8 @@ type candidate struct {
 	UATDeployment         domain.DeploymentEvidence `json:"uatDeployment"`
 	BaseRef               string                    `json:"baseRef"`
 	ProductionEnvironment string                    `json:"productionEnvironment"`
+	// Policy 在升級前建立的工作為 nil。
+	Policy *Policy `json:"policy,omitempty"`
 }
 
 type job struct {
@@ -146,6 +157,7 @@ type job struct {
 
 func (j job) view() Publish {
 	result := j.Publish
+	result.Policy = j.candidate.Policy
 	if len(j.deployments) > 0 {
 		result.Pipeline = j.deployments[len(j.deployments)-1].Pipeline
 	}
@@ -179,6 +191,6 @@ func (j job) archive(at time.Time, productionEvidence *domain.DeploymentEvidence
 		CandidateSHA: j.candidate.Approval.SHA, MainSHA: j.MainSHA, ArtifactID: j.ArtifactID,
 		Approval: j.candidate.Approval, PublishedBy: j.RequestedBy, PublishedAt: at,
 		Pipeline: proof.Pipeline, DeploymentID: proof.DeploymentID, UATDeployment: j.candidate.UATDeployment,
-		ProductionDeployment: productionEvidence,
+		ProductionDeployment: productionEvidence, Policy: j.candidate.Policy,
 	}
 }

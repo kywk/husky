@@ -119,7 +119,7 @@ func (h routes) publish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request.ApprovalID = strings.ToLower(request.ApprovalID)
-	published, err := h.state.publish(r.Context(), boardID, listID, actor, request)
+	published, err := h.state.publish(r.Context(), boardID, listID, actor, request, h.server.SecondApproverForced())
 	if err != nil {
 		writeCommandError(w, err)
 		return
