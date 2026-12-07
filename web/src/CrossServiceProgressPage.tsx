@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName } from './ControlCenterMatrix'
+import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { snapshotIssue, ticketIndexQuery } from './controlCenterQueries'
 import { ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
@@ -46,6 +46,7 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
           <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>重新載入主單</MatrixRefresh>
         </div>
       </div>
+      {first ? <SnapshotTime asOf={first.asOf} reloadLabel="重新載入主單" /> : null}
       {query.isPending ? <Loading label="讀取跨服務開發進度…" /> : null}
       {issue ? <Notice tone="warning">{issue}</Notice>
         : query.isError ? <LoadError error={query.error} retry={first ? next : undefined} /> : null}

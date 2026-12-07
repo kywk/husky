@@ -1,10 +1,43 @@
 import { RotateCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Column, Service } from './controlCenterContracts'
 import { boardUrl } from './routes'
+import { Notice, Time } from './ui'
 import './control-center.css'
 
 const roleLabels = { DEV: '開發環境', SIT: '整合測試', UAT: '使用者驗收', PROD: '正式環境' }
+
+const staleAfter = 5 * 60_000
+
+export function SnapshotTime({ asOf, reloadLabel }: { asOf: string; reloadLabel: string }) {
+  const [staleSnapshot, setStaleSnapshot] = useState<string>()
+  useEffect(() => {
+    // 瀏覽器時鐘落後伺服器時，改由收到資料的時間起算。
+    const deadline = Math.min(Date.parse(asOf) || Infinity, Date.now()) + staleAfter
+    let timer: number
+    const check = () => {
+      window.clearTimeout(timer)
+      const remaining = deadline - Date.now()
+      if (remaining < 0) setStaleSnapshot(asOf)
+      else timer = window.setTimeout(check, remaining + 1)
+    }
+    check()
+    // 裝置休眠或背景分頁會延後計時器，回到分頁時再核對一次。
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [asOf])
+
+  return <div className="cc-asof" aria-live="polite">
+    <p>資料時間 <Time value={asOf} /></p>
+    {staleSnapshot === asOf ? <Notice tone="warning">
+      資料已超過 5 分鐘，請按「{reloadLabel}」取得最新狀態。
+    </Notice> : null}
+  </div>
+}
 
 export function MatrixTable({ label, variant, rowLabel, columns, children }: {
   label: string
