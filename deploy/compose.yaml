@@ -14,6 +14,8 @@ x-husky: &husky
       condition: service_healthy
   volumes:
     - artifacts:/var/lib/husky/artifacts
+    # Git 物件快取，啟用方式見 husky.env 的 HUSKY_GIT_CACHE_DIR。
+    - git-cache:/var/lib/husky/git-cache
     - ./secrets:/etc/husky:ro
 
 # environment 優先於 husky.env，下列值由部署結構決定。
@@ -68,3 +70,4 @@ services:
 volumes:
   postgres:
   artifacts:
+  git-cache:

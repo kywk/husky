@@ -32,7 +32,7 @@ FROM ${RUNTIME_IMAGE}
 RUN apk add --no-cache ca-certificates git tzdata \
     && addgroup -S -g 10001 husky \
     && adduser -S -D -u 10001 -G husky -h /var/lib/husky husky \
-    && install -d -o husky -g husky -m 0700 /var/lib/husky/artifacts
+    && install -d -o husky -g husky -m 0700 /var/lib/husky/artifacts /var/lib/husky/git-cache
 COPY --from=build /out/ /usr/local/bin/
 COPY --from=web /src/web/dist /srv/husky/web
 ENV HUSKY_API_ADDR=:8080 \
