@@ -49,7 +49,11 @@ func (h handler) getBoard(w http.ResponseWriter, r *http.Request) {
 		response, err = readBoard(ctx, tx, board)
 		return err
 	})
-	respond(w, http.StatusOK, response, err)
+	if err != nil {
+		respond(w, http.StatusOK, nil, err)
+		return
+	}
+	server.WriteJSONWithETag(w, r, response)
 }
 
 func (h handler) createRelease(w http.ResponseWriter, r *http.Request) {

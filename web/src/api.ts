@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/react-query'
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
@@ -82,6 +83,8 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
   }
   if (development) headers.set('Authorization', `Bearer ${development.token}`)
   if (options.body) headers.set('Content-Type', 'application/json')
+  const knownVersion = new Headers(options.headers).get('If-None-Match')
+  if (knownVersion) headers.set('If-None-Match', knownVersion)
 
   let response: Response
   try {
@@ -93,7 +96,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     throw new Error('無法連線至 Husky API。請稍後重試。')
   }
   ensureActive()
-  if (!response.ok) {
+  if (!response.ok && !(knownVersion && response.status === 304)) {
     const body = await response.json().catch(() => null)
     ensureActive()
     if (response.status === 401 && session && browserSession === session) {
@@ -127,6 +130,29 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const { response, ensureActive } = await fetchApi(path, options)
   const data = await readJSON<T>(response)
   ensureActive()
+  return data
+}
+
+// 看板資料的版本標籤只跟著記憶體中的物件，工作階段或快取清除時一併消失。
+const boardTags = new WeakMap<Board, string>()
+
+/** 沿用舊物件的標籤到 React Query 結構共享後實際保存的物件。 */
+export function shareBoard(previous: unknown, next: unknown) {
+  const shared = replaceEqualDeep(previous, next) as Board
+  const tag = boardTags.get(next as Board)
+  if (tag) boardTags.set(shared, tag)
+  else if (shared !== previous) boardTags.delete(shared)
+  return shared
+}
+
+async function readBoard(path: string, signal: AbortSignal, previous?: Board) {
+  const tag = previous && boardTags.get(previous)
+  const { response, ensureActive } = await fetchApi(path, { signal, headers: tag ? { 'If-None-Match': tag } : undefined })
+  if (previous && response.status === 304) return previous
+  const data = await readJSON<Board>(response)
+  ensureActive()
+  const next = response.headers.get('etag')
+  if (next) boardTags.set(data, next)
   return data
 }
 
@@ -220,7 +246,7 @@ export const api = {
     request<DeploymentTemplateVersion[]>(`${templatesPath(workspaceId)}/${segment(templateId)}/versions`, { signal }),
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
-  board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  board: (id: string, signal: AbortSignal, previous?: Board) => readBoard(boardPath(id), signal, previous),
   cardDetail: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
     request<CardDetail>(cardPath(boardId, cardId) + pageCursor(cursor), { signal }),
   cardComments: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>

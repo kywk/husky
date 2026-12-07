@@ -20,6 +20,7 @@ var optIn = []string{
 	"HUSKY_TEST_GITLAB_CATALOG_QA_STATE",
 	"HUSKY_CC03_BENCH_DIR",
 	"HUSKY_TICKET_BENCH_DIR",
+	"HUSKY_HD09_BENCH",
 }
 
 type event struct {

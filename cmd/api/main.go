@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -109,16 +110,40 @@ func bundledWeb(srv *server.Server, webDir string) (http.Handler, error) {
 	for _, prefix := range []string{"/api/", "/auth/", "/healthz"} {
 		mux.Handle(prefix, srv)
 	}
-	mux.Handle("GET /assets/", http.FileServer(http.Dir(webDir)))
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /assets/", server.Compress(hashedAssets(webDir)))
+	mux.Handle("/", server.Compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		// index.html 指向帶雜湊的資源，不快取才能在升級或回切後立即換版。
+		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, index)
-	})
+	})))
 	return srv.SecurityHeaders(mux), nil
+}
+
+// hashedAssets 提供 Vite 的雜湊檔名資源。內容改變時檔名一併改變，因此可長期快取。
+// 目錄與不存在的檔案回 404，避免列出目錄或讓錯誤回應被長期快取。
+func hashedAssets(webDir string) http.Handler {
+	root := http.Dir(webDir)
+	files := http.FileServer(root)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		file, err := root.Open(path.Clean(r.URL.Path))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		info, err := file.Stat()
+		file.Close()
+		if err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		files.ServeHTTP(w, r)
+	})
 }
 
 // embeddedWorker 決定 API 行程是否同時執行背景工作。未設定時沿用舊行為：
