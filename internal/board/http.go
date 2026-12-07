@@ -31,6 +31,8 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/boards/{id}/environments/{env}/run-failure", h.environmentRunFailure)
 	srv.Handle("GET /api/v1/runs/{id}", h.getRun)
 	srv.Handle("GET /api/v1/workspaces/{id}/tickets/{key}", h.getTicket)
+	srv.Handle("GET /api/v1/boards/{id}/governance", h.getGovernance)
+	srv.Handle("PUT /api/v1/boards/{id}/governance", h.putGovernance)
 	srv.Handle("GET /api/v1/boards/{id}/governance/events", h.listGovernanceEvents)
 	srv.Handle("GET /api/v1/boards/{id}/archives", h.listArchives)
 	srv.Handle("GET /api/v1/boards/{id}/archives/page", h.listArchivePage)

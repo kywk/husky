@@ -27,6 +27,9 @@ type Options struct {
 	// NamedUsersAreGlobalAdmins grants global access to subjects authenticated by Identity.
 	// It requires Identity and is mutually exclusive with DevelopmentAdminEnabled.
 	NamedUsersAreGlobalAdmins bool
+
+	// RequireSecondApprover 讓所有看板強制「核准者不得為發版者」，看板設定無法關閉。
+	RequireSecondApprover bool
 }
 
 type Server struct {
@@ -40,7 +43,11 @@ type Server struct {
 	devAdminTokenHash [sha256.Size]byte
 	namedGlobalAdmin  bool
 	httpsDeployment   bool
+	secondApprover    bool
 }
+
+// SecondApproverForced 回報部署層是否強制雙人規則。
+func (s *Server) SecondApproverForced() bool { return s.secondApprover }
 
 func New(db *store.Store, options Options) (*Server, error) {
 	if options.BrowserAuth != nil {
@@ -71,6 +78,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
+		secondApprover:    options.RequireSecondApprover,
 		// OIDC 模式的 HUSKY_PUBLIC_BASE_URL 必為 HTTPS。
 		httpsDeployment: options.BrowserAuth != nil,
 	}

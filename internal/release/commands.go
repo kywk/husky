@@ -78,19 +78,30 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 	return approval, err
 }
 
-func (s *Store) publish(ctx context.Context, boardID, listID, actor string, request PublishRequest) (Publish, error) {
+// secondApproverRequired 回報看板目前生效的雙人規則；forced 為部署層強制。
+func secondApproverRequired(ctx context.Context, tx pgx.Tx, boardID string, forced bool) (bool, error) {
+	var required bool
+	err := tx.QueryRow(ctx, `SELECT require_second_approver OR $2 FROM boards WHERE id=$1`, boardID, forced).Scan(&required)
+	return required, err
+}
+
+func (s *Store) publish(ctx context.Context, boardID, listID, actor string, request PublishRequest, forced bool) (Publish, error) {
 	var published job
 	err := s.withBoard(ctx, boardID, func(tx pgx.Tx) error {
+		secondApprover, err := secondApproverRequired(ctx, tx, boardID, forced)
+		if err != nil {
+			return err
+		}
 		existing, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobFields+` FROM release_publish_jobs
 			WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4`, boardID, listID, request.RunID, request.ArtifactID))
 		if err == nil {
-			published, err = resumePublish(ctx, tx, existing, actor, request.ApprovalID)
+			published, err = resumePublish(ctx, tx, existing, actor, request.ApprovalID, secondApprover)
 			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		published, err = newPublish(ctx, tx, boardID, listID, actor, request)
+		published, err = newPublish(ctx, tx, boardID, listID, actor, request, secondApprover)
 		if err != nil {
 			return err
 		}
@@ -99,12 +110,19 @@ func (s *Store) publish(ctx context.Context, boardID, listID, actor string, requ
 	return published.view(), err
 }
 
-func resumePublish(ctx context.Context, tx pgx.Tx, existing job, actor, approvalID string) (job, error) {
+func resumePublish(ctx context.Context, tx pgx.Tx, existing job, actor, approvalID string, secondApprover bool) (job, error) {
 	if approvalID != "" && approvalID != existing.ApprovalID {
 		return job{}, errApprovalRequired
 	}
 	if existing.view().Status != Retryable {
 		return existing, nil
+	}
+	// 續作依目前政策與發版當時的政策取嚴者，事後關閉看板開關不會放行原核准者。
+	if policy := existing.candidate.Policy; policy != nil {
+		secondApprover = secondApprover || policy.SecondApproverRequired
+	}
+	if secondApprover && existing.candidate.Approval.ActorID == actor {
+		return job{}, errSecondApprover
 	}
 	err := tx.QueryRow(ctx, `UPDATE release_publish_jobs SET next_attempt_at=clock_timestamp(),code='',reason=''
 		WHERE id=$1 RETURNING next_attempt_at`, existing.ID).Scan(&existing.nextAttempt)
@@ -129,7 +147,7 @@ func recordPublish(ctx context.Context, tx pgx.Tx, published job, actor string, 
 		Action: action, SubjectID: published.ID, Detail: detail})
 }
 
-func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, request PublishRequest) (job, error) {
+func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, request PublishRequest, secondApprover bool) (job, error) {
 	list, archived, err := readList(ctx, tx, boardID, listID)
 	if err != nil {
 		return job{}, err
@@ -148,12 +166,16 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	}
 	approval, evidence, err := scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
 		WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND (NULLIF($5,'') IS NULL OR id=NULLIF($5,'')::uuid)
-		ORDER BY approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID))
+		ORDER BY ($6 AND actor_id=$7),approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID,
+		secondApprover, actor))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job{}, errApprovalRequired
 	}
 	if err != nil {
 		return job{}, err
+	}
+	if secondApprover && approval.ActorID == actor {
+		return job{}, errSecondApprover
 	}
 	run, binding, err := readCandidateRun(ctx, tx, boardID, list, request.RunID)
 	if err != nil {
@@ -178,7 +200,8 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 		production = approval.Targets.Production.Environment
 	}
 	approval.Batch = binding
-	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production}
+	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production,
+		Policy: &Policy{SecondApproverRequired: secondApprover}}
 	return scanJob(tx.QueryRow(ctx, `INSERT INTO release_publish_jobs (board_id,list_id,approval_id,run_id,artifact_id,requested_by,candidate)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+jobFields, boardID, list.ID, approval.ID, run.ID, request.ArtifactID, actor, frozen))
 }

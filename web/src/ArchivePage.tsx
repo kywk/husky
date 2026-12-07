@@ -89,6 +89,7 @@ function ArchiveSnapshot({ archive }: { archive: Archive }) {
       </> : null}
       <div><dt>{archive.approval.batch ? '驗收核准者' : 'UAT 核准者'}</dt><dd>{compactId(archive.approval.actorId)} · <Time value={archive.approval.approvedAt} /></dd></div>
       <div><dt>發版操作者</dt><dd>{compactId(archive.publishedBy)} · <Time value={archive.publishedAt} /></dd></div>
+      {archive.policy ? <div><dt>雙人規則</dt><dd>{archive.policy.secondApproverRequired ? '已啟用' : '未啟用'}</dd></div> : null}
       <div><dt>部署 ID</dt><dd>{compactId(archive.deploymentId ?? '—')}</dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={archive.pipeline} /></dd></div>
       {production ? <>

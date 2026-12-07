@@ -111,6 +111,14 @@ export const queries = {
     enabled: key.length > 0,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
+  governancePolicy: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'policy'],
+    queryFn: async ({ signal }) => {
+      const data = await api.governancePolicy(boardId, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的治理政策與目前看板不符。')
+      return data
+    },
+  }),
   governanceEvents: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'events', cursor],
     queryFn: ({ signal }) => api.governanceEvents(boardId, cursor, signal),
