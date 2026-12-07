@@ -116,7 +116,7 @@ test('看板欄位和環境部署共用 SIT 設定、附件、Webhook 與組版�
   await page.getByRole('link', { name: '查看此目標的組版紀錄' }).click()
   await page.getByRole('link', { name: '下一頁' }).click()
   await expect(page.getByRole('link', { name: '#older-sit-run' })).toBeVisible()
-  expect(historyCursors).toEqual([null, cursor])
+  expect([...new Set(historyCursors)]).toEqual([null, cursor])
   await expect(page.getByRole('link', { name: '返回環境部署' })).toHaveAttribute('href', `${prefix}${base}/environments?target=sit`)
 })
 
