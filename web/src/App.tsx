@@ -9,6 +9,7 @@ import { PageErrorBoundary } from './PageErrorBoundary'
 import { queries } from './queries'
 import { useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardRouteScope, BoardScope } from './routes'
+import { RollbackHoldNotice } from './RollbackNotices'
 import { ServiceNavigation } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 import logo from './assets/logo.webp'
@@ -29,6 +30,7 @@ const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module)
 const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
 const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
 const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
+const RollbackPage = lazy(() => import('./RollbackPage').then((module) => ({ default: module.RollbackPage })))
 const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunDetailPage })))
 const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
 const TicketPage = lazy(() => import('./TicketPage').then((module) => ({ default: module.TicketPage })))
@@ -55,6 +57,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
+          <Route path="archives/rollback" element={<RollbackPage />} />
           <Route path="governance" element={<GovernanceEventsPage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
           <Route path="lines/settings" element={<DeploymentLineSettingsPage />} />
@@ -151,6 +154,7 @@ function BoardLayout() {
 
   return <div className="service-surface" key={summary.id}>
     <ServiceNavigation board={summary} />
+    <RollbackHoldNotice workspaceId={workspace.id} boardId={summary.id} />
     <PageErrorBoundary resetKey={locationKey}>
       <Suspense fallback={<Loading />}>
         <Outlet context={{ board: summary, workspace } satisfies BoardRouteScope} />

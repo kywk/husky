@@ -2,6 +2,7 @@ import { replaceEqualDeep } from '@tanstack/react-query'
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob, ReleasePriority,
+  Rollback, RollbackInput, RollbackPage, RollbackVersions,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
 import type { Freeze, FreezeInput, FreezeList, GovernanceEventPage, GovernancePolicy, GovernancePolicyInput } from './governanceContracts'
@@ -319,6 +320,12 @@ export const api = {
   archive: (boardId: string, archiveId: string, signal: AbortSignal) => request<Archive>(
     `${boardPath(boardId)}/archives/${segment(archiveId)}`, { signal },
   ),
+  rollbackVersions: (boardId: string, cursor: string, signal: AbortSignal) => request<RollbackVersions>(
+    `${boardPath(boardId)}/rollback-versions${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
+  rollbacks: (boardId: string, cursor: string, signal: AbortSignal) => request<RollbackPage>(
+    `${boardPath(boardId)}/rollbacks${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
   releaseCandidates: (releaseId: string, signal: AbortSignal) =>
     request<ConfiguredReleaseCandidates>(`${releasePath(releaseId)}/candidates`, { signal }),
@@ -359,6 +366,10 @@ export const api = {
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
   publish: (releaseId: string, input: PublishInput) =>
     write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
+  createRollback: (boardId: string, input: RollbackInput) =>
+    write<Rollback>(`${boardPath(boardId)}/rollbacks`, 'POST', input),
+  retryRollback: (boardId: string, id: string) =>
+    write<Rollback>(`${boardPath(boardId)}/rollbacks/${segment(id)}/retry`, 'POST'),
   abandonPublish: (id: string, reason: string) =>
     write<PublishJob>(`/publishes/${segment(id)}/abandon`, 'POST', { reason }),
 }

@@ -29,3 +29,4 @@
   .service-navigation { grid-template-columns: minmax(0, 1fr); }
   .service-line-settings { justify-self: end; }
 }
+.rollback-hold { margin-block-end: 1.15rem; }

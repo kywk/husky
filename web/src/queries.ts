@@ -1,12 +1,15 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isUnavailable, shareBoard } from './api'
-import type { Board, Environment } from './contracts'
+import type { Board, Environment, Rollback } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
 export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
   [...queries.board(workspaceId, boardId).queryKey, 'runs']
+
+export const rollbackActive = ({ status }: Rollback) =>
+  status === 'queued' || status === 'preparing' || status === 'deploying'
 
 export const queries = {
   workspaces: () => queryOptions({
@@ -119,6 +122,18 @@ export const queries = {
       if (data.boardId !== boardId) throw new Error('API 回應的治理政策與目前看板不符。')
       return data
     },
+    // 退版保留由下一次正式部署成功解除，持續核對到提示消失。
+    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.rollbackHold ? pollMs : false,
+  }),
+  rollbackVersions: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'versions', cursor],
+    queryFn: ({ signal }) => api.rollbackVersions(boardId, cursor, signal),
+  }),
+  rollbacks: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'history', cursor],
+    queryFn: ({ signal }) => api.rollbacks(boardId, cursor, signal),
+    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.items.some(rollbackActive)
+      ? pollMs : false,
   }),
   freezes: (workspaceId: string) => queryOptions({
     queryKey: ['workspaces', workspaceId, 'freezes'],

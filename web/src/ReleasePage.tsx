@@ -7,7 +7,7 @@ import { ApiError, api, apiSessionScope } from './api'
 import type { Board, Candidate, PublishInput, PublishStatus, ReleasePriority } from './contracts'
 import { queries } from './queries'
 import { RelatedServices } from './RelatedServices'
-import { boardUrl, runUrl, useBoard } from './routes'
+import { boardUrl, rollbackUrl, runUrl, useBoard } from './routes'
 import { Dialog, Empty, HotfixBadge, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time, listName } from './ui'
 
 interface ReleaseCandidate extends Candidate {
@@ -62,17 +62,40 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const [operation, setOperation] = useState<Operation>()
   const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
   const [abandonReason, setAbandonReason] = useState('')
+  const [holdId, setHoldId] = useState('')
+  const [rollbackNote, setRollbackNote] = useState('')
+  const [needsReapproval, setNeedsReapproval] = useState(false)
+  const rollback = useQuery({
+    ...queries.rollbackVersions(board.workspaceId, board.id),
+    enabled: Boolean(job.data?.abandonable),
+  })
+  const refreshPolicy = () =>
+    void client.invalidateQueries({ queryKey: queries.governancePolicy(board.workspaceId, board.id).queryKey })
   const approval = useMutation({
     mutationFn: (candidate: Candidate) => api.approve(releaseId, candidate),
-    onSuccess: () => setOperation(undefined),
+    onSuccess: () => {
+      setNeedsReapproval(false)
+      setOperation(undefined)
+    },
   })
   const publish = useMutation({
     mutationFn: (input: PublishInput) => api.publish(releaseId, input),
     onError: (error, candidate) => {
       if (error instanceof ApiError && validationMessage(error.code)) setNeedsRevalidation(candidate)
-      if (error instanceof ApiError && error.code === 'release_frozen') {
-        void client.invalidateQueries({ queryKey: queries.governancePolicy(board.workspaceId, board.id).queryKey })
+      if (!(error instanceof ApiError)) return
+      if (error.code === 'rollback_acknowledgement_required') {
+        const required = (error.details as { holdId?: string } | undefined)?.holdId ?? ''
+        if (required !== holdId) setRollbackNote('')
+        setHoldId(required)
+        refreshPolicy()
       }
+      if (error.code === 'approval_predates_rollback') {
+        // 讓同一人可以重新核准同一候選，之後不再帶舊的核准 ID。
+        approval.reset()
+        setNeedsReapproval(true)
+        refreshPolicy()
+      }
+      if (error.code === 'release_frozen' || error.code === 'rollback_in_progress') refreshPolicy()
     },
     onSuccess: (work) => {
       if (work.boardId !== board.id || work.releaseListId !== releaseId) {
@@ -80,6 +103,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       }
       client.setQueryData(queries.publish(board.workspaceId, board.id, work.id).queryKey, work)
       setSearch({ publish: work.id }, { replace: true })
+      setHoldId('')
+      setRollbackNote('')
+      setNeedsReapproval(false)
       setOperation(undefined)
     },
   })
@@ -141,6 +167,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const nextAction = operation?.kind === 'approve' ? (releaseScope ? '核准驗收' : '核准 UAT')
     : operation?.kind === 'resume' ? '續作發版' : operation?.kind === 'abandon' ? '確認放棄' : '確認正式發版'
 
+  const hold = policy.data?.rollbackHolds?.find((item) => item.id === holdId)
+  const acknowledging = operation?.kind === 'publish' && Boolean(holdId)
+
   function begin(next: Operation) {
     if (next.kind === 'abandon') {
       abandon.reset()
@@ -165,8 +194,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     }
     const override = operation.kind === 'publish' && overriding
     if (override && !overrideReason.trim()) return
+    if (acknowledging && !rollbackNote.trim()) return
     publish.mutate({
       ...(override ? { freezeOverride: { reason: overrideReason.trim() } } : {}),
+      ...(acknowledging ? { rollbackAcknowledgement: { holdId, note: rollbackNote.trim() } } : {}),
       runId,
       artifactId,
       approvalId: (operation.kind === 'resume' ? work?.approvalId : undefined)
@@ -195,6 +226,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       <section className="surface section-stack" aria-labelledby="uat-heading">
         <h3 id="uat-heading">{approvalLabel}</h3>
         {releaseScope && scopedCandidates ? <p>驗收環境 <code>{verification}</code></p> : null}
+        {needsReapproval ? <Notice tone="warning">
+          先前的核准早於退版，請重新核准要發版的候選。{verification} 現行版本不是該候選時，須先重新部署再核准。
+        </Notice> : null}
         {current ? <>
           <CandidateDetails candidate={current} href={runUrl(board.workspaceId, board.id, current.runId)} />
           <button className="button" type="button" disabled={stale || pending || sameCandidate(approvalReceipt, current)}
@@ -243,6 +277,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       </div>
       <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
       {work.policy?.freezeOverride ? <p>已覆寫凍結期，理由：{work.policy.freezeOverride.reason}</p> : null}
+      {work.policy?.rollbackAcknowledgement ? <p>退版處理說明：{work.policy.rollbackAcknowledgement.note}</p> : null}
       {work.mainSha ? <p>main SHA <Sha value={work.mainSha} full /></p> : null}
       {work.pipeline ? <p><PipelineLink pipeline={work.pipeline} /></p> : null}
       {validationMessage(work.code, verification) ? <Notice tone="warning">{validationMessage(work.code, verification)}</Notice> : null}
@@ -252,6 +287,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         onClick={() => begin({ kind: 'resume', candidate: work })}>續作同一批發版</button> : null}
       {work.abandonable ? <button className="button" type="button" disabled={stale || pending}
         onClick={() => begin({ kind: 'abandon', candidate: work })}>放棄正式部署</button> : null}
+      {work.abandonable && rollback.data?.enabled
+        ? <Link className="button" to={rollbackUrl(board.workspaceId, board.id, work.id)}>放棄並退版</Link> : null}
       {work.status === 'abandoned' ? <Notice tone="warning">
         main 已包含本批內容，正式環境未完成部署。列表與卡片保留、未建立封存；請待重新組版後部署 {verification} 並重新核准，再申請發版。
       </Notice> : null}
@@ -269,6 +306,15 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
               onChange={(event) => setOverrideReason(event.target.value)} />
           </label>
         </> : null}
+        {acknowledging ? <>
+          <p>正式環境因退版而落後 main
+            {hold ? <>（<code>{hold.targetEnvironment}</code> 已退至 release/{hold.releaseKey}，退版原因：{hold.requestReason}）</> : null}。
+            請說明本批如何處理問題，內容會記入發版工作與封存。</p>
+          <label>退版處理說明
+            <textarea required maxLength={500} rows={3} value={rollbackNote}
+              onChange={(event) => setRollbackNote(event.target.value)} />
+          </label>
+        </> : null}
         {operation.kind === 'abandon' ? <>
           <p>放棄後此發版工作結案且無法續作。main 已快轉的內容不會復原，本批不會封存。</p>
           <label>放棄原因
@@ -279,6 +325,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         {operationError ? <Notice tone="danger">
           {operationError instanceof ApiError && operationError.code === 'release_frozen' && freeze
             ? <>目前在發版凍結期，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}</>
+            : operationError instanceof ApiError && operationError.code === 'approval_predates_rollback'
+              ? '這個核准早於退版。請取消後重新核准同一候選，再申請發版。'
             : (operationError instanceof ApiError ? validationMessage(operationError.code, verification) : undefined) ?? operationError.message}
         </Notice> : null}
         {!validOperation && !operationError
@@ -288,7 +336,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
             onClick={() => setOperation(undefined)}>取消</button>
           <button className="button primary"
             disabled={pending || !validOperation || (operation.kind === 'abandon' && !abandonReason.trim())
-              || (operation.kind === 'publish' && overriding && !overrideReason.trim())}>
+              || (operation.kind === 'publish' && overriding && !overrideReason.trim())
+              || (acknowledging && !rollbackNote.trim())}>
             {pending ? '提交中…' : nextAction}
           </button>
         </div>

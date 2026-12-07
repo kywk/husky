@@ -28,6 +28,8 @@ export const lineSettingsUrl = (workspaceId: string, boardId: string, selection?
   if (selection?.stage) params.set('stage', selection.stage)
   return `${boardUrl(workspaceId, boardId)}/lines/settings${params.size ? `?${params}` : ''}`
 }
+export const rollbackUrl = (workspaceId: string, boardId: string, abandonPublishId?: string) =>
+  `${boardUrl(workspaceId, boardId)}/archives/rollback${abandonPublishId ? `?${new URLSearchParams({ abandon: abandonPublishId })}` : ''}`
 export const ticketUrl = (workspaceId: string, key?: string) =>
   `${workspaceUrl(workspaceId)}/tickets${key ? `/${segment(key)}` : ''}`
 export const runUrl = (workspaceId: string, boardId: string, runId: string) =>
