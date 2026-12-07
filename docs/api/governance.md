@@ -12,7 +12,7 @@
 | `HUSKY_OIDC_ALLOW_ANY_USER` | api | `false`。設 `true` 表示接受身分提供者驗過的任何帳號。 | HD02 |
 | `HUSKY_EMBEDDED_WORKER` | api | 有 `HUSKY_BUNDLED_WEB_DIR` 時沿用啟用並記錄淘汰警告，否則停用。 | HD06 |
 | `HUSKY_METRICS_ADDR` | api、worker | 不開管理埠。 | HD06 |
-| `HUSKY_GIT_CACHE_DIR` | worker | 不使用快取。須為服務帳號私有目錄（0700）。 | HD07 |
+| `HUSKY_GIT_CACHE_DIR` | worker（含 API 內嵌 worker） | 不使用快取。須為絕對路徑、服務帳號擁有的私有目錄（0700），不存在時自動建立；不符合時啟動失敗。 | HD07 |
 | `HUSKY_RELEASE_WORKERS` | worker | `4`。 | HD08 |
 | `HUSKY_RELEASE_STEP_TIMEOUT` | worker | `3m`。租約固定比逾時長一分鐘。 | HD08 |
 | `HUSKY_REQUIRE_SECOND_APPROVER` | api、worker | `false`。`true` 時所有看板強制。 | HD11 |
