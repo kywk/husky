@@ -57,10 +57,13 @@ const targetsSQL = `
 	              AND (NOT t.production OR a.publication) AND d.status = 'succeeded')
 	  FROM control_center_configured_targets t
 	  LEFT JOIN control_center_target_observations o USING (board_id, target_environment)
-	  LEFT JOIN control_center_verified_deployments current ON
-	           (current.board_id, current.target_environment, current.operation_id) =
-	           (o.board_id, o.target_environment, o.current_operation_id)
-	           AND (NOT t.production OR current.publication)
+	  -- LATERAL 讓每個目標走主鍵索引；直接 join view 時規劃器低估列數，會重複掃描全部部署紀錄。
+	  LEFT JOIN LATERAL (
+	      SELECT v.operation_id, v.run_id, v.publication, v.version FROM control_center_verified_deployments v
+	       WHERE (v.board_id, v.target_environment, v.operation_id) =
+	             (o.board_id, o.target_environment, o.current_operation_id)
+	       LIMIT 1
+	  ) current ON NOT t.production OR current.publication
 	  LEFT JOIN orchestration_runs run ON run.id = current.run_id AND run.board_id = t.board_id
 	  LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (run.board_id, run.list_id)
 	  LEFT JOIN orchestration_target_reservations p ON (p.board_id, p.target_environment) = (t.board_id, t.target_environment)

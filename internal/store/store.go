@@ -36,6 +36,14 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	if err != nil {
 		return nil, errors.New("invalid HUSKY_DATABASE_URL")
 	}
+	// Husky 都是短查詢。總覽類查詢的成本估計偏高，會觸發比執行本身還久的 JIT 編譯。
+	// 連線字串明確指定 jit 時以它為準。
+	if _, set := config.ConnConfig.RuntimeParams["jit"]; !set {
+		config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+			_, err := conn.Exec(ctx, "SET jit = off")
+			return err
+		}
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("open PostgreSQL pool: %w", err)

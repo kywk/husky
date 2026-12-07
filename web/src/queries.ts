@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { api, isUnavailable } from './api'
-import type { Environment } from './contracts'
+import { api, isUnavailable, shareBoard } from './api'
+import type { Board, Environment } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
@@ -27,7 +27,8 @@ export const queries = {
   }),
   board: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'board', boardId],
-    queryFn: ({ signal }) => api.board(boardId, signal),
+    queryFn: ({ signal, client, queryKey }) => api.board(boardId, signal, client.getQueryData<Board>(queryKey)),
+    structuralSharing: shareBoard,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   boardSync: (workspaceId: string, boardId: string) => queryOptions({

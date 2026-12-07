@@ -89,7 +89,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.SecurityHeaders(s.mux).ServeHTTP(w, r)
+	s.SecurityHeaders(Compress(s.mux)).ServeHTTP(w, r)
 }
 
 // Handle 註冊需身分驗證的業務路由，資源授權由 handler 依實際資源套用。

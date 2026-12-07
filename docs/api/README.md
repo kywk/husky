@@ -31,6 +31,8 @@
 
 ## 看板與移卡
 
+- `GET /api/v1/boards/{id}` 回應帶弱 `ETag`。以 `If-None-Match` 帶回且內容未變時回 304、不含 body；授權每次照常檢查。回應仍為 `Cache-Control: no-store`，標籤與內容由用戶端自行保存。
+- 用戶端送 `Accept-Encoding: gzip` 時，1 KiB 以上的 JSON 與文字回應以 gzip 傳輸。附件下載維持原內容。
 - `lists` 依 local、dev、sit、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
 - `revision` 是看板列表與卡片位置的樂觀鎖。`lists[].revision` 表示該列表的組版內容版本，來源 SHA 或分支存在狀態改變時也會遞增。移卡與受影響列表的修訂版及重算意圖在同一交易更新。
 - `beforeCardId` 指定目的列表中的下一張卡。移卡時先從舊位置移除該卡，再定位相鄰卡。省略位置表示移至末尾。成功回傳 HTTP 200 與更新後的看板。遇到 `revision_conflict` 時重新讀取看板。
