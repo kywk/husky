@@ -9,6 +9,7 @@ import { activateWorkspaceRequests, ApiError, isUnavailable } from './api'
 import mark from './assets/mark.svg'
 import type { Workspace } from './contracts'
 import { shortName } from './displayText'
+import { PageErrorBoundary } from './PageErrorBoundary'
 import { queries } from './queries'
 import { createQueryClient } from './queryClient'
 import { boardLineSettingsUrl, boardName, boardUrl, ticketUrl, workspaceUrl } from './routes'
@@ -47,7 +48,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   onCreate: () => void
   refreshWorkspaces: () => void
 }) {
-  const { pathname, hash } = useLocation()
+  const { pathname, hash, key: locationKey } = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
   const main = useRef<HTMLElement>(null)
@@ -122,9 +123,11 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           </Link> : null}
           {boards.isPending ? <Loading label="讀取服務看板…" /> : null}
           {!boards.isPending && !isUnavailable(boards.error) && (!boards.isError || boards.data)
-            ? <Suspense fallback={<Loading />}>
-              <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} />
-            </Suspense> : null}
+            ? <PageErrorBoundary resetKey={locationKey}>
+              <Suspense fallback={<Loading />}>
+                <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} />
+              </Suspense>
+            </PageErrorBoundary> : null}
         </div>
       </main>
     </div>
