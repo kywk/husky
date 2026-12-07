@@ -65,6 +65,7 @@ func (s *Store) readPublish(ctx context.Context, id string) (Publish, error) {
 }
 
 // claim 取得一個到期且未被租用的工作；lease 須長於步驟時限。
+// 已放棄的工作僅在待清理暫存分支時有排程。
 func (s *Store) claim(ctx context.Context, lease time.Duration) (*job, error) {
 	j, err := scanJob(s.db.Pool().QueryRow(ctx, `UPDATE release_publish_jobs
 		SET generation=generation+1, lease_until=clock_timestamp()+make_interval(secs => $1)

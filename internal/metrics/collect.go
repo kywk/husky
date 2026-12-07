@@ -44,9 +44,9 @@ SELECT names.queue, count(due.due_at)::float8,
 const releaseQuery = `
 SELECT names.phase, count(j.id)::float8,
        count(j.id) FILTER (WHERE j.next_attempt_at IS NULL
-                             AND j.phase NOT IN ('complete', 'revalidation_required'))::float8
+                             AND j.phase NOT IN ('complete', 'revalidation_required', 'abandoned'))::float8
   FROM unnest(ARRAY['queued', 'applying_main', 'main_applied', 'deploying', 'archiving', 'complete',
-                    'revalidation_required']) WITH ORDINALITY AS names(phase, position)
+                    'revalidation_required', 'abandoned']) WITH ORDINALITY AS names(phase, position)
   LEFT JOIN release_publish_jobs j ON j.phase = names.phase
  GROUP BY names.phase, names.position
  ORDER BY names.position`

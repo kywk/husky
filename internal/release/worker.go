@@ -152,6 +152,8 @@ func (w *Worker) advance(ctx context.Context, j job) error {
 			return w.wait(ctx, j, "production_ref_cleanup", "已驗證正式部署，等待清理暫存分支。")
 		}
 		return w.state.finishArchive(ctx, j, j.deployments[len(j.deployments)-1].Evidence)
+	case phaseAbandoned:
+		return w.cleanAbandoned(ctx, target, j)
 	default:
 		return fmt.Errorf("unexpected publish phase %q", j.phase)
 	}

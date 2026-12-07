@@ -62,6 +62,7 @@ const (
 	Retryable            PublishStatus = "retryable"
 	RevalidationRequired PublishStatus = "revalidation_required"
 	Succeeded            PublishStatus = "succeeded"
+	Abandoned            PublishStatus = "abandoned"
 )
 
 type Publish struct {
@@ -80,6 +81,8 @@ type Publish struct {
 	RequestedBy   string           `json:"requestedBy"`
 	RequestedAt   time.Time        `json:"requestedAt"`
 	Policy        *Policy          `json:"policy,omitempty"`
+	// Abandonable 表示目前可放棄這次正式部署。
+	Abandonable bool `json:"abandonable,omitempty"`
 }
 
 // Archive is the complete release snapshot. Read it using an authorized board ID.
@@ -132,6 +135,7 @@ const (
 	phaseArchiving    phase = "archiving"
 	phaseComplete     phase = "complete"
 	phaseRevalidation phase = "revalidation_required"
+	phaseAbandoned    phase = "abandoned"
 )
 
 // The job holds every input required to resume after main has been updated,
@@ -158,6 +162,7 @@ type job struct {
 func (j job) view() Publish {
 	result := j.Publish
 	result.Policy = j.candidate.Policy
+	result.Abandonable = j.abandonable()
 	if len(j.deployments) > 0 {
 		result.Pipeline = j.deployments[len(j.deployments)-1].Pipeline
 	}
@@ -167,6 +172,8 @@ func (j job) view() Publish {
 		result.ArchiveID = j.ID
 	case j.phase == phaseRevalidation:
 		result.Status = RevalidationRequired
+	case j.phase == phaseAbandoned:
+		result.Status = Abandoned
 	case j.nextAttempt == nil:
 		result.Status = Retryable
 	case j.phase == phaseQueued:

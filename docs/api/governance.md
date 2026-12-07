@@ -87,6 +87,7 @@
 | `release.approved` | 核准 ID | `releaseKey,releaseListId,approvalId,runId,sha,artifactId` |
 | `release.publish_requested` | 發版工作 ID | 同上 |
 | `release.publish_resumed` | 發版工作 ID | 同上，加 `previousCode` |
+| `release.publish_abandoned` | 發版工作 ID | 同上，加 `previousCode,mainSha,reason` |
 | `policy.updated` | 看板 ID | `requireSecondApprover,revision` |
 | `freeze.created`、`freeze.cancelled` | 凍結期 ID | `startsAt,endsAt,reason`（取消事件的 `reason` 為取消原因） |
 | `gitlab.connection_saved` | 連線 ID | `baseUrl,groupIdentifier,includeSubgroups,skipTlsVerify,authentication,tokenReplaced,credentialRef,webhookSecretRef,revision` |
@@ -122,6 +123,13 @@
 | --- | --- |
 | `POST /publishes/{id}/abandon` `{reason}` | 200 `PublishJob`，`status:"abandoned"` |
 | `PUT /releases/{listId}/priority` `{expectedRevision,priority:"normal"\|"hotfix"}` | 比對看板 revision。已封存或發版中的批次回 409 |
+
+放棄正式部署（HD13）：
+
+- 需與發版相同的權限。`reason` 必填，去除前後空白後 1–500 字，否則 400。
+- 僅限 `main_applied` 且等待人工續作的工作；`PublishJob` 以 `abandonable:true` 標示。部署中、結果未知、歸檔中或已結案回 409 `publish_not_abandonable`。
+- `code`、`reason` 保留最後一次失敗內容；放棄原因記於稽核事件。不建立封存，列表重新排入組版，暫存分支由 worker 清除。
+- 以相同 `runId`、`artifactId` 再送 `publish` 會回原工作（`status:"abandoned"`）。
 
 ## 退版
 

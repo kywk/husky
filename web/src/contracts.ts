@@ -404,7 +404,7 @@ export interface PublishInput extends Candidate {
   approvalId?: string
 }
 
-export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded'
+export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded' | 'abandoned'
 
 export interface PublishJob extends Candidate {
   id: string
@@ -418,6 +418,7 @@ export interface PublishJob extends Candidate {
   pipeline?: Pipeline
   archiveId?: string
   policy?: ReleasePolicy
+  abandonable?: boolean
   requestedBy?: string
   requestedAt?: string
 }
