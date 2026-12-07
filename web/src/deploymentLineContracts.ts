@@ -1,4 +1,4 @@
-import type { Candidate, Pipeline, RoutingObservation, RunStatus } from './contracts'
+import type { Candidate, Pipeline, ReleasePriority, RoutingObservation, RunStatus } from './contracts'
 
 export type StageKind = 'tracking' | 'deploy' | 'release'
 export type TriggerMode = 'after_merge' | 'manual' | 'approval_only'
@@ -51,6 +51,7 @@ export interface ReleaseBatch {
   lineId?: string
   stageId?: string
   releaseStageId?: string
+  priority?: ReleasePriority
 }
 
 export interface ReleaseBatchScope {
@@ -114,6 +115,7 @@ export interface TargetVersion {
   stageId: string
   listId?: string
   releaseKey?: string
+  environment?: string
   sha: string
   artifactId: string
   pipeline?: Pipeline

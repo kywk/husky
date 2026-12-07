@@ -1,12 +1,15 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { api, isUnavailable } from './api'
-import type { Environment } from './contracts'
+import { api, isUnavailable, shareBoard } from './api'
+import type { Board, Environment, Rollback } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
 export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
   [...queries.board(workspaceId, boardId).queryKey, 'runs']
+
+export const rollbackActive = ({ status }: Rollback) =>
+  status === 'queued' || status === 'preparing' || status === 'deploying'
 
 export const queries = {
   workspaces: () => queryOptions({
@@ -27,7 +30,8 @@ export const queries = {
   }),
   board: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'board', boardId],
-    queryFn: ({ signal }) => api.board(boardId, signal),
+    queryFn: ({ signal, client, queryKey }) => api.board(boardId, signal, client.getQueryData<Board>(queryKey)),
+    structuralSharing: shareBoard,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   boardSync: (workspaceId: string, boardId: string) => queryOptions({
@@ -111,6 +115,35 @@ export const queries = {
     enabled: key.length > 0,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
+  governancePolicy: (workspaceId: string, boardId: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'policy'],
+    queryFn: async ({ signal }) => {
+      const data = await api.governancePolicy(boardId, signal)
+      if (data.boardId !== boardId) throw new Error('API 回應的治理政策與目前看板不符。')
+      return data
+    },
+    // 退版保留由下一次正式部署成功解除，持續核對到提示消失。
+    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.rollbackHold ? pollMs : false,
+  }),
+  rollbackVersions: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'versions', cursor],
+    queryFn: ({ signal }) => api.rollbackVersions(boardId, cursor, signal),
+  }),
+  rollbacks: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'history', cursor],
+    queryFn: ({ signal }) => api.rollbacks(boardId, cursor, signal),
+    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.items.some(rollbackActive)
+      ? pollMs : false,
+  }),
+  freezes: (workspaceId: string) => queryOptions({
+    queryKey: ['workspaces', workspaceId, 'freezes'],
+    queryFn: ({ signal }) => api.freezes(workspaceId, signal),
+  }),
+  governanceEvents: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'events', cursor],
+    queryFn: ({ signal }) => api.governanceEvents(boardId, cursor, signal),
+    refetchOnWindowFocus: false,
+  }),
   archivePage: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'page', cursor],
     queryFn: ({ signal }) => api.archivePage(boardId, cursor, signal),
@@ -124,6 +157,10 @@ export const queries = {
       return data
     },
     refetchOnWindowFocus: false,
+  }),
+  relatedServices: (workspaceId: string, boardId: string, releaseId: string, revision: number) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'related-services', revision],
+    queryFn: ({ signal }) => api.relatedServices(releaseId, signal),
   }),
   releaseCandidates: (workspaceId: string, boardId: string, releaseId: string, enabled: boolean) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'candidates'],

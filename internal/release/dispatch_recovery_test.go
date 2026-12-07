@@ -39,12 +39,12 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 		return gitlab.Connection{BaseURL: "https://gitlab.example", AllowAnonymous: true,
 			Environments: map[domain.Environment]string{domain.EnvPROD: "production"}}, nil
 	}, nil)
-	worker := NewWorker(state, git, git.executor, gitlab.NewCI(client, ledger))
+	worker := NewWorker(state, git, git.executor, gitlab.NewCI(client, ledger), WorkerOptions{})
 	runReleaseStep(t, worker) // Fast-forward main.
 	runReleaseStep(t, worker) // Persist the first operation.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	interrupted := NewWorker(state, git, git.executor, cancelAfterDispatch{CI: worker.ci, cancel: cancel})
+	interrupted := NewWorker(state, git, git.executor, cancelAfterDispatch{CI: worker.ci, cancel: cancel}, WorkerOptions{})
 	if err := interrupted.RunOnce(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected interruption after storing the rejection, got %v", err)
 	}
@@ -56,7 +56,7 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 
 	// The worker must recover the rejection from PostgreSQL without a second POST.
 	ledger = orchestration.NewStore(db.Pool())
-	worker = NewWorker(NewStore(db, ledger), git, git.executor, gitlab.NewCI(client, ledger))
+	worker = NewWorker(NewStore(db, ledger), git, git.executor, gitlab.NewCI(client, ledger), WorkerOptions{})
 	if _, err := db.Pool().Exec(t.Context(), `UPDATE release_publish_jobs
 		SET lease_until=clock_timestamp()-interval '1 second' WHERE id=$1`, publish.ID); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 	checkPublicationReservation(t, db, second, true)
 	ledger = orchestration.NewStore(db.Pool())
 	state = NewStore(db, ledger)
-	worker = NewWorker(state, git, git.executor, gitlab.NewCI(client, ledger))
+	worker = NewWorker(state, git, git.executor, gitlab.NewCI(client, ledger), WorkerOptions{})
 	makePublishDue(t, db, publish.ID)
 	runReleaseStep(t, worker) // The accepted pipeline is temporarily invisible.
 	pending := callRelease[Publish](t, api, http.MethodPost, fixture.path("publish"), request, http.StatusAccepted)

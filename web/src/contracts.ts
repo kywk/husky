@@ -50,6 +50,7 @@ export interface BoardSummary {
   id: string
   workspaceId: string
   name?: string
+  revision?: number
   repository: Repository
 }
 
@@ -72,7 +73,10 @@ export interface BoardList {
   revision: number
   cards: Card[]
   releaseScope?: ReleaseScope
+  priority?: ReleasePriority
 }
+
+export type ReleasePriority = 'normal' | 'hotfix'
 
 interface ReleaseScope {
   lineId: string
@@ -288,6 +292,7 @@ export interface BoardConfiguration extends BoardSettings {
     baseUrl: string
     credentialRef: string
     webhookSecretRef?: string
+    workspaceManaged?: boolean
   }
 }
 
@@ -384,6 +389,9 @@ export interface ConfiguredReleaseCandidates extends ReleaseCandidates {
 
 export interface Approval extends Candidate {
   id: string
+  boardId?: string
+  releaseListId?: string
+  releaseKey?: string
   actorId: string
   approvedAt: string
   sha: string
@@ -391,11 +399,24 @@ export interface Approval extends Candidate {
   targetConfigs?: { verification: TargetConfig; production?: TargetConfig }
 }
 
-export interface PublishInput extends Candidate {
-  approvalId?: string
+export interface ReleasePolicy {
+  secondApproverRequired: boolean
+  rollbackAcknowledgement?: RollbackAcknowledgement
+  freezeOverride?: { freezeId: string; reason: string }
 }
 
-export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded'
+export interface RollbackAcknowledgement {
+  holdId: string
+  note: string
+}
+
+export interface PublishInput extends Candidate {
+  approvalId?: string
+  rollbackAcknowledgement?: RollbackAcknowledgement
+  freezeOverride?: { reason: string }
+}
+
+export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded' | 'abandoned'
 
 export interface PublishJob extends Candidate {
   id: string
@@ -408,6 +429,68 @@ export interface PublishJob extends Candidate {
   mainSha?: string
   pipeline?: Pipeline
   archiveId?: string
+  policy?: ReleasePolicy
+  abandonable?: boolean
+  requestedBy?: string
+  requestedAt?: string
+}
+
+export type RollbackStatus = 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
+
+export interface Rollback {
+  id: string
+  boardId: string
+  archiveId: string
+  releaseKey: string
+  targetEnvironment: string
+  sha: string
+  artifactId: string
+  status: RollbackStatus
+  code?: string
+  reason?: string
+  pipeline?: Pipeline
+  requestedBy: string
+  requestedAt: string
+  requestReason: string
+  retryable?: boolean
+}
+
+export interface RollbackPage {
+  items: Rollback[]
+  nextCursor?: string
+}
+
+export interface RollbackInput {
+  archiveId: string
+  reason: string
+  dataCompatibilityAcknowledged: true
+  abandonPublishId?: string
+}
+
+export interface ProductionVersion {
+  targetEnvironment: string
+  releaseKey: string
+  sha: string
+  artifactId: string
+  deployedAt: string
+}
+
+export interface RollbackVersion {
+  archiveId: string
+  releaseKey: string
+  sha: string
+  artifactId: string
+  publishedAt: string
+  publishedBy: string
+  targetEnvironment: string
+}
+
+export interface RollbackVersions {
+  enabled: boolean
+  current?: ProductionVersion
+  targets: { targetEnvironment: string; current?: ProductionVersion }[]
+  items: RollbackVersion[]
+  nextCursor?: string
 }
 
 export interface ArchiveSummary {
@@ -423,6 +506,8 @@ export interface ArchiveSummaryPage {
 }
 
 export interface Archive extends ArchiveSummary {
+  listId?: string
+  uatDeployment?: DeploymentEvidence
   cards: CardSnapshot[] | null
   baseSha: string
   candidateSha: string
@@ -433,4 +518,5 @@ export interface Archive extends ArchiveSummary {
   pipeline?: Pipeline
   deploymentId?: string
   productionDeployment?: DeploymentEvidence
+  policy?: ReleasePolicy
 }

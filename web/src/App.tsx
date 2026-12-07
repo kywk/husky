@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, Navigate, Outlet, Route, Routes, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
+import { PageErrorBoundary } from './PageErrorBoundary'
 import { queries } from './queries'
 import { useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardRouteScope, BoardScope } from './routes'
+import { RollbackHoldNotice } from './RollbackNotices'
 import { ServiceNavigation } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
 import logo from './assets/logo.webp'
@@ -17,6 +19,7 @@ import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
+const GovernanceEventsPage = lazy(() => import('./GovernanceEventsPage').then((module) => ({ default: module.GovernanceEventsPage })))
 const loadBoardPage = () => import('./BoardPage').then((module) => ({ default: module.BoardPage }))
 const BoardPage = lazy(loadBoardPage)
 const CardDetailPanel = lazy(() => import('./CardDetailPanel'))
@@ -27,6 +30,7 @@ const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module)
 const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
 const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
 const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
+const RollbackPage = lazy(() => import('./RollbackPage').then((module) => ({ default: module.RollbackPage })))
 const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunDetailPage })))
 const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
 const TicketPage = lazy(() => import('./TicketPage').then((module) => ({ default: module.TicketPage })))
@@ -53,6 +57,8 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
+          <Route path="archives/rollback" element={<RollbackPage />} />
+          <Route path="governance" element={<GovernanceEventsPage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
           <Route path="lines/settings" element={<DeploymentLineSettingsPage />} />
         </Route>
@@ -133,24 +139,32 @@ function BoardLayout() {
   const { boardId } = useParams()
   const { workspace, boards } = useWorkspace()
   const [search, setSearch] = useSearchParams()
+  const { key: locationKey } = useLocation()
   const cardId = search.get('detail') === '1' ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
   }
 
+  const closeCard = () => {
+    const next = new URLSearchParams(search)
+    next.delete('detail')
+    setSearch(next, { replace: true })
+  }
+
   return <div className="service-surface" key={summary.id}>
     <ServiceNavigation board={summary} />
-    <Suspense fallback={<Loading />}>
-      <Outlet context={{ board: summary, workspace } satisfies BoardRouteScope} />
-    </Suspense>
-    {cardId ? <Suspense fallback={null}>
-      <CardDetailPanel key={cardId} board={summary} cardId={cardId} onClose={() => {
-        const next = new URLSearchParams(search)
-        next.delete('detail')
-        setSearch(next, { replace: true })
-      }} />
-    </Suspense> : null}
+    <RollbackHoldNotice workspaceId={workspace.id} boardId={summary.id} />
+    <PageErrorBoundary resetKey={locationKey}>
+      <Suspense fallback={<Loading />}>
+        <Outlet context={{ board: summary, workspace } satisfies BoardRouteScope} />
+      </Suspense>
+    </PageErrorBoundary>
+    {cardId ? <PageErrorBoundary key={cardId} dialog={{ title: '工單詳情', onClose: closeCard }}>
+      <Suspense fallback={null}>
+        <CardDetailPanel key={cardId} board={summary} cardId={cardId} onClose={closeCard} />
+      </Suspense>
+    </PageErrorBoundary> : null}
   </div>
 }
 

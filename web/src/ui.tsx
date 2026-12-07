@@ -40,6 +40,10 @@ export function Badge({ children, tone = 'neutral' }: { children: ReactNode; ton
   return <span className={`badge badge-${tone}`}><span className="badge-dot" aria-hidden="true" />{children}</span>
 }
 
+export function HotfixBadge() {
+  return <Badge tone="warning">Hotfix</Badge>
+}
+
 export function StatusBadge({ value }: { value?: Status }) {
   return <Badge tone={value?.[1]}>{value?.[0] ?? '狀態待辨識'}</Badge>
 }

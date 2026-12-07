@@ -56,11 +56,37 @@ func (s *Store) RecordPublicationEvidence(ctx context.Context, tx pgx.Tx, boardI
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO orchestration_deployments(operation_id, status, started_at, finished_at, pipeline_id, pipeline_url, deployment_id, evidence)
 		VALUES ($1, 'succeeded', $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (operation_id) DO UPDATE SET status = 'succeeded', finished_at = EXCLUDED.finished_at,
+		    pipeline_id = EXCLUDED.pipeline_id, pipeline_url = EXCLUDED.pipeline_url,
+		    deployment_id = EXCLUDED.deployment_id, evidence = EXCLUDED.evidence, reason = ''
 	`, attempt.OperationID, attempt.StartedAt, verified.DeployedAt, verified.Pipeline.ID,
 		verified.Pipeline.URL, verified.DeploymentID, verified); err != nil {
 		return err
 	}
 	return confirmPhysicalVersion(ctx, tx, boardID, target, attempt.OperationID, "", time.Now())
+}
+
+// RecordPublicationAttempt keeps an unfinished or failed publication attempt in
+// the deployment ledger, so failures stay visible without the release job.
+func (s *Store) RecordPublicationAttempt(ctx context.Context, tx pgx.Tx, boardID string, attempt domain.DeploymentAttempt) error {
+	var pipeline domain.Pipeline
+	if attempt.Pipeline != nil {
+		pipeline = *attempt.Pipeline
+	}
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO orchestration_deployments(operation_id, status, started_at, finished_at, pipeline_id, pipeline_url,
+		    deployment_id, reason)
+		SELECT d.operation_id, $3, $4, $5, $6, $7, $8, $9 FROM orchestration_dispatches d
+		 WHERE d.board_id = $1 AND d.operation_id = $2 AND d.publication
+		ON CONFLICT (operation_id) DO UPDATE SET status = EXCLUDED.status, finished_at = EXCLUDED.finished_at,
+		    pipeline_id = EXCLUDED.pipeline_id, pipeline_url = EXCLUDED.pipeline_url,
+		    deployment_id = EXCLUDED.deployment_id, reason = EXCLUDED.reason
+	`, boardID, attempt.OperationID, attempt.Status, attempt.StartedAt, attempt.FinishedAt, pipeline.ID, pipeline.URL,
+		attempt.DeploymentID, attempt.Reason)
+	if err == nil && tag.RowsAffected() != 1 {
+		return pgx.ErrNoRows
+	}
+	return err
 }
 
 func closeDispatch(ctx context.Context, tx pgx.Tx, boardID, operationID string, now time.Time) error {
@@ -108,7 +134,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 			   AND r.id = d.run_id
 			   AND d.run_id::text = $3 AND d.candidate_ref = $4 AND d.candidate_sha = $5
 			   AND d.environment = $6 AND d.artifact_id = $7
-			   AND d.target_config IS NOT DISTINCT FROM $9::jsonb
+			   AND d.target_config IS NOT DISTINCT FROM $9::jsonb AND d.intent = $10
 			   AND d.dispatch_started_at IS NULL AND d.closed_at IS NULL
 			   AND ((d.explicit_target AND d.target_environment = $8 AND (r.line_id IS NOT NULL OR d.publication OR d.target_environment = `+target+`))
 			     OR (NOT d.explicit_target AND $8 = '' AND d.target_environment = `+target+`))
@@ -120,7 +146,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 			                WHERE p.board_id = d.board_id AND p.target_environment = d.target_environment
 			                  AND (p.operation_id = d.operation_id OR (NOT d.publication AND p.run_id = d.run_id)))`,
 			request.OperationID, boardID, request.RunID, request.CandidateRef, request.CandidateSHA,
-			request.Environment, request.ArtifactID, request.TargetEnvironment, request.TargetConfig)
+			request.Environment, request.ArtifactID, request.TargetEnvironment, request.TargetConfig, request.Intent)
 		if err == nil {
 			claimed = tag.RowsAffected() == 1
 		}
@@ -135,13 +161,13 @@ func (s *Store) ClaimedDispatch(ctx context.Context, repo domain.RepositoryID, o
 	request := &claim.Request
 	err := s.pool.QueryRow(ctx, `
 		SELECT d.operation_id, d.run_id::text, d.candidate_ref, d.candidate_sha, d.environment, d.artifact_id,
-		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END, COALESCE(d.rejection_code, ''), d.target_config
+		       CASE WHEN d.explicit_target THEN d.target_environment ELSE '' END, COALESCE(d.rejection_code, ''), d.target_config, d.intent
 		  FROM boards b `+repositoryJoins+` JOIN orchestration_dispatches d ON d.board_id = b.id
 		 WHERE d.operation_id = $1 AND instance.provider = $2 AND instance.id::text = $3
 		   AND repo.project_id = $4 AND d.dispatch_started_at IS NOT NULL
 	`, operationID, repo.Provider, repo.Instance, repo.ProjectID).Scan(&request.OperationID, &request.RunID,
 		&request.CandidateRef, &request.CandidateSHA, &request.Environment, &request.ArtifactID, &request.TargetEnvironment,
-		&claim.Rejection, &request.TargetConfig)
+		&claim.Rejection, &request.TargetConfig, &request.Intent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return provider.DispatchClaim{}, false, nil
 	}

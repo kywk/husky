@@ -1,0 +1,65 @@
+package controlcenter
+
+import (
+	"testing"
+	"time"
+
+	"husky/internal/domain"
+)
+
+func TestPostgresRelatedServices(t *testing.T) {
+	f := seedMatrixDatabase(t)
+	api := f.api(t, f.db.Pool())
+	web, staff, cms := f.boards["commerce-crm"], f.boards["commerce-staff"], f.boards["commerce-cms"]
+	list := ccID(t, f.db, `INSERT INTO board_lists (board_id, kind, release_key, position)
+		VALUES ($1, 'release', 'R-17', 90) RETURNING id::text`, web)
+	addCard := func(boardID, listID, branch string) domain.CardSnapshot {
+		card := domain.CardSnapshot{BranchRef: "refs/heads/" + branch, TicketKey: "HD-17",
+			SHA: fixtureSnapshot().BaseSHA, BranchPresent: true}
+		card.CardID = ccID(t, f.db, `INSERT INTO cards (board_id, list_id, branch_ref, ticket_key, sha, position)
+			SELECT $1, id, $3, $4, $5, 90 FROM board_lists
+			 WHERE board_id = $1 AND (id::text = $2 OR ($2 = '' AND kind = 'local')) RETURNING id::text`,
+			boardID, listID, card.BranchRef, card.TicketKey, card.SHA)
+		return card
+	}
+	addCard(web, list, "HD-17-web")
+	addCard(staff, "", "HD-17-staff")
+	addCard(cms, "", "HD-17-cms")
+
+	path := "/api/v1/releases/" + list + "/related-services"
+	get := func(actor string) []RelatedService {
+		return matrixGET[RelatedServices](t, api, path, actor, 200).Items
+	}
+	states := func(items []RelatedService) map[string]string {
+		result := make(map[string]string)
+		for _, item := range items {
+			result[item.BoardID] = item.State + " " + item.HighestEnvironment
+		}
+		return result
+	}
+	if got := states(get("full")); len(got) != 2 || got[staff] != "not_deployed " || got[cms] != "not_deployed " {
+		t.Fatalf("local only: %v", got)
+	}
+
+	// 正式封存的舊分支，只有在沒有進行中分支時代表該服務進度。
+	card := addCard(cms, "", "HD-17-cms-released")
+	snapshot := fixtureSnapshot()
+	snapshot.Cards = []domain.CardSnapshot{card}
+	run := f.newRun(t, cms, "dev", "DEV", snapshot, card.SHA, domain.RunSucceeded, time.Now(), "")
+	f.addAttempt(t, run, "related-dev", domain.DeploymentSucceeded,
+		&domain.DeploymentEvidence{Environment: "DEV", DeployedAt: time.Now(), DeploymentID: "d-17", SHA: card.SHA, ArtifactID: "sha256:17",
+			Pipeline: domain.Pipeline{ID: "17", URL: "https://gitlab.test/p/17"}}, time.Now())
+	if got := states(get("full")); got[cms] != "deployed DEV" {
+		t.Fatalf("highest confirmed: %v", got)
+	}
+
+	for _, definition := range f.Workspaces[0].Boards {
+		if definition.ID == "commerce-cms" {
+			f.policy.hide = definition.Repository.ProjectID
+		}
+	}
+	if got := states(get("full")); len(got) != 1 || got[staff] == "" {
+		t.Fatalf("invisible board leaked: %v", got)
+	}
+	matrixGET[struct{}](t, api, "/api/v1/releases/not-an-id/related-services", "full", 404)
+}

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/metrics"
+	"husky/internal/secrets"
 )
 
 const (
@@ -105,6 +107,9 @@ func (c *Client) project(ctx context.Context, repo domain.RepositoryID) (project
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return project{}, errors.New("invalid GitLab base URL")
 	}
+	if err := secrets.CheckGitLabURL(connection.BaseURL); err != nil {
+		return project{}, err
+	}
 	if !connection.AllowAnonymous && strings.TrimSpace(connection.AccessToken) == "" {
 		return project{}, errors.New("GitLab service token is unavailable")
 	}
@@ -159,12 +164,16 @@ func (p project) request(ctx context.Context, method, path string, query url.Val
 	}
 	response, err := p.http.Do(request)
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			metrics.GitLabError(metrics.GitLabTransport)
+		}
 		return nil, err
 	}
 	defer response.Body.Close()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		const maxError = 4096
+		countStatus(response.StatusCode)
 		failure := &apiError{status: response.StatusCode}
 		data, err := io.ReadAll(io.LimitReader(response.Body, maxError+1))
 		if err == nil && len(data) <= maxError {
@@ -186,6 +195,18 @@ func (p project) request(ctx context.Context, method, path string, query url.Val
 		return nil, fmt.Errorf("decode GitLab response: %w", err)
 	}
 	return response.Header, nil
+}
+
+// countStatus 只累計代表連線、權限或服務異常的狀態；404 等是正常查詢結果。
+func countStatus(status int) {
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		metrics.GitLabError(metrics.GitLabAuth)
+	case status == http.StatusTooManyRequests:
+		metrics.GitLabError(metrics.GitLabRateLimited)
+	case status >= http.StatusInternalServerError:
+		metrics.GitLabError(metrics.GitLabServer)
+	}
 }
 
 func positiveID(value string) bool {

@@ -358,7 +358,7 @@ func TestPostgresWebhookDeliveryLeasesAndManualRetry(t *testing.T) {
 	create := func(name string) endpoint {
 		t.Helper()
 		item, err := ledger.create(f.ctx, f.target, endpointVersion{endpoint: endpoint{
-			Name: name, URL: "https://" + fixtureHost + "/" + name, Enabled: true, Events: []string{"merge_failed"},
+			Name: name, Format: formatHusky, URL: "https://" + fixtureHost + "/" + name, Enabled: true, Events: []string{"merge_failed"},
 		}, keyRef: fixtureKeyRef})
 		must(t, err)
 		return item

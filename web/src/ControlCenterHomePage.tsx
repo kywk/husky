@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, isUnavailable } from './api'
 import type { Cell, Column, Overview, OverviewRow, Target, Version } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName } from './ControlCenterMatrix'
+import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { overviewCellQuery, overviewQuery, snapshotIssue } from './controlCenterQueries'
 import type { OverviewCellScope } from './controlCenterQueries'
 import type { Workspace } from './contracts'
@@ -64,6 +64,7 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
     {overview.isError ? <LoadError error={overview.error} /> : null}
     {data ? <>
       <div className="cc-sheet">
+        <SnapshotTime asOf={data.asOf} reloadLabel="重新載入總覽" />
         <div className="cc-summary">
           <span><b>{data.totals.boards}</b> 個服務</span>
           <span><b>{data.totals.tickets}</b> 張主單</span>

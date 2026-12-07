@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"husky/internal/server"
 	"husky/internal/store"
@@ -22,6 +23,12 @@ func RegisterRoutes(srv *server.Server, state *Store) {
 	srv.Handle("POST /api/v1/releases/{id}/approvals", h.approve)
 	srv.Handle("POST /api/v1/releases/{id}/publish", h.publish)
 	srv.Handle("GET /api/v1/publishes/{id}", h.getPublish)
+	srv.Handle("POST /api/v1/publishes/{id}/abandon", h.abandon)
+	srv.Handle("GET /api/v1/boards/{id}/rollback-versions", h.rollbackVersions)
+	srv.Handle("GET /api/v1/boards/{id}/rollbacks", h.rollbackHistory)
+	srv.Handle("POST /api/v1/boards/{id}/rollbacks", h.createRollback)
+	srv.Handle("GET /api/v1/boards/{id}/rollbacks/{rollbackId}", h.getRollback)
+	srv.Handle("POST /api/v1/boards/{id}/rollbacks/{rollbackId}/retry", h.retryRollback)
 }
 
 func (h routes) candidates(w http.ResponseWriter, r *http.Request) {
@@ -114,12 +121,25 @@ func (h routes) publish(w http.ResponseWriter, r *http.Request) {
 	if err == nil && request.ApprovalID != "" && !resourceID.MatchString(request.ApprovalID) {
 		err = fmt.Errorf("%w: invalid approvalId", store.ErrInvalid)
 	}
+	if ack := request.RollbackAcknowledgement; err == nil && ack != nil {
+		ack.HoldID, ack.Note = strings.ToLower(ack.HoldID), strings.TrimSpace(ack.Note)
+		if !resourceID.MatchString(ack.HoldID) || !validText(ack.Note, maxRollbackReason) {
+			err = fmt.Errorf("%w: rollbackAcknowledgement requires holdId and a note of at most %d characters", store.ErrInvalid, maxRollbackReason)
+		}
+	}
+	if err == nil && request.FreezeOverride != nil {
+		reason := strings.TrimSpace(request.FreezeOverride.Reason)
+		request.FreezeOverride.Reason = reason
+		if reason == "" || utf8.RuneCountInString(reason) > 500 || strings.ContainsRune(reason, 0) {
+			err = fmt.Errorf("%w: freezeOverride.reason must be 1-500 characters", store.ErrInvalid)
+		}
+	}
 	if err != nil {
 		server.WriteError(w, err)
 		return
 	}
 	request.ApprovalID = strings.ToLower(request.ApprovalID)
-	published, err := h.state.publish(r.Context(), boardID, listID, actor, request)
+	published, err := h.state.publish(r.Context(), boardID, listID, actor, request, h.server.SecondApproverForced())
 	if err != nil {
 		writeCommandError(w, err)
 		return
@@ -152,6 +172,16 @@ func (s Selection) validate() error {
 }
 
 func writeCommandError(w http.ResponseWriter, err error) {
+	var frozen *frozenError
+	if errors.As(err, &frozen) {
+		server.WriteJSON(w, http.StatusConflict, frozen.response())
+		return
+	}
+	var held *heldError
+	if errors.As(err, &held) {
+		server.WriteJSON(w, http.StatusConflict, held.response())
+		return
+	}
 	var issue *problem
 	if !errors.As(err, &issue) {
 		server.WriteError(w, err)

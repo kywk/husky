@@ -59,6 +59,9 @@ func TestWorkspaceProjectCatalogGitLabQA(t *testing.T) {
 	}
 	token := readQAFile(t, qa.TokenFile)
 	t.Setenv("HUSKY_TEST_GITLAB_CATALOG_QA_TOKEN", token)
+	if address, err := url.Parse(qa.GitLabURL); err == nil {
+		t.Setenv("HUSKY_GITLAB_ALLOWED_HOSTS", address.Host)
+	}
 	qaClient := &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}

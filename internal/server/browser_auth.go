@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -22,7 +21,6 @@ const (
 	attemptCookie  = "__Secure-husky_oidc"
 	csrfHeader     = "X-CSRF-Token"
 	attemptTTL     = 10 * time.Minute
-	maxAttempts    = 4096
 	sessionPattern = "GET /api/v1/session"
 )
 
@@ -30,9 +28,7 @@ type BrowserAuth struct {
 	oidc       *oidcClient
 	sessions   provider.SessionStore
 	sessionTTL time.Duration
-
-	pendingMu sync.Mutex
-	pending   map[string]loginAttempt
+	attempts   attemptSealer
 }
 
 func NewBrowserAuth(ctx context.Context, config OIDCConfig, sessions provider.SessionStore) (*BrowserAuth, error) {
@@ -46,10 +42,11 @@ func NewBrowserAuth(ctx context.Context, config OIDCConfig, sessions provider.Se
 	if err != nil {
 		return nil, err
 	}
-	return &BrowserAuth{
-		oidc: client, sessions: sessions, sessionTTL: config.SessionTTL,
-		pending: make(map[string]loginAttempt),
-	}, nil
+	attempts, err := newAttemptSealer(client.oauth.ClientSecret)
+	if err != nil {
+		return nil, err
+	}
+	return &BrowserAuth{oidc: client, sessions: sessions, sessionTTL: config.SessionTTL, attempts: attempts}, nil
 }
 
 func (s *Server) registerBrowserAuth(auth *BrowserAuth) {
@@ -91,45 +88,12 @@ func (b *BrowserAuth) login(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_return_path"})
 		return
 	}
-	now := time.Now()
 	attempt := loginAttempt{
 		state: oauth2.GenerateVerifier(), nonce: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(),
-		returnTo: returnTo, expiresAt: now.Add(attemptTTL),
+		returnTo: returnTo, expiresAt: time.Now().Add(attemptTTL),
 	}
-	binding := oauth2.GenerateVerifier()
-	if !b.saveAttempt(now, requestCookie(r, attemptCookie), binding, attempt) {
-		WriteJSON(w, http.StatusServiceUnavailable, errorResponse{Code: "authentication_unavailable"})
-		return
-	}
-	writeAuthCookie(w, attemptCookie, binding, b.oidc.base.Path+"auth/", attempt.expiresAt, int(attemptTTL/time.Second))
+	writeAuthCookie(w, attemptCookie, b.attempts.seal(attempt), b.oidc.base.Path+"auth/", attempt.expiresAt, int(attemptTTL/time.Second))
 	http.Redirect(w, r, b.oidc.authorizationURL(attempt), http.StatusSeeOther)
-}
-
-func (b *BrowserAuth) saveAttempt(now time.Time, previous, binding string, attempt loginAttempt) bool {
-	b.pendingMu.Lock()
-	defer b.pendingMu.Unlock()
-	delete(b.pending, previous)
-	for key, candidate := range b.pending {
-		if !candidate.expiresAt.After(now) {
-			delete(b.pending, key)
-		}
-	}
-	if len(b.pending) >= maxAttempts {
-		return false
-	}
-	b.pending[binding] = attempt
-	return true
-}
-
-func (b *BrowserAuth) consumeAttempt(binding, state string) (loginAttempt, bool) {
-	b.pendingMu.Lock()
-	defer b.pendingMu.Unlock()
-	attempt, ok := b.pending[binding]
-	if !ok || subtle.ConstantTimeCompare([]byte(attempt.state), []byte(state)) != 1 {
-		return loginAttempt{}, false
-	}
-	delete(b.pending, binding)
-	return attempt, attempt.expiresAt.After(time.Now())
 }
 
 func (b *BrowserAuth) callback(w http.ResponseWriter, r *http.Request) {
@@ -143,8 +107,8 @@ func (b *BrowserAuth) callback(w http.ResponseWriter, r *http.Request) {
 		writeInvalidCallback(w)
 		return
 	}
-	attempt, ok := b.consumeAttempt(requestCookie(r, attemptCookie), query.Get("state"))
-	if !ok {
+	attempt, ok := b.attempts.open(requestCookie(r, attemptCookie), time.Now())
+	if !ok || subtle.ConstantTimeCompare([]byte(attempt.state), []byte(query.Get("state"))) != 1 {
 		writeInvalidCallback(w)
 		return
 	}

@@ -38,6 +38,10 @@ Realm 關閉公開註冊及自行寄送重設密碼信。管理員可使用 **Us
 | OIDC issuer | `https://<idp-host>[/<idp-prefix>]/realms/husky` |
 | Discovery | `<issuer>/.well-known/openid-configuration` |
 
+API 在具名模式必須宣告准入方式，否則啟動失敗。lab 使用 `HUSKY_OIDC_REQUIRED_ROLE=login`。只有身分服務已在 client 層限制登入人員時，才改設 `HUSKY_OIDC_ALLOW_ANY_USER=true`。
+
+登入嘗試存於 `__Secure-husky_oidc` cookie，以 client secret 衍生的金鑰加密驗章，10 分鐘到期。更換 client secret 後，進行中的登入需重新開始。授權碼單次使用由 Keycloak 保證。
+
 回呼和登出回站各登記一個精確 URL。ID5 合併後，既有 TLS virtual host 把 `/husky/auth/` 交給 Go API，保留 query string。下例假設 Go API 在 upstream 根路徑註冊 `/auth/`。`/husky/api/v1/` 隨現有 API 路由轉送，Web 保有 `/husky/` 的 SPA 回退。
 
 ```nginx

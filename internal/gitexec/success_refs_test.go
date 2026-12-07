@@ -13,6 +13,11 @@ import (
 )
 
 func TestCustomSuccessRefCASWithRealGit(t *testing.T) {
+	t.Run("isolated", func(t *testing.T) { testCustomSuccessRefCAS(t, false) })
+	t.Run("cached", func(t *testing.T) { testCustomSuccessRefCAS(t, true) })
+}
+
+func testCustomSuccessRefCAS(t *testing.T, cached bool) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	root := t.TempDir()
@@ -46,6 +51,9 @@ func TestCustomSuccessRefCASWithRealGit(t *testing.T) {
 			},
 		}, nil
 	})
+	if cached {
+		useCache(t, executor, filepath.Join(root, "cache"))
+	}
 	repo := domain.RepositoryID{ProjectID: repoURL}
 	cas := func(update provider.RefUpdate) error { return executor.CompareAndSwapRef(t.Context(), repo, update) }
 	update := provider.RefUpdate{Ref: ref, ExpectedSHA: base, NewSHA: candidate, SuccessRunID: "run-1"}

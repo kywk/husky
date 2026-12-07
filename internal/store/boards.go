@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"husky/internal/domain"
+	"husky/internal/governance"
 )
 
 // Board 是清單及授權所需的資料。看板明細使用 domain.Board。
@@ -148,6 +149,17 @@ func CreateBoardTx(ctx context.Context, tx pgx.Tx, workspaceID, name string, git
 			return Board{}, ErrRepoRegistered
 		}
 		return Board{}, err
+	}
+	// 沿用工作區連線的接入沒有異動連線設定。
+	if gitlab.ActorID != "" && gitlab.WorkspaceConnectionID == "" {
+		err = governance.Record(ctx, tx, governance.Event{BoardID: board.ID, ActorID: gitlab.ActorID,
+			Action: governance.GitLabBoardConnected, SubjectID: board.ID, Detail: map[string]any{
+				"baseUrl": gitlab.BaseURL, "projectPath": gitlab.ProjectPath,
+				"credentialRef": gitlab.CredentialRef, "webhookSecretRef": gitlab.WebhookSecretRef,
+			}})
+		if err != nil {
+			return Board{}, err
+		}
 	}
 	return board, nil
 }

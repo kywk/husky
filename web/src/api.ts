@@ -1,8 +1,11 @@
+import { replaceEqualDeep } from '@tanstack/react-query'
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
-  BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
+  BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob, ReleasePriority,
+  Rollback, RollbackInput, RollbackPage, RollbackVersions,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
+import type { Freeze, FreezeInput, FreezeList, GovernanceEventPage, GovernancePolicy, GovernancePolicyInput } from './governanceContracts'
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
 } from './deploymentLineContracts'
@@ -12,7 +15,7 @@ import type {
 import type { RunArtifactPage } from './artifactContracts'
 import type { CardComment, CardCommentInput, CardDetail, CardMergeRequestPage, CardPage, CardScope } from './cardDetailContracts'
 import type {
-  CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, TicketIndexPage, TicketIndexQuery,
+  CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, RelatedServices, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
 import type { TargetWebhookEndpoints, WebhookDelivery, WebhookDeliveryPage, WebhookEndpoint, WebhookEndpointInput } from './webhookContracts'
 
@@ -81,6 +84,8 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
   }
   if (development) headers.set('Authorization', `Bearer ${development.token}`)
   if (options.body) headers.set('Content-Type', 'application/json')
+  const knownVersion = new Headers(options.headers).get('If-None-Match')
+  if (knownVersion) headers.set('If-None-Match', knownVersion)
 
   let response: Response
   try {
@@ -92,7 +97,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     throw new Error('無法連線至 Husky API。請稍後重試。')
   }
   ensureActive()
-  if (!response.ok) {
+  if (!response.ok && !(knownVersion && response.status === 304)) {
     const body = await response.json().catch(() => null)
     ensureActive()
     if (response.status === 401 && session && browserSession === session) {
@@ -126,6 +131,29 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const { response, ensureActive } = await fetchApi(path, options)
   const data = await readJSON<T>(response)
   ensureActive()
+  return data
+}
+
+// 看板資料的版本標籤只跟著記憶體中的物件，工作階段或快取清除時一併消失。
+const boardTags = new WeakMap<Board, string>()
+
+/** 沿用舊物件的標籤到 React Query 結構共享後實際保存的物件。 */
+export function shareBoard(previous: unknown, next: unknown) {
+  const shared = replaceEqualDeep(previous, next) as Board
+  const tag = boardTags.get(next as Board)
+  if (tag) boardTags.set(shared, tag)
+  else if (shared !== previous) boardTags.delete(shared)
+  return shared
+}
+
+async function readBoard(path: string, signal: AbortSignal, previous?: Board) {
+  const tag = previous && boardTags.get(previous)
+  const { response, ensureActive } = await fetchApi(path, { signal, headers: tag ? { 'If-None-Match': tag } : undefined })
+  if (previous && response.status === 304) return previous
+  const data = await readJSON<Board>(response)
+  ensureActive()
+  const next = response.headers.get('etag')
+  if (next) boardTags.set(data, next)
   return data
 }
 
@@ -219,7 +247,7 @@ export const api = {
     request<DeploymentTemplateVersion[]>(`${templatesPath(workspaceId)}/${segment(templateId)}/versions`, { signal }),
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
-  board: (id: string, signal: AbortSignal) => request<Board>(boardPath(id), { signal }),
+  board: (id: string, signal: AbortSignal, previous?: Board) => readBoard(boardPath(id), signal, previous),
   cardDetail: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
     request<CardDetail>(cardPath(boardId, cardId) + pageCursor(cursor), { signal }),
   cardComments: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
@@ -269,13 +297,34 @@ export const api = {
     if (query.differentOnly !== undefined) params.set('differentOnly', String(query.differentOnly))
     return request<TicketIndexPage>(`${workspacePath(workspaceId)}/tickets?${params}`, { signal })
   },
+  relatedServices: (releaseId: string, signal: AbortSignal) =>
+    request<RelatedServices>(`${releasePath(releaseId)}/related-services`, { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
+  governancePolicy: (boardId: string, signal: AbortSignal) =>
+    request<GovernancePolicy>(`${boardPath(boardId)}/governance`, { signal }),
+  updateGovernancePolicy: (boardId: string, input: GovernancePolicyInput) =>
+    write<GovernancePolicy>(`${boardPath(boardId)}/governance`, 'PUT', input),
+  freezes: (workspaceId: string, signal: AbortSignal) =>
+    request<FreezeList>(`/workspaces/${segment(workspaceId)}/freezes`, { signal }),
+  createFreeze: (workspaceId: string, input: FreezeInput) =>
+    write<Freeze>(`/workspaces/${segment(workspaceId)}/freezes`, 'POST', input),
+  cancelFreeze: (workspaceId: string, id: string, reason: string) =>
+    write<Freeze>(`/workspaces/${segment(workspaceId)}/freezes/${segment(id)}/cancel`, 'POST', { reason }),
+  governanceEvents: (boardId: string, cursor: string, signal: AbortSignal) => request<GovernanceEventPage>(
+    `${boardPath(boardId)}/governance/events${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
   archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(
     `${boardPath(boardId)}/archives/page${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
   ),
   archive: (boardId: string, archiveId: string, signal: AbortSignal) => request<Archive>(
     `${boardPath(boardId)}/archives/${segment(archiveId)}`, { signal },
+  ),
+  rollbackVersions: (boardId: string, cursor: string, signal: AbortSignal) => request<RollbackVersions>(
+    `${boardPath(boardId)}/rollback-versions${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
+  rollbacks: (boardId: string, cursor: string, signal: AbortSignal) => request<RollbackPage>(
+    `${boardPath(boardId)}/rollbacks${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
   ),
   publishJob: (id: string, signal: AbortSignal) => request<PublishJob>(`/publishes/${segment(id)}`, { signal }),
   releaseCandidates: (releaseId: string, signal: AbortSignal) =>
@@ -301,6 +350,8 @@ export const api = {
     submitCommand(`${boardPath(id)}/environments/${env}/reconcile`),
   createRelease: (boardId: string, input: CreateRelease) =>
     write<Board>(`${boardPath(boardId)}/releases`, 'POST', input),
+  setReleasePriority: (releaseId: string, input: { expectedRevision: number; priority: ReleasePriority }) =>
+    write<Board>(`${releasePath(releaseId)}/priority`, 'PUT', input),
   moveCard: (boardId: string, cardId: string, input: MoveCard) =>
     write<Board>(`${boardPath(boardId)}/cards/${segment(cardId)}`, 'PATCH', input),
   updateDeploymentLines: (boardId: string, input: DeploymentLineSettings) =>
@@ -315,6 +366,12 @@ export const api = {
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
   publish: (releaseId: string, input: PublishInput) =>
     write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
+  createRollback: (boardId: string, input: RollbackInput) =>
+    write<Rollback>(`${boardPath(boardId)}/rollbacks`, 'POST', input),
+  retryRollback: (boardId: string, id: string) =>
+    write<Rollback>(`${boardPath(boardId)}/rollbacks/${segment(id)}/retry`, 'POST'),
+  abandonPublish: (id: string, reason: string) =>
+    write<PublishJob>(`/publishes/${segment(id)}/abandon`, 'POST', { reason }),
 }
 
 export function targetWebhookApi(boardId: string, targetId: string) {

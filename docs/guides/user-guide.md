@@ -12,7 +12,7 @@
 
 1. 準備 Go 1.25 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。
 2. 在 API 環境設定 `HUSKY_DEV_ADMIN_ENABLED=true` 與隨機產生的 `HUSKY_DEV_ADMIN_TOKEN`。API 預設監聽 `127.0.0.1:8080`，可透過 `HUSKY_API_ADDR` 設定。管理請求使用 `Authorization: Bearer <token>`。
-3. 在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
+3. 在 API 與 worker 設定同一份[伺服器參照與 GitLab 主機白名單](#伺服器參照與-gitlab-主機白名單)，未設定時無法接入 GitLab。在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
 4. 以 `POST /api/v1/workspaces` 傳入 `{"name":"Payments"}` 建立工作區，再使用回傳的 `id` 呼叫 `POST /api/v1/workspaces/{id}/boards`。`GET` 同一路徑可查看該工作區的可見看板。
 
 手動接入 GitLab 看板的請求範例
@@ -36,18 +36,64 @@
 
 更新分支規則後，webhook 與巡檢依新規則建立卡片。既有活動卡片仍會更新 SHA，也會反映分支刪除或恢復。巡檢須讀完所有分頁並確認分支缺失，才會標記刪除。可從 `GET /api/v1/boards/{id}/sync` 查看同步錯誤與最近一次成功巡檢時間。
 
+以 Docker Compose 部署時，安裝、備份、升級與回切步驟見[部署手冊](../../deploy/README.md)。
+
 升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.md)更新。
 
 需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。
 
 從 `GET /api/v1/boards/{id}/lines` 查看部署線、實體目標、活動批次和指派。管理員可用同一路徑的 PUT 發布設定，使用 `PATCH /api/v1/boards/{id}/lines/assignments` 可移動單筆指派或將同一張卡加入多個目的地。寫入請帶上最新 `revision` 作為 `expectedRevision`，收到 409 時重新讀取後再確認要提交的變更。 [部署線 API](../api/deployment-lines.md)
 
+## 伺服器參照與 GitLab 主機白名單
+
+操作者可以在畫面填寫 GitLab 網址與 `env:NAME` 參照。可以引用哪些變數、可以連到哪些主機，由維運人員在 API 與 worker 的啟動環境決定。
+
+| 環境變數 | 內容 | 未設定時 |
+| --- | --- | --- |
+| `HUSKY_ALLOWED_SECRET_REFS` | 可引用的環境變數名稱，逗號分隔，不含 `env:` | 拒絕所有 `env:` 權杖與 webhook 參照 |
+| `HUSKY_GITLAB_ALLOWED_HOSTS` | 可連線的 `host[:port]`，逗號分隔。省略連接埠時只允許 80（HTTP）與 443（HTTPS） | 拒絕所有 GitLab 連線 |
+
+`HUSKY_DATABASE_URL`、`HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY`、`HUSKY_DEV_ADMIN_TOKEN` 與 `HUSKY_RUNNER_TOKEN_REFS` 指向的變數是保留名稱，列入白名單也無法引用。Runner token 對照本身由維運設定，不必列入白名單。請讓 API 與 worker 使用相同的 `HUSKY_RUNNER_TOKEN_REFS`，兩邊的保留名稱才會一致。
+
+升級既有安裝前，載入目標部署的 `HUSKY_DATABASE_URL`、`HUSKY_RUNNER_TOKEN_REFS` 與上述白名單，執行 `go run ./cmd/husky-config check`。指令只讀取資料庫，列出使用中的參照名稱與 GitLab 主機，並標示「已列入」、「缺漏」或「保留名稱」，不輸出機密值。有缺漏或保留名稱時以非零狀態結束。依結果補齊白名單，或改用其他變數名稱並更新連線設定，通過後再啟動新版。
+
+儲存設定時若遭拒，畫面會指出是參照或主機未列入白名單，該次變更不會儲存。升級前已存在而未列入的連線，會停止巡檢、組版與部署，並在看板顯示分支同步異常。
+
+## 監控與背景工作
+
+背景工作（同步、組版、部署、發版、通知與清理）可由獨立的 `worker` 行程執行，或內嵌在 API 行程：
+
+| `HUSKY_EMBEDDED_WORKER` | 行為 |
+| --- | --- |
+| `true` | API 行程同時執行背景工作。 |
+| `false` | 只提供 API 與網頁，須另外啟動 `worker`。 |
+| 未設定 | 有 `HUSKY_BUNDLED_WEB_DIR` 時沿用內嵌並記錄淘汰警告，否則不內嵌。請改為明確設定。 |
+
+設定 `HUSKY_METRICS_ADDR` 後，該行程另開管理埠提供 `/healthz` 與 `/metrics`。管理埠不驗證身分，請勿對外公開。分開部署時 api 與 worker 都要設定：worker 的健康檢查反映背景迴圈是否停滯；worker 停止時其管理埠無法連線，api 端的最舊到期工作年齡會持續增加。GitLab 錯誤與投遞堆積不會讓健康檢查失敗，請以指標告警。指標清單見[治理契約](../api/governance.md#管理埠)。
+
+## Git 物件快取（選用）
+
+repo 較大、組版與發版花在下載的時間偏長時，在 worker 環境設定 `HUSKY_GIT_CACHE_DIR`（API 內嵌 worker 時設在 API）。填絕對路徑，目錄須由服務帳號擁有且權限為 0700，不存在時自動建立。請放在本機磁碟，並與附件、憑證等目錄分開；快取內只有 Git 物件與分支名稱，不含權杖與遠端網址。
+
+每個專案保留一份全部分支的副本，磁碟用量約等於各 repo 大小。快取損毀時會自動刪除重建，日誌記錄 `rebuilding Git cache`。移除變數並重新啟動即可停用，目錄可在服務停止後整個刪除。
+
+## 發版併發與逾時
+
+worker 同時處理多個看板的正式發版，慢的 Git 操作不會讓其他看板排隊。以下設定套用於執行 worker 的程序（含內嵌 worker 的 API），格式錯誤時啟動失敗。
+
+| 變數 | 內容 | 未設定時 |
+| --- | --- | --- |
+| `HUSKY_RELEASE_WORKERS` | 同時推進發版步驟的數量，正整數 | `4` |
+| `HUSKY_RELEASE_STEP_TIMEOUT` | 單一步驟的時限，例如 `3m`、`10m` | `3m` |
+
+認領租約固定比步驟時限長一分鐘。worker 重啟或步驟逾時後，中斷的工作要等租約到期（預設最長 4 分鐘）才會接手，並先查回原派送操作，不重複派送。調高時限也會拉長這段等待。多個 worker 程序請使用相同的時限。
+
 ## 管理員接入 GitLab
 
 具名登入模式開啟後，每位獲准登入的成員都能管理現有及後續新增的工作區、repo、樣板與部署。
 
 1. 從左下「功能選單」選取工作區，再開啟選單中的「工作區 GitLab」。輸入實例網址。可填群組的數字 ID 或完整路徑（如 `team/platform`），再決定是否列出子群組的專案。指定群組時，清單顯示該範圍擁有的專案。群組留空時會搜尋整個實例。
-2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
+2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`，並請維運人員將名稱列入[白名單](#伺服器參照與-gitlab-主機白名單)。GitLab 主機也須列入白名單。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
 3. 按「儲存並查看專案」，搜尋或載入更多專案，點「選取」後確認看板名稱與部署設定。沒有工作區樣板時，基底分支帶入 GitLab 的預設分支。接入時可新增多組分支規則，並在「GitLab 環境映射」新增、改名或移除階段。GitLab 環境名稱須與 CI/CD 定義一致，例如將「灰度驗證」對應至 `staging/blue`。保留預設 UAT 列會保留驗收批次與正式發版階段。全部移除可先使用追蹤階段。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
 5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
@@ -85,13 +131,68 @@ GitLab 建置在部署 job 開始前失敗，或 pipeline 結束且確認部署 
    - 「需重新驗證」表示需依新候選完成 UAT 部署，再重新核准。[發版 API](../api/releases.md)
 5. 正式發版完成後，點「查看封存快照」，或從服務看板的「發版封存」查閱。[查閱發版封存](#查閱發版封存)
 
+### 放棄正式部署
+
+main 已快轉而正式部署確定失敗、短期內無法修復時，在發版工作按「放棄正式部署」並填寫原因。放棄後該工作結案，看板可建立其他發版；本批列表與卡片保留、不建立封存，main 的內容不會復原。要再發版本批，等重新組版後部署驗收環境並重新核准。
+
+部署中或結果未知時沒有這個按鈕，請先依 pipeline 連結核對結果。
+
+### 退版
+
+正式環境的新版本有問題時，可重新部署先前成功上線的產物。main 保持不變，不重新建置，也不受凍結期與雙人規則限制。部署未啟用退版時看不到入口。
+
+1. 在服務看板的「發版封存」或「環境部署」按「退版」。先核對「正式環境現行版本」。清單只列同一正式目標上成功部署過、且與現行版本不同的版本；現行版本無法確認時，最後成功的版本也會列出。
+2. 在要回復的版本按「退到此版本」，填「退版原因」，確認舊版本與目前資料相容後勾選，再送出。Husky 不會還原服務的資料庫遷移。
+3. 在同頁「退版紀錄」追蹤進度，頁面會自動更新。退版進行中不能建立其他退版或正式發版。「退版部署待核對」表示正在查回部署結果，請從 pipeline 連結核對。
+4. 「退版失敗」時依原因與 pipeline 修正後按「重試退版」。只有最近一次、且之後沒有新發版或退版的失敗紀錄可以重試。
+5. 正式部署確定失敗而發版工作仍未結案時，在該批次發版頁按「放棄並退版」。送出退版會同時放棄該工作，退版原因也記為放棄原因。
+
+退版完成，或部署失敗但環境可能已變動後，服務看板各頁顯示「正式環境落後 main」。下一次正式發版時：
+
+- 送出後依提示填寫「退版處理說明」（本批如何處理問題），再送一次。說明記於發版工作與封存。
+- 退版前的核准失效。回到發版頁重新核准要發版的候選；驗收環境已換版時，先重新部署再核准。
+- 該正式目標部署成功後，提示自動解除。
+
+退版要求與重試列在「操作紀錄」。
+
+### 雙人規則
+
+要求「核准者不得為發版者」時，在服務看板的「接入設定 → 發版治理」開啟並儲存。開啟後，發版與續作都須由該候選核准者以外的成員執行；核准者送出時會被拒並顯示原因。另一位成員直接發版，或另一位成員核准後再由原核准者發版皆可。發版封存會記錄當時是否啟用。
+
+看板成員都能修改這個開關。需要全部看板強制且無法在畫面關閉時，請維運人員在 API 設定 `HUSKY_REQUIRE_SECOND_APPROVER=true` 並重新啟動；格式錯誤時啟動失敗。本機開發 Token 登入只有單一身分，啟用後無法自行核准又發版。
+
+### 發版凍結期
+
+1. 在服務看板的「接入設定 → 發版治理 → 發版凍結期」選適用範圍（本看板或整個工作區），填開始時間、結束時間與原因後建立。時間以瀏覽器時區輸入。
+2. 凍結期內送出新的發版會被拒，發版頁顯示解除時間與原因。凍結開始前已建立的發版工作仍可續作完成。核准驗收與部署驗收環境不受影響。
+3. 要提早解除時按「取消凍結期」並填原因；紀錄保留。建立與取消都列在「操作紀錄」。
+4. 凍結期內只有 Hotfix 批次可以發版：送出時填「覆寫凍結期理由」，且發版者不得是核准者（即使看板未開雙人規則）。理由記於發版工作、封存與操作紀錄。
+
+### Hotfix 批次插隊
+
+1. 在 release 發版頁按「標為 Hotfix」。看板、部署佇列與批次清單會標示「Hotfix」。
+2. 同一部署環境的等待佇列中，Hotfix 批次排在一般批次之前；已在進行的組版與部署不會中斷。Hotfix 仍在等待卡片異動穩定（debounce）時，佇列會等它。
+3. 組版、部署驗收環境、核准與發版規則和一般批次相同。多個 Hotfix 之間依原本的先後順序。
+4. 按「取消 Hotfix」恢復一般順序。批次有未結案的發版工作時不能變更。
+
 自訂部署線也可建立 release。從該線的「新增 release」選擇驗收部署階段與正式發版階段，再把本批工單指派到新批次。驗收時由批次的管理按鈕開啟發版頁，核對指定環境上的現行組版與產物後，依序核准、發版與查閱封存。工單在其他線的指派可繼續部署。
+
+### 相關服務提示
+
+發版頁的「相關服務」列出本批主單在同工作區其他服務的最高已確認環境，只列你看得到的服務。尚未確認到 UAT 或正式環境者標示「未到 UAT」。這只是提示，核准與發版照常可用；請自行向該服務確認是否需要一起上線。顯示「部署位置無法確認」時，到該服務看板核對部署紀錄。
 
 ## 查閱發版封存
 
 1. 在服務看板選「發版封存」。清單從最新的批次開始，每頁最多顯示 25 筆摘要。用「下一頁」查閱較早的批次，用「回到最新紀錄」回到第一頁，也可用瀏覽器的上一頁返回剛才查閱的頁次。
 2. 展開一筆摘要，查看發版當時的工單順序、SHA、產物及 pipeline。「核准者」與「發版操作者」各自記錄當事人的 Husky 使用者 ID。即使 UAT 換版或工單分支已刪除，仍可用快照追溯。
 3. 在「工單摘要」點 `release/<批次>` 可直接開啟對應的快照。分享該網址時，收件人須有該服務看板的可見權限。點「回到封存清單」可瀏覽該服務的最新封存。
+
+## 查閱看板操作紀錄
+
+1. 在服務看板選「操作紀錄」。清單由新到舊列出時間、操作者、動作與內容，每頁 25 筆，用「下一頁」與「回到最新紀錄」翻閱。
+2. 目前記錄核准驗收、要求正式發版、續作發版、放棄正式部署（含原因）、要求與重試退版（含原因）、修改發版治理政策、建立與取消凍結期、變更批次優先權、凍結期覆寫理由、接入 GitLab 專案，以及儲存工作區 GitLab 連線。重複送出同一個核准或發版只記一次；停下的發版按續作時另記一筆。
+3. GitLab 連線的紀錄標示「整個工作區」時，會出現在該工作區每個服務看板。只有看板管理者看得到連線紀錄。紀錄只含網址與參照名稱，不含權杖或密鑰。
+4. 紀錄只能新增，無法修改或刪除。升級前的操作不會回補，請以發版封存查閱較早的核准者與發版者。
 
 ## 核對工作區的現行版本與跨服務工單
 
@@ -108,7 +209,7 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 - 上游組版或 CI 失敗時，下游保留現行部署並顯示等待。上游新版本成功部署且完成成功分支同步後，會帶動設定為繼承該目標的下游重新組版，空欄位也會納入排程。
 - 候選取得成功部署證據後，可以從組版明細選取多個目標派送。各目標使用同一個 SHA 與產物識別碼，並有各自的執行紀錄。
 - 某個目標失敗時，從該目標的執行明細重試。CI 回報不明時，重試會再次查詢原操作。固定分支待同步時，重試會補寫該次部署的 SHA。
-- 接入自訂目標時，GitLab CI 使用 `HUSKY_ENVIRONMENT` 指定實體環境。收到 `HUSKY_ARTIFACT_ID` 時，部署 job 須取得該識別碼指向的既有產物並回報實際 SHA 與 digest。 [部署線執行 API](../api/deployment-line-runtime.md) · [GitLab Pipelines API](https://docs.gitlab.com/api/pipelines/#create-a-new-pipeline)
+- 接入自訂目標時，GitLab CI 使用 `HUSKY_ENVIRONMENT` 指定實體環境。收到 `HUSKY_ARTIFACT_ID` 時，部署 job 須取得該識別碼指向的既有產物並回報實際 SHA 與 digest。退版派送另帶 `HUSKY_DEPLOY_INTENT=rollback`，job 不得重新建置；各服務完成此調整後才可啟用 `HUSKY_ROLLBACK_ENABLED`。 [部署線執行 API](../api/deployment-line-runtime.md) · [GitLab Pipelines API](https://docs.gitlab.com/api/pipelines/#create-a-new-pipeline)
 
 ### 下載 CI 回傳的產物
 
@@ -150,8 +251,10 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 ### 設定外部 Webhook
 
 1. 從看板欄首或「環境部署」開啟對應目標，再切到「外部 Webhook」。也可從「發佈線設定 → 實體目標」選取已儲存的目標。舊版正式環境若另有設定，可從同一頁的「正式部署的外部 Webhook」進入。
-2. 按「新增 Webhook」，填寫名稱、平台允許的 HTTPS URL 與簽章金鑰參照，勾選至少一個事件再儲存。同一實體目標可新增多個端點，各端點都能獨立啟用。若其他操作者已更新設定，畫面會保留草稿，供比對後再次儲存。
+2. 按「新增 Webhook」，填寫名稱並選擇通知格式。「Husky（簽章 JSON）」填寫平台允許的 HTTPS URL 與簽章金鑰參照；「Slack」或「Microsoft Teams」改填網址參照（見下方說明）。勾選至少一個事件再儲存。同一實體目標可新增多個端點，各端點都能獨立啟用。若其他操作者已更新設定，畫面會保留草稿，供比對後再次儲存。
 3. 點「投遞紀錄」可查結果、嘗試次數、HTTP 狀態及下次重試時間。仍在使用中的端點修訂若投遞失敗，可按「重試投遞」。移除端點後，展開「已移除的端點」查閱其投遞歷史。 [平台設定與接收端驗章](../tracking/handoff/CC09.md#平台設定及回切)
+
+聊天網址取得者即可發訊息到頻道，因此不在畫面填寫。請平台人員把 Slack Incoming Webhook 或 Teams Workflows webhook 的完整網址存成 `HUSKY_WEBHOOK_SIGNING_KEY_DIR` 內的檔案（API 與 worker 都要掛載），並將網址主機加入 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。檔名 `release-chat-url` 即填 `ref:release-chat-url`。儲存後畫面不顯示網址；退版結果以「退版成功」「退版失敗」呈現，沿用部署成功與部署失敗的勾選。
 
 ### 部署 OIDC 具名登入
 
@@ -165,10 +268,15 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 | `HUSKY_OIDC_CLIENT_ID` | 身分服務的 client ID。 |
 | `HUSKY_OIDC_CLIENT_SECRET_FILE` | API 程序可讀取的 client secret 檔案路徑。 |
 | `HUSKY_OIDC_CA_FILE` | 選填。將指定 PEM 憑證加入 API 連線的系統信任根。瀏覽器也須信任身分服務的憑證。 |
-| `HUSKY_OIDC_REQUIRED_ROLE` | 可設為 `login`，要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。由其他 issuer 對 client 執行准入政策時可省略。 |
+| `HUSKY_OIDC_REQUIRED_ROLE` | 准入角色，例如 `login`。要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。未設定且未開放所有帳號時，API 啟動失敗。 |
+| `HUSKY_OIDC_ALLOW_ANY_USER` | 預設 `false`。身分服務已限制此 client 的登入資格、不使用角色檢查時設為 `true`，接受身分服務驗過的任何帳號。已設定准入角色時仍照常檢查角色。 |
 | `HUSKY_SESSION_TTL` | 選填。絕對工作階段效期，預設與上限為 `1h`，可依停權時限設為 `30m` 等較短的值。 |
 
-在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入請求與回呼須抵達同一 API 行程，登入嘗試有效 10 分鐘。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入嘗試保存在瀏覽器的加密 cookie，有效 10 分鐘；多個 API 行程使用同一份 client secret 即可處理彼此的回呼。更換 client secret 時，進行中的登入需重新開始。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+
+API 回應與內建網頁（`HUSKY_BUNDLED_WEB_DIR`）帶 CSP（含 `frame-ancestors 'none'`）、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy`，具名模式另帶 HSTS。由反向代理直接提供 `web/dist` 時，這些標頭須在代理設定，政策內容見 `internal/server/security_headers.go`。
+
+到期或撤銷超過 7 天的工作階段由 worker 每小時分批刪除，使用者資料與操作署名保留。
 
 登出會撤銷本地工作階段。有提供 `end_session_endpoint` 的身分服務會接續處理登出，確認方式依各服務設定。停權時可在 Husky 撤銷使用者的工作階段，既有工作階段也會依部署設定的絕對效期失效。 [工作階段 API](../api/session.md)
 
@@ -267,7 +375,7 @@ go run ./cmd/husky-session disable "$husky_user_id"
 | UAT 狀態待確認 | 從「接入設定」送出環境核對，並核對 GitLab 的 pipeline、部署紀錄與實際產物。worker 以原操作識別碼續查，確認後才繼續佇列與 UAT。 |
 | 已部署，分支待同步 | 查看組版明細記錄的成功部署分支及目前指向的 SHA，確認服務憑證具寫入權限後再重試。worker 以該次執行固定的分支補寫已部署的 SHA。 |
 | 巡檢標記分支已刪除 | 如仍要納入此工單，確認並恢復正確分支；若本次部署應排除此工單，將卡片移回 local 再查看重建結果。 |
-| 分支同步異常 | 在看板上方查看分支巡檢或 GitLab 事件處理的失敗原因，以及最後成功巡檢時間。核對 GitLab 連線、服務憑證及專案讀取權限。事件處理失敗時，也可查 webhook 送達紀錄。worker 會自動重試，恢復的項目會從警示消失。巡檢失敗時保留原有卡片。 |
+| 分支同步異常 | 在看板上方查看分支巡檢或 GitLab 事件處理的失敗原因，以及最後成功巡檢時間。核對 GitLab 連線、服務憑證及專案讀取權限。訊息指出參照或主機未列入白名單時，請維運人員依[白名單](#伺服器參照與-gitlab-主機白名單)處理。事件處理失敗時，也可查 webhook 送達紀錄。worker 會自動重試，恢復的項目會從警示消失。巡檢失敗時保留原有卡片。 |
 | 尚無成功巡檢紀錄 | 等首次成功巡檢。若同時有分支同步異常，依畫面顯示的失敗原因處理。 |
 | 暫時無法確認分支同步狀態 | 點看板的「重新整理」或等看板自動重讀。若持續出現，請管理員檢查 Husky API 連線與看板讀取權限。 |
 

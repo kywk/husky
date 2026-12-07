@@ -2,7 +2,7 @@
 
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
 
-[組版摘要與歷史 API](run-queries.md) · [UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md)
+[組版摘要與歷史 API](run-queries.md) · [UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md) · [上線強化與發版治理](governance.md)
 
 | 請求 | HTTP | JSON 範例 |
 | --- | --- | --- |
@@ -23,6 +23,7 @@
 
 - `GET /api/v1/workspaces/{id}/gitlab` 回傳工作區連線。初始 `revision` 為 0，`baseUrl` 為空字串。回應提供驗證方式與參照，Access Token 欄位只接受寫入。
 - `PUT /api/v1/workspaces/{id}/gitlab` 儲存設定，例如 `{"expectedRevision":0,"baseUrl":"https://gitlab.example","groupIdentifier":"team/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:GITLAB_TOKEN","webhookSecretRef":"env:GITLAB_HOOK"}`。驗證方式也可填 `none`（公開存取）或 `token`（另傳 `accessToken`，沿用同一實例已儲存的權杖時可省略）。設定更新後回傳新 `revision`。
+- 工作區設定與手動接入看板時，GitLab 主機及 `env:` 參照須通過部署端白名單，否則回 400 `gitlab_host_not_allowed` 或 `secret_ref_not_allowed` 且不儲存。列出專案時也會重新檢查。見[啟動設定](governance.md#啟動設定)。
 - HTTPS GitLab 連線的 `skipTlsVerify` 預設為 `false`。設為 `true` 會略過該連線的伺服器憑證及名稱驗證。更新同一網址時省略此欄會沿用原值。
 - `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` 回傳 `items` 及選填的 `nextCursor`。可傳 `search`，下一頁另傳 `cursor`。專案的 `id` 是字串，`registered` 表示已接入。只有看板屬於當前工作區時才附上 `boardId`。
 - `POST /api/v1/workspaces/{id}/boards` 傳入 `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}`，即可使用工作區連線建立看板。原有的手動 `gitlab` 格式仍可使用。修訂過期回傳 409 `workspace_gitlab_changed`，已接入的專案回傳 409 `repository_already_registered`。
@@ -30,6 +31,8 @@
 
 ## 看板與移卡
 
+- `GET /api/v1/boards/{id}` 回應帶弱 `ETag`。以 `If-None-Match` 帶回且內容未變時回 304、不含 body；授權每次照常檢查。回應仍為 `Cache-Control: no-store`，標籤與內容由用戶端自行保存。
+- 用戶端送 `Accept-Encoding: gzip` 時，1 KiB 以上的 JSON 與文字回應以 gzip 傳輸。附件下載維持原內容。
 - `lists` 依 local、dev、sit、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
 - `revision` 是看板列表與卡片位置的樂觀鎖。`lists[].revision` 表示該列表的組版內容版本，來源 SHA 或分支存在狀態改變時也會遞增。移卡與受影響列表的修訂版及重算意圖在同一交易更新。
 - `beforeCardId` 指定目的列表中的下一張卡。移卡時先從舊位置移除該卡，再定位相鄰卡。省略位置表示移至末尾。成功回傳 HTTP 200 與更新後的看板。遇到 `revision_conflict` 時重新讀取看板。

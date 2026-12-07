@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, isUnavailable } from './api'
+import { BoardGovernanceSettings } from './BoardGovernanceSettings'
 import type { BoardSettings, BoardSummary, ConnectBoard, Environment, GitLabProject } from './contracts'
 import { queries } from './queries'
 import { boardUrl, useBoardSummary, useWorkspace } from './routes'
@@ -213,6 +214,7 @@ export function BoardSettingsPage() {
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
+    <BoardGovernanceSettings />
     <section className="surface settings-form section-stack" aria-labelledby="environment-heading">
       <div className="section-heading">
         <h3 id="environment-heading" className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />GitLab 環境映射</h3>

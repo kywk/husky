@@ -1,8 +1,6 @@
 package application
 
 import (
-	"os"
-
 	"husky/internal/artifacts"
 	"husky/internal/board"
 	"husky/internal/controlcenter"
@@ -29,8 +27,12 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	}
 	templates.RegisterRoutes(srv, db)
 	lines.RegisterRoutes(srv, db)
-	release.RegisterRoutes(srv, release.NewStore(db, runs))
-	source, err := orchestration.RunnerTokenRefs(os.Getenv("HUSKY_RUNNER_TOKEN_REFS"))
+	rollback, err := release.RollbackEnabledFromEnvironment()
+	if err != nil {
+		return err
+	}
+	release.RegisterRoutes(srv, release.NewStore(db, runs).EnableRollback(rollback))
+	source, err := orchestration.RunnerTokens()
 	if err != nil {
 		return err
 	}
@@ -47,6 +49,9 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	runs := orchestration.NewStore(db.Pool())
 	client := gitlabsync.NewClient(db, nil)
 	git := newGitExecutor(db, client)
+	if err := useGitCache(process, git); err != nil {
+		return err
+	}
 	ci := gitlab.NewCI(client, runs)
 	engine := orchestration.NewWorker(runs, client, git, ci, orchestration.WorkerOptions{})
 	if err := gitlabsync.RegisterWorker(process, db, client, runs.WakePipeline); err != nil {
@@ -62,12 +67,23 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	if err := attachments.RegisterCleanup(process); err != nil {
 		return err
 	}
+	if err := server.RegisterSessionCleanup(process, db); err != nil {
+		return err
+	}
 	if err := controlcenter.RegisterJobs(process, db); err != nil {
 		return err
 	}
 	if err := webhooks.RegisterWorker(process, db); err != nil {
 		return err
 	}
-	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)
+	options, err := release.WorkerOptionsFromEnvironment()
+	if err != nil {
+		return err
+	}
+	rollback, err := release.RollbackEnabledFromEnvironment()
+	if err != nil {
+		return err
+	}
+	publisher := release.NewWorker(release.NewStore(db, runs).EnableRollback(rollback), client, git, ci, options)
 	return process.RegisterJob("release", publisher.Run)
 }

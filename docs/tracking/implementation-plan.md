@@ -1,5 +1,73 @@
 # Husky 實作計畫
 
+## 上線強化與發版治理實作計畫
+
+本期處理上線前的安全缺口、交付維運、效能與事故處理能力。行為以[產品規格](../requirements/spec.md#上線強化與發版治理規格) HD-AC01～HD-AC22 為準，機制見[架構](../architecture/hardening-and-governance.md)，端點、設定與 migration 佔號見[治理契約](../api/governance.md)。認領順序見[分工](tasks.md#上線強化與發版治理分工)，開工前確認見 [HD00](handoff/HD00.md)。
+
+### 分批交付
+
+```mermaid
+flowchart LR
+    HD00["HD00 開工前確認"] --> B1["第 1 批 安全止血與 CI"]
+    B1 --> B2["第 2 批 交付與可觀測性"]
+    B1 --> B3["第 3 批 效能"]
+    B1 --> B4["第 4 批 發版治理"]
+    B4 --> B5["第 5 批 事故處理"]
+    B4 --> B6["第 6 批 協作補強"]
+```
+
+第 2、3、4 批可平行。第 5 批依賴第 4 批的稽核與檢查點，以及 HD00 的平台條件。
+
+| 批次 | 任務 | 可獨立上線的成果 | 上線門檻 |
+| --- | --- | --- | --- |
+| 1 | HD01～HD04 | 機密與主機白名單、登入防護、前端韌性、CI | HD-AC01～06。HD01 先單獨出版 |
+| 2 | HD05、HD06 | 映像、Compose、指標與健康檢查 | HD-AC07～09 |
+| 3 | HD07～HD09 | Git 快取、發版併發、查詢與傳輸 | HD-AC10～12，附改前改後數據 |
+| 4 | HD10～HD12 | 稽核、雙人規則、凍結期 | HD-AC13～15（HD-AC15 的 hotfix 覆寫隨第 5 批） |
+| 5 | HD13～HD16 | 放棄部署、退版、hotfix 插隊 | HD-AC16～19，含 lab 實機演練 |
+| 6 | HD17～HD19 | 相依提示、聊天通知、契約檢查 | HD-AC20～22 |
+
+每批上線前另跑既有回歸（AC、RR、CC-AC 受影響項目），並更新[操作指南](../guides/user-guide.md)。
+
+### 檔案責任與衝突控制
+
+| 共用熱點 | 處理方式 |
+| --- | --- |
+| `internal/release/commands.go`、`types.go`、`postgres.go` | HD10 → HD11 → HD12 → HD13 → HD14 → HD16 依序合併。HD08 只動 worker 迴圈、逾時與租約，先合併。 |
+| `internal/store/connections.go`、`workspace_gitlab.go`、`internal/gitlab/http.go` | HD01 專屬。HD07 在其後修改 `internal/gitexec`。 |
+| `cmd/api/main.go` | HD02（標頭）→ HD06（worker 開關、管理埠）→ HD09（壓縮、快取）。 |
+| `web/src/ReleasePage.tsx`、`api.ts`、`contracts.ts` | 第 4 批起每批指定一位整合者。 |
+| migration | 依治理契約佔號，不得改動已合併的檔案。 |
+
+### Agent 分工
+
+總指揮只做任務切分、派工、合併順序與驗收，不寫業務程式。每個任務給執行者的 context 限於：本計畫該列、對應 HD-AC、架構與契約的相關章節、列出的檔案。
+
+| 角色 | 任務 | 完成時交付 |
+| --- | --- | --- |
+| Go 後端 | HD01、HD02、HD07、HD08、HD10～HD14、HD16、HD18 | 程式、PostgreSQL 整合測試、交接 |
+| React | HD03、HD15、HD17 與各治理畫面 | 程式、Playwright、桌面與窄螢幕檢查 |
+| 平台 | HD04～HD06、HD09 量測環境 | 腳本、CI、映像、部署文件 |
+| 驗收 | 每批結束 | 依 HD-AC 逐條記錄，分列實機、替身與未驗 |
+
+資安相關任務（HD01、HD02）與事故處理任務（HD13、HD14）合併前須由未參與實作者審查。
+
+### 相容與回切
+
+| 變更 | 影響 | 回切 |
+| --- | --- | --- |
+| 白名單預設拒絕 | 升級前未設定會中斷同步與部署。先執行 `husky-config check`，並同步更新 lab 與 `scripts/qa`。 | 回切映像。 |
+| OIDC 准入角色必填 | 未設定者啟動失敗。 | 補角色或明確宣告開放。 |
+| 登入嘗試改 cookie | 升級當下進行中的登入需重試。 | 回切映像。 |
+| Git 快取、發版併發 | 僅效能行為。 | 移除快取目錄設定；併發設 1。 |
+| 治理與退版 migration | 新增欄位與資料表，`abandoned` 為新 phase。 | 回切前確認沒有 `abandoned` 工作與未完成退版；否則舊版無法辨識。 |
+
+### 已知風險
+
+- 退版依賴 GitLab 設定、產物保留與服務自身 CI，任一不符即無法使用。HD00 未通過前，退版以 `HUSKY_ROLLBACK_ENABLED=false` 維持關閉。
+- 佇列優先權修改資料庫 view 與兩條認領查詢，須以既有 AC-04、AC-07、AC-08、DL-04 回歸。
+- 具名成員可修改看板政策。需要不可自行解除的雙人規則時，使用部署層強制設定。
+
 ## 本期控制中心實作計畫
 
 本期將[互動原型](../../lab/ui-options/index.html)的核定流程接入正式 React、Go API、worker、PostgreSQL、GitLab 與 Runner。功能以[產品規格](../requirements/spec.md)的 CC-AC01～CC-AC10 為準，視覺依[設計規範](../../DESIGN.md)，契約差異依[控制中心對接規格](../api/control-center.md)。以下是待實作工作。舊版的 T、DL、ID、FR 驗收紀錄僅作既有能力基線。認領順序見[本期任務](tasks.md#本期控制中心分工)。

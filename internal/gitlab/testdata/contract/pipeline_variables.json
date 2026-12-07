@@ -1,0 +1,26 @@
+[
+  {
+    "variable_type": "env_var",
+    "key": "HUSKY_OPERATION_ID",
+    "value": "op-fixture-1",
+    "raw": false
+  },
+  {
+    "variable_type": "env_var",
+    "key": "HUSKY_RUN_ID",
+    "value": "run-fixture-1",
+    "raw": false
+  },
+  {
+    "variable_type": "env_var",
+    "key": "HUSKY_CANDIDATE_SHA",
+    "value": "1234567890abcdef1234567890abcdef12345678",
+    "raw": false
+  },
+  {
+    "variable_type": "env_var",
+    "key": "HUSKY_ENVIRONMENT",
+    "value": "REG",
+    "raw": false
+  }
+]

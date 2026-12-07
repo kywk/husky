@@ -68,6 +68,8 @@ func (s *Server) saveWorkspaceGitLab(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	subject, _ := SubjectFromContext(ctx)
+	input.ActorID = subject.ID
 	config, err := s.db.SaveWorkspaceGitLab(ctx, workspace.ID, input)
 	if err != nil {
 		WriteError(w, err)
@@ -155,10 +157,12 @@ func (s *Server) listWorkspaceGitLabProjects(w http.ResponseWriter, r *http.Requ
 			Visibility: project.Visibility, Archived: project.Archived, Registered: exists, BoardID: boardID,
 		})
 	}
-	WriteJSON(w, http.StatusOK, struct {
-		Items      []listedGitLabProject `json:"items"`
-		NextCursor string                `json:"nextCursor,omitempty"`
-	}{items, next})
+	WriteJSON(w, http.StatusOK, gitLabProjectPage{items, next})
+}
+
+type gitLabProjectPage struct {
+	Items      []listedGitLabProject `json:"items"`
+	NextCursor string                `json:"nextCursor,omitempty"`
 }
 
 type workspaceGitLabProject struct {

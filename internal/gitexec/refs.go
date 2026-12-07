@@ -71,12 +71,13 @@ func (e *Executor) CompareAndSwapRef(ctx context.Context, id domain.RepositoryID
 	if (oldSHA != "" && !validSHA(oldSHA, length)) || (newSHA != "" && !validSHA(newSHA, length)) {
 		return fmt.Errorf("invalid commit SHA for %s", ref)
 	}
-	work, err := newCheckout(ctx, repo, length)
-	if err != nil {
-		return err
-	}
-	defer work.close()
+	return e.run(ctx, id, repo, length, func(work checkout) error {
+		return work.compareAndSwap(ctx, update, oldSHA, newSHA)
+	})
+}
 
+func (work checkout) compareAndSwap(ctx context.Context, update provider.RefUpdate, oldSHA, newSHA string) error {
+	ref := update.Ref
 	if err := work.checkRef(ctx, ref); err != nil {
 		return err
 	}
@@ -112,12 +113,12 @@ func (e *Executor) IsAncestor(ctx context.Context, id domain.RepositoryID, ances
 	if err != nil {
 		return false, err
 	}
-	work, err := newCheckout(ctx, repo, len(descendant))
-	if err != nil {
-		return false, err
-	}
-	defer work.close()
-	return work.isAncestor(ctx, strings.ToLower(ancestor), strings.ToLower(descendant))
+	var contains bool
+	err = e.run(ctx, id, repo, len(descendant), func(work checkout) (err error) {
+		contains, err = work.isAncestor(ctx, strings.ToLower(ancestor), strings.ToLower(descendant))
+		return err
+	})
+	return contains, err
 }
 
 func (w checkout) isAncestor(ctx context.Context, ancestor, descendant string) (bool, error) {
@@ -195,6 +196,12 @@ func (w checkout) push(ctx context.Context, ref, oldSHA, newSHA string) error {
 			if current, lookupErr := w.lookupRef(ctx, ref); lookupErr == nil && current != oldSHA {
 				return refChanged(ref)
 			}
+		}
+	}
+	// Retrying a push whose effect is unknown would report a different outcome.
+	if err != nil && w.cache != nil {
+		if current, lookupErr := w.lookupRef(ctx, ref); lookupErr != nil || current != oldSHA {
+			w.cache.final = true
 		}
 	}
 	return err

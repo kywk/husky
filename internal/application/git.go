@@ -4,15 +4,33 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 
 	"husky/internal/domain"
 	"husky/internal/gitexec"
 	"husky/internal/provider"
+	"husky/internal/secrets"
+	"husky/internal/server"
 	"husky/internal/store"
 )
+
+// The cache is off unless HUSKY_GIT_CACHE_DIR names a private directory.
+func useGitCache(process *server.Worker, git *gitexec.Executor) error {
+	dir := os.Getenv("HUSKY_GIT_CACHE_DIR")
+	if dir == "" {
+		return nil
+	}
+	cache, err := gitexec.OpenCache(dir)
+	if err != nil {
+		return fmt.Errorf("HUSKY_GIT_CACHE_DIR: %w", err)
+	}
+	git.UseCache(cache)
+	return process.RegisterJob("git-cache-maintenance", cache.Run)
+}
 
 // Resolve the project's current path by its stable GitLab ID so that a rename
 // or reuse of an old namespace cannot direct a push to the wrong repository.
@@ -20,6 +38,9 @@ func newGitExecutor(db *store.Store, repositories provider.Repository) *gitexec.
 	return gitexec.New(func(ctx context.Context, id domain.RepositoryID) (gitexec.Repository, error) {
 		binding, err := db.BindingByRepository(ctx, id)
 		if err != nil {
+			return gitexec.Repository{}, err
+		}
+		if err := secrets.CheckGitLabURL(binding.Connection.BaseURL); err != nil {
 			return gitexec.Repository{}, err
 		}
 		current, err := repositories.GetRepository(ctx, id)

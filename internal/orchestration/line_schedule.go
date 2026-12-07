@@ -46,7 +46,7 @@ func (s *Store) feedLegacyIntent(ctx context.Context, now time.Time) error {
 			  JOIN deployment_line_automatic_stages auto USING (board_id, line_id, stage_id)
 			  JOIN boards b ON b.id = i.board_id JOIN board_lists l ON l.id = legacy.list_id
 			 WHERE i.ready_at <= $1 AND i.release_list_id IS NOT DISTINCT FROM legacy.release_list_id
-			 ORDER BY i.ready_at, i.first_changed_at, l.id LIMIT 1 FOR UPDATE OF b SKIP LOCKED
+			 ORDER BY l.priority <> 'hotfix', i.ready_at, i.first_changed_at, l.id LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(&boardID, &listID, &lineID, &stageID, &batchID, &revision, &first, &last, &ready)
 		if err != nil {
 			return err
@@ -74,7 +74,7 @@ func (s *Store) claimLineWork(ctx context.Context, now, until time.Time) (lineIn
 			 WHERE q.kind IN ('line','run') AND q.queue_position = 1 AND q.eligible AND q.ready_at <= $1 AND q.scheduler_next_at <= $1
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                    WHERE p.board_id = b.id AND p.target_environment = q.target_environment)
-			 ORDER BY q.ready_at, q.first_changed_at, b.id, q.work_id LIMIT 1 FOR UPDATE OF b SKIP LOCKED
+			 ORDER BY q.priority_rank, q.ready_at, q.first_changed_at, b.id, q.work_id LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(append(i.fields(), &kind, &i.key, &i.target)...)
 		if err != nil {
 			return err

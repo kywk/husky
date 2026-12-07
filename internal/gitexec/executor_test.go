@@ -43,6 +43,11 @@ func TestExecutorRejectsInvalidBaseRef(t *testing.T) {
 }
 
 func TestExecutorLocalRepository(t *testing.T) {
+	t.Run("isolated", func(t *testing.T) { testExecutorLocalRepository(t, false) })
+	t.Run("cached", func(t *testing.T) { testExecutorLocalRepository(t, true) })
+}
+
+func testExecutorLocalRepository(t *testing.T, cached bool) {
 	ctx := context.Background()
 	root := t.TempDir()
 	remote, seed, scratch := filepath.Join(root, "remote.git"), filepath.Join(root, "seed"), filepath.Join(root, "scratch")
@@ -83,6 +88,9 @@ func TestExecutorLocalRepository(t *testing.T) {
 		}
 		return gitexec.Repository{Remote: remote}, nil
 	})
+	if cached {
+		useCache(t, executor, filepath.Join(root, "cache"))
+	}
 	readRef := func(ref string) string {
 		return git(t, remote, "for-each-ref", "--format=%(objectname)", ref)
 	}

@@ -15,6 +15,7 @@ import (
 
 	"husky/internal/artifacts"
 	"husky/internal/domain"
+	"husky/internal/secrets"
 )
 
 // ArtifactRunner verifies CI identities against the GitLab instance selected by
@@ -44,6 +45,9 @@ func (r *ArtifactRunner) Authenticate(ctx context.Context, issuer, audience, raw
 	base, err := url.Parse(issuer)
 	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return artifacts.JobIdentity{}, errors.New("CI identity requires a configured HTTPS GitLab issuer")
+	}
+	if err := secrets.CheckGitLabURL(issuer); err != nil {
+		return artifacts.JobIdentity{}, err
 	}
 	verifier := oidc.NewVerifier(issuer, r.keySet(issuer), &oidc.Config{ClientID: audience, SupportedSigningAlgs: []string{oidc.RS256}})
 	id, err := verifier.Verify(ctx, raw)

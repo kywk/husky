@@ -23,6 +23,7 @@ type checkout struct {
 	remoteEnv []string
 	secrets   []string
 	shaLength int
+	cache     *cacheUse // nil for a fully isolated checkout
 }
 
 func newCheckout(ctx context.Context, repo Repository, shaLength int) (checkout, error) {
@@ -51,6 +52,7 @@ func newCheckout(ctx context.Context, repo Repository, shaLength int) (checkout,
 
 func (w checkout) close() {
 	_ = os.RemoveAll(w.dir)
+	w.cache.release()
 }
 
 func (w checkout) remoteGit(ctx context.Context, args ...string) (string, error) {
@@ -118,6 +120,9 @@ func validSHA(sha string, length int) bool {
 }
 
 func (w checkout) fetch(ctx context.Context, refspec string) error {
+	if err := w.attachCache(ctx); err != nil {
+		return err
+	}
 	_, err := w.remoteGit(ctx, "fetch", "--no-tags", "--no-recurse-submodules", "--no-auto-maintenance",
 		"--no-write-fetch-head", "--", w.remote, refspec)
 	return err
@@ -145,6 +150,9 @@ func (w checkout) inputSHA(ctx context.Context, ref string) (string, error) {
 }
 
 func (w checkout) ensureCommit(ctx context.Context, sha string) error {
+	if err := w.attachCache(ctx); err != nil {
+		return err
+	}
 	kind, err := w.git(ctx, "cat-file", "-t", sha)
 	if err != nil {
 		if fetchErr := w.fetch(ctx, sha); fetchErr != nil {
@@ -159,7 +167,10 @@ func (w checkout) ensureCommit(ctx context.Context, sha string) error {
 		}
 		return w.checkCommit(ctx, sha)
 	}
-	return checkCommitType(sha, kind)
+	if err := checkCommitType(sha, kind); err != nil {
+		return err
+	}
+	return w.checkAdvertised(ctx, sha)
 }
 
 func (w checkout) checkCommit(ctx context.Context, sha string) error {

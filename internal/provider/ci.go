@@ -17,7 +17,11 @@ type DeploymentRequest struct {
 	TargetEnvironment string
 	ArtifactID        string // 派送既有候選或發版沿用已核准的產物時指定。
 	TargetConfig      *domain.TargetConfig
+	// Intent 空白是一般部署；IntentRollback 表示重新部署既有產物。
+	Intent string
 }
+
+const IntentRollback = "rollback"
 
 type DispatchClaim struct {
 	Request   DeploymentRequest

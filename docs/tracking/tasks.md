@@ -1,5 +1,64 @@
 # Husky 分工計畫
 
+## 上線強化與發版治理分工
+
+狀態更新於 2026-12-08：HD01～HD19 已併入並通過本機整合驗證，實機與平台項目見[整合交接](handoff/HD-integration.md)。依[實作計畫](implementation-plan.md#上線強化與發版治理實作計畫)的批次與合併順序認領，驗收依[產品規格](../requirements/spec.md#上線強化與發版治理規格)。完成時在 `handoff/` 留 `HDxx.md`：改動、執行命令與結果、未驗項目。下方控制中心與更早期的待驗項目仍保留。
+
+### 第 0 批
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD00 開工前確認](handoff/HD00.md) | Tech Lead、維運；無相依；僅回歸基準完成，其餘待維運 | 填完升級輸入值、平台條件、交付環境、效能基準與回歸基準。平台條件可晚於第 1 批，須早於第 5 批。 | — |
+
+### 第 1 批：安全止血與 CI
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD01 機密與主機白名單（P0）](handoff/HD01.md) | Go；無相依；已併入，實機待驗 | 新增 `internal/secrets` 單一解析與主機檢查入口，套用寫入與使用兩端（連線、工作區設定、看板接入、webhook 驗證、Git executor、專案目錄）。`cmd/husky-config check`。更新 lab、`scripts/qa`、README 本機開發。負向測試斷言零外部請求。單獨出版。 | HD-AC01、02 |
+| [HD02 登入與瀏覽器防護](handoff/HD02.md) | Go；無相依；已併入，實機待驗 | 無狀態登入嘗試、准入角色檢查、安全標頭 middleware、工作階段清理工作。更新 Keycloak 手冊。 | HD-AC03、04 |
+| [HD03 前端韌性](handoff/HD03.md) | React；無相依；已併入，實機待驗 | 路由層 Error Boundary、chunk 載入失敗提示、總覽與跨服務頁顯示 `asOf` 與過期提示。 | HD-AC05 |
+| [HD04 CI 流程](handoff/HD04.md) | 平台；HD00 交付環境；已併入，實機待驗 | `scripts/ci/` 共用腳本、`.gitlab-ci.yml`、`.github/workflows/ci.yml`。PostgreSQL 整合測試須實際執行，略過視為失敗。 | HD-AC06 |
+
+### 第 2 批：交付與可觀測性
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD05 映像與 Compose](handoff/HD05.md) | 平台；HD04；已併入，實機待驗 | 非 root 多階段映像（含 git）、`deploy/compose.yaml`、環境範本、備份／升級／回切文件、CI 發布步驟。更新目錄結構規範。 | HD-AC07 |
+| [HD06 指標、健康檢查與 worker 開關](handoff/HD06.md) | Go、平台；HD02；已併入，實機待驗 | `HUSKY_METRICS_ADDR`、背景迴圈心跳、佇列與發版指標、`HUSKY_EMBEDDED_WORKER`。 | HD-AC08、09 |
+
+### 第 3 批：效能
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD07 Git 物件快取](handoff/HD07.md) | Go；HD01；已併入，實機待驗 | 快取、檔案鎖、alternates、重建與整理。以本機 repo 比對啟用前後 SHA 與傳輸量。 | HD-AC10 |
+| [HD08 發版併發](handoff/HD08.md) | Go；無相依；已併入，實機待驗 | 多迴圈、可設定逾時與租約；併發與重啟測試。 | HD-AC11 |
+| [HD09 查詢與傳輸](handoff/HD09.md) | Go、React、平台；HD00 基準、HD06；已併入，實機待驗 | 固定資料產生器與量測、壓縮、靜態快取、看板 ETag 與前端 304 處理。超標才改查詢或加投影。 | HD-AC12 |
+
+### 第 4 批：發版治理
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD10 稽核事件](handoff/HD10.md) | Go、React；第 1 批；已併入，實機待驗 | migration 0027 的事件表、寫入點、查詢 API、看板操作紀錄畫面。 | HD-AC13 |
+| [HD11 雙人規則](handoff/HD11.md) | Go、React；HD10；已併入，實機待驗 | migration 0028、看板政策 API、部署層強制、發版與續作檢查、政策快照、畫面原因提示。 | HD-AC14 |
+| [HD12 凍結期](handoff/HD12.md) | Go、React；HD11；已併入，實機待驗 | migration 0029、凍結期 API 與設定畫面、發版檢查、續作放行。hotfix 覆寫隨 HD16 交付。 | HD-AC15（覆寫除外） |
+
+### 第 5 批：事故處理
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD13 放棄正式部署](handoff/HD13.md) | Go、React；HD10；已併入，實機待驗 | migration 0030；檢查 `release/`、`board/mutations.go`、`lines/assignments.go`、`store/settings.go` 的所有 phase 判斷；放棄後再發版的整合測試。 | HD-AC16 |
+| [HD14 退版後端](handoff/HD14.md) | Go、平台；HD13；啟用前須完成 HD00 平台條件；已併入，實機待驗 | migration 0031、`HUSKY_ROLLBACK_ENABLED`（預設關閉）、狀態機與 worker、派送與證據接點、退版保留、通知。更新 lab CI 支援 `HUSKY_DEPLOY_INTENT`。 | HD-AC17、18 |
+| [HD15 退版畫面](handoff/HD15.md) | React；HD14 契約；已併入，實機待驗 | 版本清單、確認與資料相容性勾選、進度與重試、保留狀態提示、發版時的處理說明。 | HD-AC17、18 |
+| [HD16 Hotfix 插隊](handoff/HD16.md) | Go、React；HD12；已併入，實機待驗 | migration 0032、佇列 view 與認領查詢、批次優先權 API 與標示、凍結期的 hotfix 覆寫。回歸 AC-04、07、08、DL-04。 | HD-AC19、HD-AC15 覆寫部分 |
+
+### 第 6 批：協作補強
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| [HD17 相依服務提示](handoff/HD17.md) | Go、React；第 4 批；已併入，實機待驗 | 查詢 API 與發版頁提示，沿用工作區可見性。 | HD-AC20 |
+| [HD18 聊天通知](handoff/HD18.md) | Go、React；HD14 之後以涵蓋退版；已併入，實機待驗 | migration 0033、Slack／Teams payload、網址參照、設定畫面。 | HD-AC21 |
+| [HD19 契約一致性](handoff/HD19.md) | Go、React、平台；HD04；可提前；已併入，實機待驗 | Go 樣本 JSON 產生與前端型別檢查，納入 CI。 | HD-AC22 |
+
 ## 本期控制中心分工
 
 此表用於認領正式環境工作，狀態以 2026-12-03 文件交付時為準。原型提供操作與視覺依據，正式程式位於 `web/`、`internal/` 與 `cmd/`。先按[實作計畫](implementation-plan.md#本期控制中心實作計畫)固定現況與契約；業務驗收依[產品規格](../requirements/spec.md) CC-AC01～CC-AC10。先前版本的完成與待驗事項保留於下方各期紀錄。

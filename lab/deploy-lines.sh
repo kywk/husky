@@ -10,6 +10,13 @@ test -z "${DOCKER_HOST:-}"
 test "$CI_ENVIRONMENT_NAME" = "$HUSKY_ENVIRONMENT"
 bash ci/husky-validate-deployment.sh husky-lines-api
 
+# 退版只部署既有產物，沒有產物 ID 時不得重新建置。
+case "${HUSKY_DEPLOY_INTENT:-}" in
+  '') ;;
+  rollback) [[ -n "${HUSKY_ARTIFACT_ID:-}" ]] ;;
+  *) exit 1 ;;
+esac
+
 if [[ -n "${HUSKY_ARTIFACT_ID:-}" ]]; then
   source_job=${HUSKY_DL5_ARTIFACT_JOB_ID:?}
   [[ "$source_job" =~ ^[0-9]+$ ]]

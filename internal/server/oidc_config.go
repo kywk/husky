@@ -23,7 +23,9 @@ type OIDCConfig struct {
 	ClientSecretFile string
 	CAFile           string
 	RequiredRole     string
-	SessionTTL       time.Duration
+	// AllowAnyUser 明確宣告接受身分提供者驗過的任何帳號。RequiredRole 有值時仍照常檢查。
+	AllowAnyUser bool
+	SessionTTL   time.Duration
 }
 
 func (config OIDCConfig) publicBase() (*url.URL, error) {

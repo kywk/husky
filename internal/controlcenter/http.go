@@ -29,6 +29,7 @@ func (h handler) registerRoutes() {
 	h.server.Handle("GET /api/v1/workspaces/{workspace}/overview", h.overview)
 	h.server.Handle("GET /api/v1/workspaces/{workspace}/overview/boards/{board}/cells/{column}/tickets", h.cellTickets)
 	h.server.Handle("GET /api/v1/workspaces/{workspace}/tickets", h.ticketIndex)
+	h.server.Handle("GET /api/v1/releases/{id}/related-services", h.relatedServices)
 }
 
 type apiProblem struct {

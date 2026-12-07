@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"husky/internal/provider"
+	"husky/internal/secrets"
 	"husky/internal/store"
 )
 
@@ -26,6 +27,9 @@ type Options struct {
 	// NamedUsersAreGlobalAdmins grants global access to subjects authenticated by Identity.
 	// It requires Identity and is mutually exclusive with DevelopmentAdminEnabled.
 	NamedUsersAreGlobalAdmins bool
+
+	// RequireSecondApprover 讓所有看板強制「核准者不得為發版者」，看板設定無法關閉。
+	RequireSecondApprover bool
 }
 
 type Server struct {
@@ -38,7 +42,12 @@ type Server struct {
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
 	namedGlobalAdmin  bool
+	httpsDeployment   bool
+	secondApprover    bool
 }
+
+// SecondApproverForced 回報部署層是否強制雙人規則。
+func (s *Server) SecondApproverForced() bool { return s.secondApprover }
 
 func New(db *store.Store, options Options) (*Server, error) {
 	if options.BrowserAuth != nil {
@@ -69,6 +78,9 @@ func New(db *store.Store, options Options) (*Server, error) {
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
+		secondApprover:    options.RequireSecondApprover,
+		// OIDC 模式的 HUSKY_PUBLIC_BASE_URL 必為 HTTPS。
+		httpsDeployment: options.BrowserAuth != nil,
 	}
 	s.HandlePublic("GET /healthz", http.HandlerFunc(s.health))
 	s.registerBrowserAuth(options.BrowserAuth)
@@ -77,7 +89,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	s.SecurityHeaders(Compress(s.mux)).ServeHTTP(w, r)
 }
 
 // Handle 註冊需身分驗證的業務路由，資源授權由 handler 依實際資源套用。
@@ -172,6 +184,12 @@ func WriteError(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrGitLabCredential):
 		status, response.Code = http.StatusServiceUnavailable, "gitlab_credential_unavailable"
 		response.Message = "無法讀取 GitLab 權杖，請檢查伺服器設定或重新儲存權杖。"
+	case errors.Is(err, secrets.ErrRefNotAllowed):
+		status, response.Code = http.StatusBadRequest, "secret_ref_not_allowed"
+		response.Message = "此伺服器參照未列入白名單或屬保留名稱，請洽維運人員確認 HUSKY_ALLOWED_SECRET_REFS。"
+	case errors.Is(err, secrets.ErrHostNotAllowed):
+		status, response.Code = http.StatusBadRequest, "gitlab_host_not_allowed"
+		response.Message = "此 GitLab 主機未列入白名單，請洽維運人員確認 HUSKY_GITLAB_ALLOWED_HOSTS。"
 	case errors.Is(err, store.ErrReleasePublishing):
 		status, response.Code = http.StatusConflict, "release_publishing"
 	case errors.As(err, &overlap):

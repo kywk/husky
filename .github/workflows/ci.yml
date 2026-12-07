@@ -1,0 +1,87 @@
+# 開源使用範例。主要交付路徑是根目錄的 .gitlab-ci.yml；兩者呼叫同一組 scripts/ci/ 腳本。
+name: ci
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: husky_test
+          POSTGRES_USER: husky
+          POSTGRES_PASSWORD: ci-placeholder # 僅供本工作的拋棄式資料庫
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U husky -d husky_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      HUSKY_TEST_DATABASE_URL: postgres://husky:ci-placeholder@127.0.0.1:5432/husky_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25.x"
+      - run: ./scripts/ci/go.sh
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: ./scripts/ci/web.sh
+
+  e2e:
+    runs-on: ubuntu-latest
+    # 版本須與 web/package-lock.json 的 @playwright/test 一致。
+    container: mcr.microsoft.com/playwright:v1.59.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/ci/e2e.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: web/test-results
+          retention-days: 7
+
+  # 預設推到本倉庫的 GHCR；改用其他 registry 時設定 variables.HUSKY_REGISTRY_IMAGE
+  # 與 secrets.HUSKY_REGISTRY_USER、HUSKY_REGISTRY_PASSWORD。
+  image:
+    needs: [go, web, e2e]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          image="${REGISTRY_IMAGE:-ghcr.io/${GITHUB_REPOSITORY,,}}"
+          tags="$GITHUB_SHA"
+          [[ "$GITHUB_REF_TYPE" != tag ]] || tags="$tags $GITHUB_REF_NAME"
+          HUSKY_IMAGE="$image" HUSKY_IMAGE_TAGS="$tags" ./scripts/ci/image.sh
+        env:
+          REGISTRY_IMAGE: ${{ vars.HUSKY_REGISTRY_IMAGE }}
+          HUSKY_IMAGE_PUSH: "true"
+          HUSKY_REGISTRY_USER: ${{ secrets.HUSKY_REGISTRY_USER || github.actor }}
+          HUSKY_REGISTRY_PASSWORD: ${{ secrets.HUSKY_REGISTRY_PASSWORD || github.token }}

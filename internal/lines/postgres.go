@@ -44,7 +44,8 @@ func readView(ctx context.Context, tx pgx.Tx, board store.Board) (View, error) {
 	if err != nil {
 		return View{}, notFound(err)
 	}
-	rows, err := tx.Query(ctx, `SELECT l.id::text, l.release_key, l.position, batch.line_id, batch.stage_id, batch.release_stage_id
+	rows, err := tx.Query(ctx, `SELECT l.id::text, l.release_key, l.position, batch.line_id, batch.stage_id, batch.release_stage_id,
+		COALESCE(NULLIF(l.priority, 'normal'), '')
 		FROM board_lists l JOIN deployment_line_release_batches batch ON (l.board_id, l.id) = (batch.board_id, batch.list_id)
 		WHERE l.board_id = $1 AND l.archived_at IS NULL ORDER BY l.position, l.id`, board.ID)
 	if err != nil {
@@ -52,7 +53,7 @@ func readView(ctx context.Context, tx pgx.Tx, board store.Board) (View, error) {
 	}
 	view.ReleaseBatches, err = pgx.AppendRows(make([]ReleaseBatch, 0), rows, func(row pgx.CollectableRow) (ReleaseBatch, error) {
 		var batch ReleaseBatch
-		err := row.Scan(&batch.ID, &batch.ReleaseKey, &batch.Position, &batch.LineID, &batch.StageID, &batch.ReleaseStageID)
+		err := row.Scan(&batch.ID, &batch.ReleaseKey, &batch.Position, &batch.LineID, &batch.StageID, &batch.ReleaseStageID, &batch.Priority)
 		return batch, err
 	})
 	if err != nil {

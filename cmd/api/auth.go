@@ -34,6 +34,14 @@ func readAuthOptions(getenv func(string) string) (server.Options, *server.OIDCCo
 				return options, nil, errors.New("HUSKY_SESSION_TTL must be a Go duration")
 			}
 		}
+		allowAnyUser := false
+		if value := getenv("HUSKY_OIDC_ALLOW_ANY_USER"); value != "" {
+			var err error
+			allowAnyUser, err = strconv.ParseBool(value)
+			if err != nil {
+				return options, nil, errors.New("HUSKY_OIDC_ALLOW_ANY_USER must be a boolean")
+			}
+		}
 		return options, &server.OIDCConfig{
 			PublicBaseURL:    getenv("HUSKY_PUBLIC_BASE_URL"),
 			Issuer:           getenv("HUSKY_OIDC_ISSUER"),
@@ -41,6 +49,7 @@ func readAuthOptions(getenv func(string) string) (server.Options, *server.OIDCCo
 			ClientSecretFile: getenv("HUSKY_OIDC_CLIENT_SECRET_FILE"),
 			CAFile:           getenv("HUSKY_OIDC_CA_FILE"),
 			RequiredRole:     getenv("HUSKY_OIDC_REQUIRED_ROLE"),
+			AllowAnyUser:     allowAnyUser,
 			SessionTTL:       sessionTTL,
 		}, nil
 	default:

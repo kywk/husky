@@ -65,6 +65,7 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
         id: deploying.id, workspaceId: deploying.workspaceId, repository: deploying.repository,
       }],
       '/workspaces/ops/boards': [],
+      '/workspaces/commerce/freezes': { items: [] },
       '/boards/payments': deploying,
       '/boards/payments/sync': { lastSuccessfulScanAt: '2026-12-02T00:00:00Z' },
       '/boards/payments/lines': lineView(),
@@ -72,6 +73,9 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
       '/boards/payments/environments/UAT/run-failure': { boardId: deploying.id, environment: 'UAT' },
       '/boards/payments/deployment-lines/runs/2': conflictRun,
       '/boards/payments/archives/page': { items: [] },
+      '/boards/payments/governance': {
+        boardId: deploying.id, revision: 1, requireSecondApprover: false, secondApproverForced: false,
+      },
     }
     const json = request.method() === 'GET' ? defaults[path] : undefined
     await route.fulfill(json === undefined

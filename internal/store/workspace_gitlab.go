@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/governance"
+	"husky/internal/secrets"
 )
 
 const gitLabTokenKeyEnv = "HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY"
@@ -55,6 +57,8 @@ type WorkspaceGitLabInput struct {
 	AccessToken      string          `json:"accessToken"`
 	WebhookSecretRef string          `json:"webhookSecretRef"`
 	ExpectedRevision domain.Revision `json:"expectedRevision"`
+	// ActorID 由伺服器依登入身分填入，用於稽核事件。
+	ActorID string `json:"-"`
 }
 
 const selectWorkspaceGitLab = `SELECT c.id, c.workspace_id, c.instance_id, i.base_url, c.credential_ref,
@@ -92,8 +96,16 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 			return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 群組路徑無效", ErrInvalid)
 		}
 	}
-	if input.WebhookSecretRef != "" && !secretRefPattern.MatchString(input.WebhookSecretRef) {
+	if input.WebhookSecretRef != "" && !secrets.ValidRef(input.WebhookSecretRef) {
 		return WorkspaceGitLab{}, fmt.Errorf("%w: Webhook 驗證參照須使用 env:NAME", ErrInvalid)
+	}
+	if err := secrets.CheckGitLabURL(baseURL); err != nil {
+		return WorkspaceGitLab{}, err
+	}
+	if input.WebhookSecretRef != "" {
+		if err := secrets.CheckRef(input.WebhookSecretRef); err != nil {
+			return WorkspaceGitLab{}, err
+		}
 	}
 	var ciphertext []byte
 	switch input.Authentication {
@@ -102,8 +114,11 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 			return WorkspaceGitLab{}, fmt.Errorf("%w: 請選擇對應的 GitLab 驗證方式", ErrInvalid)
 		}
 	case "environment":
-		if input.AccessToken != "" || !secretRefPattern.MatchString(input.CredentialRef) {
+		if input.AccessToken != "" || !secrets.ValidRef(input.CredentialRef) {
 			return WorkspaceGitLab{}, fmt.Errorf("%w: 權杖參照須使用 env:NAME", ErrInvalid)
+		}
+		if err := secrets.CheckRef(input.CredentialRef); err != nil {
+			return WorkspaceGitLab{}, err
 		}
 	case "token":
 		if input.CredentialRef != "" || len(input.AccessToken) > 4096 ||
@@ -168,7 +183,17 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 			return err
 		}
 		config, err = scanWorkspaceGitLab(tx.QueryRow(ctx, selectWorkspaceGitLab, workspaceID))
-		return err
+		if err != nil || input.ActorID == "" {
+			return err
+		}
+		return governance.Record(ctx, tx, governance.Event{WorkspaceID: workspaceID, ActorID: input.ActorID,
+			Action: governance.GitLabConnectionSaved, SubjectID: config.ID, Detail: map[string]any{
+				"baseUrl": config.BaseURL, "groupIdentifier": config.GroupIdentifier,
+				"includeSubgroups": config.IncludeSubgroups, "skipTlsVerify": config.SkipTLSVerify,
+				"authentication": config.Authentication(), "tokenReplaced": ciphertext != nil,
+				"credentialRef": config.CredentialRef, "webhookSecretRef": config.WebhookSecretRef,
+				"revision": config.Revision,
+			}})
 	})
 	return config, err
 }
@@ -222,6 +247,10 @@ func (s *Store) ResolveGitLabAccess(ctx context.Context, connection Connection) 
 }
 
 func resolveGitLabCredential(connection Connection, ref string, ciphertext []byte) (string, error) {
+	// 先確認目的地，未通過時不解密也不讀取任何機密。
+	if err := secrets.CheckGitLabURL(connection.BaseURL); err != nil {
+		return "", err
+	}
 	if ciphertext != nil {
 		box, err := gitLabTokenCipher()
 		if err != nil {
@@ -236,7 +265,10 @@ func resolveGitLabCredential(connection Connection, ref string, ciphertext []byt
 	if connection.WorkspaceManaged && ref == "" {
 		return "", nil
 	}
-	token, err := ResolveSecretRef(ref)
+	token, err := secrets.Resolve(ref)
+	if errors.Is(err, secrets.ErrRefNotAllowed) {
+		return "", err
+	}
 	if err != nil {
 		return "", ErrGitLabCredential
 	}

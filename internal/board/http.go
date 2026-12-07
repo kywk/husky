@@ -24,6 +24,7 @@ func Register(srv *server.Server, db *store.Store) {
 	h := handler{server: srv, db: db}
 	srv.Handle("GET /api/v1/boards/{id}", h.getBoard)
 	srv.Handle("POST /api/v1/boards/{id}/releases", h.createRelease)
+	srv.Handle("PUT /api/v1/releases/{id}/priority", h.putReleasePriority)
 	srv.Handle("PATCH /api/v1/boards/{id}/cards/{card}", h.moveCard)
 	srv.Handle("GET /api/v1/boards/{id}/runs", h.listRuns)
 	srv.Handle("GET /api/v1/boards/{id}/runs/summary", h.runSummaries)
@@ -31,6 +32,12 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/boards/{id}/environments/{env}/run-failure", h.environmentRunFailure)
 	srv.Handle("GET /api/v1/runs/{id}", h.getRun)
 	srv.Handle("GET /api/v1/workspaces/{id}/tickets/{key}", h.getTicket)
+	srv.Handle("GET /api/v1/boards/{id}/governance", h.getGovernance)
+	srv.Handle("PUT /api/v1/boards/{id}/governance", h.putGovernance)
+	srv.Handle("GET /api/v1/boards/{id}/governance/events", h.listGovernanceEvents)
+	srv.Handle("GET /api/v1/workspaces/{id}/freezes", h.listFreezes)
+	srv.Handle("POST /api/v1/workspaces/{id}/freezes", h.createFreeze)
+	srv.Handle("POST /api/v1/workspaces/{id}/freezes/{freeze}/cancel", h.cancelFreeze)
 	srv.Handle("GET /api/v1/boards/{id}/archives", h.listArchives)
 	srv.Handle("GET /api/v1/boards/{id}/archives/page", h.listArchivePage)
 	srv.Handle("GET /api/v1/boards/{id}/archives/{archiveId}", h.getArchive)
@@ -48,7 +55,11 @@ func (h handler) getBoard(w http.ResponseWriter, r *http.Request) {
 		response, err = readBoard(ctx, tx, board)
 		return err
 	})
-	respond(w, http.StatusOK, response, err)
+	if err != nil {
+		respond(w, http.StatusOK, nil, err)
+		return
+	}
+	server.WriteJSONWithETag(w, r, response)
 }
 
 func (h handler) createRelease(w http.ResponseWriter, r *http.Request) {
@@ -213,6 +224,8 @@ func respond(w http.ResponseWriter, status int, result any, err error) {
 		server.WriteJSON(w, http.StatusConflict, map[string]any{
 			"code": "revision_conflict", "currentRevision": conflict.current,
 		})
+	case errors.Is(err, errReleaseArchived):
+		writeCode(w, http.StatusConflict, "release_archived")
 	case errors.Is(err, errReleaseExists):
 		writeCode(w, http.StatusConflict, "release_exists")
 	case errors.Is(err, errInvalidPosition):

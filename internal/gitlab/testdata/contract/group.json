@@ -1,0 +1,8 @@
+{
+  "id": 5,
+  "name": "group",
+  "path": "group",
+  "full_path": "group",
+  "visibility": "private",
+  "web_url": "https://gitlab.example/gitlab/groups/group"
+}

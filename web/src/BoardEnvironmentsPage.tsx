@@ -7,10 +7,11 @@ import type { BoardSummary } from './contracts'
 import { DeploymentVersionTickets } from './DeploymentVersionTickets'
 import { batchScope } from './lineBoard'
 import { queries } from './queries'
+import { RollbackEntry } from './RollbackNotices'
 import { boardUrl, runUrl, useBoardSummary } from './routes'
 import { TargetDetails } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
-import { Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
+import { Empty, HotfixBadge, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 import './board-environments.css'
 
 const legacyProduction = '@legacy-prod'
@@ -47,7 +48,10 @@ export function BoardEnvironmentsPage() {
   return <section className="page-stack board-environments" aria-labelledby="environments-heading">
     <div className="section-heading">
       <h2 id="environments-heading">環境部署</h2>
-      <Link className="button" to={`${base}/archives`}>查看發版封存</Link>
+      <div className="button-row">
+        <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
+        <Link className="button" to={`${base}/archives`}>查看發版封存</Link>
+      </div>
     </div>
     {lines.isPending ? <Loading label="讀取部署目標…" /> : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void lines.refetch()} /> : null}
@@ -83,6 +87,7 @@ export function BoardEnvironmentsPage() {
             <h3>{title}</h3>
             <ul className="release-batch-links">{items.map((batch) => <li key={batch.id}>
               <Link to={`${base}/releases/${encodeURIComponent(batch.id)}`}>release/{batch.releaseKey}</Link>
+              {batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
             </li>)}</ul>
           </section> : null)}
         </TargetRecord>

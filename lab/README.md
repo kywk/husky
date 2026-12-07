@@ -61,7 +61,7 @@ python3 lab/lab.py qa-config
 `qa-config` 產生或沿用 `husky-qa` 的短效 PAT，將 `qa.json` 的路徑輸出至 stdout。清單的 `provision_token_file` 指向該 PAT。`gitlab_url` 給宿主機程序使用，`gitlab_internal_url` 給容器使用。`postgres` 內含連線欄位和 `password_file`，`network` 是可接入的專屬 Docker 網路。
 
 1. 以 PAT 呼叫 `POST /api/v4/projects`，為每個 QA repo 建立獨立私有專案。使用預設個人命名空間 `husky-qa`，設定 `visibility=private`、`shared_runners_enabled=false`、`initialize_with_readme=true`、`default_branch=main`。 [GitLab Projects API](https://docs.gitlab.com/api/projects/)
-2. 對每個 repo 呼叫 `POST /api/v4/projects/<project_id>/access_tokens`，使用 Maintainer (`40`) 與 `api`、`write_repository` scopes，指定到期日。把回傳的 token 寫入各自權限為 `0600` 的檔案，透過產品憑證解析器設定各 repo 的 `credentialRef`。QA 清單可記參照名稱和檔案位置。 [GitLab Project Access Tokens API](https://docs.gitlab.com/api/project_access_tokens/)
+2. 對每個 repo 呼叫 `POST /api/v4/projects/<project_id>/access_tokens`，使用 Maintainer (`40`) 與 `api`、`write_repository` scopes，指定到期日。把回傳的 token 寫入各自權限為 `0600` 的檔案，透過產品憑證解析器設定各 repo 的 `credentialRef`。QA 清單可記參照名稱和檔案位置。啟動 Husky 時，將這些參照名稱與 webhook 參照列入 `HUSKY_ALLOWED_SECRET_REFS`，並將 `gitlab_internal_url`（或宿主機程序使用的 `gitlab_url`）的 `host[:port]` 列入 `HUSKY_GITLAB_ALLOWED_HOSTS`。 [GitLab Project Access Tokens API](https://docs.gitlab.com/api/project_access_tokens/)
 3. 執行 `python3 lab/lab.py qa-runner <project_id>`。這會啟動單獨的 Runner 容器與設定 volume，Runner 鎖定該專案。輸出的 JSON 含 `project_id`、`runner_id` 和標籤 `husky-t11`。`qa-runner-down <project_id>` 停止該容器並保留註冊設定。
 4. 依 `qa.json` 的 `ci_files` 將下表檔案放入各 QA repo。在隔離專案設定所列的 masked CI variables，並讓 QA 預覽分支可以讀取。
 
@@ -99,7 +99,7 @@ networks:
 
 ## Pipeline 與證據
 
-`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱使用適合 GitLab 的 ASCII 字元，可包含英數字、空格、`_`、`-`、`.`、`/`、`$`、`{`、`}`，例如 `UAT` 或 `dl5/uat-internal`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。 [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/#environmentname)
+`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。退版另帶 `HUSKY_DEPLOY_INTENT=rollback`，此時必須有 `HUSKY_ARTIFACT_ID`，job 只部署該既有產物。環境名稱使用適合 GitLab 的 ASCII 字元，可包含英數字、空格、`_`、`-`、`.`、`/`、`$`、`{`、`}`，例如 `UAT` 或 `dl5/uat-internal`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。 [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/#environmentname)
 
 用 `name=husky:<operation_id>&source=api` 查 pipeline，再核對 variables。從 GitLab deployment 的 `deployable.id` 下載對應 job 的 `husky-deployment.json` 與 `artifact.txt`。JSON 欄位為 `operation_id`、`run_id`、`candidate_sha`、`environment`、`artifact_id`、`artifact_sha256`。Artifact 保留 14 天。假部署服務以操作 ID 持久化證據，重送相同證據回 `200`，若同一 ID 的證據有差異則回 `409`。
 
