@@ -34,7 +34,7 @@
 
 先在 Keycloak 準備經核實且無本機密碼的使用者，依上游穩定識別碼建立聯合身分連結。可使用 Admin REST `POST /admin/realms/husky/users/{id}/federated-identity/{alias}`，帶 `identityProvider`、`userId`（上游穩定 ID）與 `userName`。逐人指派 `husky.login` 後啟用 provider。測試已連結有角色、已連結無角色、未連結三種帳號。停用時關閉該 provider，再清除該來源的 Keycloak 和 Husky 工作階段，並撤除對應准入角色。保留聯合身分連結供稽核。[Keycloak 26.0.8 身分 broker 指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html#_identity_broker)
 
-直接使用企業 OIDC 時沿用 `oidc.env.example` 的 public base URL、issuer、confidential client、CA 與精確回呼／登出契約。企業 IdP 須限制可登入此 client 的人員。沿用 lab 的角色檢查時，ID token 必須在 `husky_roles` 提供 `login`；若企業 IdP 已在應用程式層強制准入，可省略 `HUSKY_OIDC_REQUIRED_ROLE`。使用獲准和未獲准帳號實測後切換。
+直接使用企業 OIDC 時沿用 `oidc.env.example` 的 public base URL、issuer、confidential client、CA 與精確回呼／登出契約。企業 IdP 須限制可登入此 client 的人員。沿用 lab 的角色檢查時，ID token 必須在 `husky_roles` 提供 `login`；若企業 IdP 已在應用程式層強制准入，可移除 `HUSKY_OIDC_REQUIRED_ROLE` 並設定 `HUSKY_OIDC_ALLOW_ANY_USER=true`；兩者皆未設定時 API 啟動失敗。使用獲准和未獲准帳號實測後切換。
 
 ## 停權與來源故障驗收
 

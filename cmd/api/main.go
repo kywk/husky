@@ -89,6 +89,6 @@ func run(ctx context.Context) error {
 	}
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error { return worker.Run(ctx) })
-	group.Go(func() error { return server.ListenAndServe(ctx, address, mux) })
+	group.Go(func() error { return server.ListenAndServe(ctx, address, srv.SecurityHeaders(mux)) })
 	return group.Wait()
 }

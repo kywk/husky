@@ -104,7 +104,12 @@ func redeemTestCode(t *testing.T, fixture *testOIDCIssuer, key *rsa.PrivateKey, 
 	attemptValue, exists := fixture.attempts.LoadAndDelete(r.FormValue("code"))
 	attempt, _ := attemptValue.(issuerAttempt)
 	verifier := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-	if r.Method != http.MethodPost || !basic || clientID != oidcClientID || secret != oidcSecret || !exists ||
+	if !exists {
+		// 授權碼只能用一次，重放的回呼由此遭拒。
+		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+		return
+	}
+	if r.Method != http.MethodPost || !basic || clientID != oidcClientID || secret != oidcSecret ||
 		r.Form.Get("grant_type") != "authorization_code" || r.Form.Get("redirect_uri") != publicBase+"auth/callback" ||
 		r.Form.Has("client_secret") || base64.RawURLEncoding.EncodeToString(verifier[:]) != attempt.challenge {
 		t.Errorf("token exchange did not use the expected PKCE verifier, callback, and Basic client authentication")
@@ -253,12 +258,17 @@ func TestOIDCBrowserRejectsInvalidCallbacks(t *testing.T) {
 		{"role", 403}, {"role type", 401}, {"outage", 503},
 		{"missing cookie", 400}, {"wrong state", 400}, {"duplicate state", 400},
 		{"wrong callback issuer", 400}, {"missing callback issuer", 400}, {"duplicate code", 400},
+		{"tampered cookie", 400},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			binding, query := issuer.begin(t, srv, "/husky/", test.name)
 			switch test.name {
 			case "missing cookie":
 				binding = nil
+			case "tampered cookie":
+				flipped := []byte(binding.Value)
+				flipped[len(flipped)/2] ^= 1
+				binding.Value = string(flipped)
 			case "wrong state":
 				query.Set("state", "invalid")
 			case "duplicate state":
@@ -281,7 +291,12 @@ func TestOIDCBrowserRejectsInvalidCallbacks(t *testing.T) {
 					t.Fatal("invalid callback created a session cookie")
 				}
 			}
-			sendBrowserRequest(t, srv, req, http.StatusBadRequest)
+			// 通過回呼檢查的請求，重放時授權碼已用過；其餘維持拒絕原因。
+			replay := test.status
+			if test.status != http.StatusBadRequest {
+				replay = http.StatusUnauthorized
+			}
+			sendBrowserRequest(t, srv, req, replay)
 		})
 	}
 }
@@ -298,6 +313,19 @@ func (rejectingSessionStore) LookupSession(context.Context, string) (domain.Sess
 
 func (rejectingSessionStore) RevokeSession(context.Context, string) error {
 	return errors.New("fixture unavailable")
+}
+
+func TestOIDCBrowserLoginIsStateless(t *testing.T) {
+	issuer := newTestOIDCIssuer(t, false)
+	first := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
+	second := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
+	binding, query := issuer.begin(t, first, "/husky/", "role")
+	for range 5001 {
+		sendBrowserRequest(t, first, httptest.NewRequest(http.MethodGet, "/auth/login", nil), http.StatusSeeOther)
+	}
+	// 另一個行程可完成回呼；403 表示已通過 cookie 檢查並換到 token。
+	req := requestWithCookie(http.MethodGet, "/auth/callback?"+query.Encode(), binding, "", "")
+	sendBrowserRequest(t, second, req, http.StatusForbidden)
 }
 
 func TestOIDCBrowserSessionPostgres(t *testing.T) {
@@ -326,7 +354,7 @@ func TestOIDCBrowserSessionPostgres(t *testing.T) {
 	if w.Header().Get("Location") != deepLink || w.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("callback did not restore the path with query and fragment")
 	}
-	sendBrowserRequest(t, srv, callback, http.StatusBadRequest)
+	sendBrowserRequest(t, srv, callback, http.StatusUnauthorized)
 	cookie := requireCookie(t, w, sessionName, "/husky/")
 	w = sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, "/api/v1/session", cookie, "", ""), http.StatusOK)
 	session := decode[domain.Session](t, w.Body.String())
@@ -393,6 +421,7 @@ func TestOIDCBrowserConfigurationFailsClosed(t *testing.T) {
 		{"discovery unavailable", func(c *server.OIDCConfig) { c.Issuer += "/missing" }},
 		{"session TTL over limit", func(c *server.OIDCConfig) { c.SessionTTL = 2 * time.Hour }},
 		{"invalid session TTL", func(c *server.OIDCConfig) { c.SessionTTL = 0 }},
+		{"undeclared admission", func(c *server.OIDCConfig) { c.RequiredRole = "" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			config := issuer.config
@@ -401,6 +430,11 @@ func TestOIDCBrowserConfigurationFailsClosed(t *testing.T) {
 				t.Fatal("OIDC startup accepted invalid configuration")
 			}
 		})
+	}
+	open := issuer.config
+	open.RequiredRole, open.AllowAnyUser = "", true
+	if _, err := server.NewBrowserAuth(t.Context(), open, rejectingSessionStore{}); err != nil {
+		t.Fatal(err)
 	}
 	auth, err := server.NewBrowserAuth(t.Context(), issuer.config, rejectingSessionStore{})
 	if err != nil {
