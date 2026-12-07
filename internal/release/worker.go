@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strconv"
+	"sync"
 	"time"
 
 	"husky/internal/domain"
@@ -13,9 +16,49 @@ import (
 )
 
 const (
-	workTimeout = 45 * time.Second
-	pollDelay   = 5 * time.Second
+	defaultWorkers     = 4
+	defaultStepTimeout = 3 * time.Minute
+	leaseMargin        = time.Minute
+	pollDelay          = 5 * time.Second
 )
+
+// WorkerOptions 控制發版工作的併發與時限，零值欄位採用預設。
+type WorkerOptions struct {
+	// Workers 是同時推進發版工作的迴圈數。
+	Workers int
+	// StepTimeout 是單一步驟的時限；認領租約固定再多一分鐘。
+	StepTimeout time.Duration
+}
+
+// WorkerOptionsFromEnvironment 讀取 HUSKY_RELEASE_WORKERS 與 HUSKY_RELEASE_STEP_TIMEOUT。
+func WorkerOptionsFromEnvironment() (WorkerOptions, error) {
+	var options WorkerOptions
+	if raw := os.Getenv("HUSKY_RELEASE_WORKERS"); raw != "" {
+		count, err := strconv.Atoi(raw)
+		if err != nil || count < 1 {
+			return WorkerOptions{}, fmt.Errorf("HUSKY_RELEASE_WORKERS must be a positive integer, got %q", raw)
+		}
+		options.Workers = count
+	}
+	if raw := os.Getenv("HUSKY_RELEASE_STEP_TIMEOUT"); raw != "" {
+		timeout, err := time.ParseDuration(raw)
+		if err != nil || timeout <= 0 {
+			return WorkerOptions{}, fmt.Errorf("HUSKY_RELEASE_STEP_TIMEOUT must be a positive duration such as 3m, got %q", raw)
+		}
+		options.StepTimeout = timeout
+	}
+	return options, nil
+}
+
+func (o WorkerOptions) withDefaults() WorkerOptions {
+	if o.Workers <= 0 {
+		o.Workers = defaultWorkers
+	}
+	if o.StepTimeout <= 0 {
+		o.StepTimeout = defaultStepTimeout
+	}
+	return o
+}
 
 type Git interface {
 	ancestry
@@ -32,13 +75,24 @@ type target struct {
 }
 
 type Worker struct {
-	state *Store
-	refs  RefLookup
-	git   Git
-	ci    provider.CI
+	state   *Store
+	refs    RefLookup
+	git     Git
+	ci      provider.CI
+	options WorkerOptions
 }
 
+// Run 啟動多個認領迴圈，ctx 取消且所有進行中的步驟返回後才結束。
 func (w *Worker) Run(ctx context.Context) error {
+	var loops sync.WaitGroup
+	for range w.options.Workers {
+		loops.Go(func() { w.loop(ctx) })
+	}
+	loops.Wait()
+	return nil
+}
+
+func (w *Worker) loop(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
@@ -47,19 +101,19 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-ticker.C:
 		}
 	}
-	return nil
 }
 
+// RunOnce 認領並推進至多一個發版步驟，可由多個迴圈或行程同時呼叫。
 func (w *Worker) RunOnce(ctx context.Context) error {
-	j, err := w.state.claim(ctx)
+	j, err := w.state.claim(ctx, w.options.StepTimeout+leaseMargin)
 	if j == nil || err != nil {
 		return err
 	}
-	workCtx, cancel := context.WithTimeout(ctx, workTimeout)
+	workCtx, cancel := context.WithTimeout(ctx, w.options.StepTimeout)
 	defer cancel()
 	err = w.advance(workCtx, *j)
 	if errors.Is(err, errLeaseLost) {

@@ -31,7 +31,7 @@ func TestPostgresCC07PublicationChecksTargetBeforeFastForwardAndPinsItAfterwards
 			input := PublishRequest{Selection: fixture.selection, ApprovalID: approval.ID}
 			publish := callRelease[Publish](t, api, http.MethodPost, fixture.path("publish"), input, http.StatusAccepted)
 			ci := &releaseCI{guard: ledger, attempts: map[string]domain.DeploymentAttempt{}, succeedOnFirst: true}
-			worker := NewWorker(state, git, git.executor, ci)
+			worker := NewWorker(state, git, git.executor, ci, WorkerOptions{})
 			path := "/api/v1/publishes/" + publish.ID
 
 			if timing == "before fast-forward" {

@@ -69,6 +69,10 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	if err := webhooks.RegisterWorker(process, db); err != nil {
 		return err
 	}
-	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci)
+	options, err := release.WorkerOptionsFromEnvironment()
+	if err != nil {
+		return err
+	}
+	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci, options)
 	return process.RegisterJob("release", publisher.Run)
 }
