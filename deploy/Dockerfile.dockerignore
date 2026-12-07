@@ -1,0 +1,12 @@
+# 只送建置需要的來源，避免本機狀態與機密進入建置環境。
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+web/.env*

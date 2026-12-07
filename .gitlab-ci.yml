@@ -10,7 +10,7 @@ workflow:
       when: never
     - if: $CI_COMMIT_BRANCH || $CI_COMMIT_TAG
 
-# publish 保留給映像發布；check 任一工作失敗即不會進入下一階段。
+# publish 建置並發布映像；check 任一工作失敗即不會進入下一階段。
 stages:
   - check
   - publish
@@ -25,6 +25,10 @@ variables:
   HUSKY_CI_POSTGRES_PASSWORD: ci-placeholder
   GOPROXY: https://proxy.golang.org,direct
   npm_config_registry: https://registry.npmjs.org/
+  # 映像建置（publish）。docker 與 dind 版本須一致。
+  HUSKY_CI_DOCKER_IMAGE: docker:28
+  HUSKY_CI_DIND_IMAGE: docker:28-dind
+  HUSKY_CI_RUNTIME_IMAGE: alpine:3.22
 
 default:
   interruptible: true
@@ -79,3 +83,29 @@ e2e:
     when: on_failure
     expire_in: 1 week
     paths: [web/test-results]
+
+# 需要可啟動 privileged docker:dind 的 Runner。預設推到本專案的 container registry；
+# 改用其他 registry 時設定 CI/CD 變數 HUSKY_REGISTRY_IMAGE、HUSKY_REGISTRY_USER、HUSKY_REGISTRY_PASSWORD。
+image:
+  stage: publish
+  image: $HUSKY_CI_DOCKER_IMAGE
+  services:
+    - name: $HUSKY_CI_DIND_IMAGE
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_CERT_PATH: /certs/client
+    DOCKER_TLS_VERIFY: "1"
+    HUSKY_IMAGE_PUSH: "true"
+  interruptible: false
+  rules:
+    - if: ($CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH) && ($CI_REGISTRY_IMAGE || $HUSKY_REGISTRY_IMAGE)
+  before_script:
+    - apk add --no-cache bash git
+  script:
+    - export HUSKY_IMAGE="${HUSKY_REGISTRY_IMAGE:-$CI_REGISTRY_IMAGE}"
+    - export HUSKY_REGISTRY_USER="${HUSKY_REGISTRY_USER:-${CI_REGISTRY_USER:-}}"
+    - export HUSKY_REGISTRY_PASSWORD="${HUSKY_REGISTRY_PASSWORD:-${CI_REGISTRY_PASSWORD:-}}"
+    - export HUSKY_IMAGE_TAGS="$CI_COMMIT_SHA ${CI_COMMIT_TAG:-}"
+    - ./scripts/ci/image.sh

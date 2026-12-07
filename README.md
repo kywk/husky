@@ -12,6 +12,7 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 | 統一 workspace 樣板或覆寫單一 repo 的環境與成功分支 | [樣板與覆寫規則](docs/api/deployment-templates.md) |
 | 串接前後端 | [API 契約與 JSON 範例](docs/api/README.md) |
 | 上線前強化、退版與發版治理（規劃中） | [架構](docs/architecture/hardening-and-governance.md)、[契約](docs/api/governance.md)、[分工](docs/tracking/tasks.md#上線強化與發版治理分工) |
+| 以 Docker Compose 安裝、備份、升級與回切 | [部署手冊](deploy/README.md) |
 | 參與開發 | [專案協作規範](AGENTS.md)、[分工計畫](docs/tracking/tasks.md) |
 
 ## 具名登入
@@ -37,5 +38,7 @@ Husky 以 OIDC 接受具名登入。Keycloak 可配置本機帳密、LDAP／AD �
 | `scripts/ci/go.sh` | gofmt、vet、全部 Go 測試 | `HUSKY_TEST_DATABASE_URL` 指向拋棄式 PostgreSQL。未設定，或測試非預期略過時失敗。 |
 | `scripts/ci/web.sh` | 前端型別檢查與建置 | Node.js 22.12 以上 |
 | `scripts/ci/e2e.sh` | Playwright 瀏覽器測試 | `npx playwright install chromium`，或設定 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` |
+
+檢查全部通過後，`scripts/ci/image.sh` 依 `deploy/Dockerfile` 建置映像並推送：GitLab 在預設分支與 tag 執行，GitHub 在 `main` 與 `v*` tag 執行。標籤為完整 commit SHA，tag 觸發時另加 tag 名稱。registry 位址與憑證以 CI 變數覆寫。
 
 需要外部 GitLab lab 或手動量測的測試可略過，名單在 `scripts/ci/skipgate`。內部映像與套件代理以 CI/CD 變數覆寫，變數名稱見 `.gitlab-ci.yml`。
