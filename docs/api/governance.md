@@ -1,0 +1,115 @@
+# 上線強化與發版治理契約
+
+本文是 HD 期新增或變更的設定、端點與欄位，目前全部待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+
+## 啟動設定
+
+| 變數 | 套用 | 未設定時 | 任務 |
+| --- | --- | --- | --- |
+| `HUSKY_ALLOWED_SECRET_REFS` | api、worker | 拒絕所有 `env:` 憑證與 webhook 參照。逗號分隔的環境變數名稱。 | HD01 |
+| `HUSKY_GITLAB_ALLOWED_HOSTS` | api、worker | 拒絕所有 GitLab 連線。逗號分隔 `host[:port]`。 | HD01 |
+| `HUSKY_OIDC_REQUIRED_ROLE` | api | OIDC 模式下須填，或設定下一項。 | HD02 |
+| `HUSKY_OIDC_ALLOW_ANY_USER` | api | `false`。設 `true` 表示接受身分提供者驗過的任何帳號。 | HD02 |
+| `HUSKY_EMBEDDED_WORKER` | api | 有 `HUSKY_BUNDLED_WEB_DIR` 時沿用啟用並記錄淘汰警告，否則停用。 | HD06 |
+| `HUSKY_METRICS_ADDR` | api、worker | 不開管理埠。 | HD06 |
+| `HUSKY_GIT_CACHE_DIR` | worker | 不使用快取。須為服務帳號私有目錄（0700）。 | HD07 |
+| `HUSKY_RELEASE_WORKERS` | worker | `4`。 | HD08 |
+| `HUSKY_RELEASE_STEP_TIMEOUT` | worker | `3m`。租約固定比逾時長一分鐘。 | HD08 |
+| `HUSKY_REQUIRE_SECOND_APPROVER` | api、worker | `false`。`true` 時所有看板強制。 | HD11 |
+| `HUSKY_ROLLBACK_ENABLED` | api、worker | `false`。HD00 平台條件確認後才設 `true`；停用時建立退版回 409 `rollback_disabled`。 | HD14 |
+
+保留名稱，列入白名單也拒絕：`HUSKY_DATABASE_URL`、`HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY`、`HUSKY_DEV_ADMIN_TOKEN`，以及 `HUSKY_RUNNER_TOKEN_REFS` 指向的變數。
+
+`husky-config check` 讀取資料庫與目前設定，列出被引用的參照名稱與 GitLab 主機、是否已列入白名單；有缺漏時以非零狀態結束。只輸出名稱，不輸出值。
+
+## 錯誤碼
+
+| HTTP | code | 情境 |
+| --- | --- | --- |
+| 400 | `secret_ref_not_allowed` | 參照未列入白名單或為保留名稱 |
+| 400 | `gitlab_host_not_allowed` | GitLab 主機未列入白名單 |
+| 409 | `second_approver_required` | 沒有發版者以外的有效核准 |
+| 409 | `release_frozen` | 凍結期內，`details` 含 `freezeId,endsAt,reason` |
+| 409 | `rollback_disabled` | 部署未啟用退版 |
+| 409 | `rollback_in_progress` | 看板有未結束的退版 |
+| 409 | `rollback_acknowledgement_required` | 有退版保留但未確認，`details` 含 `holdId` |
+| 409 | `approval_predates_rollback` | 核准早於退版保留 |
+| 409 | `publish_not_abandonable` | 發版工作不在可放棄狀態 |
+| 409 | `rollback_version_unavailable` | 封存不符退版條件 |
+| 409 | `rollback_target_busy` | 正式目標有進行中或未核對的派送 |
+
+## 看板治理政策與稽核
+
+| 請求 | 回應 |
+| --- | --- |
+| `GET /boards/{b}/governance` | `{boardId,revision,requireSecondApprover,secondApproverForced,activeFreeze?,rollbackHold?}` |
+| `PUT /boards/{b}/governance` `{expectedRevision,requireSecondApprover}` | 200 同上；過期 409 `revision_conflict` |
+| `GET /boards/{b}/governance/events?cursor=&limit=25` | `{items:[{id,at,actorId,actorName,action,subjectId,detail}],nextCursor?}`，新到舊 |
+
+## 凍結期
+
+| 請求 | 說明 |
+| --- | --- |
+| `GET /workspaces/{w}/freezes` | 進行中與未來的凍結期；`includePast=true` 含歷史 |
+| `POST /workspaces/{w}/freezes` `{boardId?,startsAt,endsAt,reason}` | `boardId` 省略表示整個工作區。`endsAt` 須晚於 `startsAt` 與現在。201 |
+| `POST /workspaces/{w}/freezes/{id}/cancel` `{reason}` | 取消，保留紀錄 |
+
+## 發版
+
+`POST /releases/{listId}/publish` 增加選填欄位。既有呼叫在沒有凍結、保留與雙人規則時行為不變。
+
+```json
+{"runId":"…","artifactId":"…","approvalId":"…",
+ "rollbackAcknowledgement":{"holdId":"…","note":"本批包含 PAY-130 的修正"},
+ "freezeOverride":{"reason":"正式環境付款失敗"}}
+```
+
+- `freezeOverride` 只接受 hotfix 批次，其他批次回 `release_frozen`。
+- 發版、封存回應增加 `policy:{secondApproverRequired,freezeOverride?,rollbackAcknowledgement?}`。
+
+| 請求 | 說明 |
+| --- | --- |
+| `POST /publishes/{id}/abandon` `{reason}` | 200 `PublishJob`，`status:"abandoned"` |
+| `PUT /releases/{listId}/priority` `{expectedRevision,priority:"normal"\|"hotfix"}` | 比對看板 revision。已封存或發版中的批次回 409 |
+
+## 退版
+
+| 請求 | 回應 |
+| --- | --- |
+| `GET /boards/{b}/rollback-versions?cursor=` | `{current?,items:[{archiveId,releaseKey,sha,artifactId,publishedAt,publishedBy}],nextCursor?}` |
+| `POST /boards/{b}/rollbacks` `{archiveId,reason,dataCompatibilityAcknowledged:true,abandonPublishId?}` | 202 `Rollback`。`abandonPublishId` 在同一交易放棄卡住的發版 |
+| `GET /boards/{b}/rollbacks/{id}` | `Rollback` |
+| `GET /boards/{b}/rollbacks?cursor=` | 歷史，新到舊 |
+| `POST /boards/{b}/rollbacks/{id}/retry` | 202，僅限 `failed` |
+
+```json
+{"id":"…","boardId":"…","archiveId":"…","targetEnvironment":"production","sha":"…","artifactId":"sha256:…",
+ "status":"queued|preparing|deploying|succeeded|failed","code":"","reason":"","pipeline":{"id":"","url":""},
+ "requestedBy":"…","requestedAt":"…","requestReason":"…"}
+```
+
+派送給 CI 的變數沿用既有部署契約，另加 `HUSKY_DEPLOY_INTENT=rollback`。CI job 以 `HUSKY_ARTIFACT_ID` 部署既有產物，不重新建置。
+
+## 相依服務提示
+
+`GET /releases/{listId}/related-services` 回 `{items:[{ticketKey,boardId,boardName,highestEnvironment?,state:"deployed"|"not_deployed"|"unknown"}]}`，僅含呼叫者可見的看板。
+
+## 外送端點
+
+端點增加 `format:"husky"|"slack"|"teams"`，預設 `husky`。非 `husky` 格式以 `urlRef:"ref:NAME"` 取代 `url`，檔案位於 `HUSKY_WEBHOOK_SIGNING_KEY_DIR`，回應不含網址。目的主機仍須列於 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。
+
+## Migration 編號
+
+先佔號，避免平行開發衝突。
+
+| 編號 | 內容 | 任務 |
+| --- | --- | --- |
+| `0027_governance_events.sql` | 稽核事件 | HD10 |
+| `0028_board_policy.sql` | 看板治理政策 | HD11 |
+| `0029_release_freezes.sql` | 凍結期 | HD12 |
+| `0030_publish_abandon.sql` | `abandoned` phase 與相關限制、索引 | HD13 |
+| `0031_rollbacks.sql` | 退版工作、退版保留 | HD14 |
+| `0032_release_priority.sql` | 批次優先權與佇列 view | HD16 |
+| `0033_webhook_format.sql` | 端點格式與網址參照 | HD18 |
+
+程式依檔名順序套用尚未執行者。合併順序與編號不同時，後合併者須確認不依賴尚未存在的物件。
