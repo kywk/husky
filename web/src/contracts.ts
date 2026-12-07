@@ -73,7 +73,10 @@ export interface BoardList {
   revision: number
   cards: Card[]
   releaseScope?: ReleaseScope
+  priority?: ReleasePriority
 }
+
+export type ReleasePriority = 'normal' | 'hotfix'
 
 interface ReleaseScope {
   lineId: string
@@ -398,10 +401,12 @@ export interface Approval extends Candidate {
 
 export interface ReleasePolicy {
   secondApproverRequired: boolean
+  freezeOverride?: { freezeId: string; reason: string }
 }
 
 export interface PublishInput extends Candidate {
   approvalId?: string
+  freezeOverride?: { reason: string }
 }
 
 export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded' | 'abandoned'

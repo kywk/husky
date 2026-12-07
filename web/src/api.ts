@@ -1,7 +1,7 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
-  BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
+  BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob, ReleasePriority,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
 import type { Freeze, FreezeInput, FreezeList, GovernanceEventPage, GovernancePolicy, GovernancePolicyInput } from './governanceContracts'
@@ -343,6 +343,8 @@ export const api = {
     submitCommand(`${boardPath(id)}/environments/${env}/reconcile`),
   createRelease: (boardId: string, input: CreateRelease) =>
     write<Board>(`${boardPath(boardId)}/releases`, 'POST', input),
+  setReleasePriority: (releaseId: string, input: { expectedRevision: number; priority: ReleasePriority }) =>
+    write<Board>(`${releasePath(releaseId)}/priority`, 'PUT', input),
   moveCard: (boardId: string, cardId: string, input: MoveCard) =>
     write<Board>(`${boardPath(boardId)}/cards/${segment(cardId)}`, 'PATCH', input),
   updateDeploymentLines: (boardId: string, input: DeploymentLineSettings) =>

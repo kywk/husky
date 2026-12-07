@@ -27,7 +27,8 @@ func readBoard(ctx context.Context, tx pgx.Tx, scope store.Board) (domain.Board,
 	rows, err := tx.Query(ctx, `
 		SELECT l.id::text, l.kind, COALESCE(l.release_key, ''), l.revision,
 		       CASE WHEN batch.list_id IS NOT NULL AND legacy.list_id IS NULL THEN jsonb_build_object(
-		         'lineId', batch.line_id, 'stageId', batch.stage_id, 'releaseStageId', batch.release_stage_id) END
+		         'lineId', batch.line_id, 'stageId', batch.stage_id, 'releaseStageId', batch.release_stage_id) END,
+		       COALESCE(NULLIF(l.priority, 'normal'), '')
 		FROM board_lists l
 		LEFT JOIN deployment_line_release_batches batch ON (batch.board_id,batch.list_id)=(l.board_id,l.id)
 		LEFT JOIN orchestration_legacy_bindings legacy ON (legacy.board_id,legacy.list_id)=(l.board_id,l.id)
@@ -38,7 +39,7 @@ func readBoard(ctx context.Context, tx pgx.Tx, scope store.Board) (domain.Board,
 	}
 	board.Lists, err = pgx.AppendRows(make([]domain.List, 0), rows, func(row pgx.CollectableRow) (domain.List, error) {
 		list := domain.List{Cards: make([]domain.Card, 0)}
-		err := row.Scan(&list.ID, &list.Kind, &list.ReleaseKey, &list.Revision, &list.ReleaseScope)
+		err := row.Scan(&list.ID, &list.Kind, &list.ReleaseKey, &list.Revision, &list.ReleaseScope, &list.Priority)
 		return list, err
 	})
 	if err != nil {

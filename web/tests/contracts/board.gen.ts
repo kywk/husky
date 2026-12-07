@@ -34,7 +34,8 @@ export const board = {
         "lineId": "sample",
         "stageId": "sample",
         "releaseStageId": "sample"
-      }
+      },
+      "priority": "hotfix"
     }
   ],
   "environments": {

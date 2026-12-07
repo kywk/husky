@@ -13,6 +13,7 @@ const actionNames: Record<string, string> = {
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',
   'release.publish_abandoned': '放棄正式部署',
+  'release.priority_updated': '變更批次優先權',
   'policy.updated': '修改發版治理政策',
   'freeze.created': '建立凍結期',
   'freeze.cancelled': '取消凍結期',
@@ -85,6 +86,8 @@ function EventDetail({ detail }: { detail: GovernanceEvent['detail'] }) {
       ? <span>雙人規則：{detail.requireSecondApprover ? '開啟' : '關閉'}</span> : null}
     {text('startsAt') && text('endsAt')
       ? <span><Time value={text('startsAt')} /> 至 <Time value={text('endsAt')} /></span> : null}
+    {text('priority') ? <span>優先權：{text('priority') === 'hotfix' ? 'Hotfix' : '一般'}</span> : null}
+    {text('freezeId') ? <span>覆寫凍結期</span> : null}
     {text('reason') ? <span>原因：{text('reason')}</span> : null}
   </div>
 }

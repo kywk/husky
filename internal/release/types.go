@@ -15,11 +15,24 @@ type Selection struct {
 type PublishRequest struct {
 	Selection
 	ApprovalID string `json:"approvalId,omitempty"`
+	// FreezeOverride 只接受凍結期內的 hotfix 批次。
+	FreezeOverride *FreezeOverrideRequest `json:"freezeOverride,omitempty"`
+}
+
+type FreezeOverrideRequest struct {
+	Reason string `json:"reason"`
+}
+
+// FreezeOverride 記錄發版時覆寫的凍結期與理由。
+type FreezeOverride struct {
+	FreezeID string `json:"freezeId"`
+	Reason   string `json:"reason"`
 }
 
 // Policy 是發版要求當下生效的治理政策，隨候選快照固定。
 type Policy struct {
-	SecondApproverRequired bool `json:"secondApproverRequired"`
+	SecondApproverRequired bool            `json:"secondApproverRequired"`
+	FreezeOverride         *FreezeOverride `json:"freezeOverride,omitempty"`
 }
 
 type Approval struct {
@@ -123,6 +136,8 @@ var (
 	errArchived         = &problem{"release_archived", "這個 release 已封存。"}
 	errSecondApprover   = &problem{"second_approver_required",
 		"此看板要求核准者與發版者不同。你是這個候選的核准者，請由另一位成員發版或續作，或由另一位成員核准後再發版。"}
+	errOverrideSecondApprover = &problem{"second_approver_required",
+		"凍結期覆寫要求核准者與發版者不同。你是這個候選的核准者，請由另一位成員發版或續作，或由另一位成員核准後再發版。"}
 )
 
 type phase string

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"husky/internal/server"
 	"husky/internal/store"
@@ -114,6 +115,13 @@ func (h routes) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && request.ApprovalID != "" && !resourceID.MatchString(request.ApprovalID) {
 		err = fmt.Errorf("%w: invalid approvalId", store.ErrInvalid)
+	}
+	if err == nil && request.FreezeOverride != nil {
+		reason := strings.TrimSpace(request.FreezeOverride.Reason)
+		request.FreezeOverride.Reason = reason
+		if reason == "" || utf8.RuneCountInString(reason) > 500 || strings.ContainsRune(reason, 0) {
+			err = fmt.Errorf("%w: freezeOverride.reason must be 1-500 characters", store.ErrInvalid)
+		}
 	}
 	if err != nil {
 		server.WriteError(w, err)

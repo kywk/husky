@@ -10,7 +10,7 @@ import { queries } from './queries'
 import { boardUrl, runUrl, useBoardSummary } from './routes'
 import { TargetDetails } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
-import { Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
+import { Empty, HotfixBadge, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 import './board-environments.css'
 
 const legacyProduction = '@legacy-prod'
@@ -83,6 +83,7 @@ export function BoardEnvironmentsPage() {
             <h3>{title}</h3>
             <ul className="release-batch-links">{items.map((batch) => <li key={batch.id}>
               <Link to={`${base}/releases/${encodeURIComponent(batch.id)}`}>release/{batch.releaseKey}</Link>
+              {batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
             </li>)}</ul>
           </section> : null)}
         </TargetRecord>

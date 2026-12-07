@@ -111,7 +111,11 @@ export const publishJob = {
   "requestedBy": "sample",
   "requestedAt": "2026-01-02T03:04:05Z",
   "policy": {
-    "secondApproverRequired": true
+    "secondApproverRequired": true,
+    "freezeOverride": {
+      "freezeId": "sample",
+      "reason": "sample"
+    }
   },
   "abandonable": true
 } satisfies PublishJob
@@ -225,6 +229,10 @@ export const archive = {
     }
   },
   "policy": {
-    "secondApproverRequired": true
+    "secondApproverRequired": true,
+    "freezeOverride": {
+      "freezeId": "sample",
+      "reason": "sample"
+    }
   }
 } satisfies Archive

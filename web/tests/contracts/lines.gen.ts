@@ -44,7 +44,8 @@ export const deploymentLines = {
       "position": 1,
       "lineId": "sample",
       "stageId": "sample",
-      "releaseStageId": "sample"
+      "releaseStageId": "sample",
+      "priority": "hotfix"
     }
   ],
   "assignments": [

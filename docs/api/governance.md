@@ -88,6 +88,7 @@
 | `release.publish_requested` | 發版工作 ID | 同上 |
 | `release.publish_resumed` | 發版工作 ID | 同上，加 `previousCode` |
 | `release.publish_abandoned` | 發版工作 ID | 同上，加 `previousCode,mainSha,reason` |
+| `release.priority_updated` | 列表 ID | `releaseKey,releaseListId,priority` |
 | `policy.updated` | 看板 ID | `requireSecondApprover,revision` |
 | `freeze.created`、`freeze.cancelled` | 凍結期 ID | `startsAt,endsAt,reason`（取消事件的 `reason` 為取消原因） |
 | `gitlab.connection_saved` | 連線 ID | `baseUrl,groupIdentifier,includeSubgroups,skipTlsVerify,authentication,tokenReplaced,credentialRef,webhookSecretRef,revision` |
@@ -116,13 +117,21 @@
  "freezeOverride":{"reason":"正式環境付款失敗"}}
 ```
 
-- `freezeOverride` 只接受 hotfix 批次，其他批次回 `release_frozen`。覆寫隨 HD16 交付，此前凍結期內一律阻擋新工作。
+- `freezeOverride` 只接受 hotfix 批次，其他批次回 `release_frozen`。`reason` 去除前後空白後 1–500 字，否則 400。覆寫時強制雙人規則（`second_approver_required`），續作沿用。不在凍結期時忽略此欄位。
+- `policy.freezeOverride` 為 `{freezeId,reason}`；`release.publish_requested` 事件另帶 `freezeId,reason`。
 - 發版、封存回應增加 `policy:{secondApproverRequired,freezeOverride?,rollbackAcknowledgement?}`。
 
 | 請求 | 說明 |
 | --- | --- |
 | `POST /publishes/{id}/abandon` `{reason}` | 200 `PublishJob`，`status:"abandoned"` |
 | `PUT /releases/{listId}/priority` `{expectedRevision,priority:"normal"\|"hotfix"}` | 比對看板 revision。已封存或發版中的批次回 409 |
+
+批次優先權（HD16）：
+
+- 需與發版相同的權限。200 回看板（格式同 `GET /boards/{b}`）。
+- 409：`release_archived`、`release_publishing`（有未結案的發版工作）、`revision_conflict`。值未改變時不遞增 revision、不記事件。
+- 只改變佇列順序與凍結期覆寫資格；列表 revision 不變，既有候選與核准維持有效。
+- 看板的 `lists[]` 與部署線的 `releaseBatches[]` 對 hotfix 批次回 `priority:"hotfix"`，一般批次省略。
 
 放棄正式部署（HD13）：
 

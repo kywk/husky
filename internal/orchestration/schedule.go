@@ -36,7 +36,7 @@ func (s *Store) claimIntent(ctx context.Context, now, leaseUntil time.Time) (int
 			   AND t.observation_at IS NULL AND t.upstream_wait = ''
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
-			 ORDER BY i.ready_at, i.first_changed_at, i.list_id
+			 ORDER BY i.priority_rank, i.ready_at, i.first_changed_at, i.list_id
 			 LIMIT 1 FOR UPDATE OF b SKIP LOCKED
 		`, now).Scan(append(i.fields(), &i.listID, &i.changedAt, &i.revision)...)
 		if err != nil {
