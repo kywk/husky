@@ -27,3 +27,15 @@ Husky 以 OIDC 接受具名登入。Keycloak 可配置本機帳密、LDAP／AD �
 3. 在 `web/` 執行 `npm ci`，再執行 `HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev`。開啟終端顯示的本機網址，以開發管理員 token 登入。
 4. 建立工作區，從「GitLab 設定」設定專案範圍並選取專案接入。要從畫面儲存 Access Token，先在 API 與 worker 設定同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY`（使用 `openssl rand -base64 32` 產生）。依[操作指南](docs/guides/user-guide.md#管理員接入-gitlab)設定 webhook。
 5. 每個 repo 的 Runner 驗證 token 以 `HUSKY_RUNNER_TOKEN_REFS` 對應。此變數為 JSON 物件，例如 `{"平台實例UUID/123":"env:PAYMENT_RUNNER_TOKEN"}`。將對應值注入 API，並於該 repo 的 CI 以 `HUSKY_RUNNER_TOKEN` 提供相同值。更新啟動環境後重新啟動 API。
+
+## CI 檢查
+
+內部 GitLab（`.gitlab-ci.yml`，主要）與 GitHub Actions（`.github/workflows/ci.yml`，開源使用範例）呼叫同一組腳本，也可在本機執行：
+
+| 腳本 | 內容 | 需要 |
+| --- | --- | --- |
+| `scripts/ci/go.sh` | gofmt、vet、全部 Go 測試 | `HUSKY_TEST_DATABASE_URL` 指向拋棄式 PostgreSQL。未設定，或測試非預期略過時失敗。 |
+| `scripts/ci/web.sh` | 前端型別檢查與建置 | Node.js 22.12 以上 |
+| `scripts/ci/e2e.sh` | Playwright 瀏覽器測試 | `npx playwright install chromium`，或設定 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` |
+
+需要外部 GitLab lab 或手動量測的測試可略過，名單在 `scripts/ci/skipgate`。內部映像與套件代理以 CI/CD 變數覆寫，變數名稱見 `.gitlab-ci.yml`。
