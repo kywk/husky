@@ -13,8 +13,8 @@
 
 | 方法與 API 路徑 | 行為 |
 | --- | --- |
-| `GET /auth/login` | 導向已設定的身分服務。選填的 `returnTo` 可包含原頁的查詢字串與錨點，限部署路徑內的工作台頁面。 |
-| `GET /auth/callback` | 驗證一次性登入嘗試及 ID token。成功後簽發 `__Secure-husky_session` Cookie，並以 303 導回原頁。 |
+| `GET /auth/login` | 導向已設定的身分服務。選填的 `returnTo` 可包含原頁的查詢字串與錨點，限部署路徑內的工作台頁面，長度至多 2048 位元組。 |
+| `GET /auth/callback` | 驗證登入嘗試 cookie（加密驗章、10 分鐘到期）及 ID token。回呼後清除 cookie，授權碼單次使用由身分服務保證。成功後簽發 `__Secure-husky_session` Cookie，並以 303 導回原頁。 |
 | `POST /auth/logout` | 驗證 Cookie 與 `X-CSRF-Token`，撤銷工作階段並清除 Cookie。若身分服務有登出端點，回 200 `{"redirectTo":"<end_session_endpoint URL>"}` 供瀏覽器導向，否則回 204。 |
 
 在 `/husky/` 部署時，以上外部路徑皆以 `/husky` 開頭。具名模式拒絕人員 API 的 Bearer 請求。有效工作階段的寫入請求若缺少或帶有錯誤的 CSRF token，回 403 `{"code":"forbidden"}`。

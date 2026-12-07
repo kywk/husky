@@ -62,6 +62,9 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	if err := attachments.RegisterCleanup(process); err != nil {
 		return err
 	}
+	if err := server.RegisterSessionCleanup(process, db); err != nil {
+		return err
+	}
 	if err := controlcenter.RegisterJobs(process, db); err != nil {
 		return err
 	}

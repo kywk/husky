@@ -165,10 +165,15 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 | `HUSKY_OIDC_CLIENT_ID` | 身分服務的 client ID。 |
 | `HUSKY_OIDC_CLIENT_SECRET_FILE` | API 程序可讀取的 client secret 檔案路徑。 |
 | `HUSKY_OIDC_CA_FILE` | 選填。將指定 PEM 憑證加入 API 連線的系統信任根。瀏覽器也須信任身分服務的憑證。 |
-| `HUSKY_OIDC_REQUIRED_ROLE` | 可設為 `login`，要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。由其他 issuer 對 client 執行准入政策時可省略。 |
+| `HUSKY_OIDC_REQUIRED_ROLE` | 准入角色，例如 `login`。要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。未設定且未開放所有帳號時，API 啟動失敗。 |
+| `HUSKY_OIDC_ALLOW_ANY_USER` | 預設 `false`。身分服務已限制此 client 的登入資格、不使用角色檢查時設為 `true`，接受身分服務驗過的任何帳號。已設定准入角色時仍照常檢查角色。 |
 | `HUSKY_SESSION_TTL` | 選填。絕對工作階段效期，預設與上限為 `1h`，可依停權時限設為 `30m` 等較短的值。 |
 
-在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入請求與回呼須抵達同一 API 行程，登入嘗試有效 10 分鐘。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入嘗試保存在瀏覽器的加密 cookie，有效 10 分鐘；多個 API 行程使用同一份 client secret 即可處理彼此的回呼。更換 client secret 時，進行中的登入需重新開始。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+
+API 回應與內建網頁（`HUSKY_BUNDLED_WEB_DIR`）帶 CSP（含 `frame-ancestors 'none'`）、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy`，具名模式另帶 HSTS。由反向代理直接提供 `web/dist` 時，這些標頭須在代理設定，政策內容見 `internal/server/security_headers.go`。
+
+到期或撤銷超過 7 天的工作階段由 worker 每小時分批刪除，使用者資料與操作署名保留。
 
 登出會撤銷本地工作階段。有提供 `end_session_endpoint` 的身分服務會接續處理登出，確認方式依各服務設定。停權時可在 Husky 撤銷使用者的工作階段，既有工作階段也會依部署設定的絕對效期失效。 [工作階段 API](../api/session.md)
 

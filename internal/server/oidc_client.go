@@ -10,7 +10,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -46,6 +45,9 @@ func newOIDCClient(ctx context.Context, config OIDCConfig) (*oidcClient, error) 
 	}
 	if config.ClientID == "" || strings.ContainsFunc(config.ClientID, unicode.IsSpace) {
 		return nil, errors.New("HUSKY_OIDC_CLIENT_ID must be a nonempty client ID")
+	}
+	if config.RequiredRole == "" && !config.AllowAnyUser {
+		return nil, errors.New("OIDC requires HUSKY_OIDC_REQUIRED_ROLE, or HUSKY_OIDC_ALLOW_ANY_USER=true to admit every authenticated account")
 	}
 	if config.ClientSecretFile == "" {
 		return nil, errors.New("HUSKY_OIDC_CLIENT_SECRET_FILE must be set")
@@ -110,12 +112,6 @@ func newOIDCClient(ctx context.Context, config OIDCConfig) (*oidcClient, error) 
 	}, nil
 }
 
-type loginAttempt struct {
-	state, nonce, verifier string
-	returnTo               string
-	expiresAt              time.Time
-}
-
 func (c *oidcClient) authorizationURL(attempt loginAttempt) string {
 	return c.oauth.AuthCodeURL(attempt.state, oauth2.S256ChallengeOption(attempt.verifier),
 		oidc.Nonce(attempt.nonce))
@@ -167,7 +163,7 @@ func (c *oidcClient) returnPath(raw string) (string, bool) {
 	if raw == "" {
 		return c.base.Path, true
 	}
-	if len(raw) > 4096 || !strings.HasPrefix(raw, "/") || strings.ContainsFunc(raw, unicode.IsControl) {
+	if len(raw) > maxReturnPath || !strings.HasPrefix(raw, "/") || strings.ContainsFunc(raw, unicode.IsControl) {
 		return "", false
 	}
 	target, err := url.Parse(raw)
@@ -181,7 +177,11 @@ func (c *oidcClient) returnPath(raw string) (string, bool) {
 	if firstSegment == "auth" || firstSegment == "api" {
 		return "", false
 	}
-	return target.String(), true
+	result := target.String()
+	if len(result) > maxReturnPath {
+		return "", false
+	}
+	return result, true
 }
 
 func (c *oidcClient) logoutURL() string {

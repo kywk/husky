@@ -38,6 +38,7 @@ type Server struct {
 	devAdminEnabled   bool
 	devAdminTokenHash [sha256.Size]byte
 	namedGlobalAdmin  bool
+	httpsDeployment   bool
 }
 
 func New(db *store.Store, options Options) (*Server, error) {
@@ -69,6 +70,8 @@ func New(db *store.Store, options Options) (*Server, error) {
 		devAdminEnabled:   options.DevelopmentAdminEnabled,
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
+		// OIDC 模式的 HUSKY_PUBLIC_BASE_URL 必為 HTTPS。
+		httpsDeployment: options.BrowserAuth != nil,
 	}
 	s.HandlePublic("GET /healthz", http.HandlerFunc(s.health))
 	s.registerBrowserAuth(options.BrowserAuth)
@@ -77,7 +80,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	s.SecurityHeaders(s.mux).ServeHTTP(w, r)
 }
 
 // Handle 註冊需身分驗證的業務路由，資源授權由 handler 依實際資源套用。
