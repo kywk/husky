@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -51,8 +52,10 @@ func (w worker) run(ctx context.Context) error {
 	var slots sync.WaitGroup
 	for range parallelDeliveries {
 		slots.Go(func() {
+			beat := metrics.Loop(ctx, 2*time.Minute)
 			for ctx.Err() == nil {
 				worked, err := w.step(ctx)
+				beat(err)
 				if err != nil && ctx.Err() == nil {
 					slog.Error("process webhook delivery", "error", err)
 				}

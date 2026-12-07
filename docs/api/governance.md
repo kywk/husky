@@ -1,6 +1,6 @@
 # 上線強化與發版治理契約
 
-本文是 HD 期新增或變更的設定、端點與欄位。HD01 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+本文是 HD 期新增或變更的設定、端點與欄位。HD01、HD02、HD06 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
 
 ## 啟動設定
 
@@ -21,6 +21,26 @@
 保留名稱，列入白名單也拒絕：`HUSKY_DATABASE_URL`、`HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY`、`HUSKY_DEV_ADMIN_TOKEN`，以及 `HUSKY_RUNNER_TOKEN_REFS` 指向的變數。
 
 `husky-config check` 讀取資料庫與目前設定，列出被引用的參照名稱與 GitLab 主機、是否已列入白名單；有缺漏時以非零狀態結束。只輸出名稱，不輸出值。
+
+## 管理埠
+
+`HUSKY_METRICS_ADDR`（例如 `127.0.0.1:9090`）開啟獨立監聽，不驗證身分，只應開放給監控網段。公開的 API 埠不提供 `/metrics`，其 `GET /healthz` 行為不變。位址無法監聽時啟動失敗。api 與 worker 在同一主機時須用不同連接埠。
+
+| 路徑 | 回應 |
+| --- | --- |
+| `GET /healthz` | 200 `{"status":"ok"}`。503 時 `code` 為 `database_unavailable` 或 `worker_stalled`（附 `staleJobs`）。只有執行背景工作的行程檢查心跳。 |
+| `GET /metrics` | Prometheus 文字格式。 |
+
+| 指標 | 標籤 | 說明 |
+| --- | --- | --- |
+| `husky_worker_loop_healthy`、`husky_worker_loop_last_completion_age_seconds`、`husky_worker_loop_errors_total` | `job` | 僅執行背景工作的行程。同一工作有多個迴圈時取最久未完成者。 |
+| `husky_queue_due_jobs`、`husky_queue_oldest_due_age_seconds` | `queue`：`gitlab_scan`、`gitlab_events`、`deployment_schedule`、`deployment_runs`、`release`、`webhook_deliveries` | 到期且無有效租約的工作。 |
+| `husky_release_jobs`、`husky_release_jobs_paused` | `phase` | 各階段發版數；paused 為停下等待人工處理者。 |
+| `husky_webhook_deliveries` | `state`：`pending`、`sending`、`retrying`、`failed` | 投遞堆積。 |
+| `husky_gitlab_request_errors_total` | `kind`：`transport`、`auth`、`rate_limited`、`server` | 各行程自行累計 API 呼叫，不含 Git 指令。 |
+| `husky_metrics_database_up` | — | `0` 表示本次缺少資料庫指標。 |
+
+佇列、發版與投遞指標讀自共用資料庫，各行程回報相同的值，彙總時用 `max` 而非 `sum`。
 
 ## 錯誤碼
 

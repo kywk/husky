@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/metrics"
 	"husky/internal/orchestration"
 	"husky/internal/provider"
 )
@@ -41,10 +42,13 @@ type Worker struct {
 func (w *Worker) Run(ctx context.Context) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	beat := metrics.Loop(ctx, workTimeout+time.Minute)
 	for ctx.Err() == nil {
-		if err := w.RunOnce(ctx); err != nil && ctx.Err() == nil {
+		err := w.RunOnce(ctx)
+		if err != nil && ctx.Err() == nil {
 			slog.Error("advance release work", "error", err)
 		}
+		beat(err)
 		select {
 		case <-ctx.Done():
 			return nil

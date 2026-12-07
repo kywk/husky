@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -33,7 +34,7 @@ func RegisterJobs(runtime *server.Worker, worker *Worker, poll time.Duration) er
 		if err := runtime.RegisterJob(job.name, func(ctx context.Context) error {
 			var group sync.WaitGroup
 			for range job.parallelism {
-				group.Go(func() { pollJob(ctx, job.name, job.step, poll) })
+				group.Go(func() { pollJob(ctx, job.name, job.step, poll, 2*worker.lease) })
 			}
 			group.Wait()
 			return nil
@@ -44,13 +45,16 @@ func RegisterJobs(runtime *server.Worker, worker *Worker, poll time.Duration) er
 	return nil
 }
 
-func pollJob(ctx context.Context, name string, step func(context.Context) error, poll time.Duration) {
+func pollJob(ctx context.Context, name string, step func(context.Context) error, poll, stalledAfter time.Duration) {
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
+	beat := metrics.Loop(ctx, stalledAfter)
 	for ctx.Err() == nil {
-		if err := step(ctx); err != nil && ctx.Err() == nil {
+		err := step(ctx)
+		if err != nil && ctx.Err() == nil {
 			slog.Error("orchestration job failed", "job", name, "error", err)
 		}
+		beat(err)
 		select {
 		case <-ctx.Done():
 			return
