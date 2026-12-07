@@ -134,6 +134,22 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	request(t, srv, "PUT", otherPath+"/gitlab", adminToken, anonymousConfig, 200)
 	expected.Store("")
 	request(t, srv, "GET", otherPath+"/gitlab/projects?revision=2", adminToken, "", 200)
+
+	// 每次儲存連線各記一筆，內容不含權杖或參照解析後的值。
+	var events int
+	var recorded string
+	if err := db.Pool().QueryRow(ctx, `SELECT count(*), string_agg(actor_id || ' ' || detail::text, ' ')
+		FROM governance_events WHERE action = 'gitlab.connection_saved' AND board_id IS NULL`).Scan(&events, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	if events != 5 || !strings.Contains(recorded, "development-admin") || !strings.Contains(recorded, "env:HUSKY_TEST_WORKSPACE_GITLAB_TOKEN") {
+		t.Fatalf("connection events = %d %s", events, recorded)
+	}
+	for _, secret := range []string{originalToken, rotatedToken, "environment-token"} {
+		if strings.Contains(recorded, secret) {
+			t.Fatal("a governance event disclosed a credential")
+		}
+	}
 }
 
 func TestWorkspaceGitLabTLSVerificationPostgres(t *testing.T) {

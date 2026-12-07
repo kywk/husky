@@ -128,6 +128,8 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 		}
 		binding = &gitlab
 	}
+	subject, _ := SubjectFromContext(r.Context())
+	binding.ActorID = subject.ID
 	var board store.Board
 	if s.connectBoard == nil {
 		if request.Topology != nil {

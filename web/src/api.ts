@@ -3,6 +3,7 @@ import type { ConfiguredReleaseCandidates,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
+import type { GovernanceEventPage } from './governanceContracts'
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
 } from './deploymentLineContracts'
@@ -271,6 +272,9 @@ export const api = {
   },
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
+  governanceEvents: (boardId: string, cursor: string, signal: AbortSignal) => request<GovernanceEventPage>(
+    `${boardPath(boardId)}/governance/events${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
+  ),
   archivePage: (boardId: string, cursor: string, signal: AbortSignal) => request<ArchiveSummaryPage>(
     `${boardPath(boardId)}/archives/page${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
   ),

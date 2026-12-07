@@ -1,6 +1,6 @@
 # 上線強化與發版治理契約
 
-本文是 HD 期新增或變更的設定、端點與欄位。HD01 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+本文是 HD 期新增或變更的設定、端點與欄位。HD01 與稽核事件查詢（HD10）已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
 
 ## 啟動設定
 
@@ -45,6 +45,21 @@
 | `GET /boards/{b}/governance` | `{boardId,revision,requireSecondApprover,secondApproverForced,activeFreeze?,rollbackHold?}` |
 | `PUT /boards/{b}/governance` `{expectedRevision,requireSecondApprover}` | 200 同上；過期 409 `revision_conflict` |
 | `GET /boards/{b}/governance/events?cursor=&limit=25` | `{items:[{id,at,actorId,actorName,action,subjectId,detail}],nextCursor?}`，新到舊 |
+
+稽核事件查詢（HD10）：
+
+- 看板可讀者即可查詢。`limit` 為 1–100；無效時回 400 `invalid_limit`，游標無效回 `invalid_cursor`。
+- 回傳本看板事件與所屬工作區的全區事件；後者另帶 `workspaceWide:true`。
+- `gitlab.*` 事件只回給看板管理者。
+- `actorName` 為寫入當下的顯示名稱，非具名身分為空字串。操作者填寫的原因放在 `detail.reason`。
+
+| action | subjectId | detail |
+| --- | --- | --- |
+| `release.approved` | 核准 ID | `releaseKey,releaseListId,approvalId,runId,sha,artifactId` |
+| `release.publish_requested` | 發版工作 ID | 同上 |
+| `release.publish_resumed` | 發版工作 ID | 同上，加 `previousCode` |
+| `gitlab.connection_saved` | 連線 ID | `baseUrl,groupIdentifier,includeSubgroups,skipTlsVerify,authentication,tokenReplaced,credentialRef,webhookSecretRef,revision` |
+| `gitlab.board_connected` | 看板 ID | `baseUrl,projectPath,credentialRef,webhookSecretRef`（僅手動填寫連線時） |
 
 ## 凍結期
 

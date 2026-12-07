@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/governance"
 	"husky/internal/orchestration"
 	"husky/internal/store"
 )
@@ -58,6 +59,7 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO NOTHING
 		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence, targets))
+		created := err == nil
 		if errors.Is(err, pgx.ErrNoRows) {
 			approval, _, err = scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
 				WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND actor_id=$5`,
@@ -67,7 +69,11 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 			return errCandidateChanged
 		}
 		approval.Batch = binding
-		return err
+		if err != nil || !created {
+			return err
+		}
+		return governance.Record(ctx, tx, governance.Event{BoardID: boardID, ActorID: actor,
+			Action: governance.ReleaseApproved, SubjectID: approval.ID, Detail: releaseDetail(approval)})
 	})
 	return approval, err
 }
@@ -78,19 +84,22 @@ func (s *Store) publish(ctx context.Context, boardID, listID, actor string, requ
 		existing, err := scanJob(tx.QueryRow(ctx, `SELECT `+jobFields+` FROM release_publish_jobs
 			WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4`, boardID, listID, request.RunID, request.ArtifactID))
 		if err == nil {
-			published, err = resumePublish(ctx, tx, existing, request.ApprovalID)
+			published, err = resumePublish(ctx, tx, existing, actor, request.ApprovalID)
 			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		published, err = newPublish(ctx, tx, boardID, listID, actor, request)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordPublish(ctx, tx, published, actor, governance.ReleasePublishRequested, releaseDetail(published.candidate.Approval))
 	})
 	return published.view(), err
 }
 
-func resumePublish(ctx context.Context, tx pgx.Tx, existing job, approvalID string) (job, error) {
+func resumePublish(ctx context.Context, tx pgx.Tx, existing job, actor, approvalID string) (job, error) {
 	if approvalID != "" && approvalID != existing.ApprovalID {
 		return job{}, errApprovalRequired
 	}
@@ -99,8 +108,25 @@ func resumePublish(ctx context.Context, tx pgx.Tx, existing job, approvalID stri
 	}
 	err := tx.QueryRow(ctx, `UPDATE release_publish_jobs SET next_attempt_at=clock_timestamp(),code='',reason=''
 		WHERE id=$1 RETURNING next_attempt_at`, existing.ID).Scan(&existing.nextAttempt)
+	if err != nil {
+		return existing, err
+	}
+	detail := releaseDetail(existing.candidate.Approval)
+	detail["previousCode"] = existing.Code
 	existing.Code, existing.Reason = "", ""
-	return existing, err
+	return existing, recordPublish(ctx, tx, existing, actor, governance.ReleasePublishResumed, detail)
+}
+
+func releaseDetail(approval Approval) map[string]any {
+	return map[string]any{
+		"releaseKey": approval.ReleaseKey, "releaseListId": approval.ReleaseListID, "approvalId": approval.ID,
+		"runId": approval.RunID, "sha": approval.SHA, "artifactId": approval.ArtifactID,
+	}
+}
+
+func recordPublish(ctx context.Context, tx pgx.Tx, published job, actor string, action governance.Action, detail map[string]any) error {
+	return governance.Record(ctx, tx, governance.Event{BoardID: published.BoardID, ActorID: actor,
+		Action: action, SubjectID: published.ID, Detail: detail})
 }
 
 func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, request PublishRequest) (job, error) {

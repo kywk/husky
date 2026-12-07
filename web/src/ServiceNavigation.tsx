@@ -1,4 +1,4 @@
-import { Archive, History, LayoutPanelLeft, Server, SlidersHorizontal, Workflow } from 'lucide-react'
+import { Archive, History, LayoutPanelLeft, ScrollText, Server, SlidersHorizontal, Workflow } from 'lucide-react'
 import { Link, NavLink, useMatch } from 'react-router'
 import type { BoardSummary } from './contracts'
 import { boardEnvironmentsUrl, boardLineSettingsUrl, boardUrl } from './routes'
@@ -17,6 +17,7 @@ export function ServiceNavigation({ board }: { board: BoardSummary }) {
       </Link>
       <NavLink to={`${base}/runs`}><History size={17} aria-hidden="true" />組版紀錄</NavLink>
       <NavLink to={`${base}/archives`}><Archive size={17} aria-hidden="true" />發版封存</NavLink>
+      <NavLink to={`${base}/governance`}><ScrollText size={17} aria-hidden="true" />操作紀錄</NavLink>
       <NavLink to={`${base}/settings`}><SlidersHorizontal size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
     <NavLink className="button service-line-settings" aria-label="設定此服務的發佈線" to={boardLineSettingsUrl(workspaceId, id)}>

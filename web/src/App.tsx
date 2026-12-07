@@ -18,6 +18,7 @@ import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
+const GovernanceEventsPage = lazy(() => import('./GovernanceEventsPage').then((module) => ({ default: module.GovernanceEventsPage })))
 const loadBoardPage = () => import('./BoardPage').then((module) => ({ default: module.BoardPage }))
 const BoardPage = lazy(loadBoardPage)
 const CardDetailPanel = lazy(() => import('./CardDetailPanel'))
@@ -54,6 +55,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
           <Route path="archives" element={<ArchivePage />} />
+          <Route path="governance" element={<GovernanceEventsPage />} />
           <Route path="settings" element={<BoardSettingsPage />} />
           <Route path="lines/settings" element={<DeploymentLineSettingsPage />} />
         </Route>

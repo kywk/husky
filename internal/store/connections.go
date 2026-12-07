@@ -29,6 +29,8 @@ type GitLabBinding struct {
 	WorkspaceConnectionID       string          `json:"-"`
 	WorkspaceConnectionRevision domain.Revision `json:"-"`
 	DefaultBranch               string          `json:"-"`
+	// ActorID 由伺服器依登入身分填入，用於稽核事件。
+	ActorID string `json:"-"`
 }
 
 func (s *Store) ConnectionByID(ctx context.Context, id string) (Connection, error) {

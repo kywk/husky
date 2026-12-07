@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/governance"
 	"husky/internal/secrets"
 )
 
@@ -56,6 +57,8 @@ type WorkspaceGitLabInput struct {
 	AccessToken      string          `json:"accessToken"`
 	WebhookSecretRef string          `json:"webhookSecretRef"`
 	ExpectedRevision domain.Revision `json:"expectedRevision"`
+	// ActorID 由伺服器依登入身分填入，用於稽核事件。
+	ActorID string `json:"-"`
 }
 
 const selectWorkspaceGitLab = `SELECT c.id, c.workspace_id, c.instance_id, i.base_url, c.credential_ref,
@@ -180,7 +183,17 @@ func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, inp
 			return err
 		}
 		config, err = scanWorkspaceGitLab(tx.QueryRow(ctx, selectWorkspaceGitLab, workspaceID))
-		return err
+		if err != nil || input.ActorID == "" {
+			return err
+		}
+		return governance.Record(ctx, tx, governance.Event{WorkspaceID: workspaceID, ActorID: input.ActorID,
+			Action: governance.GitLabConnectionSaved, SubjectID: config.ID, Detail: map[string]any{
+				"baseUrl": config.BaseURL, "groupIdentifier": config.GroupIdentifier,
+				"includeSubgroups": config.IncludeSubgroups, "skipTlsVerify": config.SkipTLSVerify,
+				"authentication": config.Authentication(), "tokenReplaced": ciphertext != nil,
+				"credentialRef": config.CredentialRef, "webhookSecretRef": config.WebhookSecretRef,
+				"revision": config.Revision,
+			}})
 	})
 	return config, err
 }
