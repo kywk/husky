@@ -58,6 +58,7 @@
 | 409 | `publish_not_abandonable` | 發版工作不在可放棄狀態 |
 | 409 | `rollback_version_unavailable` | 封存不符退版條件 |
 | 409 | `rollback_target_busy` | 正式目標有進行中或未核對的派送 |
+| 409 | `rollback_not_retryable` | 退版不是最近一次的失敗紀錄 |
 
 ## 看板治理政策與稽核
 
@@ -69,7 +70,7 @@
 
 雙人規則（HD11）：
 
-- `GET` 看板可讀者即可查詢；`PUT` 需看板管理權。`activeFreeze` 為目前生效的凍結期（格式見[凍結期](#凍結期)），沒有時省略；`rollbackHold` 隨 HD14 加入。
+- `GET` 看板可讀者即可查詢；`PUT` 需看板管理權。`activeFreeze` 為目前生效的凍結期（格式見[凍結期](#凍結期)），沒有時省略；`rollbackHold` 見[退版](#退版)。
 - `requireSecondApprover` 是看板開關，`secondApproverForced` 為 `HUSKY_REQUIRE_SECOND_APPROVER`；任一為真即生效。強制時送 `false` 回 409 `second_approver_forced`。值未改變時不遞增 `revision`、不記事件。
 - 發版與續作由 API 檢查，續作取目前政策與發版當時政策的嚴者。worker 沿用工作固定的快照。
 - 發版未帶 `approvalId` 時，雙人規則下優先取發版者以外的最新核准。
@@ -135,19 +136,31 @@
 
 | 請求 | 回應 |
 | --- | --- |
-| `GET /boards/{b}/rollback-versions?cursor=` | `{current?,items:[{archiveId,releaseKey,sha,artifactId,publishedAt,publishedBy}],nextCursor?}` |
+| `GET /boards/{b}/rollback-versions?cursor=` | `{enabled,current?,targets:[{targetEnvironment,current?}],items:[{archiveId,releaseKey,sha,artifactId,publishedAt,publishedBy,targetEnvironment}],nextCursor?}` |
 | `POST /boards/{b}/rollbacks` `{archiveId,reason,dataCompatibilityAcknowledged:true,abandonPublishId?}` | 202 `Rollback`。`abandonPublishId` 在同一交易放棄卡住的發版 |
 | `GET /boards/{b}/rollbacks/{id}` | `Rollback` |
-| `GET /boards/{b}/rollbacks?cursor=` | 歷史，新到舊 |
+| `GET /boards/{b}/rollbacks?cursor=` | `{items:[Rollback],nextCursor?}`，新到舊，每頁 25 筆 |
 | `POST /boards/{b}/rollbacks/{id}/retry` | 202，僅限 `failed` |
 
 ```json
-{"id":"…","boardId":"…","archiveId":"…","targetEnvironment":"production","sha":"…","artifactId":"sha256:…",
+{"id":"…","boardId":"…","archiveId":"…","releaseKey":"…","targetEnvironment":"production","sha":"…","artifactId":"sha256:…",
  "status":"queued|preparing|deploying|succeeded|failed","code":"","reason":"","pipeline":{"id":"","url":""},
- "requestedBy":"…","requestedAt":"…","requestReason":"…"}
+ "requestedBy":"…","requestedAt":"…","requestReason":"…","retryable":false}
 ```
 
 派送給 CI 的變數沿用既有部署契約，另加 `HUSKY_DEPLOY_INTENT=rollback`。CI job 以 `HUSKY_ARTIFACT_ID` 部署既有產物，不重新建置。
+
+- 查詢需看板可讀；建立與重試需與發版相同的權限，停用時兩者回 409 `rollback_disabled`。查詢不受開關影響，`enabled` 供畫面判斷。
+- `reason` 去除前後空白後 1–500 字；`dataCompatibilityAcknowledged` 須為 `true`，否則 400。游標無效回 400 `invalid_cursor`。
+- `current` 是 `{targetEnvironment,releaseKey,sha,artifactId,deployedAt}`。無法確認正式環境版本時省略，此時最後成功的版本也列入 `items`。頂層 `current` 只在看板僅有一個正式目標時提供。
+- 建立依序檢查：`rollback_in_progress`、`abandonPublishId`（`publish_not_abandonable`）、`release_publishing`、`rollback_version_unavailable`、`rollback_target_busy`。不檢查凍結期與雙人規則。
+- 僅 `failed` 且其後沒有新的發版或退版時 `retryable:true`；否則重試回 409 `rollback_not_retryable`。重試沿用同一 ID，operation ID 遞增。
+- `code`：`production_ref_pending`、`production_ref_changed`、`rollback_target_busy`、`production_lookup_pending`、`production_dispatch_rejected`、`production_failed`、`production_evidence_mismatch`、`rollback_disabled`。進行中的項目會帶等待原因。
+- 退版保留以正式目標為單位。`GET /boards/{b}/governance` 的 `rollbackHold` 是最新一筆，`rollbackHolds` 列出全部：`{id,rollbackId,archiveId,releaseKey,targetEnvironment,sha,artifactId,rollbackStatus,requestReason,createdAt}`。
+- 保留期間的發版須帶 `rollbackAcknowledgement`（`note` 1–500 字），`holdId` 以 409 回應的 `details.holdId` 為準。同一人重新核准同一候選會更新原核准的時間。
+- 稽核事件 `release.rollback_requested`、`release.rollback_retried`：`subjectId` 為退版 ID，`detail` 含 `releaseKey,archiveId,sha,artifactId,targetEnvironment,reason`。
+- 停用開關後，尚未派送的退版轉為 `failed`；已派送者繼續核對。
+- 通知沿用 `deploy_succeeded`、`deploy_failed`，payload 增加 `intent:"rollback"`。
 
 ## 相依服務提示
 

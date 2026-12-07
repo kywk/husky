@@ -25,6 +25,7 @@ const (
 	artifactVariable      = "HUSKY_ARTIFACT_ID"
 	targetConfigVariable  = "HUSKY_TARGET_CONFIG"
 	deploymentJobVariable = "HUSKY_DEPLOYMENT_JOB"
+	intentVariable        = "HUSKY_DEPLOY_INTENT"
 	pipelineNameStart     = "husky:"
 )
 
@@ -141,6 +142,9 @@ func (c *CI) StartDeployment(ctx context.Context, repo domain.RepositoryID, requ
 	}
 	if request.ArtifactID != "" {
 		variables = append(variables, variable{artifactVariable, request.ArtifactID})
+	}
+	if request.Intent != "" {
+		variables = append(variables, variable{intentVariable, request.Intent})
 	}
 	if config := request.TargetConfig; config != nil {
 		encoded, err := json.Marshal(config)
@@ -292,7 +296,7 @@ func (p project) operationForPipeline(ctx context.Context, item pipeline) (opera
 	for _, entry := range list {
 		switch entry.Key {
 		case opVariable, runVariable, shaVariable, environmentVar, logicalVariable, artifactVariable,
-			targetConfigVariable, deploymentJobVariable:
+			targetConfigVariable, deploymentJobVariable, intentVariable:
 			if _, duplicate := values[entry.Key]; duplicate {
 				return operation{}, errors.New("duplicate GitLab operation variable")
 			}
@@ -317,6 +321,7 @@ func (p project) operationForPipeline(ctx context.Context, item pipeline) (opera
 	request := provider.DeploymentRequest{
 		OperationID: values[opVariable], RunID: values[runVariable], CandidateSHA: values[shaVariable],
 		CandidateRef: fullBranch(item.Ref), Environment: environment, TargetEnvironment: target, ArtifactID: values[artifactVariable],
+		Intent: values[intentVariable],
 	}
 	if encoded, exists := values[targetConfigVariable]; exists {
 		config := new(domain.TargetConfig)
@@ -365,7 +370,7 @@ func validDeploymentRequest(request provider.DeploymentRequest) bool {
 		(config.TargetID == "" || config.CI.TriggerMode == "" || request.TargetEnvironment == "" || config.Environment != request.TargetEnvironment) {
 		return false
 	}
-	return ok && validRefName(branch) && validOperationID(request.OperationID) && validOperationID(request.RunID) &&
+	return ok && (request.Intent == "" || request.Intent == provider.IntentRollback) && validRefName(branch) && validOperationID(request.OperationID) && validOperationID(request.RunID) &&
 		validSHA(request.CandidateSHA) && (request.ArtifactID == "" || validArtifactID(request.ArtifactID)) &&
 		(request.TargetEnvironment == "" || (strings.TrimSpace(request.TargetEnvironment) != "" &&
 			strings.TrimSpace(string(request.Environment)) != ""))

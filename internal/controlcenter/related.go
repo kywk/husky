@@ -52,13 +52,20 @@ const relatedBoardsSQL = `
 	 WHERE board_id = ANY($1::text[]::uuid[]) AND ticket_key = ANY($2::text[])
 `
 
-// 封存且帶有正式部署證據的分支。
+// 封存且帶有正式部署證據的分支。退版保留期間，晚於還原版本的封存已不在正式環境。
 const releasedBranchesSQL = `
 	SELECT DISTINCT a.board_id::text, a.ticket_key, a.branch_ref
 	  FROM release_archive_ticket_cards a
 	  JOIN release_archives archive ON (archive.board_id, archive.id) = (a.board_id, a.archive_id)
 	 WHERE a.board_id = ANY($1::text[]::uuid[]) AND a.ticket_key = ANY($2::text[])
 	   AND archive.snapshot->'productionDeployment' IS NOT NULL
+	   AND NOT EXISTS (
+	       SELECT 1 FROM release_rollback_holds h
+	         JOIN release_rollbacks rollback ON rollback.id = h.rollback_id
+	         JOIN release_archives restored ON restored.id = rollback.archive_id
+	        WHERE h.board_id = a.board_id AND h.released_at IS NULL AND archive.published_at > restored.published_at
+	          AND COALESCE(archive.snapshot#>>'{approval,targetConfigs,production,environment}',
+	                       h.target_environment) = h.target_environment)
 `
 
 type releasedBranch struct{ boardID, ticketKey, branchRef string }

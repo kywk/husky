@@ -11,10 +11,11 @@ import (
 
 func TestAPIContractSamples(t *testing.T) {
 	values := contractsample.Values{
-		"cardConflict.Kind":          "card",
-		"cardPosition.Role":          "DEV",
-		"cardMergeRequestPage.State": "ready",
-		"EnvironmentFailure.Status":  "ci_failed",
+		"cardConflict.Kind":           "card",
+		"cardPosition.Role":           "DEV",
+		"cardMergeRequestPage.State":  "ready",
+		"EnvironmentFailure.Status":   "ci_failed",
+		"RollbackHold.RollbackStatus": "succeeded",
 	}
 	contractsample.Check(t, "board", map[string][]string{
 		"cardDetailContracts": {"CardComment", "CardDetail", "CardMergeRequestPage", "CardPage", "CardScope"},

@@ -13,6 +13,8 @@ const actionNames: Record<string, string> = {
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',
   'release.publish_abandoned': '放棄正式部署',
+  'release.rollback_requested': '要求退版',
+  'release.rollback_retried': '重試退版',
   'policy.updated': '修改發版治理政策',
   'freeze.created': '建立凍結期',
   'freeze.cancelled': '取消凍結期',

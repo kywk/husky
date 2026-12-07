@@ -22,6 +22,21 @@ export interface GovernancePolicy {
   secondApproverForced: boolean
   /** 目前阻擋新發版工作的凍結期。 */
   activeFreeze?: Freeze
+  rollbackHold?: RollbackHold
+  rollbackHolds?: RollbackHold[]
+}
+
+export interface RollbackHold {
+  id: string
+  rollbackId: string
+  archiveId: string
+  releaseKey: string
+  targetEnvironment: string
+  sha: string
+  artifactId: string
+  rollbackStatus: 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
+  requestReason: string
+  createdAt: string
 }
 
 export interface Freeze {
