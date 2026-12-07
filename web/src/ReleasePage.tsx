@@ -6,6 +6,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, api, apiSessionScope } from './api'
 import type { Board, Candidate, PublishInput, PublishStatus } from './contracts'
 import { queries } from './queries'
+import { RelatedServices } from './RelatedServices'
 import { boardUrl, runUrl, useBoard } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time, listName } from './ui'
 
@@ -155,6 +156,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           {approvalReceipt.targetConfigs?.production ? <p>正式部署目標 <code>{approvalReceipt.targetConfigs.production.environment}</code></p> : null}
         </Notice></div> : null}
       </section>
+      <RelatedServices workspaceId={board.workspaceId} boardId={board.id} releaseId={releaseId} revision={release.revision} />
       <section className="surface section-stack" aria-labelledby="publish-heading">
         <h3 id="publish-heading">正式發版</h3>
         {secondApprover ? <Notice tone={ownApproval ? 'warning' : 'info'}>

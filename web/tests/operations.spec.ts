@@ -206,3 +206,20 @@ test('已部署但固定分支待同步時，接受空 202 並保留部署證據
   await expect(page.getByText('已提交處理要求。')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Pipeline #802' })).toBeVisible()
 })
+
+test('發版頁提示相關服務尚未到 UAT，且不阻擋發版', async ({ page }) => {
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: readyBoard }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill({ json: legacyCandidates }),
+    'GET /releases/release-a/related-services': (route) => route.fulfill({ json: { items: [
+      { ticketKey: 'PAY-1', boardId: 'orders', boardName: '訂單服務', highestEnvironment: 'UAT', state: 'deployed' },
+      { ticketKey: 'PAY-1', boardId: 'notify', boardName: '通知服務', highestEnvironment: 'DEV', state: 'deployed' },
+    ] } }),
+  })
+  await signIn(page, publishPath)
+  const related = page.getByRole('region', { name: '相關服務' })
+  await expect(related.getByText('有 1 項相關服務尚未確認到 UAT 或正式環境。')).toBeVisible()
+  await expect(related.getByRole('listitem').filter({ hasText: '通知服務' })).toContainText('最高已確認環境 DEV（未到 UAT）')
+  await expect(related.getByRole('listitem').filter({ hasText: '訂單服務' })).not.toContainText('未到 UAT')
+  await expect(page.getByRole('button', { name: '申請正式發版' })).toBeEnabled()
+})

@@ -139,6 +139,10 @@ export const queries = {
     },
     refetchOnWindowFocus: false,
   }),
+  relatedServices: (workspaceId: string, boardId: string, releaseId: string, revision: number) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'related-services', revision],
+    queryFn: ({ signal }) => api.relatedServices(releaseId, signal),
+  }),
   releaseCandidates: (workspaceId: string, boardId: string, releaseId: string, enabled: boolean) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'candidates'],
     queryFn: async ({ signal }) => {

@@ -145,3 +145,15 @@ export interface CellTicketQuery extends SnapshotPageQuery {
 export interface TicketIndexQuery extends SnapshotPageQuery {
   differentOnly?: boolean
 }
+
+export interface RelatedService {
+  ticketKey: string
+  boardId: string
+  boardName: string
+  highestEnvironment?: string
+  state: 'deployed' | 'not_deployed' | 'unknown'
+}
+
+export interface RelatedServices {
+  items: RelatedService[]
+}
