@@ -41,4 +41,13 @@ Husky 以 OIDC 接受具名登入。Keycloak 可配置本機帳密、LDAP／AD �
 
 檢查全部通過後，`scripts/ci/image.sh` 依 `deploy/Dockerfile` 建置映像並推送：GitLab 在預設分支與 tag 執行，GitHub 在 `main` 與 `v*` tag 執行。標籤為完整 commit SHA，tag 觸發時另加 tag 名稱。registry 位址與憑證以 CI 變數覆寫。
 
+API 回應欄位由各套件的 `contract_samples_test.go` 產生樣本到 `web/tests/contracts/`，`web.sh` 的型別檢查比對前端型別。變更回應欄位後 Go 測試會失敗，依訊息更新樣本並修正型別：
+
+```bash
+HUSKY_UPDATE_CONTRACTS=1 go test ./internal/... -run APIContract
+cd web && npm run typecheck
+```
+
+GitLab adapter 的回應契約 fixtures 在 `internal/gitlab/testdata/contract/`。
+
 需要外部 GitLab lab 或手動量測的測試可略過，名單在 `scripts/ci/skipgate`。內部映像與套件代理以 CI/CD 變數覆寫，變數名稱見 `.gitlab-ci.yml`。

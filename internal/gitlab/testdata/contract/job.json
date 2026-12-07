@@ -1,0 +1,43 @@
+{
+  "id": 901,
+  "status": "success",
+  "stage": "deploy",
+  "name": "deploy",
+  "ref": "husky/preview/uat",
+  "tag": false,
+  "coverage": null,
+  "allow_failure": false,
+  "created_at": "2026-01-02T03:04:06.000Z",
+  "started_at": "2026-01-02T03:05:00.000Z",
+  "finished_at": "2026-01-02T03:09:00.000Z",
+  "duration": 240,
+  "user": {
+    "id": 1,
+    "username": "ci-bot",
+    "name": "CI Bot",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://gitlab.example/gitlab/ci-bot"
+  },
+  "commit": {
+    "id": "1234567890abcdef1234567890abcdef12345678",
+    "short_id": "12345678",
+    "title": "Add fixture",
+    "author_name": "CI Bot",
+    "author_email": "ci-bot@example.com",
+    "created_at": "2026-01-02T03:00:00.000+00:00",
+    "parent_ids": [],
+    "message": "Add fixture\n",
+    "web_url": "https://gitlab.example/gitlab/group/service/-/commit/1234567890abcdef1234567890abcdef12345678"
+  },
+  "pipeline": {
+    "id": 501,
+    "project_id": 17,
+    "ref": "husky/preview/uat",
+    "sha": "1234567890abcdef1234567890abcdef12345678",
+    "status": "success"
+  },
+  "web_url": "https://gitlab.example/gitlab/group/service/-/jobs/901",
+  "artifacts": [],
+  "runner": null
+}

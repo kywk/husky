@@ -1,0 +1,35 @@
+{
+  "object_kind": "pipeline",
+  "object_attributes": {
+    "id": 501,
+    "iid": 12,
+    "ref": "husky/preview/uat",
+    "tag": false,
+    "sha": "1234567890abcdef1234567890abcdef12345678",
+    "source": "api",
+    "status": "success",
+    "stages": [
+      "deploy"
+    ],
+    "created_at": "2026-01-02 03:04:05 UTC",
+    "finished_at": "2026-01-02 03:10:00 UTC",
+    "duration": 350
+  },
+  "user": {
+    "id": 1,
+    "username": "ci-bot",
+    "name": "CI Bot",
+    "state": "active",
+    "avatar_url": null,
+    "web_url": "https://gitlab.example/gitlab/ci-bot"
+  },
+  "project": {
+    "id": 17,
+    "name": "service",
+    "path_with_namespace": "group/service"
+  },
+  "commit": {
+    "id": "1234567890abcdef1234567890abcdef12345678"
+  },
+  "builds": []
+}

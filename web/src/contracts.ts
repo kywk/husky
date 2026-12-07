@@ -50,6 +50,7 @@ export interface BoardSummary {
   id: string
   workspaceId: string
   name?: string
+  revision?: number
   repository: Repository
 }
 
@@ -288,6 +289,7 @@ export interface BoardConfiguration extends BoardSettings {
     baseUrl: string
     credentialRef: string
     webhookSecretRef?: string
+    workspaceManaged?: boolean
   }
 }
 
@@ -384,6 +386,9 @@ export interface ConfiguredReleaseCandidates extends ReleaseCandidates {
 
 export interface Approval extends Candidate {
   id: string
+  boardId?: string
+  releaseListId?: string
+  releaseKey?: string
   actorId: string
   approvedAt: string
   sha: string
@@ -413,6 +418,8 @@ export interface PublishJob extends Candidate {
   pipeline?: Pipeline
   archiveId?: string
   policy?: ReleasePolicy
+  requestedBy?: string
+  requestedAt?: string
 }
 
 export interface ArchiveSummary {
@@ -428,6 +435,8 @@ export interface ArchiveSummaryPage {
 }
 
 export interface Archive extends ArchiveSummary {
+  listId?: string
+  uatDeployment?: DeploymentEvidence
   cards: CardSnapshot[] | null
   baseSha: string
   candidateSha: string

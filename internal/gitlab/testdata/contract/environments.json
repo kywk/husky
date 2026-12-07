@@ -1,0 +1,12 @@
+[
+  {
+    "id": 31,
+    "name": "REG",
+    "slug": "reg",
+    "external_url": null,
+    "state": "available",
+    "tier": "staging",
+    "created_at": "2025-12-01T00:00:00.000Z",
+    "updated_at": "2026-01-02T03:09:00.000Z"
+  }
+]

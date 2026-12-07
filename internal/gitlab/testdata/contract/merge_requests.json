@@ -1,0 +1,31 @@
+[
+  {
+    "id": 300,
+    "iid": 4,
+    "project_id": 17,
+    "title": "PAY-42 fixture",
+    "description": null,
+    "state": "opened",
+    "created_at": "2026-01-02T01:00:00.000Z",
+    "updated_at": "2026-01-02T02:00:00.000Z",
+    "target_branch": "ticket/PAY-42",
+    "source_branch": "fix/PAY-42",
+    "user_notes_count": 0,
+    "author": {
+      "id": 1,
+      "username": "ci-bot",
+      "name": "CI Bot",
+      "state": "active",
+      "avatar_url": null,
+      "web_url": "https://gitlab.example/gitlab/ci-bot"
+    },
+    "source_project_id": 17,
+    "target_project_id": 17,
+    "labels": [],
+    "draft": false,
+    "merge_status": "can_be_merged",
+    "detailed_merge_status": "mergeable",
+    "sha": "1234567890abcdef1234567890abcdef12345678",
+    "web_url": "https://gitlab.example/gitlab/group/service/-/merge_requests/4"
+  }
+]

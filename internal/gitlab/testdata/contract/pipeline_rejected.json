@@ -1,0 +1,7 @@
+{
+  "message": {
+    "base": [
+      "The resulting pipeline would have been empty. Review the rules configuration for the relevant jobs."
+    ]
+  }
+}

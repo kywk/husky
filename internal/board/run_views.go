@@ -10,6 +10,17 @@ import (
 	"husky/internal/server"
 )
 
+type runSummaryResponse struct {
+	BoardID string                         `json:"boardId"`
+	Lists   []orchestration.ListRunSummary `json:"lists"`
+}
+
+type environmentFailureResponse struct {
+	BoardID     string                            `json:"boardId"`
+	Environment domain.Environment                `json:"environment"`
+	Failure     *orchestration.EnvironmentFailure `json:"failure,omitempty"`
+}
+
 func (h handler) runSummaries(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	board, err := h.server.Board(ctx, r.PathValue("id"))
@@ -18,10 +29,7 @@ func (h handler) runSummaries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lists, err := orchestration.NewQueries(h.db.Pool()).ListRunSummaries(ctx, board.ID)
-	respond(w, http.StatusOK, struct {
-		BoardID string                         `json:"boardId"`
-		Lists   []orchestration.ListRunSummary `json:"lists"`
-	}{board.ID, lists}, err)
+	respond(w, http.StatusOK, runSummaryResponse{board.ID, lists}, err)
 }
 
 func (h handler) runHistory(w http.ResponseWriter, r *http.Request) {
@@ -63,9 +71,5 @@ func (h handler) environmentRunFailure(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	failure, err := orchestration.NewQueries(h.db.Pool()).LatestLegacyEnvironmentFailure(ctx, board.ID, env)
-	respond(w, http.StatusOK, struct {
-		BoardID     string                            `json:"boardId"`
-		Environment domain.Environment                `json:"environment"`
-		Failure     *orchestration.EnvironmentFailure `json:"failure,omitempty"`
-	}{board.ID, env, failure}, err)
+	respond(w, http.StatusOK, environmentFailureResponse{board.ID, env, failure}, err)
 }

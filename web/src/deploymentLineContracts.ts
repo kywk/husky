@@ -114,6 +114,7 @@ export interface TargetVersion {
   stageId: string
   listId?: string
   releaseKey?: string
+  environment?: string
   sha: string
   artifactId: string
   pipeline?: Pipeline
