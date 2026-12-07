@@ -109,7 +109,10 @@ export const publishJob = {
     "url": "sample"
   },
   "requestedBy": "sample",
-  "requestedAt": "2026-01-02T03:04:05Z"
+  "requestedAt": "2026-01-02T03:04:05Z",
+  "policy": {
+    "secondApproverRequired": true
+  }
 } satisfies PublishJob
 
 export const archive = {
@@ -219,5 +222,8 @@ export const archive = {
       "weightBps": 1,
       "observedAt": "2026-01-02T03:04:05Z"
     }
+  },
+  "policy": {
+    "secondApproverRequired": true
   }
 } satisfies Archive
