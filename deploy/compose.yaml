@@ -1,0 +1,70 @@
+# Husky 單機部署：postgres、api（含網頁）、worker。安裝、備份、升級與回切見 README.md。
+name: husky
+
+x-husky: &husky
+  image: ${HUSKY_IMAGE:?請在 .env 設定 HUSKY_IMAGE}
+  env_file: [husky.env]
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 30s
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  depends_on:
+    postgres:
+      condition: service_healthy
+  volumes:
+    - artifacts:/var/lib/husky/artifacts
+    - ./secrets:/etc/husky:ro
+
+# environment 優先於 husky.env，下列值由部署結構決定。
+x-environment: &environment
+  HUSKY_DATABASE_URL: postgres://husky:${HUSKY_POSTGRES_PASSWORD:?請在 .env 設定 HUSKY_POSTGRES_PASSWORD}@postgres:5432/husky?sslmode=disable
+  HUSKY_ARTIFACT_DIRECTORY: /var/lib/husky/artifacts
+  HUSKY_METRICS_ADDR: ":9090"
+
+services:
+  postgres:
+    image: ${HUSKY_POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: husky
+      POSTGRES_USER: husky
+      POSTGRES_PASSWORD: ${HUSKY_POSTGRES_PASSWORD:?請在 .env 設定 HUSKY_POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, husky, -d, husky]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    <<: *husky
+    command: [husky-api]
+    environment:
+      <<: *environment
+      HUSKY_EMBEDDED_WORKER: "false"
+    # 預設只開在本機，由同一台主機的 TLS 反向代理對外。
+    ports:
+      - "${HUSKY_HTTP_BIND:-127.0.0.1}:${HUSKY_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    <<: *husky
+    command: [husky-worker]
+    environment: *environment
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  postgres:
+  artifacts:

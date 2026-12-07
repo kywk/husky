@@ -13,10 +13,11 @@
 │   └── verification.md  # 驗收原則
 ├── cmd/                # API、worker 與維運指令進入點
 ├── internal/           # 領域契約、資料層、GitLab、排程與正式發版
+├── deploy/             # 映像、Compose、環境範本與部署手冊
 ├── web/                # React 看板與瀏覽器測試
 ├── lab/                # 本機 GitLab、專案 Runner 與 PostgreSQL
 │   └── ui-options/      # 控制中心可操作設計稿，以示範資料運作
-├── scripts/ci/         # GitLab CI 與 GitHub Actions 共用的檢查腳本
+├── scripts/ci/         # GitLab CI 與 GitHub Actions 共用的檢查與映像腳本
 ├── scripts/qa/         # 固定 commit 的整合驗收與畫面走查
 ├── docs/
 │   ├── api/           # REST 與 JSON 範例

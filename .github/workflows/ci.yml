@@ -4,6 +4,7 @@ name: ci
 on:
   push:
     branches: [main, develop]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -13,7 +14,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# 映像發布工作須以 needs: [go, web, e2e] 接在檢查之後。
 jobs:
   go:
     runs-on: ubuntu-latest
@@ -63,3 +63,25 @@ jobs:
           name: playwright-results
           path: web/test-results
           retention-days: 7
+
+  # 預設推到本倉庫的 GHCR；改用其他 registry 時設定 variables.HUSKY_REGISTRY_IMAGE
+  # 與 secrets.HUSKY_REGISTRY_USER、HUSKY_REGISTRY_PASSWORD。
+  image:
+    needs: [go, web, e2e]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          image="${REGISTRY_IMAGE:-ghcr.io/${GITHUB_REPOSITORY,,}}"
+          tags="$GITHUB_SHA"
+          [[ "$GITHUB_REF_TYPE" != tag ]] || tags="$tags $GITHUB_REF_NAME"
+          HUSKY_IMAGE="$image" HUSKY_IMAGE_TAGS="$tags" ./scripts/ci/image.sh
+        env:
+          REGISTRY_IMAGE: ${{ vars.HUSKY_REGISTRY_IMAGE }}
+          HUSKY_IMAGE_PUSH: "true"
+          HUSKY_REGISTRY_USER: ${{ secrets.HUSKY_REGISTRY_USER || github.actor }}
+          HUSKY_REGISTRY_PASSWORD: ${{ secrets.HUSKY_REGISTRY_PASSWORD || github.token }}
