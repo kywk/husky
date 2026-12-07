@@ -1,6 +1,6 @@
 // 由 internal/controlcenter 的 Go 測試產生，請勿手改。
 // 更新：HUSKY_UPDATE_CONTRACTS=1 go test ./internal/controlcenter -run APIContract，再執行 npm run typecheck。
-import type { CellTicketPage, Overview, TicketIndexPage } from '../../src/controlCenterContracts'
+import type { CellTicketPage, Overview, TicketIndexPage, RelatedServices } from '../../src/controlCenterContracts'
 
 export const overview = {
   "workspaceId": "sample",
@@ -186,3 +186,15 @@ export const ticketIndex = {
   ],
   "nextCursor": "sample"
 } satisfies TicketIndexPage
+
+export const relatedServices = {
+  "items": [
+    {
+      "ticketKey": "sample",
+      "boardId": "sample",
+      "boardName": "sample",
+      "highestEnvironment": "sample",
+      "state": "deployed"
+    }
+  ]
+} satisfies RelatedServices

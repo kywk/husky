@@ -153,6 +153,11 @@
 
 `GET /releases/{listId}/related-services` 回 `{items:[{ticketKey,boardId,boardName,highestEnvironment?,state:"deployed"|"not_deployed"|"unknown"}]}`，僅含呼叫者可見的看板。
 
+- 依本批卡片的主單號查同工作區的其他服務；本看板不列。沒有項目時回空陣列。`listId` 不存在或無權讀取其看板回 404。
+- `deployed`：`highestEnvironment` 是 `DEV`／`SIT`／`UAT`／`PROD`，或未對應角色的環境名稱（排序低於任何角色）。`not_deployed`：只在 local。`unknown`：部署紀錄無法確認目前位置。
+- 服務仍有進行中的卡片時只看這些卡片；否則帶正式部署證據的封存視為 `PROD`。
+- 前端對 `UAT`、`PROD` 以外的項目顯示提示。此 API 不影響核准與發版。
+
 ## 外送端點
 
 端點增加 `format:"husky"|"slack"|"teams"`，預設 `husky`。非 `husky` 格式以 `urlRef:"ref:NAME"` 取代 `url`，檔案位於 `HUSKY_WEBHOOK_SIGNING_KEY_DIR`，回應不含網址。目的主機仍須列於 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。

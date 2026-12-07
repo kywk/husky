@@ -233,3 +233,20 @@ test('正式部署確定失敗時填寫原因後可放棄，放棄後不提供�
   await expect(page.getByRole('button', { name: '申請正式發版' })).toHaveCount(0)
   expect(sent).toEqual({ reason: 'CI 持續失敗' })
 })
+
+test('發版頁提示相關服務尚未到 UAT，且不阻擋發版', async ({ page }) => {
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: readyBoard }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill({ json: legacyCandidates }),
+    'GET /releases/release-a/related-services': (route) => route.fulfill({ json: { items: [
+      { ticketKey: 'PAY-1', boardId: 'orders', boardName: '訂單服務', highestEnvironment: 'UAT', state: 'deployed' },
+      { ticketKey: 'PAY-1', boardId: 'notify', boardName: '通知服務', highestEnvironment: 'DEV', state: 'deployed' },
+    ] } }),
+  })
+  await signIn(page, publishPath)
+  const related = page.getByRole('region', { name: '相關服務' })
+  await expect(related.getByText('有 1 項相關服務尚未確認到 UAT 或正式環境。')).toBeVisible()
+  await expect(related.getByRole('listitem').filter({ hasText: '通知服務' })).toContainText('最高已確認環境 DEV（未到 UAT）')
+  await expect(related.getByRole('listitem').filter({ hasText: '訂單服務' })).not.toContainText('未到 UAT')
+  await expect(page.getByRole('button', { name: '申請正式發版' })).toBeEnabled()
+})

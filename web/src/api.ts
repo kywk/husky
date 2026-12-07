@@ -14,7 +14,7 @@ import type {
 import type { RunArtifactPage } from './artifactContracts'
 import type { CardComment, CardCommentInput, CardDetail, CardMergeRequestPage, CardPage, CardScope } from './cardDetailContracts'
 import type {
-  CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, TicketIndexPage, TicketIndexQuery,
+  CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, RelatedServices, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
 import type { TargetWebhookEndpoints, WebhookDelivery, WebhookDeliveryPage, WebhookEndpoint, WebhookEndpointInput } from './webhookContracts'
 
@@ -296,6 +296,8 @@ export const api = {
     if (query.differentOnly !== undefined) params.set('differentOnly', String(query.differentOnly))
     return request<TicketIndexPage>(`${workspacePath(workspaceId)}/tickets?${params}`, { signal })
   },
+  relatedServices: (releaseId: string, signal: AbortSignal) =>
+    request<RelatedServices>(`${releasePath(releaseId)}/related-services`, { signal }),
   ticket: (workspaceId: string, key: string, signal: AbortSignal) =>
     request<TicketEntry[]>(`${workspacePath(workspaceId)}/tickets/${segment(key)}`, { signal }),
   governancePolicy: (boardId: string, signal: AbortSignal) =>
