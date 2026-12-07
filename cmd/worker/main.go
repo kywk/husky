@@ -8,7 +8,10 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"husky/internal/application"
+	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -37,6 +40,19 @@ func run(ctx context.Context) error {
 	if err := application.RegisterJobs(worker, db); err != nil {
 		return err
 	}
+	var manage func(context.Context) error
+	if address := os.Getenv("HUSKY_METRICS_ADDR"); address != "" {
+		manage, err = metrics.Listen(address, metrics.Handler(db.Pool(), worker.Heartbeats()))
+		if err != nil {
+			return err
+		}
+	}
 	log.Print("Husky worker ready")
-	return worker.Run(ctx)
+	if manage == nil {
+		return worker.Run(ctx)
+	}
+	group, ctx := errgroup.WithContext(ctx)
+	group.Go(func() error { return worker.Run(ctx) })
+	group.Go(func() error { return manage(ctx) })
+	return group.Wait()
 }

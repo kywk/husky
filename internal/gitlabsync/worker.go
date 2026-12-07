@@ -12,6 +12,7 @@ import (
 
 	"husky/internal/branchref"
 	"husky/internal/domain"
+	"husky/internal/metrics"
 	"husky/internal/provider"
 	"husky/internal/store"
 )
@@ -48,8 +49,10 @@ func (w *Worker) Run(ctx context.Context) error {
 func (w *Worker) poll(ctx context.Context) {
 	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
+	beat := metrics.Loop(ctx, leaseTime+time.Minute)
 	for ctx.Err() == nil {
 		worked, err := w.runNext(ctx)
+		beat(err)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("GitLab synchronization failed", "error", err)
 		}

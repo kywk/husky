@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -13,10 +14,13 @@ func RegisterJobs(runtime *server.Worker, db *store.Store) error {
 	return runtime.RegisterJob("control-center-snapshots", func(ctx context.Context) error {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
+		beat := metrics.Loop(ctx, 5*time.Minute)
 		for {
-			if err := expireSnapshots(ctx, db); err != nil && ctx.Err() == nil {
+			err := expireSnapshots(ctx, db)
+			if err != nil && ctx.Err() == nil {
 				slog.Error("expire control center snapshots", "error", err)
 			}
+			beat(err)
 			select {
 			case <-ctx.Done():
 				return nil

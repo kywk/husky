@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"husky/internal/metrics"
 	"husky/internal/server"
 )
 
@@ -18,10 +19,13 @@ func (s *Service) RegisterCleanup(worker *server.Worker) error {
 	return worker.RegisterJob("deployment-artifact-cleanup", func(ctx context.Context) error {
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()
+		beat := metrics.Loop(ctx, 10*time.Minute)
 		for ctx.Err() == nil {
-			if err := s.cleanup(ctx); err != nil && ctx.Err() == nil {
+			err := s.cleanup(ctx)
+			if err != nil && ctx.Err() == nil {
 				slog.Error("deployment artifact cleanup failed", "error", err)
 			}
+			beat(err)
 			select {
 			case <-ctx.Done():
 				return nil
