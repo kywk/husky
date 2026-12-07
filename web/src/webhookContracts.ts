@@ -1,14 +1,20 @@
 export type WebhookEvent = 'merge_failed' | 'deploy_failed' | 'deploy_succeeded'
 
+export type WebhookFormat = 'husky' | 'slack' | 'teams'
+
 export interface WebhookEndpointInput {
   name: string
-  url: string
+  format: WebhookFormat
+  /** 僅 husky 格式。 */
+  url?: string
+  /** 僅聊天格式。留空沿用目前參照，回應不含網址。 */
+  urlRef?: string
   events: WebhookEvent[]
   enabled: boolean
   signingKeyRef?: string
 }
 
-export interface WebhookEndpoint extends Omit<WebhookEndpointInput, 'signingKeyRef'> {
+export interface WebhookEndpoint extends Omit<WebhookEndpointInput, 'signingKeyRef' | 'urlRef'> {
   id: string
   revision: number
   signingConfigured: boolean

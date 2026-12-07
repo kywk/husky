@@ -251,8 +251,10 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 ### 設定外部 Webhook
 
 1. 從看板欄首或「環境部署」開啟對應目標，再切到「外部 Webhook」。也可從「發佈線設定 → 實體目標」選取已儲存的目標。舊版正式環境若另有設定，可從同一頁的「正式部署的外部 Webhook」進入。
-2. 按「新增 Webhook」，填寫名稱、平台允許的 HTTPS URL 與簽章金鑰參照，勾選至少一個事件再儲存。同一實體目標可新增多個端點，各端點都能獨立啟用。若其他操作者已更新設定，畫面會保留草稿，供比對後再次儲存。
+2. 按「新增 Webhook」，填寫名稱並選擇通知格式。「Husky（簽章 JSON）」填寫平台允許的 HTTPS URL 與簽章金鑰參照；「Slack」或「Microsoft Teams」改填網址參照（見下方說明）。勾選至少一個事件再儲存。同一實體目標可新增多個端點，各端點都能獨立啟用。若其他操作者已更新設定，畫面會保留草稿，供比對後再次儲存。
 3. 點「投遞紀錄」可查結果、嘗試次數、HTTP 狀態及下次重試時間。仍在使用中的端點修訂若投遞失敗，可按「重試投遞」。移除端點後，展開「已移除的端點」查閱其投遞歷史。 [平台設定與接收端驗章](../tracking/handoff/CC09.md#平台設定及回切)
+
+聊天網址取得者即可發訊息到頻道，因此不在畫面填寫。請平台人員把 Slack Incoming Webhook 或 Teams Workflows webhook 的完整網址存成 `HUSKY_WEBHOOK_SIGNING_KEY_DIR` 內的檔案（API 與 worker 都要掛載），並將網址主機加入 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。檔名 `release-chat-url` 即填 `ref:release-chat-url`。儲存後畫面不顯示網址；退版結果以「退版成功」「退版失敗」呈現，沿用部署成功與部署失敗的勾選。
 
 ### 部署 OIDC 具名登入
 

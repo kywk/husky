@@ -24,6 +24,9 @@ var retryDelays = [...]time.Duration{time.Minute, 5 * time.Minute, 30 * time.Min
 type deliveryJob struct {
 	id, eventID string
 	url, keyRef string
+	format      string
+	urlRef      string
+	boardName   string
 	payload     []byte
 	attempt     int
 	cycle       int
@@ -147,13 +150,14 @@ func (s registry) claim(ctx context.Context) (*deliveryJob, bool, error) {
 		var leaseUntil *time.Time
 		err = tx.QueryRow(ctx, `
 			SELECT d.event_id, pinned.url, pinned.signing_key_ref, ev.payload::text, d.attempt_count, d.cycle_attempts,
-			       d.lease_until, `+routeStillActive+`
+			       d.lease_until, pinned.format, pinned.url_ref, board.name, `+routeStillActive+`
 			FROM deployment_webhook_deliveries d
 			JOIN deployment_webhook_events ev ON ev.id = d.event_id
+			JOIN boards board ON board.id = ev.board_id
 			JOIN deployment_webhook_endpoint_versions pinned
 			  ON (pinned.endpoint_id, pinned.revision) = (d.endpoint_id, d.endpoint_revision)
 			WHERE d.id = $1 AND `+dueDelivery, id).
-			Scan(&item.eventID, &item.url, &item.keyRef, &item.payload, &item.attempt, &item.cycle, &leaseUntil, &valid)
+			Scan(&item.eventID, &item.url, &item.keyRef, &item.payload, &item.attempt, &item.cycle, &leaseUntil, &item.format, &item.urlRef, &item.boardName, &valid)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

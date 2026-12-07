@@ -33,8 +33,8 @@ test('CC-AC09 從部署目標管理多個端點、修訂衝突與投遞重試', 
     [`POST ${path}`]: async (route) => {
       const input = route.request().postDataJSON() as WebhookEndpointInput
       saves.push(input)
-      const { name, url, events, enabled } = input
-      const item = { id: `endpoint-${items.length + 1}`, revision: 1, name, url, events, enabled, signingConfigured: true }
+      const { name, format, url, events, enabled } = input
+      const item = { id: `endpoint-${items.length + 1}`, revision: 1, name, format, url, events, enabled, signingConfigured: true }
       items.push(item)
       await route.fulfill({ status: 201, json: item })
     },
@@ -155,7 +155,7 @@ test('CC-AC09 窄螢幕可由實體目標開啟通知設定', async ({ page }, i
     }),
     [`GET ${path}`]: (route) => route.fulfill({ json: {
       boardId: board.id, targetId: scenario.targetId, items: [{
-        id: 'wide-endpoint', name: '驗收通知', url: `https://hooks.example.test/${'release'.repeat(35)}`,
+        id: 'wide-endpoint', name: '驗收通知', format: 'husky', url: `https://hooks.example.test/${'release'.repeat(35)}`,
         enabled: true, revision: 1, signingConfigured: true, events: ['deploy_succeeded'],
       }],
     } }),
@@ -177,4 +177,40 @@ test('CC-AC09 窄螢幕可由實體目標開啟通知設定', async ({ page }, i
   await page.getByRole('button', { name: '正式部署的外部 Webhook' }).click()
   const formal = page.getByRole('dialog', { name: 'release/live 外部 Webhook' })
   await expect(formal.getByText('此目標尚未設定通知端點。')).toBeVisible()
+})
+
+test('HD-AC21 聊天端點只送出網址參照，畫面不顯示聊天網址', async ({ page }) => {
+  const items: WebhookEndpoint[] = []
+  const saves: WebhookEndpointInput[] = []
+  await mockApi(page, {
+    [`GET /workspaces/${board.workspaceId}/boards`]: (route) => route.fulfill({ json: [board] }),
+    [`GET /boards/${board.id}`]: (route) => route.fulfill({ json: board }),
+    [`GET /boards/${board.id}/lines`]: (route) => route.fulfill({ json: lineView(board) }),
+    [`GET ${path}`]: (route) => route.fulfill({ json: { boardId: board.id, targetId: scenario.targetId, items } }),
+    [`POST ${path}`]: async (route) => {
+      const input = route.request().postDataJSON() as WebhookEndpointInput
+      saves.push(input)
+      const { name, format, events, enabled } = input
+      const item = { id: 'chat-endpoint', revision: 1, name, format, events, enabled, signingConfigured: false }
+      items.push(item)
+      await route.fulfill({ status: 201, json: item })
+    },
+  })
+  await signIn(page, base)
+  await page.getByRole('button', { name: '查看 DEV 的部署目標 DEV' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('tab', { name: '外部 Webhook' }).click()
+  await dialog.getByRole('button', { name: '新增 Webhook' }).click()
+  await dialog.getByLabel('名稱', { exact: true }).fill('發版頻道')
+  await dialog.getByLabel('Webhook URL').fill('https://hooks.example.test/typed-by-mistake')
+  await dialog.getByLabel('通知格式').selectOption('slack')
+  await expect(dialog.getByLabel('Webhook URL')).toHaveCount(0)
+  await expect(dialog.getByLabel('簽章金鑰參照')).toHaveCount(0)
+  await dialog.getByLabel('網址參照').fill('ref:release-chat-url')
+  await dialog.getByRole('checkbox', { name: '部署成功' }).check()
+  await dialog.getByRole('button', { name: '儲存端點' }).click()
+  await expect(dialog.getByText('Slack · 網址由平台參照提供')).toBeVisible()
+  expect(saves).toEqual([{ name: '發版頻道', format: 'slack', events: ['deploy_succeeded'], enabled: true, urlRef: 'ref:release-chat-url' }])
+  await dialog.getByRole('button', { name: '編輯 發版頻道' }).click()
+  await expect(dialog.getByLabel('網址參照')).toHaveValue('')
 })
