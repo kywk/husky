@@ -79,6 +79,7 @@ func RecordDeployment(ctx context.Context, tx pgx.Tx, attempt domain.DeploymentA
 		           CASE WHEN d.publication THEN COALESCE(NULLIF($2, ''), production.target_id)
 		                ELSE COALESCE(r.target_id, legacy.target_id) END AS target_id,
 		           d.operation_id, $3::text AS type, COALESCE($4::timestamptz, clock_timestamp()) AS occurred_at,
+		           CASE WHEN d.intent = '' THEN '{}'::jsonb ELSE jsonb_build_object('intent', d.intent) END ||
 		           CASE WHEN $3 = 'deploy_succeeded' THEN jsonb_build_object('operationId', d.operation_id,
 		                'candidateSha', d.candidate_sha, 'pipelineId', $5::text, 'deploymentId', $6::text)
 		                ELSE jsonb_build_object('operationId', d.operation_id, 'status', $7::text) END AS details

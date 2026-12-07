@@ -23,6 +23,13 @@ deploy_fake:
       environment_name='^[A-Za-z0-9_. /${}-]{1,255}$'
       [[ "$HUSKY_ENVIRONMENT" =~ $environment_name && -n "${HUSKY_ENVIRONMENT// /}" ]]
 
+      # 退版只部署既有產物：必須指定產物 ID。此假產物可由 SHA 原樣重現並以 digest 核對。
+      case "${HUSKY_DEPLOY_INTENT:-}" in
+        '') ;;
+        rollback) test -n "${HUSKY_ARTIFACT_ID:-}" ;;
+        *) exit 1 ;;
+      esac
+
       printf '%s\n' "$CI_COMMIT_SHA" > artifact.txt
       digest=$(sha256sum artifact.txt | cut -d ' ' -f 1)
       test "${HUSKY_ARTIFACT_ID:-sha256:$digest}" = "sha256:$digest"

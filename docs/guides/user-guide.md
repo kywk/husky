@@ -183,7 +183,7 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 - 上游組版或 CI 失敗時，下游保留現行部署並顯示等待。上游新版本成功部署且完成成功分支同步後，會帶動設定為繼承該目標的下游重新組版，空欄位也會納入排程。
 - 候選取得成功部署證據後，可以從組版明細選取多個目標派送。各目標使用同一個 SHA 與產物識別碼，並有各自的執行紀錄。
 - 某個目標失敗時，從該目標的執行明細重試。CI 回報不明時，重試會再次查詢原操作。固定分支待同步時，重試會補寫該次部署的 SHA。
-- 接入自訂目標時，GitLab CI 使用 `HUSKY_ENVIRONMENT` 指定實體環境。收到 `HUSKY_ARTIFACT_ID` 時，部署 job 須取得該識別碼指向的既有產物並回報實際 SHA 與 digest。 [部署線執行 API](../api/deployment-line-runtime.md) · [GitLab Pipelines API](https://docs.gitlab.com/api/pipelines/#create-a-new-pipeline)
+- 接入自訂目標時，GitLab CI 使用 `HUSKY_ENVIRONMENT` 指定實體環境。收到 `HUSKY_ARTIFACT_ID` 時，部署 job 須取得該識別碼指向的既有產物並回報實際 SHA 與 digest。退版派送另帶 `HUSKY_DEPLOY_INTENT=rollback`，job 不得重新建置；各服務完成此調整後才可啟用 `HUSKY_ROLLBACK_ENABLED`。 [部署線執行 API](../api/deployment-line-runtime.md) · [GitLab Pipelines API](https://docs.gitlab.com/api/pipelines/#create-a-new-pipeline)
 
 ### 下載 CI 回傳的產物
 

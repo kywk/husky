@@ -27,7 +27,11 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	}
 	templates.RegisterRoutes(srv, db)
 	lines.RegisterRoutes(srv, db)
-	release.RegisterRoutes(srv, release.NewStore(db, runs))
+	rollback, err := release.RollbackEnabledFromEnvironment()
+	if err != nil {
+		return err
+	}
+	release.RegisterRoutes(srv, release.NewStore(db, runs).EnableRollback(rollback))
 	source, err := orchestration.RunnerTokens()
 	if err != nil {
 		return err
@@ -76,6 +80,10 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	if err != nil {
 		return err
 	}
-	publisher := release.NewWorker(release.NewStore(db, runs), client, git, ci, options)
+	rollback, err := release.RollbackEnabledFromEnvironment()
+	if err != nil {
+		return err
+	}
+	publisher := release.NewWorker(release.NewStore(db, runs).EnableRollback(rollback), client, git, ci, options)
 	return process.RegisterJob("release", publisher.Run)
 }

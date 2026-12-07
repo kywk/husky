@@ -15,11 +15,19 @@ type Selection struct {
 type PublishRequest struct {
 	Selection
 	ApprovalID string `json:"approvalId,omitempty"`
+	// RollbackAcknowledgement 在有退版保留時必填。
+	RollbackAcknowledgement *RollbackAcknowledgement `json:"rollbackAcknowledgement,omitempty"`
+}
+
+type RollbackAcknowledgement struct {
+	HoldID string `json:"holdId"`
+	Note   string `json:"note"`
 }
 
 // Policy 是發版要求當下生效的治理政策，隨候選快照固定。
 type Policy struct {
-	SecondApproverRequired bool `json:"secondApproverRequired"`
+	SecondApproverRequired  bool                     `json:"secondApproverRequired"`
+	RollbackAcknowledgement *RollbackAcknowledgement `json:"rollbackAcknowledgement,omitempty"`
 }
 
 type Approval struct {

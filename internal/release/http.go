@@ -23,6 +23,11 @@ func RegisterRoutes(srv *server.Server, state *Store) {
 	srv.Handle("POST /api/v1/releases/{id}/publish", h.publish)
 	srv.Handle("GET /api/v1/publishes/{id}", h.getPublish)
 	srv.Handle("POST /api/v1/publishes/{id}/abandon", h.abandon)
+	srv.Handle("GET /api/v1/boards/{id}/rollback-versions", h.rollbackVersions)
+	srv.Handle("GET /api/v1/boards/{id}/rollbacks", h.rollbackHistory)
+	srv.Handle("POST /api/v1/boards/{id}/rollbacks", h.createRollback)
+	srv.Handle("GET /api/v1/boards/{id}/rollbacks/{rollbackId}", h.getRollback)
+	srv.Handle("POST /api/v1/boards/{id}/rollbacks/{rollbackId}/retry", h.retryRollback)
 }
 
 func (h routes) candidates(w http.ResponseWriter, r *http.Request) {
@@ -115,6 +120,12 @@ func (h routes) publish(w http.ResponseWriter, r *http.Request) {
 	if err == nil && request.ApprovalID != "" && !resourceID.MatchString(request.ApprovalID) {
 		err = fmt.Errorf("%w: invalid approvalId", store.ErrInvalid)
 	}
+	if ack := request.RollbackAcknowledgement; err == nil && ack != nil {
+		ack.HoldID, ack.Note = strings.ToLower(ack.HoldID), strings.TrimSpace(ack.Note)
+		if !resourceID.MatchString(ack.HoldID) || !validText(ack.Note, maxRollbackReason) {
+			err = fmt.Errorf("%w: rollbackAcknowledgement requires holdId and a note of at most %d characters", store.ErrInvalid, maxRollbackReason)
+		}
+	}
 	if err != nil {
 		server.WriteError(w, err)
 		return
@@ -156,6 +167,11 @@ func writeCommandError(w http.ResponseWriter, err error) {
 	var frozen *frozenError
 	if errors.As(err, &frozen) {
 		server.WriteJSON(w, http.StatusConflict, frozen.response())
+		return
+	}
+	var held *heldError
+	if errors.As(err, &held) {
+		server.WriteJSON(w, http.StatusConflict, held.response())
 		return
 	}
 	var issue *problem

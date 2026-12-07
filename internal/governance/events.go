@@ -21,6 +21,9 @@ const (
 	ReleasePublishResumed   Action = "release.publish_resumed"
 	ReleasePublishAbandoned Action = "release.publish_abandoned"
 
+	ReleaseRollbackRequested Action = "release.rollback_requested"
+	ReleaseRollbackRetried   Action = "release.rollback_retried"
+
 	PolicyUpdated Action = "policy.updated"
 
 	FreezeCreated   Action = "freeze.created"

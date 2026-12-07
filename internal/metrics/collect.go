@@ -29,6 +29,9 @@ WITH due(queue, due_at) AS (
      WHERE next_attempt_at <= statement_timestamp() AND (lease_until IS NULL OR lease_until <= statement_timestamp())
        AND phase NOT IN ('complete', 'revalidation_required')
     UNION ALL
+    SELECT 'release', next_attempt_at FROM release_rollbacks
+     WHERE next_attempt_at <= statement_timestamp() AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+    UNION ALL
     SELECT 'webhook_deliveries', COALESCE(next_attempt_at, lease_until) FROM deployment_webhook_deliveries
      WHERE state IN ('pending', 'retrying', 'sending')
        AND COALESCE(next_attempt_at, lease_until) <= statement_timestamp()

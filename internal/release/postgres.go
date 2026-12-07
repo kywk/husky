@@ -20,11 +20,13 @@ type DeploymentLedger interface {
 	RegisterDispatch(context.Context, pgx.Tx, string, provider.DeploymentRequest) error
 	CloseDispatch(context.Context, pgx.Tx, string, string) error
 	RecordPublicationEvidence(context.Context, pgx.Tx, string, domain.DeploymentAttempt) error
+	RecordPublicationAttempt(context.Context, pgx.Tx, string, domain.DeploymentAttempt) error
 }
 
 type Store struct {
-	db     *store.Store
-	ledger DeploymentLedger
+	db              *store.Store
+	ledger          DeploymentLedger
+	rollbackEnabled bool
 }
 
 func NewStore(db *store.Store, ledger DeploymentLedger) *Store {
@@ -245,6 +247,10 @@ func (s *Store) saveProgress(ctx context.Context, j job, operationToClose string
 		last := j.deployments[len(j.deployments)-1]
 		if j.phase == phaseArchiving {
 			if err := s.ledger.RecordPublicationEvidence(ctx, tx, j.BoardID, last); err != nil {
+				return err
+			}
+			// 正式部署成功即解除該目標的退版保留。
+			if err := releaseRollbackHold(ctx, tx, j.BoardID, last.OperationID); err != nil {
 				return err
 			}
 			evidence := last.Evidence

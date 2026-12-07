@@ -113,6 +113,19 @@ func (w *Worker) loop(ctx context.Context) {
 
 // RunOnce 認領並推進至多一個發版步驟，可由多個迴圈或行程同時呼叫。
 func (w *Worker) RunOnce(ctx context.Context) error {
+	// 退版屬事故復原，優先認領。
+	rollback, err := w.state.claimRollback(ctx, w.options.StepTimeout+leaseMargin)
+	if err != nil {
+		return err
+	}
+	if rollback != nil {
+		workCtx, cancel := context.WithTimeout(ctx, w.options.StepTimeout)
+		defer cancel()
+		if err := w.advanceRollback(workCtx, *rollback); err != nil && !errors.Is(err, errLeaseLost) {
+			return fmt.Errorf("rollback %s: %w", rollback.id, err)
+		}
+		return nil
+	}
 	j, err := w.state.claim(ctx, w.options.StepTimeout+leaseMargin)
 	if j == nil || err != nil {
 		return err

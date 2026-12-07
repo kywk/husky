@@ -398,10 +398,17 @@ export interface Approval extends Candidate {
 
 export interface ReleasePolicy {
   secondApproverRequired: boolean
+  rollbackAcknowledgement?: RollbackAcknowledgement
+}
+
+export interface RollbackAcknowledgement {
+  holdId: string
+  note: string
 }
 
 export interface PublishInput extends Candidate {
   approvalId?: string
+  rollbackAcknowledgement?: RollbackAcknowledgement
 }
 
 export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded' | 'abandoned'
@@ -421,6 +428,64 @@ export interface PublishJob extends Candidate {
   abandonable?: boolean
   requestedBy?: string
   requestedAt?: string
+}
+
+export type RollbackStatus = 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
+
+export interface Rollback {
+  id: string
+  boardId: string
+  archiveId: string
+  releaseKey: string
+  targetEnvironment: string
+  sha: string
+  artifactId: string
+  status: RollbackStatus
+  code?: string
+  reason?: string
+  pipeline?: Pipeline
+  requestedBy: string
+  requestedAt: string
+  requestReason: string
+  retryable?: boolean
+}
+
+export interface RollbackPage {
+  items: Rollback[]
+  nextCursor?: string
+}
+
+export interface RollbackInput {
+  archiveId: string
+  reason: string
+  dataCompatibilityAcknowledged: true
+  abandonPublishId?: string
+}
+
+export interface ProductionVersion {
+  targetEnvironment: string
+  releaseKey: string
+  sha: string
+  artifactId: string
+  deployedAt: string
+}
+
+export interface RollbackVersion {
+  archiveId: string
+  releaseKey: string
+  sha: string
+  artifactId: string
+  publishedAt: string
+  publishedBy: string
+  targetEnvironment: string
+}
+
+export interface RollbackVersions {
+  enabled: boolean
+  current?: ProductionVersion
+  targets: { targetEnvironment: string; current?: ProductionVersion }[]
+  items: RollbackVersion[]
+  nextCursor?: string
 }
 
 export interface ArchiveSummary {

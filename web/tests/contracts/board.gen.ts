@@ -605,7 +605,33 @@ export const governancePolicy = {
     "cancelledAt": "2026-01-02T03:04:05Z",
     "cancelledBy": "sample",
     "cancelReason": "sample"
-  }
+  },
+  "rollbackHold": {
+    "id": "sample",
+    "rollbackId": "sample",
+    "archiveId": "sample",
+    "releaseKey": "sample",
+    "targetEnvironment": "sample",
+    "sha": "sample",
+    "artifactId": "sample",
+    "rollbackStatus": "succeeded",
+    "requestReason": "sample",
+    "createdAt": "2026-01-02T03:04:05Z"
+  },
+  "rollbackHolds": [
+    {
+      "id": "sample",
+      "rollbackId": "sample",
+      "archiveId": "sample",
+      "releaseKey": "sample",
+      "targetEnvironment": "sample",
+      "sha": "sample",
+      "artifactId": "sample",
+      "rollbackStatus": "succeeded",
+      "requestReason": "sample",
+      "createdAt": "2026-01-02T03:04:05Z"
+    }
+  ]
 } satisfies GovernancePolicy
 
 export const freeze = {

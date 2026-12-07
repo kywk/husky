@@ -99,7 +99,7 @@ networks:
 
 ## Pipeline 與證據
 
-`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。環境名稱使用適合 GitLab 的 ASCII 字元，可包含英數字、空格、`_`、`-`、`.`、`/`、`$`、`{`、`}`，例如 `UAT` 或 `dl5/uat-internal`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。 [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/#environmentname)
+`deploy_fake` 的 pipeline 觸發來源限 API、trigger 及 Web。觸發時傳入 `HUSKY_OPERATION_ID`、`HUSKY_RUN_ID`、`HUSKY_CANDIDATE_SHA`、`HUSKY_ENVIRONMENT`，可另帶 `HUSKY_ARTIFACT_ID`。退版另帶 `HUSKY_DEPLOY_INTENT=rollback`，此時必須有 `HUSKY_ARTIFACT_ID`，job 只部署該既有產物。環境名稱使用適合 GitLab 的 ASCII 字元，可包含英數字、空格、`_`、`-`、`.`、`/`、`$`、`{`、`}`，例如 `UAT` 或 `dl5/uat-internal`。候選 SHA 須與 pipeline 實際 checkout 一致。UAT 與正式發版可對同一 SHA 使用同一個 `sha256:<digest>` 產物 ID。 [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/#environmentname)
 
 用 `name=husky:<operation_id>&source=api` 查 pipeline，再核對 variables。從 GitLab deployment 的 `deployable.id` 下載對應 job 的 `husky-deployment.json` 與 `artifact.txt`。JSON 欄位為 `operation_id`、`run_id`、`candidate_sha`、`environment`、`artifact_id`、`artifact_sha256`。Artifact 保留 14 天。假部署服務以操作 ID 持久化證據，重送相同證據回 `200`，若同一 ID 的證據有差異則回 `409`。
 

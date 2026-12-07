@@ -57,7 +57,10 @@ func (s *Store) approve(ctx context.Context, boardID, listID, actor string, sele
 		approval, _, err = scanApproval(tx.QueryRow(ctx, `INSERT INTO release_approvals (
 			board_id,list_id,release_key,run_id,candidate_sha,artifact_id,actor_id,uat_deployment,target_configs
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO NOTHING
+		ON CONFLICT (list_id,run_id,artifact_id,actor_id) DO UPDATE
+		SET approved_at=clock_timestamp(), uat_deployment=EXCLUDED.uat_deployment, target_configs=EXCLUDED.target_configs
+		WHERE EXISTS (SELECT 1 FROM release_rollback_holds h WHERE h.board_id=release_approvals.board_id
+		  AND h.released_at IS NULL AND h.created_at>=release_approvals.approved_at)
 		RETURNING `+approvalFields, boardID, list.ID, list.ReleaseKey, run.ID, run.CandidateSHA, selection.ArtifactID, actor, evidence, targets))
 		created := err == nil
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -155,27 +158,35 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	if archived {
 		return job{}, errArchived
 	}
-	var open bool
-	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
-		WHERE board_id=$1 AND phase NOT IN ('complete','revalidation_required','abandoned'))`, boardID).Scan(&open)
+	publishing, rollingBack, err := boardOccupancy(ctx, tx, boardID)
 	if err != nil {
 		return job{}, err
 	}
-	if open {
+	if publishing {
 		return job{}, errPublishing
+	}
+	if rollingBack {
+		return job{}, errRollbackInProgress
 	}
 	if err := checkFreeze(ctx, tx, boardID); err != nil {
 		return job{}, err
 	}
+	heldSince, acknowledgement, err := checkRollbackHold(ctx, tx, boardID, list, request.RollbackAcknowledgement)
+	if err != nil {
+		return job{}, err
+	}
 	approval, evidence, err := scanApproval(tx.QueryRow(ctx, `SELECT `+approvalFields+` FROM release_approvals
 		WHERE board_id=$1 AND list_id=$2 AND run_id=$3 AND artifact_id=$4 AND (NULLIF($5,'') IS NULL OR id=NULLIF($5,'')::uuid)
-		ORDER BY ($6 AND actor_id=$7),approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID,
-		secondApprover, actor))
+		ORDER BY COALESCE(approved_at <= $8, false),($6 AND actor_id=$7),approved_at DESC,id LIMIT 1`, boardID, list.ID, request.RunID, request.ArtifactID, request.ApprovalID,
+		secondApprover, actor, heldSince))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job{}, errApprovalRequired
 	}
 	if err != nil {
 		return job{}, err
+	}
+	if heldSince != nil && !approval.ApprovedAt.After(*heldSince) {
+		return job{}, errApprovalPredatesRollback
 	}
 	if secondApprover && approval.ActorID == actor {
 		return job{}, errSecondApprover
@@ -204,7 +215,7 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	}
 	approval.Batch = binding
 	frozen := candidate{Approval: approval, Snapshot: run.Snapshot, UATDeployment: evidence, BaseRef: baseRef, ProductionEnvironment: production,
-		Policy: &Policy{SecondApproverRequired: secondApprover}}
+		Policy: &Policy{SecondApproverRequired: secondApprover, RollbackAcknowledgement: acknowledgement}}
 	return scanJob(tx.QueryRow(ctx, `INSERT INTO release_publish_jobs (board_id,list_id,approval_id,run_id,artifact_id,requested_by,candidate)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING `+jobFields, boardID, list.ID, approval.ID, run.ID, request.ArtifactID, actor, frozen))
 }
