@@ -11,6 +11,7 @@ import (
 	"husky/internal/domain"
 	"husky/internal/gitexec"
 	"husky/internal/provider"
+	"husky/internal/secrets"
 	"husky/internal/store"
 )
 
@@ -20,6 +21,9 @@ func newGitExecutor(db *store.Store, repositories provider.Repository) *gitexec.
 	return gitexec.New(func(ctx context.Context, id domain.RepositoryID) (gitexec.Repository, error) {
 		binding, err := db.BindingByRepository(ctx, id)
 		if err != nil {
+			return gitexec.Repository{}, err
+		}
+		if err := secrets.CheckGitLabURL(binding.Connection.BaseURL); err != nil {
 			return gitexec.Repository{}, err
 		}
 		current, err := repositories.GetRepository(ctx, id)

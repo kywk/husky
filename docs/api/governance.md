@@ -1,13 +1,13 @@
 # 上線強化與發版治理契約
 
-本文是 HD 期新增或變更的設定、端點與欄位，目前全部待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+本文是 HD 期新增或變更的設定、端點與欄位。HD01 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
 
 ## 啟動設定
 
 | 變數 | 套用 | 未設定時 | 任務 |
 | --- | --- | --- | --- |
 | `HUSKY_ALLOWED_SECRET_REFS` | api、worker | 拒絕所有 `env:` 憑證與 webhook 參照。逗號分隔的環境變數名稱。 | HD01 |
-| `HUSKY_GITLAB_ALLOWED_HOSTS` | api、worker | 拒絕所有 GitLab 連線。逗號分隔 `host[:port]`。 | HD01 |
+| `HUSKY_GITLAB_ALLOWED_HOSTS` | api、worker | 拒絕所有 GitLab 連線。逗號分隔 `host[:port]`，省略連接埠時只比對 80／443。 | HD01 |
 | `HUSKY_OIDC_REQUIRED_ROLE` | api | OIDC 模式下須填，或設定下一項。 | HD02 |
 | `HUSKY_OIDC_ALLOW_ANY_USER` | api | `false`。設 `true` 表示接受身分提供者驗過的任何帳號。 | HD02 |
 | `HUSKY_EMBEDDED_WORKER` | api | 有 `HUSKY_BUNDLED_WEB_DIR` 時沿用啟用並記錄淘汰警告，否則停用。 | HD06 |

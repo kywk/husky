@@ -12,7 +12,7 @@
 
 1. 準備 Go 1.25 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。
 2. 在 API 環境設定 `HUSKY_DEV_ADMIN_ENABLED=true` 與隨機產生的 `HUSKY_DEV_ADMIN_TOKEN`。API 預設監聽 `127.0.0.1:8080`，可透過 `HUSKY_API_ADDR` 設定。管理請求使用 `Authorization: Bearer <token>`。
-3. 在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
+3. 在 API 與 worker 設定同一份[伺服器參照與 GitLab 主機白名單](#伺服器參照與-gitlab-主機白名單)，未設定時無法接入 GitLab。在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
 4. 以 `POST /api/v1/workspaces` 傳入 `{"name":"Payments"}` 建立工作區，再使用回傳的 `id` 呼叫 `POST /api/v1/workspaces/{id}/boards`。`GET` 同一路徑可查看該工作區的可見看板。
 
 手動接入 GitLab 看板的請求範例
@@ -42,12 +42,27 @@
 
 從 `GET /api/v1/boards/{id}/lines` 查看部署線、實體目標、活動批次和指派。管理員可用同一路徑的 PUT 發布設定，使用 `PATCH /api/v1/boards/{id}/lines/assignments` 可移動單筆指派或將同一張卡加入多個目的地。寫入請帶上最新 `revision` 作為 `expectedRevision`，收到 409 時重新讀取後再確認要提交的變更。 [部署線 API](../api/deployment-lines.md)
 
+## 伺服器參照與 GitLab 主機白名單
+
+操作者可以在畫面填寫 GitLab 網址與 `env:NAME` 參照。可以引用哪些變數、可以連到哪些主機，由維運人員在 API 與 worker 的啟動環境決定。
+
+| 環境變數 | 內容 | 未設定時 |
+| --- | --- | --- |
+| `HUSKY_ALLOWED_SECRET_REFS` | 可引用的環境變數名稱，逗號分隔，不含 `env:` | 拒絕所有 `env:` 權杖與 webhook 參照 |
+| `HUSKY_GITLAB_ALLOWED_HOSTS` | 可連線的 `host[:port]`，逗號分隔。省略連接埠時只允許 80（HTTP）與 443（HTTPS） | 拒絕所有 GitLab 連線 |
+
+`HUSKY_DATABASE_URL`、`HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY`、`HUSKY_DEV_ADMIN_TOKEN` 與 `HUSKY_RUNNER_TOKEN_REFS` 指向的變數是保留名稱，列入白名單也無法引用。Runner token 對照本身由維運設定，不必列入白名單。請讓 API 與 worker 使用相同的 `HUSKY_RUNNER_TOKEN_REFS`，兩邊的保留名稱才會一致。
+
+升級既有安裝前，載入目標部署的 `HUSKY_DATABASE_URL`、`HUSKY_RUNNER_TOKEN_REFS` 與上述白名單，執行 `go run ./cmd/husky-config check`。指令只讀取資料庫，列出使用中的參照名稱與 GitLab 主機，並標示「已列入」、「缺漏」或「保留名稱」，不輸出機密值。有缺漏或保留名稱時以非零狀態結束。依結果補齊白名單，或改用其他變數名稱並更新連線設定，通過後再啟動新版。
+
+儲存設定時若遭拒，畫面會指出是參照或主機未列入白名單，該次變更不會儲存。升級前已存在而未列入的連線，會停止巡檢、組版與部署，並在看板顯示分支同步異常。
+
 ## 管理員接入 GitLab
 
 具名登入模式開啟後，每位獲准登入的成員都能管理現有及後續新增的工作區、repo、樣板與部署。
 
 1. 從左下「功能選單」選取工作區，再開啟選單中的「工作區 GitLab」。輸入實例網址。可填群組的數字 ID 或完整路徑（如 `team/platform`），再決定是否列出子群組的專案。指定群組時，清單顯示該範圍擁有的專案。群組留空時會搜尋整個實例。
-2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
+2. 驗證方式可選「無（僅公開專案）」、「GitLab Access Token」或「伺服器權杖參照」。Access Token 支援個人、群組及專案權杖，讀取清單需要 GitLab 的 `read_api` 或 `api` scope。使用伺服器參照時，請在 API 與 worker 提供對應的 `env:NAME`，並請維運人員將名稱列入[白名單](#伺服器參照與-gitlab-主機白名單)。GitLab 主機也須列入白名單。若要直接貼入權杖，部署時請以 `openssl rand -base64 32` 生成金鑰，將同一個持久的 `HUSKY_GITLAB_TOKEN_ENCRYPTION_KEY` 設到 API 與 worker。更新同一實例的權杖會套用到使用該工作區連線的看板。 [GitLab REST API 驗證](https://docs.gitlab.com/api/rest/authentication/)
 3. 按「儲存並查看專案」，搜尋或載入更多專案，點「選取」後確認看板名稱與部署設定。沒有工作區樣板時，基底分支帶入 GitLab 的預設分支。接入時可新增多組分支規則，並在「GitLab 環境映射」新增、改名或移除階段。GitLab 環境名稱須與 CI/CD 定義一致，例如將「灰度驗證」對應至 `staging/blue`。保留預設 UAT 列會保留驗收批次與正式發版階段。全部移除可先使用追蹤階段。
 4. 在 GitLab 專案的 **Settings → Webhooks** 設定 `POST /api/v1/hooks/gitlab/{connection.id}`，填入 `webhookSecretRef` 對應的 Secret token，勾選 **Push events** 與 **Pipeline events**。HTTP 204 表示通知已保存、已收過，或屬於系統略過的事件。確認 GitLab 能連到 API 位址，並依專案的 CI 契約啟動部署。[CI 部署契約](../tracking/handoff/T08-gitlab.md) · [GitLab Webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/)
 5. 為各 GitLab 專案配置部署 job 專用的 `HUSKY_RUNNER_TOKEN`，並讓 API 從 `HUSKY_RUNNER_TOKEN_REFS` 取得同一權杖。Runner 在部署前應以實際 checkout 的 SHA 呼叫 Husky 驗證，收到 HTTP 204 才繼續。[Runner 驗證接法](../tracking/handoff/T08.md#runner-驗證)
@@ -267,7 +282,7 @@ go run ./cmd/husky-session disable "$husky_user_id"
 | UAT 狀態待確認 | 從「接入設定」送出環境核對，並核對 GitLab 的 pipeline、部署紀錄與實際產物。worker 以原操作識別碼續查，確認後才繼續佇列與 UAT。 |
 | 已部署，分支待同步 | 查看組版明細記錄的成功部署分支及目前指向的 SHA，確認服務憑證具寫入權限後再重試。worker 以該次執行固定的分支補寫已部署的 SHA。 |
 | 巡檢標記分支已刪除 | 如仍要納入此工單，確認並恢復正確分支；若本次部署應排除此工單，將卡片移回 local 再查看重建結果。 |
-| 分支同步異常 | 在看板上方查看分支巡檢或 GitLab 事件處理的失敗原因，以及最後成功巡檢時間。核對 GitLab 連線、服務憑證及專案讀取權限。事件處理失敗時，也可查 webhook 送達紀錄。worker 會自動重試，恢復的項目會從警示消失。巡檢失敗時保留原有卡片。 |
+| 分支同步異常 | 在看板上方查看分支巡檢或 GitLab 事件處理的失敗原因，以及最後成功巡檢時間。核對 GitLab 連線、服務憑證及專案讀取權限。訊息指出參照或主機未列入白名單時，請維運人員依[白名單](#伺服器參照與-gitlab-主機白名單)處理。事件處理失敗時，也可查 webhook 送達紀錄。worker 會自動重試，恢復的項目會從警示消失。巡檢失敗時保留原有卡片。 |
 | 尚無成功巡檢紀錄 | 等首次成功巡檢。若同時有分支同步異常，依畫面顯示的失敗原因處理。 |
 | 暫時無法確認分支同步狀態 | 點看板的「重新整理」或等看板自動重讀。若持續出現，請管理員檢查 Husky API 連線與看板讀取權限。 |
 

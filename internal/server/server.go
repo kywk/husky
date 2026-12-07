@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"husky/internal/provider"
+	"husky/internal/secrets"
 	"husky/internal/store"
 )
 
@@ -172,6 +173,12 @@ func WriteError(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrGitLabCredential):
 		status, response.Code = http.StatusServiceUnavailable, "gitlab_credential_unavailable"
 		response.Message = "無法讀取 GitLab 權杖，請檢查伺服器設定或重新儲存權杖。"
+	case errors.Is(err, secrets.ErrRefNotAllowed):
+		status, response.Code = http.StatusBadRequest, "secret_ref_not_allowed"
+		response.Message = "此伺服器參照未列入白名單或屬保留名稱，請洽維運人員確認 HUSKY_ALLOWED_SECRET_REFS。"
+	case errors.Is(err, secrets.ErrHostNotAllowed):
+		status, response.Code = http.StatusBadRequest, "gitlab_host_not_allowed"
+		response.Message = "此 GitLab 主機未列入白名單，請洽維運人員確認 HUSKY_GITLAB_ALLOWED_HOSTS。"
 	case errors.Is(err, store.ErrReleasePublishing):
 		status, response.Code = http.StatusConflict, "release_publishing"
 	case errors.As(err, &overlap):

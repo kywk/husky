@@ -19,6 +19,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/provider"
+	"husky/internal/secrets"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -283,7 +284,7 @@ func checkSettings(t *testing.T, ctx context.Context, db *store.Store, srv *serv
 	if err != nil || binding.Board.ID != board.ID || binding.Connection.CredentialRef != "env:HUSKY_TEST_GITLAB_TOKEN" {
 		t.Fatalf("lookup binding %+v, err=%v", binding, err)
 	}
-	secret, err := store.ResolveSecretRef(binding.Connection.CredentialRef)
+	secret, err := secrets.Resolve(binding.Connection.CredentialRef)
 	if err != nil || secret != "test-token-value" || strings.Contains(initial, secret) {
 		t.Fatalf("secret resolution or response redaction failed, err=%v", err)
 	}

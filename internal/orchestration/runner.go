@@ -12,23 +12,21 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/secrets"
 	"husky/internal/server"
 	"husky/internal/store"
 )
 
 type RunnerTokenSource func(domain.RepositoryID) (string, error)
 
-// RunnerTokenRefs loads a JSON map of "instance UUID/project ID" to env:NAME references.
-func RunnerTokenRefs(raw string) (RunnerTokenSource, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	var refs map[string]string
-	if err := json.Unmarshal([]byte(raw), &refs); err != nil {
-		return nil, errors.New("invalid HUSKY_RUNNER_TOKEN_REFS JSON map")
+// RunnerTokens 依維運端的 HUSKY_RUNNER_TOKEN_REFS 解析各 repo 的 Runner token。
+func RunnerTokens() (RunnerTokenSource, error) {
+	refs, err := secrets.RunnerRefs()
+	if err != nil || refs == nil {
+		return nil, err
 	}
 	return func(repo domain.RepositoryID) (string, error) {
-		return store.ResolveSecretRef(refs[repo.Instance+"/"+repo.ProjectID])
+		return secrets.ResolveRunnerRef(refs[repo.Instance+"/"+repo.ProjectID])
 	}, nil
 }
 

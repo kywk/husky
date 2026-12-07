@@ -69,6 +69,7 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 		}
 	}))
 	t.Cleanup(platform.Close)
+	t.Setenv("HUSKY_GITLAB_ALLOWED_HOSTS", platform.Listener.Addr().String())
 	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken,
 		Identity: memberIdentity{}, ProjectCatalog: gitlab.New(platform.Client(), nil, nil)})
 	templates.RegisterRoutes(srv, db)
@@ -160,6 +161,7 @@ func TestWorkspaceGitLabTLSVerificationPostgres(t *testing.T) {
 	platform.Config.ErrorLog = log.New(io.Discard, "", 0)
 	platform.StartTLS()
 	t.Cleanup(platform.Close)
+	t.Setenv("HUSKY_GITLAB_ALLOWED_HOSTS", platform.Listener.Addr().String())
 
 	srv := newServer(t, db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: adminToken,
 		Identity: memberIdentity{}, ProjectCatalog: gitlab.New(nil, nil, nil)})

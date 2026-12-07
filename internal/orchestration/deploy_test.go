@@ -330,7 +330,8 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	srv, err := server.New(f.db, server.Options{DevelopmentAdminEnabled: true, DevelopmentAdminToken: "test-admin"})
 	check(t, err)
 	t.Setenv("T08_RUNNER_TEST_TOKEN", "test-runner")
-	tokens, err := RunnerTokenRefs(`{"` + repo.Instance + `/42":"env:T08_RUNNER_TEST_TOKEN"}`)
+	t.Setenv("HUSKY_RUNNER_TOKEN_REFS", `{"`+repo.Instance+`/42":"env:T08_RUNNER_TEST_TOKEN"}`)
+	tokens, err := RunnerTokens()
 	check(t, err)
 	RegisterRoutes(srv, f.store, tokens)
 	body := runnerRequest{ProjectID: repo.ProjectID, RunID: run.ID, CandidateRef: run.PreviewRef,

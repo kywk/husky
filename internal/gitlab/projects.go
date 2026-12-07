@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"husky/internal/provider"
+	"husky/internal/secrets"
 )
 
 type projectResponse struct {
@@ -27,16 +28,22 @@ func (p projectResponse) catalogProject() provider.Project {
 	}
 }
 
-func (c *Client) instance(scope provider.ProjectScope) project {
+func (c *Client) instance(scope provider.ProjectScope) (project, error) {
+	if err := secrets.CheckGitLabURL(scope.BaseURL); err != nil {
+		return project{}, err
+	}
 	return project{
 		http: c.clientFor(scope.SkipTLSVerify), api: strings.TrimRight(scope.BaseURL, "/") + "/api/v4",
 		connection: Connection{AccessToken: scope.AccessToken},
-	}
+	}, nil
 }
 
 // ListProjects uses the group's offset pagination or the instance's ID keyset pagination.
 func (c *Client) ListProjects(ctx context.Context, scope provider.ProjectScope, search, cursor string) ([]provider.Project, string, error) {
-	p := c.instance(scope)
+	p, err := c.instance(scope)
+	if err != nil {
+		return nil, "", err
+	}
 	query := url.Values{"order_by": {"id"}, "sort": {"asc"}}
 	if search != "" {
 		query.Set("search", search)
@@ -126,7 +133,10 @@ func (c *Client) ProjectInScope(ctx context.Context, scope provider.ProjectScope
 	if !positiveID(id) {
 		return provider.Project{}, errors.New("invalid GitLab project ID")
 	}
-	p := c.instance(scope)
+	p, err := c.instance(scope)
+	if err != nil {
+		return provider.Project{}, err
+	}
 	var response projectResponse
 	if _, err := p.request(ctx, http.MethodGet, "/projects/"+id, nil, nil, &response); err != nil {
 		return provider.Project{}, projectCatalogError(err)

@@ -1,8 +1,6 @@
 package application
 
 import (
-	"os"
-
 	"husky/internal/artifacts"
 	"husky/internal/board"
 	"husky/internal/controlcenter"
@@ -30,7 +28,7 @@ func RegisterRoutes(srv *server.Server, db *store.Store) error {
 	templates.RegisterRoutes(srv, db)
 	lines.RegisterRoutes(srv, db)
 	release.RegisterRoutes(srv, release.NewStore(db, runs))
-	source, err := orchestration.RunnerTokenRefs(os.Getenv("HUSKY_RUNNER_TOKEN_REFS"))
+	source, err := orchestration.RunnerTokens()
 	if err != nil {
 		return err
 	}
