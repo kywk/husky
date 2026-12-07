@@ -68,6 +68,8 @@ func (s *Server) saveWorkspaceGitLab(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, err)
 		return
 	}
+	subject, _ := SubjectFromContext(ctx)
+	input.ActorID = subject.ID
 	config, err := s.db.SaveWorkspaceGitLab(ctx, workspace.ID, input)
 	if err != nil {
 		WriteError(w, err)

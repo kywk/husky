@@ -111,6 +111,11 @@ export const queries = {
     enabled: key.length > 0,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
+  governanceEvents: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
+    queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'events', cursor],
+    queryFn: ({ signal }) => api.governanceEvents(boardId, cursor, signal),
+    refetchOnWindowFocus: false,
+  }),
   archivePage: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'page', cursor],
     queryFn: ({ signal }) => api.archivePage(boardId, cursor, signal),

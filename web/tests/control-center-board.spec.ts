@@ -25,7 +25,7 @@ const settings: BoardConfiguration = {
   connection: { id: 'cc04', baseUrl: staff.repository.instance, credentialRef: 'env:CC04_TEST' },
 }
 
-test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本展開完整工單', async ({ page }) => {
+test('CC-AC04 服務分頁、取消拖卡和鍵盤移卡，依固定版本展開完整工單', async ({ page }) => {
   const source = cards()
   const board: Board = {
     id: staff.id, name: staff.name, workspaceId: staff.workspaceId, repository: staff.repository, environments: {}, revision: 1,
@@ -96,8 +96,8 @@ test('CC-AC04 五個服務分頁、取消拖卡和鍵盤移卡，依固定版本
   await expect(page.getByRole('heading', { name: 'Staff' })).toBeVisible()
   await expect(page.getByText(staff.repository.path!, { exact: true })).toBeVisible()
   const tabs = page.getByRole('navigation', { name: '服務看板功能' })
-  await expect(tabs.getByRole('link')).toHaveText(['看板', '環境部署', '組版紀錄', '發版封存', '接入設定'])
-  for (const name of ['組版紀錄', '發版封存', '接入設定']) {
+  await expect(tabs.getByRole('link')).toHaveText(['看板', '環境部署', '組版紀錄', '發版封存', '操作紀錄', '接入設定'])
+  for (const name of ['組版紀錄', '發版封存', '操作紀錄', '接入設定']) {
     await tabs.getByRole('link', { name }).click()
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(tabs.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')

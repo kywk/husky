@@ -96,7 +96,7 @@ func (w *Worker) Run(ctx context.Context) error {
 func (w *Worker) loop(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	beat := metrics.Loop(ctx, workTimeout+time.Minute)
+	beat := metrics.Loop(ctx, w.options.StepTimeout+leaseMargin)
 	for ctx.Err() == nil {
 		err := w.RunOnce(ctx)
 		if err != nil && ctx.Err() == nil {
