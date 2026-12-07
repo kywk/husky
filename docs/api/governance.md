@@ -1,6 +1,6 @@
 # 上線強化與發版治理契約
 
-本文是 HD 期新增或變更的設定、端點與欄位。HD01、HD02、HD05～HD08、HD10、HD11 的項目已實作，其餘待實作，現行行為以程式為準。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
+本文是 HD 期新增或變更的設定、端點與欄位，均已實作，現行行為以程式為準；實機待驗項目見[整合交接](../tracking/handoff/HD-integration.md)。行為見[產品規格](../requirements/spec.md#上線強化與發版治理規格)，機制見[架構](../architecture/hardening-and-governance.md)。共同格式沿用 [API 範例](README.md)：`/api/v1` 前綴、錯誤 `{code,message?}`、衝突附 `currentRevision`。
 
 ## 啟動設定
 
