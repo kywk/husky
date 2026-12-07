@@ -31,6 +31,7 @@ type Repository struct {
 // Executor builds and publishes Git candidates in per-operation checkouts.
 type Executor struct {
 	resolve func(context.Context, domain.RepositoryID) (Repository, error)
+	cache   *Cache
 }
 
 var _ provider.GitExecutor = (*Executor)(nil)
@@ -38,6 +39,38 @@ var _ provider.GitExecutor = (*Executor)(nil)
 // New uses resolve to look up the Git endpoint for each repository operation.
 func New(resolve func(context.Context, domain.RepositoryID) (Repository, error)) *Executor {
 	return &Executor{resolve: resolve}
+}
+
+// UseCache lets later operations borrow objects from cache. Call it before use.
+func (e *Executor) UseCache(cache *Cache) {
+	e.cache = cache
+}
+
+// run performs op in a fresh checkout. When a cached attempt fails, op runs again
+// fully isolated, so the cache never decides an outcome that is an error.
+func (e *Executor) run(ctx context.Context, id domain.RepositoryID, repo Repository, shaLength int, op func(checkout) error) error {
+	attempt := func(use *cacheUse) error {
+		work, err := newCheckout(ctx, repo, shaLength)
+		if err != nil {
+			return err
+		}
+		work.cache = use
+		defer work.close()
+		return op(work)
+	}
+	if e.cache == nil {
+		return attempt(nil)
+	}
+	use := e.cache.use(id, shaLength)
+	err := attempt(use)
+	if err == nil || !use.tried || use.final || ctx.Err() != nil || errors.Is(err, provider.ErrRefChanged) {
+		return err
+	}
+	retryErr := attempt(nil)
+	if retryErr == nil && !errors.Is(err, errUnadvertised) {
+		use.discard()
+	}
+	return retryErr
 }
 
 // Build reports the outcome of each attempted step. The caller keeps the
@@ -63,12 +96,45 @@ func (e *Executor) Build(
 	if err != nil {
 		return "", err
 	}
-	work, err := newCheckout(ctx, repo, len(base))
+	// A retried attempt repeats the same deterministic steps; report each once.
+	// A cached attempt's failed step waits until it is known not to be retried.
+	var candidate string
+	var failed *domain.MergeStep
+	recorded := 0
+	err = e.run(ctx, repoID, repo, len(base), func(work checkout) (err error) {
+		failed = nil
+		seen := 0
+		candidate, err = work.build(ctx, previewRef, snapshot, base, func(step domain.MergeStep) error {
+			if step.Status == domain.StepFailed && work.cache != nil {
+				failed = &step
+				return nil
+			}
+			if seen++; seen <= recorded {
+				return nil
+			}
+			if err := recordStep(step); err != nil {
+				if work.cache != nil {
+					work.cache.final = true
+				}
+				return err
+			}
+			recorded = seen
+			return nil
+		})
+		return err
+	})
 	if err != nil {
+		if failed != nil {
+			if recordErr := recordStep(*failed); recordErr != nil {
+				err = errors.Join(err, fmt.Errorf("record %s merge step for %s: %w", failed.Kind, failed.InputSHA, recordErr))
+			}
+		}
 		return "", err
 	}
-	defer work.close()
+	return candidate, nil
+}
 
+func (work checkout) build(ctx context.Context, previewRef string, snapshot domain.RunSnapshot, base string, recordStep func(domain.MergeStep) error) (string, error) {
 	if err := work.checkRef(ctx, previewRef); err != nil {
 		return "", err
 	}

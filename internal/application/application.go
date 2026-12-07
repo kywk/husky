@@ -45,6 +45,9 @@ func RegisterJobs(process *server.Worker, db *store.Store) error {
 	runs := orchestration.NewStore(db.Pool())
 	client := gitlabsync.NewClient(db, nil)
 	git := newGitExecutor(db, client)
+	if err := useGitCache(process, git); err != nil {
+		return err
+	}
 	ci := gitlab.NewCI(client, runs)
 	engine := orchestration.NewWorker(runs, client, git, ci, orchestration.WorkerOptions{})
 	if err := gitlabsync.RegisterWorker(process, db, client, runs.WakePipeline); err != nil {
