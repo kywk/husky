@@ -24,6 +24,7 @@ func Register(srv *server.Server, db *store.Store) {
 	h := handler{server: srv, db: db}
 	srv.Handle("GET /api/v1/boards/{id}", h.getBoard)
 	srv.Handle("POST /api/v1/boards/{id}/releases", h.createRelease)
+	srv.Handle("PUT /api/v1/releases/{id}/priority", h.putReleasePriority)
 	srv.Handle("PATCH /api/v1/boards/{id}/cards/{card}", h.moveCard)
 	srv.Handle("GET /api/v1/boards/{id}/runs", h.listRuns)
 	srv.Handle("GET /api/v1/boards/{id}/runs/summary", h.runSummaries)
@@ -223,6 +224,8 @@ func respond(w http.ResponseWriter, status int, result any, err error) {
 		server.WriteJSON(w, http.StatusConflict, map[string]any{
 			"code": "revision_conflict", "currentRevision": conflict.current,
 		})
+	case errors.Is(err, errReleaseArchived):
+		writeCode(w, http.StatusConflict, "release_archived")
 	case errors.Is(err, errReleaseExists):
 		writeCode(w, http.StatusConflict, "release_exists")
 	case errors.Is(err, errInvalidPosition):

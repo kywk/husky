@@ -16,7 +16,7 @@ import { cacheDeploymentLines, queries } from './queries'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
 import { TargetDialog } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
-import { Badge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
+import { Badge, HotfixBadge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
 interface DropTarget {
   columnId: string
@@ -530,6 +530,7 @@ function BoardWorkspace() {
                     <ChevronRight size={17} aria-hidden="true" />
                   </Link> : null}
                 </div>
+                {batch?.priority === 'hotfix' ? <p className="column-note"><HotfixBadge /></p> : null}
                 {column.id === local.id ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>LOCAL 分支追蹤</Link></p> : null}
                 {target ? <button className="target-button" type="button" aria-haspopup="dialog"
                   aria-label={`查看 ${column.name} 的部署目標 ${target.name}`} onClick={() => setTargetDialog({
@@ -593,7 +594,7 @@ function BoardWorkspace() {
 
 function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (id: string) => string }) {
   return batches.length ? <ul className="release-batch-links">{batches.map((batch) => <li key={batch.id}>
-    <Link to={href(batch.id)}>release/{batch.releaseKey}</Link>
+    <Link to={href(batch.id)}>release/{batch.releaseKey}</Link>{batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 

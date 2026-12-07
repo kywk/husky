@@ -49,7 +49,17 @@ type List struct {
 	Revision     Revision      `json:"revision"`
 	Cards        []Card        `json:"cards"`
 	ReleaseScope *ReleaseScope `json:"releaseScope,omitempty"`
+	// Priority 只有 release 批次標為 hotfix 時回傳。
+	Priority ReleasePriority `json:"priority,omitempty"`
 }
+
+// ReleasePriority 只影響部署佇列順序與凍結期覆寫資格。
+type ReleasePriority string
+
+const (
+	PriorityNormal ReleasePriority = "normal"
+	PriorityHotfix ReleasePriority = "hotfix"
+)
 
 // Board.Revision 用於列表及卡片位置的樂觀鎖。Lists 與各列表的 Cards 依畫面順序排列。
 type Board struct {

@@ -115,6 +115,10 @@ export const publishJob = {
     "rollbackAcknowledgement": {
       "holdId": "sample",
       "note": "sample"
+    },
+    "freezeOverride": {
+      "freezeId": "sample",
+      "reason": "sample"
     }
   },
   "abandonable": true
@@ -233,6 +237,10 @@ export const archive = {
     "rollbackAcknowledgement": {
       "holdId": "sample",
       "note": "sample"
+    },
+    "freezeOverride": {
+      "freezeId": "sample",
+      "reason": "sample"
     }
   }
 } satisfies Archive

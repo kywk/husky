@@ -20,6 +20,7 @@ const (
 	ReleasePublishRequested Action = "release.publish_requested"
 	ReleasePublishResumed   Action = "release.publish_resumed"
 	ReleasePublishAbandoned Action = "release.publish_abandoned"
+	ReleasePriorityUpdated  Action = "release.priority_updated"
 
 	ReleaseRollbackRequested Action = "release.rollback_requested"
 	ReleaseRollbackRetried   Action = "release.rollback_retried"

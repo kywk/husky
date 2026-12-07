@@ -4,11 +4,11 @@ import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, api, apiSessionScope } from './api'
-import type { Board, Candidate, PublishInput, PublishStatus } from './contracts'
+import type { Board, Candidate, PublishInput, PublishStatus, ReleasePriority } from './contracts'
 import { queries } from './queries'
 import { RelatedServices } from './RelatedServices'
 import { boardUrl, runUrl, useBoard } from './routes'
-import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time, listName } from './ui'
+import { Dialog, Empty, HotfixBadge, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time, listName } from './ui'
 
 interface ReleaseCandidate extends Candidate {
   sha?: string
@@ -55,6 +55,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const policy = useQuery(queries.governancePolicy(board.workspaceId, board.id))
   const secondApprover = Boolean(policy.data?.secondApproverForced || policy.data?.requireSecondApprover)
   const freeze = policy.data?.activeFreeze
+  const hotfix = release?.priority === 'hotfix'
+  const overriding = Boolean(freeze) && hotfix
+  const [overrideReason, setOverrideReason] = useState('')
   const [selection, setSelection] = useState('')
   const [operation, setOperation] = useState<Operation>()
   const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
@@ -79,6 +82,16 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       setSearch({ publish: work.id }, { replace: true })
       setOperation(undefined)
     },
+  })
+  const priority = useMutation({
+    mutationFn: (value: ReleasePriority) =>
+      api.setReleasePriority(releaseId, { expectedRevision: board.revision, priority: value }),
+    onSuccess: (updated) => {
+      client.setQueryData<Board>(queries.board(board.workspaceId, board.id).queryKey,
+        (cached) => cached && cached.revision > updated.revision ? cached : updated)
+      void client.invalidateQueries({ queryKey: queries.lines(board.workspaceId, board.id).queryKey, exact: true })
+    },
+    onError: () => void client.invalidateQueries({ queryKey: queries.board(board.workspaceId, board.id).queryKey, exact: true }),
   })
   const abandon = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => api.abandonPublish(id, reason),
@@ -132,7 +145,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     if (next.kind === 'abandon') {
       abandon.reset()
       setAbandonReason('')
-    } else if (next.kind !== 'approve') publish.reset()
+    } else if (next.kind !== 'approve') {
+      publish.reset()
+      setOverrideReason('')
+    }
     setOperation(next)
   }
 
@@ -147,12 +163,15 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       if (work && abandonReason.trim()) abandon.mutate({ id: work.id, reason: abandonReason.trim() })
       return
     }
+    const override = operation.kind === 'publish' && overriding
+    if (override && !overrideReason.trim()) return
     publish.mutate({
+      ...(override ? { freezeOverride: { reason: overrideReason.trim() } } : {}),
       runId,
       artifactId,
       approvalId: (operation.kind === 'resume' ? work?.approvalId : undefined)
         // 雙人規則下自己的核准不能用來發版，交由伺服器挑選其他人的核准。
-        ?? (sameCandidate(approvalReceipt, operation.candidate) && !(secondApprover && ownApproval)
+        ?? (sameCandidate(approvalReceipt, operation.candidate) && !((secondApprover || override) && ownApproval)
           ? approvalReceipt?.id : undefined),
     })
   }
@@ -161,8 +180,17 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     <Link className="inline-link back-link" to={returnToBoard}><ArrowLeft size={16} aria-hidden="true" />回到看板</Link>
     <div className="section-heading">
       <div><h2 id="release-heading">{release ? listName(release) : '發版工作'}</h2>
-        {release ? <p>欄位修訂版 {release.revision}</p> : null}</div>
+        {release ? <p>欄位修訂版 {release.revision} {hotfix ? <HotfixBadge /> : null}</p> : null}</div>
+      {release ? <button className="button" type="button"
+        disabled={stale || pending || priority.isPending || jobBusy || work?.status === 'retryable'}
+        onClick={() => priority.mutate(hotfix ? 'normal' : 'hotfix')}>{hotfix ? '取消 Hotfix' : '標為 Hotfix'}</button> : null}
     </div>
+    {priority.error ? <Notice tone="danger">
+      {priority.error instanceof ApiError && priority.error.code === 'release_publishing' ? '此批次仍有發版工作，無法變更優先權。'
+        : priority.error instanceof ApiError && priority.error.code === 'revision_conflict' ? '看板內容已有更新，請確認後再試一次。'
+        : priority.error.message}
+    </Notice> : null}
+    {hotfix ? <p className="muted">Hotfix 批次在部署佇列優先，仍須部署 {verification} 並核准。進行中的部署不會中斷。</p> : null}
     {release ? <>
       <section className="surface section-stack" aria-labelledby="uat-heading">
         <h3 id="uat-heading">{approvalLabel}</h3>
@@ -186,7 +214,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           此看板啟用雙人規則，核准者不得為發版者。{ownApproval ? '你已核准這個候選，請由另一位成員發版。' : null}
         </Notice> : null}
         {freeze ? <Notice tone="warning">
-          發版凍結期中，無法建立新的發版工作，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}。已建立的發版工作仍可續作。
+          發版凍結期中，{hotfix ? 'Hotfix 批次須填理由覆寫，且由核准者以外的成員發版' : '無法建立新的發版工作'}，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}。已建立的發版工作仍可續作。
         </Notice> : null}
         {candidateQuery.isPending ? <Loading label="讀取候選版本…" />
           : candidateQuery.isError ? <LoadError error={candidateQuery.error} retry={() => void candidateQuery.refetch()} />
@@ -214,6 +242,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           ? ['正式部署待核對', 'warning'] : jobStatuses[work.status]} /></span>
       </div>
       <CandidateDetails candidate={work} href={runUrl(board.workspaceId, board.id, work.runId)} />
+      {work.policy?.freezeOverride ? <p>已覆寫凍結期，理由：{work.policy.freezeOverride.reason}</p> : null}
       {work.mainSha ? <p>main SHA <Sha value={work.mainSha} full /></p> : null}
       {work.pipeline ? <p><PipelineLink pipeline={work.pipeline} /></p> : null}
       {validationMessage(work.code, verification) ? <Notice tone="warning">{validationMessage(work.code, verification)}</Notice> : null}
@@ -233,6 +262,13 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       <form className="form" onSubmit={(event) => { event.preventDefault(); submit() }}>
         <CandidateDetails candidate={operation.candidate} href={runUrl(board.workspaceId, board.id, operation.candidate.runId)} />
         {operation.kind === 'publish' ? <p>這項操作會以已驗證候選更新 main，並沿用該次產物。</p> : null}
+        {operation.kind === 'publish' && overriding ? <>
+          <p>目前在發版凍結期。覆寫後仍須由核准者以外的成員發版，理由會記入操作紀錄。</p>
+          <label>覆寫凍結期理由
+            <textarea required maxLength={500} rows={3} value={overrideReason}
+              onChange={(event) => setOverrideReason(event.target.value)} />
+          </label>
+        </> : null}
         {operation.kind === 'abandon' ? <>
           <p>放棄後此發版工作結案且無法續作。main 已快轉的內容不會復原，本批不會封存。</p>
           <label>放棄原因
@@ -251,7 +287,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           <button className="button" type="button" autoFocus disabled={pending}
             onClick={() => setOperation(undefined)}>取消</button>
           <button className="button primary"
-            disabled={pending || !validOperation || (operation.kind === 'abandon' && !abandonReason.trim())}>
+            disabled={pending || !validOperation || (operation.kind === 'abandon' && !abandonReason.trim())
+              || (operation.kind === 'publish' && overriding && !overrideReason.trim())}>
             {pending ? '提交中…' : nextAction}
           </button>
         </div>

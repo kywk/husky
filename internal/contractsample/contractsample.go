@@ -38,6 +38,7 @@ var enums = map[reflect.Type]string{
 	reflect.TypeFor[domain.DeploymentStatus](): string(domain.DeploymentPending),
 	reflect.TypeFor[domain.EnvironmentState](): "empty",
 	reflect.TypeFor[domain.TriggerMode]():      string(domain.TriggerManual),
+	reflect.TypeFor[domain.ReleasePriority]():  string(domain.PriorityHotfix),
 }
 
 // Of 回傳所有欄位（含 omitempty）皆有值的 T，讓每個 JSON 欄位名稱都出現在樣本中。

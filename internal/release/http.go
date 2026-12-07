@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"husky/internal/server"
 	"husky/internal/store"
@@ -124,6 +125,13 @@ func (h routes) publish(w http.ResponseWriter, r *http.Request) {
 		ack.HoldID, ack.Note = strings.ToLower(ack.HoldID), strings.TrimSpace(ack.Note)
 		if !resourceID.MatchString(ack.HoldID) || !validText(ack.Note, maxRollbackReason) {
 			err = fmt.Errorf("%w: rollbackAcknowledgement requires holdId and a note of at most %d characters", store.ErrInvalid, maxRollbackReason)
+		}
+	}
+	if err == nil && request.FreezeOverride != nil {
+		reason := strings.TrimSpace(request.FreezeOverride.Reason)
+		request.FreezeOverride.Reason = reason
+		if reason == "" || utf8.RuneCountInString(reason) > 500 || strings.ContainsRune(reason, 0) {
+			err = fmt.Errorf("%w: freezeOverride.reason must be 1-500 characters", store.ErrInvalid)
 		}
 	}
 	if err != nil {

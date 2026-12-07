@@ -48,6 +48,8 @@ type ReleaseBatch struct {
 	LineID         string `json:"lineId"`
 	StageID        string `json:"stageId"`
 	ReleaseStageID string `json:"releaseStageId"`
+	// Priority 只有 hotfix 批次回傳。
+	Priority domain.ReleasePriority `json:"priority,omitempty"`
 }
 
 type View struct {

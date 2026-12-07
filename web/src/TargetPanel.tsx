@@ -14,7 +14,7 @@ import { RoutingReading } from './RoutingReading'
 import { TargetArtifactDownloads } from './TargetArtifactPanel'
 import { TargetWebhooks } from './TargetWebhooks'
 import { EnvironmentPanel } from './UatPanel'
-import { Badge, Dialog, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
+import { Badge, Dialog, HotfixBadge, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
 const targetTabs = [
   { id: 'deployment', title: '部署紀錄', Icon: RadioTower },
@@ -120,6 +120,7 @@ export function TargetDetails({ target, board, data, onSettings, renderVersion }
         {run.runId ? <Link to={href(run.runId)}>組版 #{compactId(run.runId)}</Link> : null}
         <span>{origin(run.lineId, run.stageId)}</span>
         {batch ? <span>release/{batch.releaseKey}</span> : null}
+        {batch && batch.priority === 'hotfix' ? <HotfixBadge /> : null}
         <StatusBadge value={runStatuses[run.status]} />
       </div>
       <div className="meta-line">

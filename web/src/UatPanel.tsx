@@ -8,7 +8,7 @@ import type { Board, DeploymentVersion, Environment } from './contracts'
 import { queries } from './queries'
 import { runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
-import { Badge, LoadError, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
+import { Badge, HotfixBadge, LoadError, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses } from './ui'
 
 export function EnvironmentPanel({ board, environment, origin, renderVersion }: {
   board: Board
@@ -82,7 +82,8 @@ export function EnvironmentPanel({ board, environment, origin, renderVersion }: 
           <h3>等待組版 <span className="count">{queue.length}</span></h3>
           {queue.length === 0 ? <p className="muted">目前沒有排隊批次</p> : <ol>
             {queue.map((item) => <li key={item.listId}>
-              <span>{item.releaseKey ? `release/${item.releaseKey}` : item.listId} <span className="muted">修訂版 {item.listRevision}</span></span>
+              <span>{item.releaseKey ? `release/${item.releaseKey}` : item.listId} <span className="muted">修訂版 {item.listRevision}</span>
+                {board.lists.some((list) => list.id === item.listId && list.priority === 'hotfix') ? <> <HotfixBadge /></> : null}</span>
               <span className="muted">最早 <Time value={item.readyAt} /></span>
             </li>)}
           </ol>}
