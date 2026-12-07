@@ -80,7 +80,7 @@ func TestPublishConfiguredBatchUsesExactApprovalAndKeepsOtherAssignments(t *test
 	}
 	work := callRelease[Publish](t, api, http.MethodPost, scoped.path("publish"), request, http.StatusAccepted)
 	ci := &releaseCI{guard: ledger, attempts: map[string]domain.DeploymentAttempt{}, succeedOnFirst: true}
-	worker := NewWorker(state, git, git.executor, ci)
+	worker := NewWorker(state, git, git.executor, ci, WorkerOptions{})
 	runReleaseStep(t, worker)
 	runReleaseStep(t, worker)
 	runReleaseStep(t, worker)

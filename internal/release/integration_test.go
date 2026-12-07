@@ -43,7 +43,7 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	crashingGit := interruptAfterPush{Git: g.executor, cancel: cancel}
-	firstWorker := NewWorker(state, g, crashingGit, ci)
+	firstWorker := NewWorker(state, g, crashingGit, ci, WorkerOptions{})
 	if err := firstWorker.RunOnce(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("interrupted worker returned %v", err)
 	}
@@ -70,7 +70,7 @@ func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	}
 
 	state = NewStore(db, orchestration.NewStore(db.Pool()))
-	resumed := NewWorker(state, g, g.executor, ci)
+	resumed := NewWorker(state, g, g.executor, ci, WorkerOptions{})
 	runReleaseStep(t, resumed)
 	if after, err := state.readPublish(t.Context(), started.ID); err != nil || after.MainSHA != g.candidate {
 		t.Fatalf("recovered main result = %+v, %v", after, err)
@@ -198,7 +198,7 @@ func TestPublishRequiresRevalidationAfterDrift(t *testing.T) {
 	request := PublishRequest{Selection: fixture.selection}
 	started := callRelease[Publish](t, api, http.MethodPost, fixture.path("publish"), request, http.StatusAccepted)
 	gitCommand(t, g.remote, "update-ref", "refs/heads/main", g.unrelated, g.base)
-	runReleaseStep(t, NewWorker(state, g, g.executor, nil))
+	runReleaseStep(t, NewWorker(state, g, g.executor, nil, WorkerOptions{}))
 	result := callRelease[Publish](t, api, http.MethodGet, "/api/v1/publishes/"+started.ID, nil, http.StatusOK)
 	if result.Status != RevalidationRequired || result.Code != "main_changed" || g.main(t) != g.unrelated || result.MainSHA != "" {
 		t.Fatalf("main drift result = %+v", result)
@@ -243,7 +243,7 @@ func TestPostgresNamedReleaseAudit(t *testing.T) {
 			if started.RequestedBy != actors.publisher || started.ApprovalID != approved.ID {
 				t.Fatalf("publish requester: %+v", started)
 			}
-			worker := NewWorker(state, g, g.executor, nil)
+			worker := NewWorker(state, g, g.executor, nil, WorkerOptions{})
 			runReleaseStep(t, worker) // Fast-forward main to the approved candidate.
 			runReleaseStep(t, worker) // Archive the exact approved release.
 			completed := callReleaseForSubject[Publish](t, api, actors.approver, http.MethodGet,
@@ -316,10 +316,15 @@ func seedRelease(t *testing.T, db *store.Store, g releaseGit, prod string) relea
 		t.Fatal(err)
 	}
 	board, err := db.CreateBoard(ctx, workspace.ID, "Sample", store.GitLabBinding{
-		BaseURL: "http://127.0.0.1:9001", ProjectID: "1", CredentialRef: "env:HUSKY_RELEASE_FIXTURE_TOKEN",
+		BaseURL: "http://127.0.0.1:9001", ProjectID: g.repo.ProjectID, CredentialRef: "env:HUSKY_RELEASE_FIXTURE_TOKEN",
 	}, store.SettingsPatch{ProductionEnvironment: &prod})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// operation ID 與 preview ref 在資料庫內唯一；多看板測試以專案區分。
+	uatOperation, uatRef := "confirmed-uat", "refs/heads/preview/release/r1/confirmed"
+	if g.repo.ProjectID != "1" {
+		uatOperation, uatRef = uatOperation+"-"+g.repo.ProjectID, uatRef+"-"+g.repo.ProjectID
 	}
 	f := releaseFixture{workspaceID: workspace.ID, boardID: board.ID, selection: Selection{ArtifactID: "sha256:" + strings.Repeat("a", 64)}}
 	err = pgx.BeginFunc(ctx, db.Pool(), func(tx pgx.Tx) error {
@@ -342,25 +347,25 @@ func seedRelease(t *testing.T, db *store.Store, g releaseGit, prod string) relea
 		snapshot := domain.RunSnapshot{ListRevision: 1, BaseSHA: g.base, Cards: f.cards}
 		if err := tx.QueryRow(ctx, `INSERT INTO orchestration_runs
 			(board_id,list_id,release_key,environment,created_at,snapshot,base_ref,preview_ref,candidate_sha,status)
-			VALUES ($1,$2,'r1','UAT',clock_timestamp(),$3,'refs/heads/main','refs/heads/preview/release/r1/confirmed',$4,'succeeded') RETURNING id`,
-			board.ID, f.listID, snapshot, g.candidate).Scan(&f.selection.RunID); err != nil {
+			VALUES ($1,$2,'r1','UAT',clock_timestamp(),$3,'refs/heads/main',$5,$4,'succeeded') RETURNING id`,
+			board.ID, f.listID, snapshot, g.candidate, uatRef).Scan(&f.selection.RunID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_dispatches
 			(operation_id,board_id,run_id,candidate_ref,candidate_sha,environment,target_environment)
-			VALUES ('confirmed-uat',$1,$2,'refs/heads/preview/release/r1/confirmed',$3,'UAT','UAT')`, board.ID, f.selection.RunID, g.candidate); err != nil {
+			VALUES ($4,$1,$2,$5,$3,'UAT','UAT')`, board.ID, f.selection.RunID, g.candidate, uatOperation, uatRef); err != nil {
 			return err
 		}
 		proof := domain.DeploymentEvidence{Environment: domain.EnvUAT, SHA: g.candidate, ArtifactID: f.selection.ArtifactID,
 			DeploymentID: "uat-deployed", Pipeline: domain.Pipeline{ID: "uat-1", URL: "https://gitlab.example/1/-/pipelines/1"}, DeployedAt: time.Now().UTC()}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_deployments
 			(operation_id,status,started_at,pipeline_id,pipeline_url,deployment_id,evidence)
-			VALUES ('confirmed-uat','succeeded',clock_timestamp(),$1,$2,$3,$4)`, proof.Pipeline.ID, proof.Pipeline.URL, proof.DeploymentID, proof); err != nil {
+			VALUES ($5,'succeeded',clock_timestamp(),$1,$2,$3,$4)`, proof.Pipeline.ID, proof.Pipeline.URL, proof.DeploymentID, proof, uatOperation); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO orchestration_environments
 			(board_id,environment,state,current_operation_id,last_success_operation_id,observed_target,observation_at)
-			VALUES ($1,'UAT','confirmed','confirmed-uat','confirmed-uat','UAT',NULL)`, board.ID); err != nil {
+			VALUES ($1,'UAT','confirmed',$2,$2,'UAT',NULL)`, board.ID, uatOperation); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO workspace_memberships (workspace_id,subject_id) VALUES ($1,'repo-reader'),($1,'workspace-only')`, workspace.ID)

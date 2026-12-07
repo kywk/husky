@@ -31,8 +31,8 @@ func NewStore(db *store.Store, ledger DeploymentLedger) *Store {
 	return &Store{db: db, ledger: ledger}
 }
 
-func NewWorker(state *Store, refs RefLookup, git Git, ci provider.CI) *Worker {
-	return &Worker{state: state, refs: refs, git: git, ci: ci}
+func NewWorker(state *Store, refs RefLookup, git Git, ci provider.CI, options WorkerOptions) *Worker {
+	return &Worker{state: state, refs: refs, git: git, ci: ci, options: options.withDefaults()}
 }
 
 const jobFields = `id, board_id, list_id, approval_id, run_id, artifact_id, requested_by,
@@ -64,14 +64,15 @@ func (s *Store) readPublish(ctx context.Context, id string) (Publish, error) {
 	return j.view(), mapNotFound(err)
 }
 
-func (s *Store) claim(ctx context.Context) (*job, error) {
+// claim 取得一個到期且未被租用的工作；lease 須長於步驟時限。
+func (s *Store) claim(ctx context.Context, lease time.Duration) (*job, error) {
 	j, err := scanJob(s.db.Pool().QueryRow(ctx, `UPDATE release_publish_jobs
-		SET generation=generation+1, lease_until=clock_timestamp()+interval '90 seconds'
+		SET generation=generation+1, lease_until=clock_timestamp()+make_interval(secs => $1)
 		WHERE id=(SELECT id FROM release_publish_jobs
 			WHERE next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until <= clock_timestamp())
 			AND phase NOT IN ('complete','revalidation_required')
 			ORDER BY next_attempt_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
-		RETURNING `+jobFields))
+		RETURNING `+jobFields, lease.Seconds()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
