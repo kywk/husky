@@ -206,3 +206,30 @@ test('已部署但固定分支待同步時，接受空 202 並保留部署證據
   await expect(page.getByText('已提交處理要求。')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Pipeline #802' })).toBeVisible()
 })
+
+test('正式部署確定失敗時填寫原因後可放棄，放棄後不提供續作', async ({ page }) => {
+  let work: PublishJob = { ...candidate, id: 'job-3', releaseListId: 'release-a', boardId: 'payments',
+    status: 'retryable', abandonable: true, mainSha: version.sha, code: 'production_failed' }
+  let sent: unknown
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: readyBoard }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill({ json: legacyCandidates }),
+    'GET /publishes/job-3': (route) => route.fulfill({ json: work }),
+    'POST /publishes/job-3/abandon': (route) => {
+      sent = route.request().postDataJSON()
+      work = { ...work, status: 'abandoned', abandonable: undefined }
+      return route.fulfill({ json: work })
+    },
+  })
+  await signIn(page, `${publishPath}?publish=job-3`)
+  await page.getByRole('button', { name: '放棄正式部署' }).click()
+  const confirm = page.getByRole('dialog').getByRole('button', { name: '確認放棄' })
+  await expect(confirm).toBeDisabled()
+  await page.getByRole('dialog').getByLabel('放棄原因').fill('CI 持續失敗')
+  await confirm.click()
+  await expect(page.getByText('已放棄正式部署')).toBeVisible()
+  await expect(page.getByRole('button', { name: '續作同一批發版' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '放棄正式部署' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '申請正式發版' })).toHaveCount(0)
+  expect(sent).toEqual({ reason: 'CI 持續失敗' })
+})

@@ -19,6 +19,7 @@ const (
 	ReleaseApproved         Action = "release.approved"
 	ReleasePublishRequested Action = "release.publish_requested"
 	ReleasePublishResumed   Action = "release.publish_resumed"
+	ReleasePublishAbandoned Action = "release.publish_abandoned"
 
 	PolicyUpdated Action = "policy.updated"
 

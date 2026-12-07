@@ -157,7 +157,7 @@ func newPublish(ctx context.Context, tx pgx.Tx, boardID, listID, actor string, r
 	}
 	var open bool
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM release_publish_jobs
-		WHERE board_id=$1 AND phase NOT IN ('complete','revalidation_required'))`, boardID).Scan(&open)
+		WHERE board_id=$1 AND phase NOT IN ('complete','revalidation_required','abandoned'))`, boardID).Scan(&open)
 	if err != nil {
 		return job{}, err
 	}

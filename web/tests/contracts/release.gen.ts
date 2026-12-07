@@ -112,7 +112,8 @@ export const publishJob = {
   "requestedAt": "2026-01-02T03:04:05Z",
   "policy": {
     "secondApproverRequired": true
-  }
+  },
+  "abandonable": true
 } satisfies PublishJob
 
 export const archive = {

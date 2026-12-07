@@ -12,6 +12,7 @@ const actionNames: Record<string, string> = {
   'release.approved': '核准驗收',
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',
+  'release.publish_abandoned': '放棄正式部署',
   'policy.updated': '修改發版治理政策',
   'gitlab.connection_saved': '儲存工作區 GitLab 連線',
   'gitlab.board_connected': '接入 GitLab 專案',

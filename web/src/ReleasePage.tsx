@@ -14,7 +14,7 @@ interface ReleaseCandidate extends Candidate {
 }
 
 interface Operation {
-  kind: 'approve' | 'publish' | 'resume'
+  kind: 'approve' | 'publish' | 'resume' | 'abandon'
   candidate: ReleaseCandidate
 }
 
@@ -24,6 +24,7 @@ const jobStatuses = {
   retryable: ['可續作發版', 'warning'],
   revalidation_required: ['需重新驗證', 'danger'],
   succeeded: ['發版完成', 'success'],
+  abandoned: ['已放棄正式部署', 'danger'],
 } satisfies Record<PublishStatus, Parameters<typeof StatusBadge>[0]['value']>
 
 function sameCandidate(left: Candidate | undefined, right: Candidate) {
@@ -55,6 +56,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const [selection, setSelection] = useState('')
   const [operation, setOperation] = useState<Operation>()
   const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
+  const [abandonReason, setAbandonReason] = useState('')
   const approval = useMutation({
     mutationFn: (candidate: Candidate) => api.approve(releaseId, candidate),
     onSuccess: () => setOperation(undefined),
@@ -70,6 +72,13 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       }
       client.setQueryData(queries.publish(board.workspaceId, board.id, work.id).queryKey, work)
       setSearch({ publish: work.id }, { replace: true })
+      setOperation(undefined)
+    },
+  })
+  const abandon = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => api.abandonPublish(id, reason),
+    onSuccess: (work) => {
+      client.setQueryData(queries.publish(board.workspaceId, board.id, work.id).queryKey, work)
       setOperation(undefined)
     },
   })
@@ -89,7 +98,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const verification = releaseScope ? scopedCandidates?.batch.verificationEnvironment ?? '驗收環境' : 'UAT'
   const approvalLabel = releaseScope ? '驗收核准' : 'UAT 核准'
   const current = releaseScope ? scopedCandidates?.current : legacyCurrent
-  const staleCandidate = work?.status === 'revalidation_required' ? work : needsRevalidation
+  const staleCandidate = work?.status === 'revalidation_required' || work?.status === 'abandoned' ? work : needsRevalidation
   const legacyCandidates = legacy.data && legacy.data.listRevision === release?.revision && !legacy.isError ? legacy.data.candidates : []
   const available = releaseScope ? scopedCandidates?.candidates ?? [] : legacyCandidates
   const candidates = available.filter((item) => !sameCandidate(staleCandidate, item))
@@ -97,22 +106,28 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const candidate = candidates.find((item) => item.runId === selection) ?? candidates[0]
   const jobBusy = work?.status === 'queued' || work?.status === 'publishing'
   const mayStart = !id || work?.status === 'revalidation_required' || work?.status === 'succeeded'
-  const pending = approval.isPending || publish.isPending
+    || work?.status === 'abandoned'
+  const pending = approval.isPending || publish.isPending || abandon.isPending
   const base = boardUrl(board.workspaceId, board.id)
   const returnToBoard = releaseScope ? `${base}?line=${encodeURIComponent(releaseScope.lineId)}` : base
   const approvalReceipt = approval.data
   const ownApproval = approvalReceipt?.actorId === apiSessionScope().userId
-  const operationError = operation?.kind === 'approve' ? approval.error : publish.error
+  const operationError = operation?.kind === 'approve' ? approval.error
+    : operation?.kind === 'abandon' ? abandon.error : publish.error
   const validOperation = operation && !stale && (
     operation.kind === 'approve' ? sameCandidate(current, operation.candidate)
       : operation.kind === 'resume' ? work?.status === 'retryable' && sameCandidate(work, operation.candidate)
+      : operation.kind === 'abandon' ? Boolean(work?.abandonable) && sameCandidate(work, operation.candidate)
       : mayStart && candidates.some((item) => sameCandidate(item, operation.candidate))
   )
   const nextAction = operation?.kind === 'approve' ? (releaseScope ? '核准驗收' : '核准 UAT')
-    : operation?.kind === 'resume' ? '續作發版' : '確認正式發版'
+    : operation?.kind === 'resume' ? '續作發版' : operation?.kind === 'abandon' ? '確認放棄' : '確認正式發版'
 
   function begin(next: Operation) {
-    if (next.kind !== 'approve') publish.reset()
+    if (next.kind === 'abandon') {
+      abandon.reset()
+      setAbandonReason('')
+    } else if (next.kind !== 'approve') publish.reset()
     setOperation(next)
   }
 
@@ -121,6 +136,10 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     const { runId, artifactId } = operation.candidate
     if (operation.kind === 'approve') {
       approval.mutate({ runId, artifactId })
+      return
+    }
+    if (operation.kind === 'abandon') {
+      if (work && abandonReason.trim()) abandon.mutate({ id: work.id, reason: abandonReason.trim() })
       return
     }
     publish.mutate({
@@ -193,6 +212,11 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       {jobBusy ? <p className="muted">頁面開啟時會自動更新發版結果。</p> : null}
       {work.status === 'retryable' ? <button className="button" type="button" disabled={stale || pending}
         onClick={() => begin({ kind: 'resume', candidate: work })}>續作同一批發版</button> : null}
+      {work.abandonable ? <button className="button" type="button" disabled={stale || pending}
+        onClick={() => begin({ kind: 'abandon', candidate: work })}>放棄正式部署</button> : null}
+      {work.status === 'abandoned' ? <Notice tone="warning">
+        main 已包含本批內容，正式環境未完成部署。列表與卡片保留、未建立封存；請待重新組版後部署 {verification} 並重新核准，再申請發版。
+      </Notice> : null}
       {work.status === 'succeeded' && work.archiveId
         ? <Link to={`${base}/archives?archive=${encodeURIComponent(work.archiveId)}`}>查看封存快照</Link> : null}
     </section> : null}
@@ -200,6 +224,13 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
       <form className="form" onSubmit={(event) => { event.preventDefault(); submit() }}>
         <CandidateDetails candidate={operation.candidate} href={runUrl(board.workspaceId, board.id, operation.candidate.runId)} />
         {operation.kind === 'publish' ? <p>這項操作會以已驗證候選更新 main，並沿用該次產物。</p> : null}
+        {operation.kind === 'abandon' ? <>
+          <p>放棄後此發版工作結案且無法續作。main 已快轉的內容不會復原，本批不會封存。</p>
+          <label>放棄原因
+            <textarea required maxLength={500} rows={3} value={abandonReason}
+              onChange={(event) => setAbandonReason(event.target.value)} />
+          </label>
+        </> : null}
         {operationError ? <Notice tone="danger">
           {(operationError instanceof ApiError ? validationMessage(operationError.code, verification) : undefined) ?? operationError.message}
         </Notice> : null}
@@ -208,7 +239,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         <div className="form-actions">
           <button className="button" type="button" autoFocus disabled={pending}
             onClick={() => setOperation(undefined)}>取消</button>
-          <button className="button primary" disabled={pending || !validOperation}>
+          <button className="button primary"
+            disabled={pending || !validOperation || (operation.kind === 'abandon' && !abandonReason.trim())}>
             {pending ? '提交中…' : nextAction}
           </button>
         </div>

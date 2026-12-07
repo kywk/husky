@@ -349,6 +349,8 @@ export const api = {
     write<Approval>(`${releasePath(releaseId)}/approvals`, 'POST', candidate),
   publish: (releaseId: string, input: PublishInput) =>
     write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
+  abandonPublish: (id: string, reason: string) =>
+    write<PublishJob>(`/publishes/${segment(id)}/abandon`, 'POST', { reason }),
 }
 
 export function targetWebhookApi(boardId: string, targetId: string) {

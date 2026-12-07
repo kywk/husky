@@ -22,6 +22,7 @@ func RegisterRoutes(srv *server.Server, state *Store) {
 	srv.Handle("POST /api/v1/releases/{id}/approvals", h.approve)
 	srv.Handle("POST /api/v1/releases/{id}/publish", h.publish)
 	srv.Handle("GET /api/v1/publishes/{id}", h.getPublish)
+	srv.Handle("POST /api/v1/publishes/{id}/abandon", h.abandon)
 }
 
 func (h routes) candidates(w http.ResponseWriter, r *http.Request) {
