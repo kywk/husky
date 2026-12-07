@@ -26,6 +26,7 @@ const sendTimeout = 10 * time.Second
 
 var (
 	errDestination = errors.New("webhook destination rejected")
+	errReference   = errors.New("webhook reference unavailable")
 	errDNS         = errors.New("webhook DNS lookup failed")
 	hostLabel      = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	keyReference   = regexp.MustCompile(`^ref:([a-zA-Z0-9][a-zA-Z0-9_.-]{0,127})$`)
@@ -213,25 +214,26 @@ func (p outboundPolicy) transport(dial dialFunc) *http.Transport {
 const minimumKeyBytes = 32
 const maximumKeyBytes = 4096
 
-func (p outboundPolicy) openKeyRoot(ref string) (*os.Root, string, error) {
+// openRef 只開啟維運端放在機密目錄內、符合大小限制的一般檔案。
+func (p outboundPolicy) openRef(ref string, minimum, maximum int64) (*os.Root, string, error) {
 	match := keyReference.FindStringSubmatch(ref)
 	if p.keyDir == "" || match == nil {
-		return nil, "", errors.New("webhook signing key unavailable")
+		return nil, "", errReference
 	}
 	root, err := os.OpenRoot(p.keyDir)
 	if err != nil {
 		return nil, "", err
 	}
 	info, err := root.Stat(match[1])
-	if err != nil || !info.Mode().IsRegular() || info.Size() < minimumKeyBytes || info.Size() > maximumKeyBytes {
+	if err != nil || !info.Mode().IsRegular() || info.Size() < minimum || info.Size() > maximum {
 		_ = root.Close()
-		return nil, "", errors.New("webhook signing key unavailable")
+		return nil, "", errReference
 	}
 	return root, match[1], nil
 }
 
 func (p outboundPolicy) keyConfigured(ref string) bool {
-	root, _, err := p.openKeyRoot(ref)
+	root, _, err := p.openRef(ref, minimumKeyBytes, maximumKeyBytes)
 	if err != nil {
 		return false
 	}
@@ -239,8 +241,8 @@ func (p outboundPolicy) keyConfigured(ref string) bool {
 	return true
 }
 
-func (p outboundPolicy) signingKey(ref string) ([]byte, error) {
-	root, name, err := p.openKeyRoot(ref)
+func (p outboundPolicy) readRef(ref string, minimum, maximum int64) ([]byte, error) {
+	root, name, err := p.openRef(ref, minimum, maximum)
 	if err != nil {
 		return nil, err
 	}
@@ -250,11 +252,21 @@ func (p outboundPolicy) signingKey(ref string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	key, err := io.ReadAll(io.LimitReader(file, maximumKeyBytes+1))
-	if err != nil || len(key) < minimumKeyBytes || len(key) > maximumKeyBytes {
-		return nil, errors.New("webhook signing key unavailable")
+	value, err := io.ReadAll(io.LimitReader(file, maximum+1))
+	if err != nil || int64(len(value)) < minimum || int64(len(value)) > maximum {
+		return nil, errReference
 	}
-	return key, nil
+	return value, nil
+}
+
+func (p outboundPolicy) signingKey(ref string) ([]byte, error) {
+	return p.readRef(ref, minimumKeyBytes, maximumKeyBytes)
+}
+
+// webhookURL 讀取聊天網址參照。回傳值是機密，不得進入回應或日誌。
+func (p outboundPolicy) webhookURL(ref string) (string, error) {
+	value, err := p.readRef(ref, 1, maximumKeyBytes)
+	return strings.TrimSpace(string(value)), err
 }
 
 type outcome struct {
@@ -263,8 +275,19 @@ type outcome struct {
 	retry      bool
 }
 
+func newRequest(ctx context.Context, job deliveryJob, address string, body []byte) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Husky-Event-Id", job.eventID)
+	req.Header.Set("X-Husky-Delivery-Id", job.id)
+	return req, nil
+}
+
 func signedRequest(ctx context.Context, job deliveryJob, key []byte, now time.Time) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.url, bytes.NewReader(job.payload))
+	req, err := newRequest(ctx, job, job.url, job.payload)
 	if err != nil {
 		return nil, err
 	}
@@ -272,25 +295,40 @@ func signedRequest(ctx context.Context, job deliveryJob, key []byte, now time.Ti
 	mac := hmac.New(sha256.New, key)
 	_, _ = fmt.Fprint(mac, timestamp, ".")
 	_, _ = mac.Write(job.payload)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Husky-Event-Id", job.eventID)
-	req.Header.Set("X-Husky-Delivery-Id", job.id)
 	req.Header.Set("X-Husky-Timestamp", timestamp)
 	req.Header.Set("X-Husky-Signature", "v1="+hex.EncodeToString(mac.Sum(nil)))
 	return req, nil
 }
 
 func send(ctx context.Context, p outboundPolicy, transport http.RoundTripper, job deliveryJob) outcome {
-	if _, _, _, err := p.destination(job.url); err != nil {
-		return outcome{code: "destination_rejected"}
+	address := job.url
+	chat := job.format == formatSlack || job.format == formatTeams
+	if chat {
+		var err error
+		if address, err = p.webhookURL(job.urlRef); err != nil {
+			return outcome{code: "url_ref_unavailable", retry: true}
+		}
 	}
-	key, err := p.signingKey(job.keyRef)
-	if err != nil {
-		return outcome{code: "signing_key_unavailable", retry: true}
+	if _, _, _, err := p.destination(address); err != nil {
+		return outcome{code: "destination_rejected"}
 	}
 	call, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	req, err := signedRequest(call, job, key, time.Now())
+	var req *http.Request
+	var err error
+	if chat {
+		var body []byte
+		if body, err = chatMessage(job.format, job.boardName, job.payload); err != nil {
+			return outcome{code: "invalid_payload"}
+		}
+		req, err = newRequest(call, job, address, body)
+	} else {
+		key, keyErr := p.signingKey(job.keyRef)
+		if keyErr != nil {
+			return outcome{code: "signing_key_unavailable", retry: true}
+		}
+		req, err = signedRequest(call, job, key, time.Now())
+	}
 	if err != nil {
 		return outcome{code: "destination_rejected"}
 	}

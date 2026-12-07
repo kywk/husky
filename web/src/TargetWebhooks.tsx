@@ -5,7 +5,7 @@ import type { FormEvent } from 'react'
 import { ApiError, targetWebhookApi } from './api'
 import { queries } from './queries'
 import { Badge, LoadError, Loading, Notice, Time } from './ui'
-import type { WebhookDelivery, WebhookEndpoint, WebhookEndpointInput, WebhookEvent } from './webhookContracts'
+import type { WebhookDelivery, WebhookEndpoint, WebhookEndpointInput, WebhookEvent, WebhookFormat } from './webhookContracts'
 
 import './target-webhooks.css'
 
@@ -13,6 +13,12 @@ const events: Record<WebhookEvent, string> = {
   merge_failed: '合併失敗',
   deploy_failed: '部署失敗',
   deploy_succeeded: '部署成功',
+}
+
+const formats: Record<WebhookFormat, string> = {
+  husky: 'Husky（簽章 JSON）',
+  slack: 'Slack',
+  teams: 'Microsoft Teams',
 }
 
 const states = {
@@ -33,6 +39,8 @@ const errors: Record<string, string> = {
   redirect_rejected: '接收端回傳重新導向',
   tls_verification_failed: 'TLS 憑證驗證失敗',
   signing_key_unavailable: '簽章金鑰無法使用',
+  url_ref_unavailable: '網址參照無法使用',
+  invalid_payload: '事件內容無法轉成聊天訊息',
   lease_expired: '上次投遞結果未確認',
   endpoint_changed: '端點已變更',
   invalid_response: '接收端回應格式無效',
@@ -119,7 +127,9 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
             <strong>{item.name}</strong>
             <Badge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? '已啟用' : '已停用'}</Badge>
           </div>
-          <span className="webhook-url" title={item.url}>{item.url}</span>
+          {item.format === 'husky'
+            ? <span className="webhook-url" title={item.url}>{item.url}</span>
+            : <span className="webhook-url">{formats[item.format]} · 網址由平台參照提供</span>}
           <small className="muted">{item.events.map((type) => events[type]).join('、')} · 修訂 {item.revision}</small>
         </div>
         <div className="button-row">
@@ -176,6 +186,7 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
   const [revision, setRevision] = useState(initial?.revision)
   const [input, setInput] = useState<WebhookEndpointInput>(() => ({
     name: initial?.name ?? '',
+    format: initial?.format ?? 'husky',
     url: initial?.url ?? '',
     events: initial?.events ?? [],
     enabled: initial?.enabled ?? true,
@@ -190,8 +201,11 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
   useEffect(() => { nameInput.current?.focus() }, [])
 
   const changed = Boolean(initial && revision !== latest?.revision)
-  const referenceConfigured = (latest ?? initial)?.signingConfigured
+  const saved = latest ?? initial
+  const chat = input.format !== 'husky'
+  const referenceConfigured = saved?.signingConfigured
   const keyRequired = input.enabled && !referenceConfigured
+  const urlConfigured = Boolean(saved && saved.format !== 'husky')
   const mutation = useMutation({
     mutationFn: (request: WebhookEndpointInput) => initial && revision
       ? api.update(initial.id, revision, request)
@@ -210,7 +224,10 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
       return
     }
     const signingKeyRef = !input.enabled && clearKey ? '' : input.signingKeyRef?.trim() || undefined
-    mutation.mutate({ ...input, signingKeyRef })
+    const { name, format, events: selected, enabled } = input
+    mutation.mutate(chat
+      ? { name, format, events: selected, enabled, urlRef: input.urlRef?.trim() || undefined }
+      : { name, format, events: selected, enabled, url: input.url, signingKeyRef })
   }
 
   return <form className="form webhook-editor" aria-labelledby={labelId} onSubmit={save}>
@@ -228,20 +245,35 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
       <div className="field-grid">
         <label>名稱<input ref={nameInput} value={input.name} required maxLength={100}
           onChange={(event) => setInput({ ...input, name: event.target.value })} /></label>
-        <label>Webhook URL<input required type="url" value={input.url} maxLength={2048} placeholder="https://"
-          spellCheck={false} onChange={(event) => setInput({ ...input, url: event.target.value })} /></label>
+        <label>通知格式<select value={input.format} onChange={(event) => {
+          setInput({ ...input, format: event.target.value as WebhookFormat })
+          setClearKey(false)
+        }}>
+          {(Object.keys(formats) as WebhookFormat[]).map((format) => <option key={format} value={format}>{formats[format]}</option>)}
+        </select></label>
       </div>
       <label className="checkbox-label"><input type="checkbox" checked={input.enabled} onChange={(event) => {
         setInput({ ...input, enabled: event.target.checked })
         setClearKey(false)
       }} />啟用此端點</label>
-      <label>簽章金鑰參照<input value={input.signingKeyRef ?? ''} placeholder="ref:release-webhook" autoComplete="off"
-        spellCheck={false} disabled={clearKey} required={keyRequired} aria-describedby={keyHelpId} maxLength={132}
-        onChange={(event) => setInput({ ...input, signingKeyRef: event.target.value })} /></label>
-      <p id={keyHelpId} className="muted">{referenceConfigured ? '已設定簽章，留空沿用目前參照。' : '使用平台提供的 ref: 參照。'}</p>
-      {!input.enabled && referenceConfigured ? <label className="checkbox-label">
-        <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} />清除簽章參照
-      </label> : null}
+      {chat ? <>
+        <label>網址參照<input value={input.urlRef ?? ''} placeholder="ref:release-chat-url" autoComplete="off"
+          spellCheck={false} required={!urlConfigured} aria-describedby={keyHelpId} maxLength={132}
+          onChange={(event) => setInput({ ...input, urlRef: event.target.value })} /></label>
+        <p id={keyHelpId} className="muted">{urlConfigured
+          ? '已設定網址參照，留空沿用目前參照。'
+          : '聊天網址等同密碼，請平台人員放入機密目錄後填寫 ref: 參照。'}</p>
+      </> : <>
+        <label>Webhook URL<input required type="url" value={input.url ?? ''} maxLength={2048} placeholder="https://"
+          spellCheck={false} onChange={(event) => setInput({ ...input, url: event.target.value })} /></label>
+        <label>簽章金鑰參照<input value={input.signingKeyRef ?? ''} placeholder="ref:release-webhook" autoComplete="off"
+          spellCheck={false} disabled={clearKey} required={keyRequired} aria-describedby={keyHelpId} maxLength={132}
+          onChange={(event) => setInput({ ...input, signingKeyRef: event.target.value })} /></label>
+        <p id={keyHelpId} className="muted">{referenceConfigured ? '已設定簽章，留空沿用目前參照。' : '使用平台提供的 ref: 參照。'}</p>
+        {!input.enabled && referenceConfigured ? <label className="checkbox-label">
+          <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} />清除簽章參照
+        </label> : null}
+      </>}
     </fieldset>
     <fieldset disabled={mutation.isPending} aria-describedby={eventsError ? errorId : undefined}>
       <legend>觸發事件</legend>

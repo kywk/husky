@@ -182,7 +182,12 @@
 
 ## 外送端點
 
-端點增加 `format:"husky"|"slack"|"teams"`，預設 `husky`。非 `husky` 格式以 `urlRef:"ref:NAME"` 取代 `url`，檔案位於 `HUSKY_WEBHOOK_SIGNING_KEY_DIR`，回應不含網址。目的主機仍須列於 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。
+端點增加 `format:"husky"|"slack"|"teams"`，預設 `husky`；更新時省略表示沿用。非 `husky` 格式以 `urlRef:"ref:NAME"` 取代 `url`，檔案位於 `HUSKY_WEBHOOK_SIGNING_KEY_DIR`，回應不含網址。目的主機仍須列於 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。
+
+- 聊天格式不接受 `url` 與 `signingKeyRef`，送出時不簽章。回應省略 `url` 與 `urlRef`；更新時 `urlRef` 省略或空白表示沿用。
+- 參照只能指向機密目錄內的一般檔案，內容為完整 HTTPS 網址（前後空白忽略）。儲存啟用中端點或更換參照時驗證；每次投遞重新讀取，輪替網址只需換檔。
+- 訊息由已保存的事件轉換：結果、服務名稱、目標環境、版本、時間與執行編號。`intent:"rollback"` 顯示為退版。`slack` 送 `{text}`，`teams` 送 Adaptive Card（Workflows webhook）。
+- 投遞錯誤碼增加 `url_ref_unavailable`（可重試）。
 
 ## Migration 編號
 

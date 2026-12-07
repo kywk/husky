@@ -7,7 +7,7 @@ import (
 )
 
 func TestAPIContractSamples(t *testing.T) {
-	values := contractsample.Values{"endpoint.Events": "deploy_failed", "delivery.Type": "deploy_failed", "delivery.State": "pending"}
+	values := contractsample.Values{"endpoint.Events": "deploy_failed", "endpoint.Format": "husky", "delivery.Type": "deploy_failed", "delivery.State": "pending"}
 	contractsample.Check(t, "webhooks", map[string][]string{
 		"webhookContracts": {"TargetWebhookEndpoints", "WebhookDelivery", "WebhookDeliveryPage", "WebhookEndpoint"},
 	}, []contractsample.Sample{

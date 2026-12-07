@@ -9,6 +9,7 @@ export const endpoints = {
     {
       "id": "sample",
       "name": "sample",
+      "format": "husky",
       "url": "sample",
       "events": [
         "deploy_failed"
@@ -24,6 +25,7 @@ export const endpoints = {
 export const webhookEndpoint = {
   "id": "sample",
   "name": "sample",
+  "format": "husky",
   "url": "sample",
   "events": [
     "deploy_failed"

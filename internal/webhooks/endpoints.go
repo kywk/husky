@@ -25,7 +25,8 @@ type scope struct {
 type endpoint struct {
 	ID                string     `json:"id"`
 	Name              string     `json:"name"`
-	URL               string     `json:"url"`
+	Format            string     `json:"format"`
+	URL               string     `json:"url,omitempty"`
 	Events            []string   `json:"events"`
 	Enabled           bool       `json:"enabled"`
 	Revision          int64      `json:"revision"`
@@ -36,12 +37,15 @@ type endpoint struct {
 type endpointVersion struct {
 	endpoint
 	keyRef          string
+	urlRef          string
 	routingRevision int64
 }
 
 type endpointInput struct {
 	Name          string   `json:"name"`
+	Format        string   `json:"format"`
 	URL           string   `json:"url"`
+	URLRef        *string  `json:"urlRef"`
 	Events        []string `json:"events"`
 	Enabled       *bool    `json:"enabled"`
 	SigningKeyRef *string  `json:"signingKeyRef"`
@@ -90,6 +94,23 @@ func (p outboundPolicy) validate(ctx context.Context, in endpointInput, current 
 	if len(seen) == 0 {
 		return next, invalid("請至少選擇一個通知事件。")
 	}
+	switch in.Format {
+	case formatHusky, formatSlack, formatTeams:
+		next.Format = in.Format
+	case "":
+		if next.Format == "" {
+			next.Format = formatHusky
+		}
+	default:
+		return next, invalid("通知格式必須為 husky、slack 或 teams。")
+	}
+	if next.Format != formatHusky {
+		return p.validateChat(ctx, in, current, next)
+	}
+	if in.URLRef != nil && strings.TrimSpace(*in.URLRef) != "" {
+		return next, invalid("Husky 格式請直接填寫 Webhook 網址。")
+	}
+	next.urlRef = ""
 	if in.SigningKeyRef != nil {
 		next.keyRef = strings.TrimSpace(*in.SigningKeyRef)
 	}
@@ -102,18 +123,52 @@ func (p outboundPolicy) validate(ctx context.Context, in endpointInput, current 
 	}
 	// An operator can disable an existing destination after the platform revokes it.
 	if next.Enabled || next.URL != current.URL {
-		_, host, _, err := p.destination(next.URL)
-		if err != nil {
+		if err := p.checkDestination(ctx, next.URL); errors.Is(err, errDestination) {
 			return next, invalid("請使用出站允許清單中的 HTTPS 網址。")
-		}
-		check, cancel := context.WithTimeout(ctx, 3*time.Second)
-		defer cancel()
-		if _, err := p.resolve(check, host); err != nil {
+		} else if err != nil {
 			return next, invalid("無法驗證此 Webhook 網址的 DNS 與目的位址。")
 		}
 	}
 	next.SigningConfigured = next.keyRef != ""
 	return next, nil
+}
+
+// 聊天網址是機密：錯誤訊息不得帶出參照檔案的內容。
+func (p outboundPolicy) validateChat(ctx context.Context, in endpointInput, current, next endpointVersion) (endpointVersion, error) {
+	if next.URL != "" {
+		return next, invalid("聊天通知請改用網址參照，勿直接填寫網址。")
+	}
+	if in.SigningKeyRef != nil && strings.TrimSpace(*in.SigningKeyRef) != "" {
+		return next, invalid("聊天通知不使用簽章金鑰。")
+	}
+	next.keyRef, next.SigningConfigured = "", false
+	if in.URLRef != nil && strings.TrimSpace(*in.URLRef) != "" {
+		next.urlRef = strings.TrimSpace(*in.URLRef)
+	}
+	if next.urlRef == "" {
+		return next, invalid("請設定聊天網址參照。")
+	}
+	if next.Enabled || next.urlRef != current.urlRef {
+		address, err := p.webhookURL(next.urlRef)
+		if err == nil {
+			err = p.checkDestination(ctx, address)
+		}
+		if err != nil {
+			return next, invalid("網址參照無法使用。請確認參照名稱，以及網址主機已列入出站允許清單。")
+		}
+	}
+	return next, nil
+}
+
+func (p outboundPolicy) checkDestination(ctx context.Context, raw string) error {
+	_, host, _, err := p.destination(raw)
+	if err != nil {
+		return err
+	}
+	check, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err = p.resolve(check, host)
+	return err
 }
 
 type registry struct {
@@ -146,7 +201,7 @@ func (s registry) change(ctx context.Context, target scope, change func(pgx.Tx, 
 }
 
 const endpointProjection = `
-	SELECT e.id, v.name, v.url, v.events, v.enabled, e.revision, e.deleted_at, v.signing_key_ref, v.routing_revision
+	SELECT e.id, v.name, v.url, v.events, v.enabled, e.revision, e.deleted_at, v.signing_key_ref, v.routing_revision, v.format, v.url_ref
 	FROM deployment_webhook_endpoints e
 	JOIN deployment_webhook_endpoint_versions v ON (v.endpoint_id, v.revision) = (e.id, e.revision)
 	WHERE e.board_id = $1 AND e.target_id = $2 AND ($3 OR e.deleted_at IS NULL)
@@ -154,7 +209,7 @@ const endpointProjection = `
 
 func scanEndpoint(row pgx.Row) (endpointVersion, error) {
 	var v endpointVersion
-	err := row.Scan(&v.ID, &v.Name, &v.URL, &v.Events, &v.Enabled, &v.Revision, &v.DeletedAt, &v.keyRef, &v.routingRevision)
+	err := row.Scan(&v.ID, &v.Name, &v.URL, &v.Events, &v.Enabled, &v.Revision, &v.DeletedAt, &v.keyRef, &v.routingRevision, &v.Format, &v.urlRef)
 	v.Enabled = v.Enabled && v.DeletedAt == nil
 	v.SigningConfigured = v.keyRef != ""
 	if v.DeletedAt != nil {
@@ -190,9 +245,9 @@ func (s registry) list(ctx context.Context, target scope, includeDeleted bool) (
 
 func saveVersion(ctx context.Context, tx pgx.Tx, v endpointVersion) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO deployment_webhook_endpoint_versions (endpoint_id, revision, routing_revision, name, url, events, enabled, signing_key_ref)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`, v.ID, v.Revision, v.routingRevision, v.Name, v.URL, v.Events, v.Enabled, v.keyRef)
+		INSERT INTO deployment_webhook_endpoint_versions (endpoint_id, revision, routing_revision, name, url, events, enabled, signing_key_ref, format, url_ref)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	`, v.ID, v.Revision, v.routingRevision, v.Name, v.URL, v.Events, v.Enabled, v.keyRef, v.Format, v.urlRef)
 	return err
 }
 
@@ -218,7 +273,7 @@ func (s registry) update(ctx context.Context, target scope, next endpointVersion
 			return revisionConflict{current.Revision}
 		}
 		next.Revision++
-		routeChanged := next.URL != current.URL || next.keyRef != current.keyRef || next.Enabled != current.Enabled
+		routeChanged := next.Format != current.Format || next.URL != current.URL || next.urlRef != current.urlRef || next.keyRef != current.keyRef || next.Enabled != current.Enabled
 		if routeChanged {
 			next.routingRevision = next.Revision
 		}
