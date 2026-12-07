@@ -5,6 +5,7 @@ import (
 
 	"husky/internal/contractsample"
 	"husky/internal/domain"
+	"husky/internal/governance"
 	"husky/internal/orchestration"
 )
 
@@ -18,7 +19,7 @@ func TestAPIContractSamples(t *testing.T) {
 	contractsample.Check(t, "board", map[string][]string{
 		"cardDetailContracts": {"CardComment", "CardDetail", "CardMergeRequestPage", "CardPage", "CardScope"},
 		"contracts":           {"ArchiveSummaryPage", "Board", "BoardRunSummary", "EnvironmentRunFailure", "Run", "RunHistoryPage", "TicketEntry"},
-		"governanceContracts": {"GovernanceEventPage"},
+		"governanceContracts": {"Freeze", "FreezeList", "GovernanceEventPage", "GovernancePolicy"},
 	}, []contractsample.Sample{
 		{Name: "board", TSType: "Board", Value: contractsample.Of[domain.Board](values)},
 		{Name: "run", TSType: "Run", Value: contractsample.Of[domain.Run](values)},
@@ -31,5 +32,8 @@ func TestAPIContractSamples(t *testing.T) {
 		{Name: "cardComments", TSType: "CardScope & CardPage<CardComment>", Value: contractsample.Of[cardCommentPage](values)},
 		{Name: "cardMergeRequests", TSType: "CardMergeRequestPage", Value: contractsample.Of[cardMergeRequestPage](values)},
 		{Name: "governanceEvents", TSType: "GovernanceEventPage", Value: contractsample.Of[governancePage](values)},
+		{Name: "governancePolicy", TSType: "GovernancePolicy", Value: contractsample.Of[governancePolicy](values)},
+		{Name: "freeze", TSType: "Freeze", Value: contractsample.Of[governance.Freeze](values)},
+		{Name: "freezes", TSType: "FreezeList", Value: contractsample.Of[freezeList](values)},
 	})
 }

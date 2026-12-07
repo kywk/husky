@@ -4,7 +4,7 @@ import type { ConfiguredReleaseCandidates,
   BoardRunSummary, Environment, EnvironmentRunFailure, LegacyReleaseCandidates, MoveCard, PublishInput, PublishJob,
   GitLabProjectPage, Run, RunHistoryPage, TicketEntry, Workspace, WorkspaceGitLab, WorkspaceGitLabInput,
 } from './contracts'
-import type { GovernanceEventPage, GovernancePolicy, GovernancePolicyInput } from './governanceContracts'
+import type { Freeze, FreezeInput, FreezeList, GovernanceEventPage, GovernancePolicy, GovernancePolicyInput } from './governanceContracts'
 import type {
   AssignmentChange, CreateRelease, DeploymentLineSettings, DeploymentLines, TargetRuntime,
 } from './deploymentLineContracts'
@@ -302,6 +302,12 @@ export const api = {
     request<GovernancePolicy>(`${boardPath(boardId)}/governance`, { signal }),
   updateGovernancePolicy: (boardId: string, input: GovernancePolicyInput) =>
     write<GovernancePolicy>(`${boardPath(boardId)}/governance`, 'PUT', input),
+  freezes: (workspaceId: string, signal: AbortSignal) =>
+    request<FreezeList>(`/workspaces/${segment(workspaceId)}/freezes`, { signal }),
+  createFreeze: (workspaceId: string, input: FreezeInput) =>
+    write<Freeze>(`/workspaces/${segment(workspaceId)}/freezes`, 'POST', input),
+  cancelFreeze: (workspaceId: string, id: string, reason: string) =>
+    write<Freeze>(`/workspaces/${segment(workspaceId)}/freezes/${segment(id)}/cancel`, 'POST', { reason }),
   governanceEvents: (boardId: string, cursor: string, signal: AbortSignal) => request<GovernanceEventPage>(
     `${boardPath(boardId)}/governance/events${cursor ? `?cursor=${segment(cursor)}` : ''}`, { signal },
   ),

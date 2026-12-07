@@ -69,7 +69,7 @@
 
 雙人規則（HD11）：
 
-- `GET` 看板可讀者即可查詢；`PUT` 需看板管理權。`activeFreeze`、`rollbackHold` 隨 HD12、HD14 加入。
+- `GET` 看板可讀者即可查詢；`PUT` 需看板管理權。`activeFreeze` 為目前生效的凍結期（格式見[凍結期](#凍結期)），沒有時省略；`rollbackHold` 隨 HD14 加入。
 - `requireSecondApprover` 是看板開關，`secondApproverForced` 為 `HUSKY_REQUIRE_SECOND_APPROVER`；任一為真即生效。強制時送 `false` 回 409 `second_approver_forced`。值未改變時不遞增 `revision`、不記事件。
 - 發版與續作由 API 檢查，續作取目前政策與發版當時政策的嚴者。worker 沿用工作固定的快照。
 - 發版未帶 `approvalId` 時，雙人規則下優先取發版者以外的最新核准。
@@ -88,6 +88,7 @@
 | `release.publish_requested` | 發版工作 ID | 同上 |
 | `release.publish_resumed` | 發版工作 ID | 同上，加 `previousCode` |
 | `policy.updated` | 看板 ID | `requireSecondApprover,revision` |
+| `freeze.created`、`freeze.cancelled` | 凍結期 ID | `startsAt,endsAt,reason`（取消事件的 `reason` 為取消原因） |
 | `gitlab.connection_saved` | 連線 ID | `baseUrl,groupIdentifier,includeSubgroups,skipTlsVerify,authentication,tokenReplaced,credentialRef,webhookSecretRef,revision` |
 | `gitlab.board_connected` | 看板 ID | `baseUrl,projectPath,credentialRef,webhookSecretRef`（僅手動填寫連線時） |
 
@@ -97,7 +98,12 @@
 | --- | --- |
 | `GET /workspaces/{w}/freezes` | 進行中與未來的凍結期；`includePast=true` 含歷史 |
 | `POST /workspaces/{w}/freezes` `{boardId?,startsAt,endsAt,reason}` | `boardId` 省略表示整個工作區。`endsAt` 須晚於 `startsAt` 與現在。201 |
-| `POST /workspaces/{w}/freezes/{id}/cancel` `{reason}` | 取消，保留紀錄 |
+| `POST /workspaces/{w}/freezes/{id}/cancel` `{reason}` | 取消，保留紀錄。200；已結束或已取消回 409 `freeze_not_cancellable` |
+
+- 清單回 `{items:[Freeze]}`，依開始時間由早到晚；`includePast=true` 改為新到舊，最多 200 筆。`Freeze` 為 `{id,boardId?,startsAt,endsAt,reason,createdBy,createdAt,cancelledAt?,cancelledBy?,cancelReason?}`。
+- 工作區可讀者即可查詢，只回全工作區與自己看得到之看板的凍結期。建立與取消需工作區管理權；指定看板時另須看得到該看板。
+- `reason` 必填，最多 500 字。時間為 RFC 3339。
+- 期間含開始、不含結束。只阻擋新的發版工作；續作不檢查。多段重疊時，`activeFreeze` 與 `release_frozen` 取最晚結束者。
 
 ## 發版
 
@@ -109,7 +115,7 @@
  "freezeOverride":{"reason":"正式環境付款失敗"}}
 ```
 
-- `freezeOverride` 只接受 hotfix 批次，其他批次回 `release_frozen`。
+- `freezeOverride` 只接受 hotfix 批次，其他批次回 `release_frozen`。覆寫隨 HD16 交付，此前凍結期內一律阻擋新工作。
 - 發版、封存回應增加 `policy:{secondApproverRequired,freezeOverride?,rollbackAcknowledgement?}`。
 
 | 請求 | 說明 |

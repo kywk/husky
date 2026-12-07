@@ -52,6 +52,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const job = useQuery(queries.publish(board.workspaceId, board.id, id))
   const policy = useQuery(queries.governancePolicy(board.workspaceId, board.id))
   const secondApprover = Boolean(policy.data?.secondApproverForced || policy.data?.requireSecondApprover)
+  const freeze = policy.data?.activeFreeze
   const [selection, setSelection] = useState('')
   const [operation, setOperation] = useState<Operation>()
   const [needsRevalidation, setNeedsRevalidation] = useState<Candidate>()
@@ -63,6 +64,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
     mutationFn: (input: PublishInput) => api.publish(releaseId, input),
     onError: (error, candidate) => {
       if (error instanceof ApiError && validationMessage(error.code)) setNeedsRevalidation(candidate)
+      if (error instanceof ApiError && error.code === 'release_frozen') {
+        void client.invalidateQueries({ queryKey: queries.governancePolicy(board.workspaceId, board.id).queryKey })
+      }
     },
     onSuccess: (work) => {
       if (work.boardId !== board.id || work.releaseListId !== releaseId) {
@@ -160,6 +164,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         {secondApprover ? <Notice tone={ownApproval ? 'warning' : 'info'}>
           此看板啟用雙人規則，核准者不得為發版者。{ownApproval ? '你已核准這個候選，請由另一位成員發版。' : null}
         </Notice> : null}
+        {freeze ? <Notice tone="warning">
+          發版凍結期中，無法建立新的發版工作，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}。已建立的發版工作仍可續作。
+        </Notice> : null}
         {candidateQuery.isPending ? <Loading label="讀取候選版本…" />
           : candidateQuery.isError ? <LoadError error={candidateQuery.error} retry={() => void candidateQuery.refetch()} />
           : candidate ? <>
@@ -201,7 +208,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         <CandidateDetails candidate={operation.candidate} href={runUrl(board.workspaceId, board.id, operation.candidate.runId)} />
         {operation.kind === 'publish' ? <p>這項操作會以已驗證候選更新 main，並沿用該次產物。</p> : null}
         {operationError ? <Notice tone="danger">
-          {(operationError instanceof ApiError ? validationMessage(operationError.code, verification) : undefined) ?? operationError.message}
+          {operationError instanceof ApiError && operationError.code === 'release_frozen' && freeze
+            ? <>目前在發版凍結期，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}</>
+            : (operationError instanceof ApiError ? validationMessage(operationError.code, verification) : undefined) ?? operationError.message}
         </Notice> : null}
         {!validOperation && !operationError
           ? <Notice tone="warning">候選或工作狀態已有更新，請取消後選擇最新狀態。</Notice> : null}

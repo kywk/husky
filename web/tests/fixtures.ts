@@ -65,6 +65,7 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
         id: deploying.id, workspaceId: deploying.workspaceId, repository: deploying.repository,
       }],
       '/workspaces/ops/boards': [],
+      '/workspaces/commerce/freezes': { items: [] },
       '/boards/payments': deploying,
       '/boards/payments/sync': { lastSuccessfulScanAt: '2026-12-02T00:00:00Z' },
       '/boards/payments/lines': lineView(),

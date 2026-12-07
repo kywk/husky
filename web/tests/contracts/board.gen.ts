@@ -2,7 +2,7 @@
 // 更新：HUSKY_UPDATE_CONTRACTS=1 go test ./internal/board -run APIContract，再執行 npm run typecheck。
 import type { CardComment, CardDetail, CardMergeRequestPage, CardPage, CardScope } from '../../src/cardDetailContracts'
 import type { ArchiveSummaryPage, Board, BoardRunSummary, EnvironmentRunFailure, Run, RunHistoryPage, TicketEntry } from '../../src/contracts'
-import type { GovernanceEventPage } from '../../src/governanceContracts'
+import type { Freeze, FreezeList, GovernanceEventPage, GovernancePolicy } from '../../src/governanceContracts'
 
 export const board = {
   "id": "sample",
@@ -588,3 +588,52 @@ export const governanceEvents = {
   ],
   "nextCursor": "sample"
 } satisfies GovernanceEventPage
+
+export const governancePolicy = {
+  "boardId": "sample",
+  "revision": 1,
+  "requireSecondApprover": true,
+  "secondApproverForced": true,
+  "activeFreeze": {
+    "id": "sample",
+    "boardId": "sample",
+    "startsAt": "2026-01-02T03:04:05Z",
+    "endsAt": "2026-01-02T03:04:05Z",
+    "reason": "sample",
+    "createdBy": "sample",
+    "createdAt": "2026-01-02T03:04:05Z",
+    "cancelledAt": "2026-01-02T03:04:05Z",
+    "cancelledBy": "sample",
+    "cancelReason": "sample"
+  }
+} satisfies GovernancePolicy
+
+export const freeze = {
+  "id": "sample",
+  "boardId": "sample",
+  "startsAt": "2026-01-02T03:04:05Z",
+  "endsAt": "2026-01-02T03:04:05Z",
+  "reason": "sample",
+  "createdBy": "sample",
+  "createdAt": "2026-01-02T03:04:05Z",
+  "cancelledAt": "2026-01-02T03:04:05Z",
+  "cancelledBy": "sample",
+  "cancelReason": "sample"
+} satisfies Freeze
+
+export const freezes = {
+  "items": [
+    {
+      "id": "sample",
+      "boardId": "sample",
+      "startsAt": "2026-01-02T03:04:05Z",
+      "endsAt": "2026-01-02T03:04:05Z",
+      "reason": "sample",
+      "createdBy": "sample",
+      "createdAt": "2026-01-02T03:04:05Z",
+      "cancelledAt": "2026-01-02T03:04:05Z",
+      "cancelledBy": "sample",
+      "cancelReason": "sample"
+    }
+  ]
+} satisfies FreezeList
