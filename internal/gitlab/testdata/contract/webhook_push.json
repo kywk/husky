@@ -1,0 +1,20 @@
+{
+  "object_kind": "push",
+  "event_name": "push",
+  "before": "0000000000000000000000000000000000000000",
+  "after": "1234567890abcdef1234567890abcdef12345678",
+  "ref": "refs/heads/ticket/PAY-42",
+  "checkout_sha": "1234567890abcdef1234567890abcdef12345678",
+  "user_id": 1,
+  "user_username": "ci-bot",
+  "project_id": 17,
+  "project": {
+    "id": 17,
+    "name": "service",
+    "web_url": "https://gitlab.example/gitlab/group/service",
+    "path_with_namespace": "group/service",
+    "default_branch": "main"
+  },
+  "commits": [],
+  "total_commits_count": 0
+}

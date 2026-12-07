@@ -182,22 +182,25 @@ func (s *Server) updateBoardSettings(w http.ResponseWriter, r *http.Request) {
 	writeSettings(w, binding)
 }
 
+type boardConnectionResponse struct {
+	ID               string `json:"id"`
+	BaseURL          string `json:"baseUrl"`
+	CredentialRef    string `json:"credentialRef"`
+	WebhookSecretRef string `json:"webhookSecretRef,omitempty"`
+	WorkspaceManaged bool   `json:"workspaceManaged,omitempty"`
+}
+
+type boardSettingsResponse struct {
+	store.Settings
+	TicketBranchPatterns []string                `json:"ticketBranchPatterns"`
+	Connection           boardConnectionResponse `json:"connection"`
+}
+
 func writeSettings(w http.ResponseWriter, binding store.Binding) {
-	type connection struct {
-		ID               string `json:"id"`
-		BaseURL          string `json:"baseUrl"`
-		CredentialRef    string `json:"credentialRef"`
-		WebhookSecretRef string `json:"webhookSecretRef,omitempty"`
-		WorkspaceManaged bool   `json:"workspaceManaged,omitempty"`
-	}
-	WriteJSON(w, http.StatusOK, struct {
-		store.Settings
-		TicketBranchPatterns []string   `json:"ticketBranchPatterns"`
-		Connection           connection `json:"connection"`
-	}{
+	WriteJSON(w, http.StatusOK, boardSettingsResponse{
 		Settings:             binding.Settings,
 		TicketBranchPatterns: binding.Settings.TicketBranchPatterns(),
-		Connection: connection{
+		Connection: boardConnectionResponse{
 			ID:               binding.Connection.ID,
 			BaseURL:          binding.Connection.BaseURL,
 			CredentialRef:    binding.Connection.CredentialRef,

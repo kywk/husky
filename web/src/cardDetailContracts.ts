@@ -1,5 +1,4 @@
-import type { Pipeline, Repository } from './contracts'
-import type { DeploymentAssignment } from './deploymentLineContracts'
+import type { Pipeline, Repository, TicketAssignment } from './contracts'
 
 export interface CardScope {
   boardId: string
@@ -43,14 +42,14 @@ export interface CardDetail extends CardScope {
   ticketKey?: string
   title?: string
   archived: boolean
-  assignments: (DeploymentAssignment & { lineName: string; stageName: string; releaseKey?: string })[]
+  assignments: (TicketAssignment & { cardId: string; position: number })[]
   positions: CardPosition[]
   conflicts: CardPage<CardConflict>
 }
 
 export interface CardComment extends CardScope {
   id: string
-  author: { id: string; displayName: string }
+  author: { id: string; displayName: string; email?: string }
   body: string
   createdAt: string
 }

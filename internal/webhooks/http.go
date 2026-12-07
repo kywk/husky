@@ -49,6 +49,12 @@ func (h handler) mount(srv *server.Server) {
 	register("POST", "/{endpointID}/deliveries/{deliveryID}/retry", h.retry)
 }
 
+type endpointList struct {
+	BoardID  string     `json:"boardId"`
+	TargetID string     `json:"targetId"`
+	Items    []endpoint `json:"items"`
+}
+
 func (h handler) list(w http.ResponseWriter, r *http.Request, target scope) {
 	raw := r.URL.Query().Get("includeDeleted")
 	if raw != "" && raw != "true" && raw != "false" {
@@ -56,11 +62,7 @@ func (h handler) list(w http.ResponseWriter, r *http.Request, target scope) {
 		return
 	}
 	items, err := h.ledger.list(r.Context(), target, raw == "true")
-	respond(w, http.StatusOK, struct {
-		BoardID  string     `json:"boardId"`
-		TargetID string     `json:"targetId"`
-		Items    []endpoint `json:"items"`
-	}{target.boardID, target.targetID, items}, err)
+	respond(w, http.StatusOK, endpointList{target.boardID, target.targetID, items}, err)
 }
 
 func (h handler) create(w http.ResponseWriter, r *http.Request, target scope) {
