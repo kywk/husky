@@ -20,6 +20,7 @@ type candidateContents struct {
 	snapshot   json.RawMessage
 	verified   bool
 	steps      []domain.MergeStep
+	activeKeys map[string]string
 }
 
 func readMembers(ctx context.Context, db orchestration.Queryer, targets map[targetScope]*deploymentTarget) error {
@@ -44,7 +45,7 @@ func readMembers(ctx context.Context, db orchestration.Queryer, targets map[targ
 		var operation string
 		var candidate candidateContents
 		if err := rows.Scan(&operation, &candidate.runID, &candidate.sha, &candidate.snapshot,
-			&candidate.verified, &candidate.steps); err != nil {
+			&candidate.verified, &candidate.steps, &candidate.activeKeys); err != nil {
 			return err
 		}
 		lineages[operation] = append(lineages[operation], candidate)
@@ -109,6 +110,10 @@ func collectMembers(lineage []candidateContents) versionMembers {
 				continue
 			}
 			delete(cardSteps, key)
+			// 活動卡的單號可以回溯重算，部署證據仍取自原始快照與合併步驟。
+			if current, ok := candidate.activeKeys[card.CardID]; ok {
+				card.TicketKey = current
+			}
 			if card.TicketKey != "" {
 				direct = append(direct, branchIdentity{card.CardID, card.TicketKey, card.BranchRef})
 			}

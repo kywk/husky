@@ -25,6 +25,8 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/boards/{id}", h.getBoard)
 	srv.Handle("POST /api/v1/boards/{id}/releases", h.createRelease)
 	srv.Handle("PUT /api/v1/releases/{id}/priority", h.putReleasePriority)
+	srv.Handle("POST /api/v1/boards/{id}/cards/{card}/archive", h.archiveOrphan)
+	srv.Handle("POST /api/v1/boards/{id}/cards/reextract-ticket-keys", h.reextractTicketKeys)
 	srv.Handle("PATCH /api/v1/boards/{id}/cards/{card}", h.moveCard)
 	srv.Handle("GET /api/v1/boards/{id}/runs", h.listRuns)
 	srv.Handle("GET /api/v1/boards/{id}/runs/summary", h.runSummaries)

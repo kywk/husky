@@ -53,6 +53,7 @@ export interface CardComment extends CardScope {
   id: string
   author: { id: string; displayName: string; email?: string }
   body: string
+  updatedAt?: string
   createdAt: string
 }
 

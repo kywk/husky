@@ -25,7 +25,9 @@ const (
 	ReleaseRollbackRequested Action = "release.rollback_requested"
 	ReleaseRollbackRetried   Action = "release.rollback_retried"
 
-	WorkspaceSettingsUpdated Action = "workspace.settings_updated"
+	WorkspaceSettingsUpdated   Action = "workspace.settings_updated"
+	CardOrphanArchived         Action = "card.orphan_archived"
+	BoardTicketKeysReextracted Action = "board.ticket_keys_reextracted"
 
 	PolicyUpdated Action = "policy.updated"
 
