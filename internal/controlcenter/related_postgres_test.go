@@ -22,7 +22,7 @@ func TestPostgresRelatedServices(t *testing.T) {
 			boardID, listID, card.BranchRef, card.TicketKey, card.SHA)
 		return card
 	}
-	addCard(web, list, "HD-17-web")
+	webCard := addCard(web, list, "HD-17-web")
 	addCard(staff, "", "HD-17-staff")
 	addCard(cms, "", "HD-17-cms")
 
@@ -47,6 +47,21 @@ func TestPostgresRelatedServices(t *testing.T) {
 	}
 	if got := states(get("full")); len(got) != 2 || got[staff] != "not_deployed " || got[cms] != "not_deployed " {
 		t.Fatalf("local only: %v", got)
+	}
+
+	// A source list alone must not put a ticket in a batch. A line-only
+	// assignment must work even when the source card is in local.
+	ccExec(t, f.db, `DELETE FROM deployment_line_assignments WHERE board_id=$1 AND release_list_id=$2`, web, list)
+	if got := get("full"); len(got) != 0 {
+		t.Fatalf("unassigned source leaked into batch: %+v", got)
+	}
+	ccExec(t, f.db, `UPDATE cards SET list_id=(SELECT id FROM board_lists WHERE board_id=$1 AND kind='local')
+		WHERE board_id=$1 AND id=$2`, web, webCard.CardID)
+	ccExec(t, f.db, `INSERT INTO deployment_line_assignments(board_id,card_id,line_id,stage_id,release_list_id,position)
+		SELECT board_id,$3,line_id,stage_id,list_id,0 FROM deployment_line_release_batches WHERE board_id=$1 AND list_id=$2`,
+		web, list, webCard.CardID)
+	if got := states(get("full")); len(got) != 2 || got[staff] == "" || got[cms] == "" {
+		t.Fatalf("line-only batch: %v", got)
 	}
 
 	// 正式封存的舊分支，只有在沒有進行中分支時代表該服務進度。

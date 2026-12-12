@@ -24,6 +24,34 @@ import (
 	"husky/internal/store"
 )
 
+func TestPostgresDefaultBatchUsesAssignmentOrderAndMembership(t *testing.T) {
+	db := releaseDatabase(t)
+	f := seedRelease(t, db, newReleaseGit(t), "production")
+	ctx := t.Context()
+	tx, err := db.Pool().Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Keep the source list unchanged so a physical-list fallback is observable.
+	if _, err := tx.Exec(ctx, `UPDATE deployment_line_assignments SET position=1-position
+		WHERE board_id=$1 AND release_list_id=$2`, f.boardID, f.listID); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := readList(ctx, tx, f.boardID, f.listID)
+	if err != nil || list.binding != nil || len(list.Cards) != 2 || list.Cards[0].ID != f.cards[1].CardID {
+		t.Fatalf("default batch order: %+v (%v)", list, err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM deployment_line_assignments WHERE board_id=$1 AND release_list_id=$2`,
+		f.boardID, f.listID); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err = readList(ctx, tx, f.boardID, f.listID)
+	if err != nil || len(list.Cards) != 0 {
+		t.Fatalf("empty batch: %+v (%v)", list, err)
+	}
+}
+
 func TestPublishRecoversAfterMainFastForward(t *testing.T) {
 	db := releaseDatabase(t)
 	g := newReleaseGit(t)

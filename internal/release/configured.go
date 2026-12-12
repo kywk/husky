@@ -227,14 +227,14 @@ func (s *Store) configuredCandidates(ctx context.Context, boardID, listID string
 	return view, err
 }
 
-func readBatchCards(ctx context.Context, tx pgx.Tx, boardID, listID string, binding BatchBinding) ([]domain.Card, error) {
+func readBatchCards(ctx context.Context, tx pgx.Tx, boardID, listID string) ([]domain.Card, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT c.id::text, c.branch_ref, c.ticket_key, c.sha, c.branch_present
 		FROM deployment_line_assignments a
 		JOIN cards c ON (c.board_id,c.id) = (a.board_id,a.card_id)
-		WHERE a.board_id = $1 AND a.release_list_id = $2 AND a.line_id = $3 AND a.stage_id = $4 AND c.archived_at IS NULL
+		WHERE a.board_id = $1 AND a.release_list_id = $2 AND c.archived_at IS NULL
 		ORDER BY a.position,a.id
-	`, boardID, listID, binding.LineID, binding.StageID)
+	`, boardID, listID)
 	if err != nil {
 		return nil, err
 	}

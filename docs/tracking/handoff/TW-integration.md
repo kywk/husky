@@ -19,8 +19,10 @@ TW 期全部任務（`TW01`～`TW10`）已分兩波平行實作並合併完成�
 | PostgreSQL 17 整合測試（migrations `0001`～`0037`） | `HUSKY_TEST_DATABASE_URL=... go test ./internal/store/... ./internal/board/... ./internal/controlcenter/... ./internal/release/... ./internal/server/... ./cmd/... -count=1` | 全部通過 |
 | 前端型別與建置 | `cd web && npm run build`（`tsc --noEmit && vite build`） | 通過（0 錯誤） |
 | 前端 Playwright 全套（Chrome） | `cd web && PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm test -- --workers=4 --reporter=dot` | 94/94 通過（模擬 API） |
+| 本機 OpenLDAP（LDAPS）實機冒煙 | `osixia/openldap:1.5.0`（TLS 強制）＋ PostgreSQL 17 ＋ `husky-config check` ＋ `husky-api` | 8/8 通過：`husky-config check` 通過、匿名 401、錯密 401、非授權群組 403、授權群組登入 200（`entryUUID`）、CSRF 建立工作區與寫入 `ticketUrlTemplate` 200、登出 204 與後續 401 |
+| TW11 部署線模型收斂（PostgreSQL 17） | `HUSKY_TEST_DATABASE_URL=... go test ./internal/board/... ./internal/controlcenter/... ./internal/orchestration/... ./internal/release/... ./internal/lines/... -count=1` | 五套件全數通過（見 [TW11.md](TW11.md)） |
 
 ## 待實機環境補驗項目
 
 - 連線真實企業 Active Directory／OpenLDAP 伺服器驗證 StartTLS、巢狀群組與停權時效。
-- 下一階段架構簡化任務 `TW11`（移除後端 `board_lists` 舊版雙軌查詢與觸發器、收斂為部署線單一模型）維持獨立排程。
+- `TW11` 後端讀取／組版／發版收斂已完成，剩餘寫入端（`cards.list_id`、`board_lists` 批次與 `0007` 觸發器）保留邊界紀錄於 [TW11.md](TW11.md)。

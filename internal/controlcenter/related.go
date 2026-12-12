@@ -36,12 +36,8 @@ const (
 
 var releaseListID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// 傳統列表的卡片記在 cards.list_id，配置部署線的批次記在 assignments。
 const batchTicketsSQL = `
-	SELECT ticket_key FROM cards
-	 WHERE board_id = $1 AND list_id = $2 AND archived_at IS NULL AND ticket_key <> ''
-	UNION
-	SELECT c.ticket_key FROM deployment_line_assignments a
+	SELECT DISTINCT c.ticket_key FROM deployment_line_assignments a
 	  JOIN cards c ON (c.board_id, c.id) = (a.board_id, a.card_id)
 	 WHERE a.board_id = $1 AND a.release_list_id = $2 AND c.archived_at IS NULL AND c.ticket_key <> ''
 `

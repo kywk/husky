@@ -23,6 +23,7 @@ func readTicketProgress(ctx context.Context, tx pgx.Tx, entries []ticketEntry) e
 	for i := range entries {
 		entry := &entries[i]
 		if entry.CardID != "" {
+			entry.ListKind = domain.ListLocal
 			card := orchestration.CardKey{BoardID: entry.BoardID, CardID: entry.CardID}
 			cards = append(cards, card)
 			byCard[card] = entry
@@ -49,6 +50,7 @@ func readTicketProgress(ctx context.Context, tx pgx.Tx, entries []ticketEntry) e
 	if err != nil {
 		return err
 	}
+	// The top-level run is historical and can outlive the current assignment.
 	legacyRuns, err := queries.LatestLegacyCardRunKeys(ctx, cards)
 	if err != nil {
 		return err
@@ -84,10 +86,22 @@ func readTicketProgress(ctx context.Context, tx pgx.Tx, entries []ticketEntry) e
 	}
 	for _, p := range placements {
 		p.attach(progress[p.ID], runs)
-		entry := byCard[p.card]
-		entry.Assignments = append(entry.Assignments, p.ticketAssignment)
+		byCard[p.card].addPlacement(p)
 	}
 	return nil
+}
+
+func (entry *ticketEntry) addPlacement(p ticketPlacement) {
+	entry.Assignments = append(entry.Assignments, p.ticketAssignment)
+	// Only the mirrored assignment projects onto the single-list API.
+	if p.legacyListID == "" {
+		return
+	}
+	if p.ReleaseListID != "" {
+		entry.ListKind, entry.ReleaseKey = domain.ListRelease, p.ReleaseKey
+	} else {
+		entry.ListKind = domain.ListKind(p.StageID)
+	}
 }
 
 func (p *ticketPlacement) attach(progress orchestration.TicketAssignmentProgress, runs map[orchestration.RunKey]domain.Run) {

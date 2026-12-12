@@ -112,16 +112,7 @@ func readList(ctx context.Context, tx pgx.Tx, boardID, listID string) (list rele
 	if err != nil {
 		return list, false, err
 	}
-	if list.binding != nil {
-		list.Cards, err = readBatchCards(ctx, tx, boardID, listID, *list.binding)
-		return list, false, err
-	}
-	rows, err := tx.Query(ctx, `SELECT id,branch_ref,ticket_key,sha,branch_present FROM cards
-		WHERE board_id=$1 AND list_id=$2 AND archived_at IS NULL ORDER BY position,id`, boardID, listID)
-	if err != nil {
-		return list, false, err
-	}
-	list.Cards, err = pgx.CollectRows(rows, scanCard)
+	list.Cards, err = readBatchCards(ctx, tx, boardID, listID)
 	return list, false, err
 }
 
@@ -187,12 +178,10 @@ func (s *Store) revalidate(ctx context.Context, j job, issue *problem) error {
 }
 
 func queueRebuilds(ctx context.Context, tx pgx.Tx, boardID string, only, except *string, changedAt time.Time) error {
-	rows, err := tx.Query(ctx, `SELECT id FROM board_lists
-		WHERE board_id=$1 AND kind<>'local' AND archived_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM deployment_line_release_batches batch
-		  WHERE batch.board_id = board_lists.board_id AND batch.list_id = board_lists.id
-		    AND (batch.line_id,batch.stage_id) <> ('default','uat'))
-		AND ($2::uuid IS NULL OR id=$2) AND ($3::uuid IS NULL OR id<>$3) ORDER BY position`, boardID, only, except)
+	// Only mapped destinations need the list queue used by the default worker.
+	rows, err := tx.Query(ctx, `SELECT list_id FROM deployment_line_legacy_destinations
+		WHERE board_id=$1 AND ($2::uuid IS NULL OR list_id=$2) AND ($3::uuid IS NULL OR list_id<>$3)
+		ORDER BY list_id`, boardID, only, except)
 	if err != nil {
 		return err
 	}
@@ -329,14 +318,14 @@ func (s *Store) finishArchive(ctx context.Context, j job, evidence *domain.Deplo
 func archiveList(ctx context.Context, tx pgx.Tx, j job, snapshot Archive) error {
 	_, err := tx.Exec(ctx, `UPDATE cards c SET archived_at=$3
 		WHERE c.board_id=$1 AND c.archived_at IS NULL
-		  AND (c.list_id=$2 OR ($5 AND EXISTS (SELECT 1 FROM board_lists l
-		    WHERE l.board_id = c.board_id AND l.id = c.list_id AND l.kind = 'local')))
+		  AND EXISTS (SELECT 1 FROM deployment_line_assignments a
+		    WHERE a.board_id=c.board_id AND a.card_id=c.id AND a.release_list_id=$2)
 		  AND NOT EXISTS (SELECT 1 FROM deployment_line_assignments a
 		    WHERE a.board_id=c.board_id AND a.card_id=c.id AND a.release_list_id IS DISTINCT FROM $2)
 		  AND EXISTS (
 			SELECT 1 FROM jsonb_to_recordset($4::jsonb) AS item("cardId" uuid, "branchRef" text, sha text)
 			WHERE item."cardId"=c.id AND item."branchRef"=c.branch_ref AND item.sha=c.sha
-		)`, j.BoardID, j.ReleaseListID, snapshot.PublishedAt, snapshot.Cards, j.candidate.Approval.Batch != nil)
+		)`, j.BoardID, j.ReleaseListID, snapshot.PublishedAt, snapshot.Cards)
 	if err != nil {
 		return err
 	}

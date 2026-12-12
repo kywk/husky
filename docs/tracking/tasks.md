@@ -38,7 +38,7 @@
 
 | 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
 | --- | --- | --- | --- |
-| TW11 收斂部署線單一模型（移除 `board_lists` 雙軌） | Go／PostgreSQL／React；依 TW10；排程於下階段 | 移除舊版固定列表 `board_lists` 與 `deployment_line_assignments` 的雙寫觸發器及雙軌查詢路徑（如 `queries.go`、`related.go`、`release/postgres.go`），全面以部署線為單一事實來源並通過全量回歸。 | AC、DL、CC-AC、HD-AC、TW-AC 全量回歸 |
+| [TW11 收斂部署線單一模型（移除 `board_lists` 雙軌）](handoff/TW11.md) | Go／PostgreSQL；依 TW10；已完成並通過 PostgreSQL 17 整合測試 | 收斂組版、發版、衝突警示與工單摘要至部署線單一來源，保留最小批次與相容邊界（詳見 `TW11.md`）。 | AC、DL、CC-AC、HD-AC、TW-AC 整合回歸 |
 
 ## 上線強化與發版治理分工
 
