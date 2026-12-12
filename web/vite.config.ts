@@ -9,7 +9,10 @@ export default defineConfig(({ mode }) => {
     server: {
       host: '127.0.0.1',
       proxy: HUSKY_API_PROXY_TARGET
-        ? { '/api/v1': { target: HUSKY_API_PROXY_TARGET, changeOrigin: true } }
+        ? {
+            '/api/v1': { target: HUSKY_API_PROXY_TARGET, changeOrigin: true },
+            '/auth': { target: HUSKY_API_PROXY_TARGET, changeOrigin: true },
+          }
         : undefined,
     },
   }

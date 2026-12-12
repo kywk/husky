@@ -7,7 +7,7 @@ const timeout = 20_000
 const checkout = fileURLToPath(new URL('../../', import.meta.url))
 const sessionCookie = '__Secure-husky_session'
 const usage = `npm --prefix web run test:lab:login -- \\
-  --base-url <Husky HTTPS URL ending in /> --issuer <Keycloak realm issuer> \\
+  --base-url <Husky HTTPS URL ending in /> \\
   --edge-cert <edge.crt> --accounts-file <ID2 accounts.json> --old-token-file <previous dev token file>`
 
 class AcceptanceError extends Error {}
@@ -37,13 +37,11 @@ function privateFile(path, label) {
 }
 
 function loadConfig(values) {
-  for (const key of ['base-url', 'issuer', 'edge-cert', 'accounts-file', 'old-token-file']) {
+  for (const key of ['base-url', 'edge-cert', 'accounts-file', 'old-token-file']) {
     check(values[key], `缺少 --${key}，請參閱 --help`)
   }
   const base = httpsURL(values['base-url'], '--base-url')
   check(base.pathname.endsWith('/'), '--base-url 的部署路徑末尾須有 /')
-  const issuer = httpsURL(values.issuer, '--issuer')
-  check(/\/realms\/[A-Za-z0-9_-]+$/.test(issuer.pathname), '--issuer 須指向 Keycloak realm')
 
   let spki
   try {
@@ -69,7 +67,7 @@ function loadConfig(values) {
   }
   const oldToken = privateFile(values['old-token-file'], '--old-token-file').trim()
   check(oldToken && !/\s/.test(oldToken), '--old-token-file 須包含切換前使用的開發管理員 Token')
-  return { base, issuer, spki, accounts, oldToken }
+  return { base, spki, accounts, oldToken }
 }
 
 const isUUID = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
@@ -97,11 +95,9 @@ async function runAcceptance(config) {
   delete process.env.PWDEBUG
   const { chromium, expect: playwrightExpect } = await import('@playwright/test')
   const expect = playwrightExpect.configure({ timeout })
-  const { base, issuer, spki, accounts: [accountA, accountB], oldToken } = config
+  const { base, spki, accounts: [accountA, accountB], oldToken } = config
   const appURL = (path) => new URL(path, base)
   const apiURL = (path) => appURL(`api/v1/${path}`)
-  const issuerURL = (path) => new URL(`${issuer.pathname}/${path}`, issuer)
-  const callbackURL = appURL('auth/callback')
   const runID = `id5-qa-${randomUUID()}`
 
   async function revealInMenu(page, control) {
@@ -159,26 +155,12 @@ async function runAcceptance(config) {
   async function signIn(page, url, account, { deepLink = false } = {}) {
     await page.goto(url.href)
     await expect(loginTitle(page)).toBeVisible()
-    const authorization = issuerURL('protocol/openid-connect/auth')
-    await Promise.all([
-      page.waitForURL(url => url.origin === authorization.origin && url.pathname === authorization.pathname),
-      page.getByRole('link', { name: '使用 SSO 登入', exact: true }).click(),
-    ])
-    const authorizationURL = new URL(page.url())
-    check(authorizationURL.searchParams.get('redirect_uri') === callbackURL.href &&
-      authorizationURL.searchParams.get('client_id') === 'husky', 'OIDC client 或回呼網址與佈建契約不符')
-    const form = page.locator('#kc-form-login')
-    const action = new URL(await form.getAttribute('action'), authorizationURL)
-    const authenticate = issuerURL('login-actions/authenticate')
-    check(action.origin === authenticate.origin && action.pathname === authenticate.pathname &&
-      (await form.getAttribute('method'))?.toLowerCase() === 'post', 'Keycloak 登入表單路徑或方法與 issuer 不符')
-    await form.locator('#username').fill(account.username)
-    await form.locator('#password').fill(account.password)
-    await Promise.all([
-      page.waitForURL(url => url.origin === base.origin && url.pathname.startsWith(base.pathname) &&
-        !url.pathname.startsWith(appURL('auth/').pathname)),
-      form.locator('#kc-login').click(),
-    ])
+    await expect(page).toHaveURL(url.href)
+    await page.getByLabel('企業帳號').fill(account.username)
+    await page.getByLabel('密碼').fill(account.password)
+    const response = await submit(page, 'POST', appURL('auth/login'), button(page, '登入'))
+    check(response.status() === 200, `登入預期 HTTP 200，收到 ${response.status()}`)
+    await expect(loginTitle(page)).toBeHidden()
     if (deepLink) await expect(page).toHaveURL(url.href)
     return session(page, account)
   }
@@ -218,16 +200,7 @@ async function runAcceptance(config) {
   async function logout(page) {
     const control = await revealInMenu(page, button(page, '登出'))
     const response = await submit(page, 'POST', appURL('auth/logout'), control)
-    check([200, 204].includes(response.status()), `登出預期 HTTP 200 或 204，收到 ${response.status()}`)
-    if (response.status() === 200) {
-      const issuerLogout = issuerURL('protocol/openid-connect/logout')
-      const isIssuerLogout = url => url.origin === issuerLogout.origin && url.pathname === issuerLogout.pathname
-      await page.waitForURL(url => url.href === base.href || isIssuerLogout(url))
-      const confirm = page.locator('#kc-logout')
-      await expect(loginTitle(page).or(confirm)).toBeVisible()
-      if (isIssuerLogout(new URL(page.url())) && await confirm.isVisible()) await confirm.click()
-      await expect(page).toHaveURL(base.href)
-    }
+    check(response.status() === 204, `登出預期 HTTP 204，收到 ${response.status()}`)
     await expect(loginTitle(page)).toBeVisible()
   }
 
@@ -253,7 +226,7 @@ async function runAcceptance(config) {
     })
 
     const pageA = await newPage()
-    const userA = await step('AUTH-01、AUTH-02 A 從部署入口用 Keycloak 登入', () => signIn(pageA, base, accountA))
+    const userA = await step('AUTH-01、AUTH-02 A 從部署入口用企業帳密登入', () => signIn(pageA, base, accountA))
     const [workspaceA, originalA] = await step('AUTH-03、AUTH-04 A 建立工作區及具名樣板版本', async () => {
       const workspace = await createWorkspace(pageA, `${runID}-a`)
       await (await revealInMenu(pageA, pageA.getByRole('link', { name: '部署樣板', exact: true }))).click()
@@ -335,13 +308,14 @@ async function runAcceptance(config) {
 try {
   const { values } = parseArgs({ options: {
     help: { type: 'boolean', short: 'h' },
-    'base-url': { type: 'string' }, issuer: { type: 'string' }, 'edge-cert': { type: 'string' },
+    issuer: { type: 'string' }, // 相容既有 lab 呼叫參數，不參與驗證。
+    'base-url': { type: 'string' }, 'edge-cert': { type: 'string' },
     'accounts-file': { type: 'string' }, 'old-token-file': { type: 'string' },
   } })
   if (values.help) console.log(usage)
   else await runAcceptance(loadConfig(values))
 } catch (error) {
-  // Playwright 例外可能含表單輸入值、回呼參數或 session 內容。
+  // Playwright 例外可能含表單輸入值或 session 內容。
   const detail = error instanceof AcceptanceError ? error.message : '驗收入口執行失敗，請核對 --help 與本機 Playwright 安裝'
   console.error(`失敗  ${detail}`)
   process.exitCode = 1

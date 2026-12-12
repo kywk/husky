@@ -1,6 +1,10 @@
 import './login.css'
-import { useEffect } from 'react'
-import type { ReactNode } from 'react'
+import { LockKeyhole } from 'lucide-react'
+import { ApiError, loginBrowserSession } from './api'
+import type { NamedSession } from './api'
+import { Notice } from './ui'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import illustration from './assets/login-art.webp'
 import mark from './assets/mark.svg'
 
@@ -23,4 +27,58 @@ export function LoginPage({ description, children }: { description: string; chil
       </div>
     </div>
   </main>
+}
+
+function loginError(error: unknown) {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'invalid_request': return '請輸入企業帳號與密碼。'
+      case 'invalid_credentials': return '企業帳號或密碼錯誤，請重新輸入。'
+      case 'forbidden': return '無法登入 Husky，請聯絡管理員確認存取權限。'
+      case 'rate_limited': return '登入嘗試次數過多，請稍後再試。'
+      case 'authentication_unavailable': return '企業驗證服務暫時無法使用，請稍後再試。'
+    }
+  }
+  return '登入失敗，請稍後再試。'
+}
+
+export function LdapLoginForm({ onLogin }: { onLogin: (session: NamedSession) => void }) {
+  const passwordInput = useRef<HTMLInputElement>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const username = String(data.get('username') ?? '').trim()
+    const password = String(data.get('password') ?? '')
+    if (!username || !password) {
+      setError('請輸入企業帳號與密碼。')
+      return
+    }
+    setPending(true)
+    setError('')
+    try {
+      onLogin(await loginBrowserSession(username, password))
+    } catch (error) {
+      if (passwordInput.current) {
+        passwordInput.current.value = ''
+        passwordInput.current.focus()
+      }
+      setError(loginError(error))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return <form className="form" method="post" onSubmit={submit}>
+    <label>企業帳號<input name="username" autoComplete="username" required readOnly={pending} /></label>
+    <label>密碼<input ref={passwordInput} type="password" name="password" autoComplete="current-password" required readOnly={pending} /></label>
+    {error ? <Notice tone="danger">{error}</Notice> : null}
+    <button className="button primary" type="submit" disabled={pending}>
+      <LockKeyhole size={16} aria-hidden="true" />{pending ? '驗證中…' : '登入'}
+    </button>
+  </form>
 }

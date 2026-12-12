@@ -66,7 +66,7 @@ export function activateWorkspaceRequests() {
 }
 
 async function fetchFromHusky(path: string, options: RequestInit = {}) {
-  const probingSession = path === 'api/v1/session'
+  const probingSession = path === 'api/v1/session' || path === 'auth/login'
   const session = probingSession ? undefined : browserSession
   const development = probingSession || session ? undefined : developmentSession
   const scopedToWorkspace = path.startsWith('api/v1/') && !probingSession && path !== 'api/v1/workspaces'
@@ -83,6 +83,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     headers.set('X-CSRF-Token', session.csrfToken)
   }
   if (development) headers.set('Authorization', `Bearer ${development.token}`)
+  if (path === 'auth/login') headers.set('Cache-Control', 'no-store')
   if (options.body) headers.set('Content-Type', 'application/json')
   const knownVersion = new Headers(options.headers).get('If-None-Match')
   if (knownVersion) headers.set('If-None-Match', knownVersion)
@@ -163,38 +164,40 @@ export interface NamedSession {
   csrfToken: string
 }
 
-export type SessionStatus = { mode: 'development' } | { mode: 'oidc'; session?: NamedSession }
+export type SessionStatus = { mode: 'development' } | { mode: 'ldap'; session?: NamedSession }
+
+function validateSession(session: NamedSession) {
+  if (!session?.user?.id || typeof session.user.displayName !== 'string' ||
+    typeof session.csrfToken !== 'string' || !session.csrfToken ||
+    !Number.isFinite(Date.parse(session.expiresAt))) {
+    throw new Error('登入工作階段回應格式錯誤。')
+  }
+  return session
+}
+
+export async function loginBrowserSession(username: string, password: string) {
+  const { response } = await fetchFromHusky('auth/login', {
+    method: 'POST', redirect: 'error', body: JSON.stringify({ username, password }),
+  })
+  return validateSession(await readJSON<NamedSession>(response))
+}
 
 export async function loadBrowserSession(signal: AbortSignal): Promise<SessionStatus> {
   try {
     const session = await request<NamedSession>('/session', { signal })
-    if (!session?.user?.id || typeof session.user.displayName !== 'string' ||
-      typeof session.csrfToken !== 'string' || !session.csrfToken ||
-      !Number.isFinite(Date.parse(session.expiresAt))) {
-      throw new Error('登入工作階段回應格式錯誤。')
-    }
-    return { mode: 'oidc', session }
+    return { mode: 'ldap', session: validateSession(session) }
   } catch (error) {
     if (error instanceof ApiError) {
-      if (error.status === 401 && error.code === 'unauthenticated') return { mode: 'oidc' }
-      if (error.status === 404 && error.code === 'oidc_not_enabled') return { mode: 'development' }
+      if (error.status === 401 && error.code === 'unauthenticated') return { mode: 'ldap' }
+      if (error.status === 404 && error.code === 'auth_not_enabled') return { mode: 'development' }
     }
     throw error
   }
 }
 
 export async function logoutBrowserSession() {
-  const { response, ensureActive } = await fetchFromHusky('auth/logout', { method: 'POST' })
-  if (response.status === 204) return
-  const result = await readJSON<{ redirectTo: string }>(response).catch(() => undefined)
-  ensureActive()
-  if (typeof result?.redirectTo !== 'string') return
-  try {
-    const url = new URL(result.redirectTo)
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
-  } catch {
-    // Husky 已完成登出，網址無法使用時回到目前站台的登入畫面。
-  }
+  const { response } = await fetchFromHusky('auth/logout', { method: 'POST', redirect: 'error' })
+  if (response.status !== 204) throw new Error('無法確認登出結果，請重試。')
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`

@@ -47,7 +47,7 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
     const pathname = new URL(request.url()).pathname
     const path = pathname.slice(pathname.indexOf('/api/v1/') + '/api/v1'.length)
     if (path === '/session') {
-      await route.fulfill({ status: 404, json: { code: 'oidc_not_enabled' } })
+      await route.fulfill({ status: 404, json: { code: 'auth_not_enabled' } })
       return
     }
     if (request.headers().authorization !== 'Bearer browser-test-token') {
@@ -87,5 +87,11 @@ export async function mockApi(page: Page, handlers: Record<string, Endpoint> = {
 export async function signIn(page: Page, path = base) {
   await page.goto(path)
   await page.getByLabel('開發管理員 Token').fill('browser-test-token')
+  await page.getByRole('button', { name: '登入', exact: true }).click()
+}
+
+export async function signInLdap(page: Page) {
+  await page.getByLabel('企業帳號').fill('alice')
+  await page.getByLabel('密碼').fill(' fixture password ')
   await page.getByRole('button', { name: '登入', exact: true }).click()
 }
