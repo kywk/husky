@@ -15,10 +15,12 @@ const rollbackStatuses = {
   preparing: ['退版準備中', 'info'],
   deploying: ['退版部署中', 'info'],
   succeeded: ['退版完成', 'success'],
+  unknown: ['退版部署待核對', 'warning'],
+  abandoned: ['已放棄退版', 'neutral'],
   failed: ['退版失敗', 'danger'],
 } satisfies Record<RollbackStatus, Parameters<typeof StatusBadge>[0]['value']>
 
-type Operation = { kind: 'create'; version: RollbackVersion } | { kind: 'retry'; rollback: Rollback }
+type Operation = { kind: 'create'; version: RollbackVersion } | { kind: 'retry'; rollback: Rollback } | { kind: 'abandon'; rollback: Rollback }
 
 export function RollbackPage() {
   const board = useBoardSummary()
@@ -55,12 +57,14 @@ export function RollbackPage() {
   }, [client, board.workspaceId, board.id, progress])
 
   const submit = useMutation({
-    mutationFn: (next: Operation) => next.kind === 'retry'
-      ? api.retryRollback(board.id, next.rollback.id)
-      : api.createRollback(board.id, {
+    mutationFn: (next: Operation) => {
+      if (next.kind === 'abandon') return api.abandonRollback(next.rollback.id, reason.trim())
+      if (next.kind === 'retry') return api.retryRollback(board.id, next.rollback.id)
+      return api.createRollback(board.id, {
         archiveId: next.version.archiveId, reason: reason.trim(), dataCompatibilityAcknowledged: true,
         ...(abandoning ? { abandonPublishId: abandoning.id } : {}),
-      }),
+      })
+    },
     onSuccess: () => {
       setOperation(undefined)
       if (abandonId) void client.invalidateQueries({ queryKey: queries.publish(board.workspaceId, board.id, abandonId).queryKey })
@@ -86,7 +90,11 @@ export function RollbackPage() {
 
   const base = boardUrl(board.workspaceId, board.id)
   const creating = operation?.kind === 'create'
-  const ready = !active && enabled && (!creating || (Boolean(reason.trim()) && acknowledged && !(abandonId && stuck.isPending)))
+  const givingUp = operation?.kind === 'abandon'
+  const reasonLength = Array.from(reason.trim()).length
+  const ready = operation?.kind === 'abandon'
+    ? active?.id === operation.rollback.id && active?.status === 'unknown' && reasonLength > 0 && reasonLength <= 500
+    : !active && enabled && (!creating || (Boolean(reason.trim()) && acknowledged && !(abandonId && stuck.isPending)))
 
   return <section className="page-stack" aria-labelledby="rollback-heading">
     <Link className="inline-link back-link" to={`${base}/archives`}><ArrowLeft size={16} aria-hidden="true" />回到發版封存</Link>
@@ -149,14 +157,17 @@ export function RollbackPage() {
                 <span>release/{item.releaseKey} · <Sha value={item.sha} /></span><code>{item.targetEnvironment}</code>
               </div></td>
               <td><span role={item.id === latest?.id ? 'status' : undefined}><StatusBadge
-                value={item.status === 'deploying' && item.code === 'production_lookup_pending'
-                  ? ['退版部署待核對', 'warning'] : rollbackStatuses[item.status]} /></span></td>
+                value={rollbackStatuses[item.status]} /></span></td>
               <td><div className="cell-stack">
                 <span>原因：{item.requestReason}</span>
                 {item.reason ? <span className="muted">{item.reason}</span> : null}
+                {item.abandonedReason ? <span>放棄原因：{item.abandonedReason}</span> : null}
+                {item.abandonedAt ? <span className="muted"><Time value={item.abandonedAt} /> · {item.abandonedBy}</span> : null}
                 {item.pipeline ? <PipelineLink pipeline={item.pipeline} /> : null}
               </div></td>
-              <td>{item.retryable && enabled ? <button className="button" type="button" disabled={Boolean(active) || submit.isPending}
+              <td>{item.status === 'unknown' ? <button className="button" type="button" disabled={submit.isPending}
+                onClick={() => begin({ kind: 'abandon', rollback: item })}>放棄退版</button> : null}
+                {item.retryable && enabled ? <button className="button" type="button" disabled={Boolean(active) || submit.isPending}
                 onClick={() => begin({ kind: 'retry', rollback: item })}>重試退版</button> : null}</td>
             </tr>)}</tbody>
           </table>
@@ -167,7 +178,7 @@ export function RollbackPage() {
       </nav> : null}
     </section>
 
-    {operation ? <Dialog title={creating ? '確認退版' : '重試退版'} busy={submit.isPending} onClose={() => setOperation(undefined)}>
+    {operation ? <Dialog title={givingUp ? '放棄退版' : creating ? '確認退版' : '重試退版'} busy={submit.isPending} onClose={() => setOperation(undefined)}>
       <form className="form" onSubmit={(event) => {
         event.preventDefault()
         if (ready && !submit.isPending) submit.mutate(operation)
@@ -183,6 +194,14 @@ export function RollbackPage() {
             <input type="checkbox" required checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
             我已評估舊版本與目前資料的相容性
           </label>
+        </> : givingUp ? <>
+          <p>請先人工核對正式環境。放棄會解除看板鎖定，不會中止外部部署，也不會更動 main 或現行版本證據。</p>
+          <label>放棄原因（1～500 字）
+            <textarea required rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
+          </label>
+          {reasonLength > 500 ? <Notice tone="danger">放棄原因超過 500 字。</Notice> : null}
+          {active?.status !== 'unknown' || active.id !== operation.rollback.id
+            ? <Notice tone="warning">退版狀態已變更，請關閉視窗查看最新紀錄。</Notice> : null}
         </> : <p>以相同版本與產物開始一次新的部署嘗試。</p>}
         {submit.error ? <Notice tone="danger">
           {submit.error.message}
@@ -192,7 +211,7 @@ export function RollbackPage() {
         <div className="form-actions">
           <button className="button" type="button" autoFocus disabled={submit.isPending} onClick={() => setOperation(undefined)}>取消</button>
           <button className="button primary" disabled={!ready || submit.isPending}>
-            {submit.isPending ? '提交中…' : creating ? '確認退版' : '確認重試'}
+            {submit.isPending ? '提交中…' : givingUp ? '確認放棄退版' : creating ? '確認退版' : '確認重試'}
           </button>
         </div>
       </form>

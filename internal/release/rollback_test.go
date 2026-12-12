@@ -2,6 +2,7 @@ package release
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -16,6 +17,21 @@ import (
 	"husky/internal/orchestration"
 	"husky/internal/store"
 )
+
+func TestRollbackAbandonReason(t *testing.T) {
+	for _, value := range []string{"", " \t\n", "a\x00", strings.Repeat("字", 501)} {
+		request := abandonRequest{Reason: value}
+		if !errors.Is(request.validate(), store.ErrInvalid) {
+			t.Errorf("accepted %q", value)
+		}
+	}
+	for _, value := range []string{"核", strings.Repeat("🧪", 500)} {
+		request := abandonRequest{Reason: " " + value + " "}
+		if err := request.validate(); err != nil || request.Reason != value {
+			t.Errorf("reason = %q, err = %v", request.Reason, err)
+		}
+	}
+}
 
 func TestPostgresRollback(t *testing.T) {
 	db := releaseDatabase(t)
@@ -116,7 +132,14 @@ func TestPostgresRollback(t *testing.T) {
 		return count(t, db, `SELECT count(*) FROM release_rollback_holds WHERE released_at IS NULL`)
 	}
 
+	reason := abandonRequest{Reason: "已核對正式環境"}
+	refuseAbandon := func(id string) {
+		t.Helper()
+		refused("/api/v1/rollbacks/"+id+"/abandon", reason, "rollback_not_abandonable")
+	}
+	refuseAbandon(rollback.ID)
 	failed := attempt(domain.DeploymentCIFailed)
+	refuseAbandon(rollback.ID)
 	if failed.Status != RollbackFailed || !failed.Retryable || failed.Pipeline == nil || holds() != 0 {
 		t.Fatalf("CI failure = %+v, holds %d", failed, holds())
 	}
@@ -131,6 +154,7 @@ func TestPostgresRollback(t *testing.T) {
 	}
 	callRelease[Rollback](t, api, http.MethodPost, path+"/retry", nil, http.StatusAccepted)
 	done := attempt(domain.DeploymentSucceeded)
+	refuseAbandon(rollback.ID)
 	sent := ci.requests[len(ci.requests)-1]
 	if done.Status != RollbackSucceeded || done.Retryable || holds() != 1 || git.main(t) != git.next ||
 		sent.Intent != "rollback" || sent.CandidateSHA != git.candidate || sent.ArtifactID != first.selection.ArtifactID ||
@@ -204,6 +228,73 @@ func TestPostgresRollback(t *testing.T) {
 	fourthRequest.RollbackAcknowledgement = &RollbackAcknowledgement{HoldID: held["details"].(map[string]any)["holdId"].(string), Note: "已修正"}
 	if got := publish(fourth, fourthRequest, domain.DeploymentSucceeded); got.Status != Succeeded || holds() != 0 {
 		t.Fatalf("fourth publish = %+v, holds %d", got, holds())
+	}
+
+	// TW-AC13：模擬重啟後仍查不到結果，放棄後舊 worker 即使收到成功回報也不能覆寫。
+	currentProduction := func() string {
+		t.Helper()
+		var operationID string
+		if err := db.Pool().QueryRow(t.Context(), `SELECT current_operation_id FROM control_center_target_observations
+			WHERE board_id=$1 AND target_environment='production'`, first.boardID).Scan(&operationID); err != nil {
+			t.Fatal(err)
+		}
+		return operationID
+	}
+	before := currentProduction()
+	fifth := seedBatch(t, db, first.boardID, "r5", git.next)
+	fifthRequest := approve(fifth)
+	pending := callRelease[Rollback](t, api, http.MethodPost, boardPath+"/rollbacks", request, http.StatusAccepted)
+	abandonPath := "/api/v1/rollbacks/" + pending.ID + "/abandon"
+	restart := func() { runReleaseStep(t, NewWorker(state, git, git.executor, ci, WorkerOptions{})) }
+	restart()
+	refuseAbandon(pending.ID)
+	restart()
+	dispatched := len(ci.requests)
+	operation := ci.requests[dispatched-1].OperationID
+	success := ci.attempts[operation]
+	setOutcome(ci, domain.DeploymentUnknown)
+	due := func() {
+		execSQL(t, db, `UPDATE release_rollbacks SET next_attempt_at=clock_timestamp() WHERE id=$1`, pending.ID)
+	}
+	for range 2 {
+		due()
+		restart()
+	}
+	pending = callRelease[Rollback](t, api, http.MethodGet, boardPath+"/rollbacks/"+pending.ID, nil, http.StatusOK)
+	if pending.Status != RollbackUnknown {
+		t.Fatalf("pending = %+v", pending)
+	}
+	refused(fifth.path("publish"), fifthRequest, "rollback_in_progress")
+	callReleaseAs(t, api, "repo-reader", http.MethodPost, abandonPath, reason, http.StatusForbidden)
+	for _, value := range []string{"  ", strings.Repeat("字", 501)} {
+		callReleaseAs(t, api, "", http.MethodPost, abandonPath, abandonRequest{Reason: value}, http.StatusBadRequest)
+	}
+	due()
+	stale, err := state.claimRollback(t.Context(), time.Minute)
+	if err != nil || stale == nil || stale.id != pending.ID {
+		t.Fatalf("claim = %+v, %v", stale, err)
+	}
+	abandoned := callRelease[Rollback](t, api, http.MethodPost, abandonPath, reason, http.StatusOK)
+	if abandoned.Status != RollbackAbandoned || abandoned.AbandonedAt == nil || abandoned.AbandonedBy == "" || abandoned.AbandonedReason != reason.Reason || abandoned.RequestReason != request.Reason || abandoned.Retryable {
+		t.Fatalf("abandoned = %+v", abandoned)
+	}
+	refuseAbandon(pending.ID)
+	ci.attempts[operation] = success
+	if err := worker.advanceRollback(t.Context(), *stale); !errors.Is(err, errLeaseLost) {
+		t.Fatalf("late success = %v", err)
+	}
+	restart()
+	if count(t, db, `SELECT count(*) FROM governance_events e JOIN release_rollbacks r ON r.id::text=e.subject_id
+		WHERE e.action='rollback.abandoned' AND e.actor_id=r.abandoned_by AND e.detail->>'reason'=r.abandoned_reason AND r.phase='abandoned'`) != 1 {
+		t.Fatal("missing or duplicate abandonment audit")
+	}
+	if currentProduction() != before || len(ci.requests) != dispatched || git.main(t) != git.next || holds() != 0 ||
+		count(t, db, `SELECT count(*) FROM orchestration_target_reservations WHERE operation_id LIKE 'rollback-%'`) != 0 ||
+		count(t, db, `SELECT count(*) FROM orchestration_deployments WHERE operation_id LIKE 'rollback-%' AND status='unknown' AND evidence IS NULL`) != 1 {
+		t.Fatal("abandonment changed evidence, main, dispatch count or target occupancy")
+	}
+	if got := publish(fifth, approve(fifth), domain.DeploymentSucceeded); got.Status != Succeeded {
+		t.Fatalf("publish after abandonment = %+v", got)
 	}
 }
 

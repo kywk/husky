@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -68,6 +67,14 @@ type abandonRequest struct {
 	Reason string `json:"reason"`
 }
 
+func (r *abandonRequest) validate() error {
+	r.Reason = strings.TrimSpace(r.Reason)
+	if !validText(r.Reason, maxAbandonReason) {
+		return fmt.Errorf("%w: reason is required and limited to %d characters", store.ErrInvalid, maxAbandonReason)
+	}
+	return nil
+}
+
 func (h routes) abandon(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	published, err := h.state.readPublish(ctx, r.PathValue("id"))
@@ -82,16 +89,15 @@ func (h routes) abandon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request, err := server.ReadJSON[abandonRequest](w, r)
-	reason := strings.TrimSpace(request.Reason)
-	if err == nil && (reason == "" || utf8.RuneCountInString(reason) > maxAbandonReason || strings.ContainsRune(reason, 0)) {
-		err = fmt.Errorf("%w: reason is required and limited to %d characters", store.ErrInvalid, maxAbandonReason)
+	if err == nil {
+		err = request.validate()
 	}
 	if err != nil {
 		server.WriteError(w, err)
 		return
 	}
 	subject, _ := server.SubjectFromContext(ctx)
-	abandoned, err := h.state.abandon(ctx, published.BoardID, published.ID, subject.ID, reason)
+	abandoned, err := h.state.abandon(ctx, published.BoardID, published.ID, subject.ID, request.Reason)
 	if err != nil {
 		writeCommandError(w, err)
 		return

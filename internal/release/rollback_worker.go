@@ -44,7 +44,7 @@ func (s *Store) claimRollback(ctx context.Context, lease time.Duration) (*rollba
 			WHERE next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until <= clock_timestamp())
 			ORDER BY next_attempt_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
 		RETURNING id::text,board_id::text,run_id::text,environment,target_environment,target_id,sha,artifact_id,
-			target_config,status,code,reason,attempts,COALESCE(operation_id,''),next_attempt_at,generation`, lease.Seconds()).
+			target_config,phase,code,reason,attempts,COALESCE(operation_id,''),next_attempt_at,generation`, lease.Seconds()).
 		Scan(&j.id, &j.boardID, &j.runID, &j.environment, &j.target, &j.targetID, &j.sha, &j.artifactID,
 			&j.targetConfig, &j.status, &j.code, &j.reason, &j.attempts, &j.operationID, &j.nextAttempt, &j.generation)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -55,7 +55,7 @@ func (s *Store) claimRollback(ctx context.Context, lease time.Duration) (*rollba
 
 func saveRollback(ctx context.Context, db execution, j rollbackJob) error {
 	tag, err := db.Exec(ctx, `UPDATE release_rollbacks
-		SET status=$3, code=$4, reason=$5, attempts=$6, operation_id=NULLIF($7,''), next_attempt_at=$8, lease_until=NULL
+		SET phase=$3, code=$4, reason=$5, attempts=$6, operation_id=NULLIF($7,''), next_attempt_at=$8, lease_until=NULL
 		WHERE id=$1 AND generation=$2 AND lease_until>clock_timestamp()`,
 		j.id, j.generation, j.status, j.code, j.reason, j.attempts, j.operationID, j.nextAttempt)
 	return checkLease(tag.RowsAffected(), err)
@@ -130,7 +130,7 @@ func (w *Worker) advanceRollback(ctx context.Context, j rollbackJob) error {
 	switch j.status {
 	case RollbackQueued, RollbackPreparing:
 		return w.prepareRollback(ctx, target.repo, j)
-	case RollbackDeploying:
+	case RollbackDeploying, RollbackUnknown:
 		return w.deployRollback(ctx, target.repo, j)
 	default:
 		return w.cleanRollback(ctx, target.repo, j)
@@ -252,7 +252,7 @@ func (w *Worker) deployRollback(ctx context.Context, repo domain.RepositoryID, j
 
 func (w *Worker) pollRollback(ctx context.Context, j rollbackJob, attempt domain.DeploymentAttempt) error {
 	next := time.Now().Add(pollDelay)
-	j.code, j.reason, j.nextAttempt = "", "", &next
+	j.status, j.code, j.reason, j.nextAttempt = RollbackDeploying, "", "", &next
 	return w.state.saveRollbackAttempt(ctx, j, attempt)
 }
 
@@ -277,7 +277,7 @@ func (w *Worker) rollbackDispatchOutcome(ctx context.Context, j rollbackJob, las
 	}
 	last.Status, last.Reason = domain.DeploymentUnknown, pending
 	next := time.Now().Add(pollDelay)
-	j.code, j.reason, j.nextAttempt = "production_lookup_pending", pending, &next
+	j.status, j.code, j.reason, j.nextAttempt = RollbackUnknown, "production_lookup_pending", pending, &next
 	return w.state.saveRollbackAttempt(ctx, j, last)
 }
 

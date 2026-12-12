@@ -441,7 +441,7 @@ export interface PublishJob extends Candidate {
   requestedAt?: string
 }
 
-export type RollbackStatus = 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
+export type RollbackStatus = 'unknown' | 'abandoned' | 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
 
 export interface Rollback {
   id: string
@@ -452,6 +452,9 @@ export interface Rollback {
   sha: string
   artifactId: string
   status: RollbackStatus
+  abandonedAt?: string
+  abandonedBy?: string
+  abandonedReason?: string
   code?: string
   reason?: string
   pipeline?: Pipeline
