@@ -41,11 +41,13 @@ export interface WorkspaceScope {
 }
 
 export interface BoardRouteScope {
+  detailActions: HTMLDivElement | null
   board: BoardSummary
   workspace: Workspace
 }
 
 export interface BoardScope {
+  detailActions: HTMLDivElement | null
   board: Board
   stale: boolean
 }

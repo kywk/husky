@@ -1,11 +1,13 @@
 import './card-detail.css'
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowUpRight, GitBranch, GitPullRequest } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, apiSessionScope, isUnavailable } from './api'
-import type { CardCommentInput, CardDetail, CardMergeRequest, CardScope } from './cardDetailContracts'
+import { queries, refreshTickets } from './queries'
+import { TicketInfo } from './TicketTools'
+import type { CardComment, CardCommentInput, CardDetail, CardMergeRequest, CardScope } from './cardDetailContracts'
 import type { BoardSummary } from './contracts'
 import { runUrl, ticketUrl } from './routes'
 import { Badge, Dialog, LoadError, Loading, Notice, Sha, Time } from './ui'
@@ -31,7 +33,10 @@ function invalidCursor(error: unknown) {
   return error instanceof ApiError && error.code === 'invalid_cursor'
 }
 
-export default function CardDetailPanel({ board, cardId, onClose }: Omit<DetailScope, 'session'> & { onClose: () => void }) {
+export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: Omit<DetailScope, 'session'> & {
+  actionsRef: (node: HTMLDivElement | null) => void
+  onClose: () => void
+}) {
   const scope = { board, cardId, session: apiSessionScope() }
   const client = useQueryClient()
   const queryKey = cardQueryKey(scope, 'detail')
@@ -71,6 +76,11 @@ export default function CardDetailPanel({ board, cardId, onClose }: Omit<DetailS
             })}
           </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd></div>
         </dl>
+        {!card.archived ? <>
+          <div ref={actionsRef} />
+          <OrphanArchive board={board} cardId={cardId} close={onClose} />
+        </> : null}
+        {card.ticketKey ? <TicketInfo key={card.ticketKey} workspaceId={board.workspaceId} ticketKey={card.ticketKey} fields={card} /> : null}
         {card.ticketKey ? <Link to={ticketUrl(board.workspaceId, card.ticketKey)}>查看工單的部署進度</Link> : null}
         <section aria-labelledby={conflictTitle} className="card-detail-section">
           <h2 id={conflictTitle}>合併衝突</h2>
@@ -225,7 +235,10 @@ function Discussion({ scope }: { scope: DetailScope }) {
     {query.isSuccess && !items.length ? <p className="muted">還沒有留言。</p> : null}
     {items.length ? <ol className="card-detail-list card-discussion">{items.map((comment) => <li key={comment.id}>
       <p className="card-comment-by"><strong>{comment.author.displayName}</strong><Time value={comment.createdAt} /></p>
+      {comment.updatedAt ? <p className="muted">已編輯 <Time value={comment.updatedAt} /></p> : null}
       <p className="card-comment-body">{comment.body}</p>
+      {scope.session.named && scope.session.userId === comment.author.id
+        ? <CommentActions scope={scope} comment={comment} /> : null}
     </li>)}</ol> : null}
     {query.hasNextPage && !query.isError ? <MoreButton label="更多留言" busy={query.isFetching}
       load={() => void query.fetchNextPage()} /> : null}
@@ -256,4 +269,65 @@ function Discussion({ scope }: { scope: DetailScope }) {
 function commentIssue(body: string) {
   if (!body) return '請輸入留言內容。'
   if (Array.from(body).length > 4000) return '留言超過 4,000 字。'
+}
+
+function OrphanArchive({ board, cardId, close }: Pick<DetailScope, 'board' | 'cardId'> & { close: () => void }) {
+  const client = useQueryClient()
+  const options = queries.board(board.workspaceId, board.id)
+  const current = useQuery({ ...options, enabled: false })
+  const card = current.data?.lists.flatMap(list => list.cards).find(item => item.id === cardId)
+  const [reason, setReason] = useState('')
+  const archive = useMutation({
+    mutationFn: (revision: number) => api.archiveOrphan(board.id, cardId, revision, reason.trim()),
+    onSuccess: () => {
+      void refreshTickets(client, board.workspaceId)
+    },
+    onError: () => client.invalidateQueries({ queryKey: options.queryKey, exact: true }),
+  })
+  const conflict = archive.error instanceof ApiError && archive.error.code === 'revision_conflict'
+  return <>
+    {archive.error ? <Notice tone="danger">{conflict ? '看板已更新，請確認重新載入的卡片後再封存。' : archive.error.message}</Notice> : null}
+    {card?.branchPresent === false ? <form className="form" onSubmit={event => {
+      event.preventDefault()
+      if (reason.trim() && current.data) archive.mutate(current.data.revision, { onSuccess: close })
+    }}>
+      <label>封存原因（分支已刪除）<input required maxLength={500} value={reason}
+        disabled={archive.isPending} onChange={event => setReason(event.target.value)} /></label>
+      <button className="button" disabled={!reason.trim() || current.isError || archive.isPending}>封存孤兒卡</button>
+    </form> : null}
+  </>
+}
+
+function CommentActions({ scope, comment }: { scope: DetailScope; comment: CardComment }) {
+  const { board, cardId } = scope
+  const client = useQueryClient()
+  const [mode, setMode] = useState<'edit' | 'delete'>()
+  const [body, setBody] = useState(comment.body)
+  const change = useMutation({
+    mutationFn: async () => {
+      if (mode === 'delete') await api.deleteComment(board.id, cardId, comment.id)
+      else scoped(await api.editComment(board.id, cardId, comment.id, body.trim()), scope)
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: cardQueryKey(scope, 'comments'), exact: true })
+      setMode(undefined)
+    },
+  })
+  if (!mode) return <div className="button-row">
+    <button className="button" onClick={() => { setBody(comment.body); setMode('edit') }}>編輯留言</button>
+    <button className="button" onClick={() => setMode('delete')}>刪除留言</button>
+  </div>
+  const issue = mode === 'edit' && commentIssue(body.trim())
+  return <form className="form" onSubmit={event => { event.preventDefault(); change.mutate() }}>
+    {mode === 'edit' ? <label>修改留言<textarea rows={3} required value={body} disabled={change.isPending}
+      onChange={event => setBody(event.target.value)} /></label> : <p>確定要刪除這則留言嗎？</p>}
+    {issue || change.error ? <Notice tone="danger">{issue || change.error?.message}</Notice> : null}
+    <div className="button-row">
+      <button className="button" type="button" disabled={change.isPending}
+        onClick={() => { change.reset(); setMode(undefined) }}>取消</button>
+      <button className="button primary" disabled={Boolean(issue) || change.isPending}>
+        {mode === 'edit' ? '儲存留言' : '確認刪除'}
+      </button>
+    </div>
+  </form>
 }

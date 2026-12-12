@@ -11,7 +11,28 @@ export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
 export const rollbackActive = ({ status }: Rollback) =>
   status === 'queued' || status === 'preparing' || status === 'deploying' || status === 'unknown'
 
+export function refreshTickets(client: QueryClient, workspaceId: string) {
+  return client.invalidateQueries({
+    queryKey: ['workspace', workspaceId],
+    predicate: ({ queryKey: key }) => key[2] === 'control-center' || key[2] === 'ticket' ||
+      (key[2] === 'board' && (key.length === 4 || key[4] === 'lines' || key[4] === 'runs' ||
+        key.at(-1) === 'detail' || key.includes('related-services') || key.includes('events'))),
+  })
+}
+
 export const queries = {
+  workspaceSettings: (id: string) => queryOptions({
+    queryKey: ['workspace', id, 'settings'],
+    queryFn: ({ signal }) => api.workspaceSettings(id, signal),
+  }),
+  ticketMetadata: (id: string, key: string) => queryOptions({
+    queryKey: ['workspace', id, 'ticket', key, 'metadata'],
+    queryFn: async ({ signal }) => {
+      const data = await api.ticketMetadata(id, key, signal)
+      if (data.workspaceId !== id || data.ticketKey !== key) throw new Error('回應與目前主單不符。')
+      return data
+    },
+  }),
   workspaces: () => queryOptions({
     queryKey: ['workspaces'],
     queryFn: ({ signal }) => api.workspaces(signal),

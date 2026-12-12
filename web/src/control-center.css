@@ -154,6 +154,8 @@
 .cc-current span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-current:is(:hover, :focus-visible) { text-decoration: underline; }
 .cc-ticket-preview { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem; margin-block-start: .3rem; }
+.cc-ticket-preview > span { max-inline-size: 100%; }
+.cc-ticket-preview .cc-ticket-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cc-ticket-preview a, .cc-more { font: 550 .8125rem/1.5 var(--mono); }
 .cc-ticket-preview a { color: #405f74; }
 .cc-more { min-inline-size: 1.75rem; min-block-size: 1.5rem; text-align: center; border-radius: .2rem; background: #e9f1f6; color: #274a60; }

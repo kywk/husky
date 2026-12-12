@@ -137,7 +137,9 @@
   }
   .board-workspace .column-status:not(:empty) { flex-basis: 100%; }
 }
-.lane-tools { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-block-end: .5rem; }
+.lane-tools input[type="search"] { inline-size: min(100%, 18rem); min-block-size: 40px; }
+.card-ticket-title { overflow-wrap: anywhere; font-size: .9rem; }
+.lane-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-block-end: .5rem; }
 .occupied-toggle { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 40px; font-size: .85rem; cursor: pointer; }
 .occupied-toggle input { inline-size: 1rem; block-size: 1rem; margin: 0; }
 .kanban[data-only-occupied="true"] > .kanban-column[data-empty="true"] { display: none; }

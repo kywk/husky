@@ -1,10 +1,11 @@
-import { queryOptions, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { shortName } from './displayText'
 import { ArrowLeft, ArrowRight, Search, Settings } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, api } from './api'
+import { queries, refreshTickets } from './queries'
 import { ConnectBoardForm } from './BoardSettings'
 import type { GitLabProject, WorkspaceGitLab } from './contracts'
 import { boardUrl, useWorkspace, workspaceUrl } from './routes'
@@ -32,6 +33,7 @@ export function WorkspaceGitLabPage() {
     {query.isPending ? <Loading label="讀取 GitLab 設定…" /> : null}
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
     {query.data && !query.isError ? <GitLabSettingsForm key={query.data.revision} config={query.data} /> : null}
+    <TicketTemplate key={workspace.id} workspaceId={workspace.id} />
   </section>
 }
 
@@ -238,4 +240,36 @@ function GitLabProjectPicker({ config, reload }: { config: WorkspaceGitLab; relo
       reload()
     }} /> : null}
   </>
+}
+
+function TicketTemplate({ workspaceId }: { workspaceId: string }) {
+  const client = useQueryClient()
+  const options = queries.workspaceSettings(workspaceId)
+  const settings = useQuery(options)
+  const [draft, setDraft] = useState<string>()
+  const value = draft ?? settings.data?.ticketUrlTemplate ?? ''
+  const url = URL.canParse(value) ? new URL(value) : null
+  const valid = !value || (/^https?:\/\//.test(value) && value.includes('{ticketKey}') && url && !url.username && !url.password)
+  const save = useMutation({
+    mutationFn: () => api.saveWorkspaceSettings(workspaceId, value),
+    onSuccess: data => {
+      client.setQueryData(options.queryKey, data)
+      setDraft(undefined)
+      return refreshTickets(client, workspaceId)
+    },
+  })
+  if (settings.isPending) return <Loading label="讀取外部議題設定…" />
+  if (settings.isError) return <LoadError error={settings.error} retry={() => void settings.refetch()} />
+  return <form className="surface form settings-form" onSubmit={event => {
+    event.preventDefault()
+    if (valid) save.mutate()
+  }}>
+    <label>外部議題連結範本<input name="ticketUrlTemplate" maxLength={512} value={value} disabled={save.isPending}
+      placeholder="https://jira.example.com/browse/{ticketKey}" aria-invalid={!valid}
+      onChange={event => { setDraft(event.target.value); save.reset() }} /></label>
+    <p className="muted">請使用含有 <code>{'{ticketKey}'}</code> 的 HTTP 或 HTTPS 網址，留空可清除範本。</p>
+    {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
+    {save.isSuccess ? <p role="status">已儲存外部議題連結範本。</p> : null}
+    <div className="form-actions"><button className="button primary" disabled={save.isPending || !valid}>儲存連結範本</button></div>
+  </form>
 }
