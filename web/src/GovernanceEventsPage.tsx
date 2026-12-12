@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { compactId } from './displayText'
 import type { GovernanceEvent } from './governanceContracts'
 import './operations.css'
+import { CursorPagination } from './CursorPagination'
 import { queries } from './queries'
 import { boardUrl, useBoardSummary } from './routes'
 import { Empty, LoadError, Loading, Sha, Time } from './ui'
@@ -62,10 +63,8 @@ export function GovernanceEventsPage() {
           </tr>)}</tbody>
         </table>
       </div>}
-    {cursor || nextCursor ? <nav className="button-row" aria-label="操作紀錄分頁">
-      {cursor ? <Link className="button" to={listPath}>回到最新紀錄</Link> : null}
-      {nextCursor ? <Link className="button" to={`${listPath}?cursor=${encodeURIComponent(nextCursor)}`}>下一頁</Link> : null}
-    </nav> : null}
+    <CursorPagination label="操作紀錄分頁" cursor={cursor} nextCursor={nextCursor}
+      pagePath={value => value ? `${listPath}?cursor=${encodeURIComponent(value)}` : listPath} />
   </section>
 }
 

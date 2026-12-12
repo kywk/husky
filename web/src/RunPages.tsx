@@ -4,6 +4,7 @@ import { RoutingReading } from './RoutingReading'
 import { RunArtifactSection } from './RunArtifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import './operations.css'
+import { CursorPagination } from './CursorPagination'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
@@ -61,10 +62,8 @@ export function RunHistoryPage() {
           </tr>)}</tbody>
         </table>
       </div>}
-    {cursor || nextCursor ? <nav className="button-row" aria-label="組版紀錄分頁">
-      {cursor ? <Link className="button" to={historyPath()}>回到最新紀錄</Link> : null}
-      {nextCursor ? <Link className="button" to={historyPath(nextCursor)}>下一頁</Link> : null}
-    </nav> : null}
+    <CursorPagination label="組版紀錄分頁" cursor={cursor} nextCursor={nextCursor}
+      pagePath={historyPath} />
   </section>
 }
 

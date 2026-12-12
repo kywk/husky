@@ -35,14 +35,16 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
   const resetMessage = snapshotIssue(cell.error)
   const scopeUnavailable = isUnavailable(cell.error)
   const resetOverview = Boolean(resetMessage || scopeUnavailable)
-  const data = overview.isFetching || overview.isError || scopeUnavailable ||
-    (cell.error instanceof ApiError && cell.error.code === 'snapshot_scope_changed') ? undefined : overview.data
+  const [checkingScope, setCheckingScope] = useState(false)
+  const scopeChanged = cell.error instanceof ApiError && cell.error.code === 'snapshot_scope_changed'
+  const data = overview.isError || scopeUnavailable || scopeChanged || checkingScope ? undefined : overview.data
 
   function closeCell() {
     setSelected(null)
     if (resetOverview) {
       refresh.current?.focus({ preventScroll: true })
-      void overview.refetch()
+      setCheckingScope(scopeUnavailable || scopeChanged)
+      void overview.refetch().finally(() => setCheckingScope(false))
     }
   }
 
@@ -59,10 +61,10 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
     <div className="cc-section-heading">
       <h2>各環境現行版本</h2>
       <MatrixRefresh ref={refresh} busy={overview.isFetching} onClick={() => void overview.refetch()}>
-        重新載入總覽
+        <span aria-live="polite">{overview.isFetching && data ? '總覽更新中…' : '重新載入總覽'}</span>
       </MatrixRefresh>
     </div>
-    {overview.isFetching ? <Loading label="讀取環境部署總覽…" /> : null}
+    {overview.isFetching && !data ? <Loading label="讀取環境部署總覽…" /> : null}
     {overview.isError ? <LoadError error={overview.error} /> : null}
     {data ? <>
       <div className="cc-sheet">
