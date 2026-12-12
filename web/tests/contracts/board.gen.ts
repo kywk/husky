@@ -22,6 +22,9 @@ export const board = {
       "revision": 1,
       "cards": [
         {
+          "ticketTitle": "sample",
+          "notes": "sample",
+          "externalUrl": "sample",
           "id": "sample",
           "branchRef": "sample",
           "ticketKey": "sample",
@@ -260,6 +263,9 @@ export const runFailure = {
 
 export const ticket = [
   {
+    "title": "sample",
+    "notes": "sample",
+    "externalUrl": "sample",
     "boardId": "sample",
     "repository": {
       "provider": "sample",
@@ -388,6 +394,9 @@ export const archives = {
 } satisfies ArchiveSummaryPage
 
 export const cardDetail = {
+  "title": "sample",
+  "notes": "sample",
+  "externalUrl": "sample",
   "boardId": "sample",
   "cardId": "sample",
   "repository": {

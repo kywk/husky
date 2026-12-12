@@ -37,6 +37,8 @@ export interface CardPosition {
 }
 
 export interface CardDetail extends CardScope {
+  notes?: string
+  externalUrl?: string
   repository: Repository
   branchRef: string
   ticketKey?: string

@@ -69,10 +69,10 @@ func TestPostgresControlCenterMeasurements(t *testing.T) {
 					name, path string
 					queryCount int
 				}{
-					{"overview", workspace + "/overview", 8},
+					{"overview", workspace + "/overview", 9},
 					{"cell-first", firstCellPath, 5},
 					{"cell-continuation", cell + "?" + cellParams.Encode(), 5},
-					{"index-first", workspace + "/tickets?limit=2", 7},
+					{"index-first", workspace + "/tickets?limit=2", 8},
 					{"index-continuation", workspace + "/tickets?" + indexParams.Encode(), 5},
 					{"single-ticket", workspace + "/tickets/COM-248", 0},
 				} {

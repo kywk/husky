@@ -25,6 +25,8 @@ const (
 	ReleaseRollbackRequested Action = "release.rollback_requested"
 	ReleaseRollbackRetried   Action = "release.rollback_retried"
 
+	WorkspaceSettingsUpdated Action = "workspace.settings_updated"
+
 	PolicyUpdated Action = "policy.updated"
 
 	FreezeCreated   Action = "freeze.created"

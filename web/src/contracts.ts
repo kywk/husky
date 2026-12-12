@@ -58,6 +58,9 @@ export type Environment = 'DEV' | 'SIT' | 'UAT'
 export type ListKind = 'local' | 'dev' | 'sit' | 'release'
 
 export interface Card {
+  ticketTitle?: string
+  notes?: string
+  externalUrl?: string
   id: string
   branchRef: string
   ticketKey?: string
@@ -349,6 +352,9 @@ export interface TicketAssignment {
 }
 
 export interface TicketEntry extends TicketRunProgress {
+  title?: string
+  notes?: string
+  externalUrl?: string
   boardId: string
   repository: Repository
   cardId?: string

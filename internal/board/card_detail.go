@@ -10,9 +10,11 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/orchestration"
+	"husky/internal/store"
 )
 
 type cardDetail struct {
+	domain.TicketFields
 	BoardID     string                       `json:"boardId"`
 	CardID      string                       `json:"cardId"`
 	Repository  domain.Repository            `json:"repository"`
@@ -72,6 +74,13 @@ func readCardDetail(ctx context.Context, tx pgx.Tx, scope cardScope, page cardPa
 	result := cardDetail{
 		BoardID: scope.Board.ID, CardID: scope.CardID, Repository: scope.Board.Repository,
 		BranchRef: scope.Ref, TicketKey: scope.Ticket, Archived: scope.Archive, Assignments: []cardAssignment{},
+	}
+	if scope.Ticket != "" {
+		metadata, err := store.ReadTicketMetadata(ctx, tx, scope.Board.WorkspaceID, []string{scope.Ticket})
+		if err != nil {
+			return cardDetail{}, err
+		}
+		result.TicketFields = metadata[scope.Ticket].TicketFields
 	}
 	if !scope.Archive {
 		placements, err := readTicketPlacements(ctx, tx, []orchestration.CardKey{{BoardID: scope.Board.ID, CardID: scope.CardID}})

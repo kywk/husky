@@ -26,9 +26,17 @@ func TestPostgresRelatedServices(t *testing.T) {
 	addCard(staff, "", "HD-17-staff")
 	addCard(cms, "", "HD-17-cms")
 
+	ccExec(t, f.db, `UPDATE workspaces SET ticket_url_template='https://issues.example/{ticketKey}' WHERE id=$1`, f.workspaces["commerce"])
+	ccExec(t, f.db, `INSERT INTO workspace_ticket_metadata(workspace_id,ticket_key,title,notes,updated_by)
+ VALUES($1,'HD-17','標題','備註','full')`, f.workspaces["commerce"])
 	path := "/api/v1/releases/" + list + "/related-services"
 	get := func(actor string) []RelatedService {
 		return matrixGET[RelatedServices](t, api, path, actor, 200).Items
+	}
+	for _, item := range get("full") {
+		if item.Title != "標題" || item.Notes != "備註" || item.ExternalURL != "https://issues.example/HD-17" {
+			t.Fatal(item)
+		}
 	}
 	states := func(items []RelatedService) map[string]string {
 		result := make(map[string]string)
