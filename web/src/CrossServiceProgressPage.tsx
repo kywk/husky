@@ -1,11 +1,12 @@
+import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
+import { MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { snapshotIssue, ticketIndexQuery } from './controlCenterQueries'
-import { ticketUrl, useWorkspace } from './routes'
+import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
 
 export function CrossServiceProgressPage() {
@@ -35,6 +36,7 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
       <h1 id="cc-progress-title">跨服務開發進度</h1>
       <p>依部署證據查看各服務已達的環境，點選服務可查看對應的工單分支。</p>
     </header>
+    <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">
         {first ? <span role="status"><b>{first.totalTickets}</b> 張主單</span> : null}
@@ -100,6 +102,7 @@ function ProgressRow({ row, columns, workspaceId }: { row: TicketRow; columns: C
   return <tr>
     <th scope="row">
       <Link to={ticketUrl(workspaceId, row.ticketKey)}><code>{row.ticketKey}</code></Link>
+      <ExternalTicket url={row.externalUrl} ticketKey={row.ticketKey} />
       {row.title ? <strong className="cc-ticket-title">{row.title}</strong> : null}
       <OtherBranches services={row.services} scope={scope} />
     </th>

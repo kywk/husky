@@ -31,7 +31,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	options, oidcConfig, err := readAuthOptions(os.Getenv)
+	options, ldapConfig, err := readAuthOptions(os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -59,8 +59,8 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	if oidcConfig != nil {
-		options.BrowserAuth, err = server.NewBrowserAuth(startup, *oidcConfig, db)
+	if ldapConfig != nil {
+		options.BrowserAuth, err = server.NewBrowserAuth(*ldapConfig, db)
 		if err != nil {
 			return err
 		}

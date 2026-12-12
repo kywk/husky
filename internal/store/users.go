@@ -21,7 +21,7 @@ func (s *Store) NamedUserByID(ctx context.Context, userID string) (domain.NamedU
 	return user, notFound(err)
 }
 
-func bindNamedUser(ctx context.Context, tx pgx.Tx, identity domain.OIDCIdentity) (string, error) {
+func bindNamedUser(ctx context.Context, tx pgx.Tx, identity domain.ExternalIdentity) (string, error) {
 	// 序列化同一綁定的首次登入。雜湊可能共用同一個鎖，資料列以原值查找。
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`, identity.Issuer, identity.Subject); err != nil {
 		return "", err

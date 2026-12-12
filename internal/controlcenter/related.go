@@ -10,11 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"husky/internal/domain"
 	"husky/internal/orchestration"
 	"husky/internal/store"
 )
 
 type RelatedService struct {
+	domain.TicketFields
 	TicketKey          string `json:"ticketKey"`
 	BoardID            string `json:"boardId"`
 	BoardName          string `json:"boardName"`
@@ -160,7 +162,7 @@ func (m matrix) relatedServices(keys []string, released map[releasedBranch]bool)
 			if slices.ContainsFunc(group, func(b *branchEvidence) bool { return b.active }) {
 				group = slices.DeleteFunc(group, func(b *branchEvidence) bool { return !b.active })
 			}
-			item := RelatedService{TicketKey: key, BoardID: board.BoardID, BoardName: board.Name}
+			item := RelatedService{TicketFields: m.metadata[key].TicketFields, TicketKey: key, BoardID: board.BoardID, BoardName: board.Name}
 			item.State, item.HighestEnvironment = highestEnvironment(board.BoardID, group, released)
 			items = append(items, item)
 		}

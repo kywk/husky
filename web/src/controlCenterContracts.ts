@@ -1,6 +1,8 @@
 import type { Repository } from './contracts'
 
 export interface TicketRef {
+  notes?: string
+  externalUrl?: string
   ticketKey: string
   title?: string
 }
@@ -64,6 +66,9 @@ export interface OverviewRow extends Service {
 }
 
 export interface Warning {
+  title?: string
+  notes?: string
+  externalUrl?: string
   kind: 'merge_conflict'
   boardId: string
   cardId: string
@@ -147,6 +152,9 @@ export interface TicketIndexQuery extends SnapshotPageQuery {
 }
 
 export interface RelatedService {
+  title?: string
+  notes?: string
+  externalUrl?: string
   ticketKey: string
   boardId: string
   boardName: string

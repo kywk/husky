@@ -25,6 +25,8 @@ const (
 	RollbackPreparing RollbackStatus = "preparing"
 	RollbackDeploying RollbackStatus = "deploying"
 	RollbackSucceeded RollbackStatus = "succeeded"
+	RollbackUnknown   RollbackStatus = "unknown"
+	RollbackAbandoned RollbackStatus = "abandoned"
 	RollbackFailed    RollbackStatus = "failed"
 )
 
@@ -51,6 +53,9 @@ type Rollback struct {
 	RequestedBy       string           `json:"requestedBy"`
 	RequestedAt       time.Time        `json:"requestedAt"`
 	RequestReason     string           `json:"requestReason"`
+	AbandonedAt       *time.Time       `json:"abandonedAt,omitempty"`
+	AbandonedBy       string           `json:"abandonedBy,omitempty"`
+	AbandonedReason   string           `json:"abandonedReason,omitempty"`
 	// Retryable 表示目前可對這筆失敗的退版要求重試。
 	Retryable bool `json:"retryable,omitempty"`
 }
@@ -195,7 +200,7 @@ func boardOccupancy(ctx context.Context, tx pgx.Tx, boardID string) (publishing,
 	err = tx.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM release_publish_jobs
 		  WHERE board_id=$1 AND phase NOT IN ('complete','revalidation_required','abandoned')),
-		EXISTS (SELECT 1 FROM release_rollbacks WHERE board_id=$1 AND status IN ('queued','preparing','deploying'))`,
+		EXISTS (SELECT 1 FROM release_rollbacks WHERE board_id=$1 AND phase IN ('queued','preparing','deploying','unknown'))`,
 		boardID).Scan(&publishing, &rollingBack)
 	return publishing, rollingBack, err
 }
@@ -279,7 +284,7 @@ func (s *Store) retryRollback(ctx context.Context, boardID, id, actor string) (R
 			return err
 		}
 		// 遞增 generation，讓仍在清理暫存分支的 worker 無法覆寫新狀態。
-		if _, err := tx.Exec(ctx, `UPDATE release_rollbacks SET status='preparing',code='',reason='',
+		if _, err := tx.Exec(ctx, `UPDATE release_rollbacks SET phase='preparing',code='',reason='',
 			next_attempt_at=clock_timestamp(),lease_until=NULL,generation=generation+1 WHERE id=$1`, id); err != nil {
 			return err
 		}
@@ -292,17 +297,22 @@ func (s *Store) retryRollback(ctx context.Context, boardID, id, actor string) (R
 }
 
 func recordRollback(ctx context.Context, tx pgx.Tx, r Rollback, actor string, action governance.Action) error {
+	reason := r.RequestReason
+	if action == governance.RollbackAbandoned {
+		reason = r.AbandonedReason
+	}
 	return governance.Record(ctx, tx, governance.Event{BoardID: r.BoardID, ActorID: actor, Action: action, SubjectID: r.ID,
 		Detail: map[string]any{"releaseKey": r.ReleaseKey, "archiveId": r.ArchiveID, "sha": r.SHA,
-			"artifactId": r.ArtifactID, "targetEnvironment": r.TargetEnvironment, "reason": r.RequestReason}})
+			"artifactId": r.ArtifactID, "targetEnvironment": r.TargetEnvironment, "reason": reason}})
 }
 
 const rollbackSelect = `SELECT r.id::text, r.board_id::text, r.archive_id::text, a.snapshot->>'releaseKey',
-	       r.target_environment, r.sha, r.artifact_id, r.status, r.code, r.reason,
+	       r.target_environment, r.sha, r.artifact_id, r.phase, r.code, r.reason,
 	       COALESCE(d.pipeline_id, ''), COALESCE(d.pipeline_url, ''), r.requested_by, r.requested_at, r.request_reason,
-	       r.status = 'failed'
+	       r.abandoned_at, COALESCE(r.abandoned_by,''), COALESCE(r.abandoned_reason,''),
+	       r.phase = 'failed'
 	         AND NOT EXISTS (SELECT 1 FROM release_rollbacks n WHERE n.board_id = r.board_id
-	             AND (n.requested_at > r.requested_at OR n.status IN ('queued','preparing','deploying')))
+	             AND (n.requested_at > r.requested_at OR n.phase IN ('queued','preparing','deploying','unknown')))
 	         AND NOT EXISTS (SELECT 1 FROM release_publish_jobs j WHERE j.board_id = r.board_id
 	             AND (j.requested_at > r.requested_at OR j.phase NOT IN ('complete','revalidation_required','abandoned')))
 	  FROM release_rollbacks r
@@ -313,7 +323,8 @@ func (s *Store) scanRollback(row pgx.Row) (Rollback, error) {
 	var r Rollback
 	var pipeline domain.Pipeline
 	err := row.Scan(&r.ID, &r.BoardID, &r.ArchiveID, &r.ReleaseKey, &r.TargetEnvironment, &r.SHA, &r.ArtifactID,
-		&r.Status, &r.Code, &r.Reason, &pipeline.ID, &pipeline.URL, &r.RequestedBy, &r.RequestedAt, &r.RequestReason, &r.Retryable)
+		&r.Status, &r.Code, &r.Reason, &pipeline.ID, &pipeline.URL, &r.RequestedBy, &r.RequestedAt, &r.RequestReason,
+		&r.AbandonedAt, &r.AbandonedBy, &r.AbandonedReason, &r.Retryable)
 	if pipeline.ID != "" {
 		r.Pipeline = &pipeline
 	}
@@ -462,4 +473,39 @@ func (r *RollbackRequest) validate() error {
 
 func validText(value string, limit int) bool {
 	return value != "" && utf8.RuneCountInString(value) <= limit && !strings.ContainsRune(value, 0)
+}
+
+func (s *Store) boardOfRollback(ctx context.Context, id string) (string, error) {
+	if !resourceID.MatchString(id) {
+		return "", store.ErrNotFound
+	}
+	var boardID string
+	err := s.db.Pool().QueryRow(ctx, `SELECT board_id FROM release_rollbacks WHERE id=$1`, id).Scan(&boardID)
+	return boardID, mapNotFound(err)
+}
+
+func (s *Store) abandonRollback(ctx context.Context, boardID, id, actor, reason string) (Rollback, error) {
+	var abandoned Rollback
+	err := s.withBoard(ctx, boardID, func(tx pgx.Tx) error {
+		// 讓舊 worker 的回報失效，後續只清除退版暫存分支。
+		var operationID string
+		err := tx.QueryRow(ctx, `UPDATE release_rollbacks
+			SET phase='abandoned', abandoned_at=clock_timestamp(), abandoned_by=$3, abandoned_reason=$4,
+			    generation=generation+1, lease_until=NULL, next_attempt_at=clock_timestamp(), code='', reason=''
+			WHERE board_id=$1 AND id=$2 AND phase='unknown' RETURNING operation_id`, boardID, id, actor, reason).Scan(&operationID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &problem{"rollback_not_abandonable", "只有部署結果未知的退版可以放棄。"}
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.ledger.CloseDispatch(ctx, tx, boardID, operationID); err != nil {
+			return err
+		}
+		if abandoned, err = s.readRollback(ctx, tx, boardID, id); err != nil {
+			return err
+		}
+		return recordRollback(ctx, tx, abandoned, actor, governance.RollbackAbandoned)
+	})
+	return abandoned, err
 }

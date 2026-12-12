@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, isUnavailable } from './api'
 import { BoardGovernanceSettings } from './BoardGovernanceSettings'
 import type { BoardSettings, BoardSummary, ConnectBoard, Environment, GitLabProject } from './contracts'
-import { queries } from './queries'
+import { queries, refreshTickets } from './queries'
 import { boardUrl, useBoardSummary, useWorkspace } from './routes'
 import { BranchPatternFields, EnvironmentMappingFields, readBranchPatterns, readEnvironments } from './SettingsFields'
 import { LoadError, Loading, Notice } from './ui'
@@ -180,7 +180,13 @@ export function BoardSettingsPage() {
     mutationFn: (env: Environment) => api.reconcile(board.id, env),
     onSuccess: () => client.invalidateQueries({ queryKey: boardKey, exact: true }),
   })
-  const busy = save.isPending || reconcile.isPending
+  const reextract = useMutation({
+    mutationFn: (dryRun: boolean) => api.reextractTicketKeys(board.id, dryRun),
+    onSuccess: result => {
+      if (!result.dryRun) return refreshTickets(client, board.workspaceId)
+    },
+  })
+  const busy = save.isPending || reconcile.isPending || reextract.isPending
   const reconcileDisabled = busy || config.isPending || isUnavailable(config.error)
   const settings = config.data
   const targets = topology.data?.targets ?? []
@@ -194,7 +200,10 @@ export function BoardSettingsPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy && !config.isError && settings) save.mutate(settingsFrom(new FormData(event.currentTarget)))
+    if (!busy && !config.isError && settings) {
+      reextract.reset()
+      save.mutate(settingsFrom(new FormData(event.currentTarget)))
+    }
   }
 
   return <section className="page-stack" aria-labelledby="settings-title">
@@ -205,7 +214,7 @@ export function BoardSettingsPage() {
       <dl className="facts">
         <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
         <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
-        <div><dt>Webhook 路徑</dt><dd><code>{import.meta.env.BASE_URL}api/v1/hooks/gitlab/{settings.connection.id}</code></dd></div>
+        <div><dt>Webhook 路徑</dt><dd><WebhookPath path={`${import.meta.env.BASE_URL}api/v1/hooks/gitlab/${settings.connection.id}`} /></dd></div>
       </dl>
       <SettingsFields settings={settings} disabled={busy} />
       {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
@@ -214,6 +223,24 @@ export function BoardSettingsPage() {
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
+    {settings && !config.isError ? <section className="surface settings-form section-stack">
+      <h3>回溯重算既有卡片單號</h3>
+      <p>依已儲存的規則 <code>{settings.ticketKeyPattern}</code> 重新擷取活動卡片單號，不影響封存快照。</p>
+      <div><button className="button" disabled={busy} onClick={() => reextract.mutate(true)}>預覽重算結果</button></div>
+      {reextract.error ? <Notice tone="danger">{reextract.error.message}</Notice> : null}
+      {reextract.data?.dryRun ? <>
+        <p role="status">預計變更 {reextract.data.changedCount} 張卡片</p>
+        {reextract.data.changedCount > 0 ? <>
+          <ul>{reextract.data.changes.map(change => <li key={change.cardId}>
+            <code>{change.branchRef}</code> · {change.oldTicketKey || '待辨識'} → {change.newTicketKey || '待辨識'}
+          </li>)}</ul>
+          <div className="button-row">
+            <button className="button" disabled={busy} onClick={() => reextract.reset()}>取消</button>
+            <button className="button primary" disabled={busy} onClick={() => reextract.mutate(false)}>確認執行重算</button>
+          </div>
+        </> : null}
+      </> : reextract.data ? <p role="status">已重算並變更 {reextract.data.changedCount} 張卡片。</p> : null}
+    </section> : null}
     <BoardGovernanceSettings />
     <section className="surface settings-form section-stack" aria-labelledby="environment-heading">
       <div className="section-heading">
@@ -244,4 +271,21 @@ export function BoardSettingsPage() {
       </Notice></div> : null}
     </section> : null}
   </section>
+}
+
+function WebhookPath({ path }: { path: string }) {
+  const [message, setMessage] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(path)
+      setMessage('已複製路徑')
+    } catch {
+      setMessage('無法存取剪貼簿，請手動複製路徑。')
+    }
+  }
+  return <div className="button-row">
+    <code>{path}</code>
+    <button className="button" type="button" onClick={copy}>複製 Webhook 路徑</button>
+    <span role="status">{message}</span>
+  </div>
 }

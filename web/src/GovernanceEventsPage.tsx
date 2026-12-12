@@ -1,19 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { compactId } from './displayText'
 import type { GovernanceEvent } from './governanceContracts'
 import './operations.css'
+import { CursorPagination } from './CursorPagination'
 import { queries } from './queries'
 import { boardUrl, useBoardSummary } from './routes'
 import { Empty, LoadError, Loading, Sha, Time } from './ui'
 
 // 對應 internal/governance 的事件類型。未列出的類型顯示原始代碼。
 const actionNames: Record<string, string> = {
+  'workspace.settings_updated': '更新工作區設定',
+  'card.orphan_archived': '封存孤兒卡',
+  'board.ticket_keys_reextracted': '回溯重算既有卡片單號',
   'release.approved': '核准驗收',
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',
   'release.publish_abandoned': '放棄正式部署',
   'release.rollback_requested': '要求退版',
+  'rollback.abandoned': '放棄退版',
   'release.rollback_retried': '重試退版',
   'release.priority_updated': '變更批次優先權',
   'policy.updated': '修改發版治理政策',
@@ -58,10 +63,8 @@ export function GovernanceEventsPage() {
           </tr>)}</tbody>
         </table>
       </div>}
-    {cursor || nextCursor ? <nav className="button-row" aria-label="操作紀錄分頁">
-      {cursor ? <Link className="button" to={listPath}>回到最新紀錄</Link> : null}
-      {nextCursor ? <Link className="button" to={`${listPath}?cursor=${encodeURIComponent(nextCursor)}`}>下一頁</Link> : null}
-    </nav> : null}
+    <CursorPagination label="操作紀錄分頁" cursor={cursor} nextCursor={nextCursor}
+      pagePath={value => value ? `${listPath}?cursor=${encodeURIComponent(value)}` : listPath} />
   </section>
 }
 

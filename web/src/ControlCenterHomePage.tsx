@@ -1,13 +1,14 @@
+import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, isUnavailable } from './api'
 import type { Cell, Column, Overview, OverviewRow, Target, Version } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
+import { MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { overviewCellQuery, overviewQuery, snapshotIssue } from './controlCenterQueries'
 import type { OverviewCellScope } from './controlCenterQueries'
 import type { Workspace } from './contracts'
-import { boardUrl, runUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
+import { cardDetailUrl, boardUrl, runUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 
 interface CellSelection {
@@ -34,14 +35,16 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
   const resetMessage = snapshotIssue(cell.error)
   const scopeUnavailable = isUnavailable(cell.error)
   const resetOverview = Boolean(resetMessage || scopeUnavailable)
-  const data = overview.isFetching || overview.isError || scopeUnavailable ||
-    (cell.error instanceof ApiError && cell.error.code === 'snapshot_scope_changed') ? undefined : overview.data
+  const [checkingScope, setCheckingScope] = useState(false)
+  const scopeChanged = cell.error instanceof ApiError && cell.error.code === 'snapshot_scope_changed'
+  const data = overview.isError || scopeUnavailable || scopeChanged || checkingScope ? undefined : overview.data
 
   function closeCell() {
     setSelected(null)
     if (resetOverview) {
       refresh.current?.focus({ preventScroll: true })
-      void overview.refetch()
+      setCheckingScope(scopeUnavailable || scopeChanged)
+      void overview.refetch().finally(() => setCheckingScope(false))
     }
   }
 
@@ -53,14 +56,15 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
       </div>
       <img src={logoSrc} width={1014} height={872} alt="" />
     </header>
+    <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
 
     <div className="cc-section-heading">
       <h2>各環境現行版本</h2>
       <MatrixRefresh ref={refresh} busy={overview.isFetching} onClick={() => void overview.refetch()}>
-        重新載入總覽
+        <span aria-live="polite">{overview.isFetching && data ? '總覽更新中…' : '重新載入總覽'}</span>
       </MatrixRefresh>
     </div>
-    {overview.isFetching ? <Loading label="讀取環境部署總覽…" /> : null}
+    {overview.isFetching && !data ? <Loading label="讀取環境部署總覽…" /> : null}
     {overview.isError ? <LoadError error={overview.error} /> : null}
     {data ? <>
       <div className="cc-sheet">
@@ -113,8 +117,9 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
               retry={() => void (page ? cell.fetchNextPage({ cancelRefetch: false }) : cell.refetch())} /> : null}
           {page ? <>
             {tickets.length ? <ul className="cc-dialog-tickets">
-              {tickets.map(({ ticketKey, title }) => <li key={ticketKey}>
+              {tickets.map(({ ticketKey, title, externalUrl }) => <li key={ticketKey}>
                 <Link to={ticketUrl(workspace.id, ticketKey)}><code>{ticketKey}</code>{title ? <span>{title}</span> : null}</Link>
+                <ExternalTicket url={externalUrl} ticketKey={ticketKey} />
               </li>)}
             </ul> : <p className="muted">此範圍沒有工單。</p>}
             {cell.hasNextPage || tickets.length > page.items.length
@@ -151,8 +156,12 @@ function OverviewCell({ workspaceId, row, column, cell, onOpen }: {
     </div>
     {cell.coverage === 'partial' ? <small className="cc-evidence-pending">工單成員待核對</small> : null}
     <div className="cc-ticket-preview">
-      {cell.preview.slice(0, 5).map(({ ticketKey, title }) =>
-        <Link key={ticketKey} to={ticketUrl(workspaceId, ticketKey)} title={title}>{ticketKey}</Link>)}
+      {cell.preview.slice(0, 5).map(({ ticketKey, title, externalUrl }) =>
+        <span key={ticketKey}>
+          <Link to={ticketUrl(workspaceId, ticketKey)}>{ticketKey}</Link>
+          <ExternalTicket url={externalUrl} ticketKey={ticketKey} />
+          {title ? <span className="cc-ticket-title" title={title}>{title}</span> : null}
+        </span>)}
       {totalTickets !== null && totalTickets > 5 ? <button className="cc-more" type="button" aria-label={moreLabel}
         aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget, targets, targets.length === 1 ? targets[0].targetId : undefined)}>
         …
@@ -225,13 +234,15 @@ function OverviewWarnings({ workspaceId, data }: { workspaceId: string; data: Ov
     {warnings.length ? <ul>{warnings.map((warning) => {
       const row = rows.get(warning.boardId)!
       const branch = warning.branchRef.replace(/^refs\/heads\//, '')
-      const title = row.cells.flatMap(({ preview }) => preview).find((ticket) => ticket.ticketKey === warning.ticketKey)?.title
+      const previewTicket = row.cells.flatMap(({ preview }) => preview).find((ticket) => ticket.ticketKey === warning.ticketKey)
+      const title = warning.title || previewTicket?.title
       const target = row.cells.flatMap(({ targets }) => targets).find(({ targetId }) => targetId === warning.targetId)
       const stage = target ? targetName(target) : warning.stageId
       return <li key={`${warning.boardId}:${warning.runId}:${warning.stepOrdinal}`} className="cc-warning">
         <strong>合併衝突</strong>
         <div className="cc-warning-text">
-          <p><code>{warning.ticketKey || branch}</code>{title ? ` · ${title}` : null}</p>
+          <p><code>{warning.ticketKey || branch}</code>{title ? ` · ${title}` : null}
+            <ExternalTicket url={warning.externalUrl || previewTicket?.externalUrl} ticketKey={warning.ticketKey} /></p>
           <small>{serviceName(row)}{stage ? ` ／ ${stage}` : null}
             {warning.ticketKey ? <> · <code>{branch}</code></> : null}</small>
         </div>

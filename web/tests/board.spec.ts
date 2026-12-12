@@ -281,7 +281,8 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await expect(blocked.getByText('internal/payments/service.go')).toBeVisible()
   await expect(blocked.getByRole('link', { name: '組版 #2' })).toHaveAttribute('href', '/workspaces/commerce/boards/legacy/runs/2')
   await table.getByRole('link', { name: 'commerce/payments' }).click()
-  await expect(page).toHaveURL(`${base}?card=card-pay-124`)
+  await expect(page).toHaveURL(`${base}?card=card-pay-124&detail=1`)
+  await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click()
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
 
   await page.getByRole('button', { name: '功能選單' }).click()

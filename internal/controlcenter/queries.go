@@ -165,12 +165,14 @@ const lineageSQL = `
 	             WHERE source.board_id = l.board_id AND source.run_id = l.candidate_id
 	               AND source.sha = l.sha AND source.artifact_id = l.artifact_id AND NOT source.publication
 	         )), false),
-	       COALESCE(steps.items, '[]'::jsonb)
+	       COALESCE(steps.items, '[]'::jsonb), COALESCE(steps.active_keys, '{}'::jsonb)
 	  FROM lineage l
 	  LEFT JOIN orchestration_runs c ON (c.board_id, c.id) = (l.board_id, l.candidate_id)
 	  LEFT JOIN LATERAL (
 	      SELECT jsonb_agg(jsonb_build_object('kind', m.kind, 'cardId', m.card_id, 'inputSha', m.input_sha, 'status', m.status)
-	                      ORDER BY m.ordinal) AS items
+	                      ORDER BY m.ordinal) AS items,
+	             jsonb_object_agg(card.id::text, card.ticket_key)
+	                 FILTER (WHERE card.id IS NOT NULL AND card.archived_at IS NULL) AS active_keys
 	        FROM orchestration_merge_steps m LEFT JOIN cards card ON card.id = m.card_id
 	       WHERE m.run_id = c.id AND (card.id IS NULL OR card.board_id = c.board_id)
 	  ) steps ON true
@@ -201,7 +203,7 @@ const branchesSQL = `
 	         AND c.id::text = archive.snapshot->'cards'->((a.position - 1)::int)->>'cardId'
 	     WHERE a.board_id = ANY($1::text[]::uuid[]) AND a.ticket_key <> '' AND a.branch_ref <> ''
 	    UNION ALL
-	    SELECT p.board_id, m.card_id::text, card->>'ticketKey', card->>'branchRef',
+	    SELECT p.board_id, m.card_id::text, resolved.ticket_key, card->>'branchRef',
 	           false, false,
 	           CASE WHEN p.succeeded THEN p.target_environment END, CASE WHEN NOT p.succeeded THEN p.target_environment END
 	      FROM past_targets p
@@ -212,7 +214,9 @@ const branchesSQL = `
 	      JOIN orchestration_merge_steps m ON m.run_id = p.candidate_id AND m.kind = 'card' AND m.status = 'merged'
 	         AND m.card_id::text = card->>'cardId' AND m.input_sha = card->>'sha'
 	      LEFT JOIN cards source ON source.id = m.card_id
-	     WHERE (source.id IS NULL OR source.board_id = p.board_id) AND card->>'ticketKey' <> '' AND card->>'branchRef' LIKE 'refs/heads/_%'
+	     CROSS JOIN LATERAL (SELECT CASE WHEN source.id IS NOT NULL AND source.archived_at IS NULL
+	          THEN source.ticket_key ELSE card->>'ticketKey' END AS ticket_key) resolved
+	     WHERE (source.id IS NULL OR source.board_id = p.board_id) AND resolved.ticket_key <> '' AND card->>'branchRef' LIKE 'refs/heads/_%'
 	)
 	SELECT board_id::text, card_id, ticket_key, branch_ref, bool_or(active), bool_or(archived),
 	       array_agg(DISTINCT deployed) FILTER (WHERE deployed IS NOT NULL),

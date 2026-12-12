@@ -79,7 +79,7 @@ func TestPostgresSessionCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	identity := domain.OIDCIdentity{Issuer: "https://idp.example", Subject: "target"}
+	identity := domain.ExternalIdentity{Issuer: "https://idp.example", Subject: "target"}
 	token, session, err := db.CreateSession(ctx, identity, time.Hour)
 	if err != nil {
 		t.Fatal(err)

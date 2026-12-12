@@ -13,6 +13,7 @@ type archiveReference struct {
 }
 
 type ticketEntry struct {
+	domain.TicketFields
 	BoardID     string             `json:"boardId"`
 	Repository  domain.Repository  `json:"repository"`
 	BranchRef   string             `json:"branchRef"`

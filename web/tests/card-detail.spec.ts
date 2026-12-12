@@ -4,7 +4,7 @@ import type { Board, Card } from '../src/contracts'
 import type { CardComment, CardCommentInput, CardDetail, CardMergeRequest } from '../src/cardDetailContracts'
 import { boardUrl, cardDetailUrl, runUrl } from '../src/routes'
 import { loadControlCenterCC01 } from './control-center-fixture'
-import { lineView } from './fixtures'
+import { lineView, signInLdap } from './fixtures'
 
 const cc01 = loadControlCenterCC01()
 const staff = cc01.workspaces[0].boards.find((board) => board.id === 'commerce-staff')!
@@ -40,11 +40,11 @@ async function mockCollaboration(page: Page) {
     signedIn = false
     await route.fulfill({ status: 204 })
   })
-  await page.route('**/auth/login?*', async (route) => {
+  const session = { user: { id: 'operator', displayName: '驗收成員甲' }, csrfToken: csrf,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString() }
+  await page.route('**/auth/login', async (route) => {
     signedIn = true
-    const returnTo = new URL(route.request().url()).searchParams.get('returnTo')
-    expect(returnTo).toBe(`${staffPath}?card=${primary}`)
-    await route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(returnTo)})</script>` })
+    await route.fulfill({ json: session })
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
@@ -52,8 +52,7 @@ async function mockCollaboration(page: Page) {
     const path = url.pathname.split('/api/v1')[1]
     if (!signedIn) return route.fulfill({ status: 401, json: { code: 'unauthenticated' } })
     const fixed: Record<string, unknown> = {
-      '/session': { user: { id: 'operator', displayName: '驗收成員甲' }, csrfToken: csrf,
-        expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+      '/session': session,
       '/workspaces': cc01.workspaces,
       ...Object.fromEntries(cc01.workspaces.map(({ id, boards }) => [`/workspaces/${id}/boards`, boards])),
     }
@@ -193,7 +192,8 @@ test('CC-AC05 具名留言保留本文、重送只一筆，且不跨卡或工作
   await page.getByRole('button', { name: '功能選單', exact: true }).click()
   await page.getByRole('navigation', { name: '功能選單', exact: true })
     .getByRole('button', { name: '登出', exact: true }).click()
-  await page.getByRole('link', { name: '使用 SSO 登入' }).click()
+  await signInLdap(page)
+  await expect(page).toHaveURL(new URL(`${staffPath}?card=${primary}`, page.url()).href)
   const primaryTile = page.locator(`[data-card-id="${primary}"]`)
   await primaryTile.getByRole('button', { name: '開啟 COM-248 詳情' }).click()
   await expect(detail.getByText(note, { exact: true })).toBeVisible()
@@ -223,4 +223,37 @@ test.describe('CC-AC05 手機 390 × 844', () => {
     await detail.getByRole('button', { name: '關閉', exact: true }).tap()
     await expect(detail).toHaveCount(0)
   })
+})
+
+test('本人留言編輯與刪除，其他作者只可閱讀', async ({ page }) => {
+  await mockCollaboration(page)
+  const scope = { boardId: staff.id, cardId: primary }
+  const items: CardComment[] = ['operator', 'other'].map(id => ({
+    ...scope, id, author: { id, displayName: id }, body: id, createdAt: stamp,
+  }))
+  await page.route('**/cards/' + primary + '/comments**', route => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ json: { ...scope, items } })
+    expect(req.headers()['x-csrf-token']).toBe(csrf)
+    expect(req.url()).toMatch(/comments\/operator$/)
+    if (req.method() === 'PATCH') {
+      Object.assign(items[0], req.postDataJSON(), { updatedAt: stamp })
+      return route.fulfill({ json: items[0] })
+    }
+    expect(req.method()).toBe('DELETE')
+    items.shift()
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto(staffPath + '?card=' + primary + '&detail=1')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('編輯留言').click()
+  await dialog.getByLabel('修改留言').fill('更新交接')
+  await dialog.getByText('儲存留言').click()
+  await expect(dialog.getByText(/已編輯/)).toBeVisible()
+  await expect(dialog.getByText('更新交接')).toBeVisible()
+  await dialog.getByText('刪除留言').click()
+  await dialog.getByText('確認刪除').click()
+  await expect(dialog.getByText('更新交接')).toHaveCount(0)
+  await expect(dialog.getByText('編輯留言')).toHaveCount(0)
+  await expect(dialog.locator('.card-comment-body')).toHaveText('other')
 })

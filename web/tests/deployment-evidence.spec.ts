@@ -32,7 +32,7 @@ test('工單摘要分別呈現各指派的現行證據、最近確認版本與�
   const b = page.locator('.ticket-assignments > li').filter({ hasText: '內測／槽 B' })
   await expect(a.getByText('現行版本', { exact: false })).toBeVisible()
   await expect(a.getByText('slot-a-artifact')).toBeVisible()
-  await expect(a.getByRole('link', { name: '正式／槽 A' })).toHaveAttribute('href', `${base}?line=formal&assignment=assignment-a&card=card-pay-124`)
+  await expect(a.getByRole('link', { name: '正式／槽 A' })).toHaveAttribute('href', `${base}?line=formal&assignment=assignment-a&card=card-pay-124&detail=1`)
   await expect(b.getByText('目標狀態待確認')).toBeVisible()
   await expect(b.getByText('此指派最近確認版本', { exact: false })).toBeVisible()
   await expect(b.getByText('槽 B 的環境回條待核對')).toBeVisible()

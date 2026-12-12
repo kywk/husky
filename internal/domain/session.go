@@ -2,8 +2,8 @@ package domain
 
 import "time"
 
-// OIDCIdentity 由已驗證的 OIDC claims 建立。Issuer 與 Subject 使用原值。
-type OIDCIdentity struct {
+// ExternalIdentity 由已驗證的 LDAP 目錄資料 建立。Issuer 與 Subject 使用原值。
+type ExternalIdentity struct {
 	Issuer      string
 	Subject     string
 	DisplayName string

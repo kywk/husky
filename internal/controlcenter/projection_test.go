@@ -20,6 +20,15 @@ func TestControlCenterMemberProof(t *testing.T) {
 	if contents := collectMembers([]candidateContents{candidate}); !contents.complete || len(contents.branches) != 1 {
 		t.Fatalf("valid card: %+v", contents)
 	}
+	rekeyed := candidate
+	rekeyed.activeKeys = map[string]string{card.CardID: "TW-5"}
+	if got := collectMembers([]candidateContents{rekeyed}); len(got.branches) != 1 || got.branches[0].ticketKey != "TW-5" {
+		t.Fatalf("reextracted key: %+v", got)
+	}
+	rekeyed.activeKeys[card.CardID] = ""
+	if got := collectMembers([]candidateContents{rekeyed}); len(got.branches) != 0 {
+		t.Fatalf("unmatched key: %+v", got)
+	}
 	mismatch := candidate
 	mismatch.steps = []domain.MergeStep{{Kind: domain.StepCard, Status: domain.StepMerged, CardID: card.CardID, InputSHA: "other-sha"}}
 	if contents := collectMembers([]candidateContents{mismatch}); contents.complete || len(contents.branches) != 0 {

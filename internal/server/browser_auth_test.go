@@ -2,200 +2,28 @@ package server_test
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
+	"crypto/tls"
 	"encoding/pem"
-	"errors"
-	"math/big"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	ber "github.com/go-asn1-ber/asn1-ber"
+	"github.com/go-ldap/ldap/v3"
 
 	"husky/internal/domain"
 	"husky/internal/provider"
 	"husky/internal/server"
-	"husky/internal/store"
 )
 
-const (
-	browserOrigin = "https://husky.example"
-	publicBase    = browserOrigin + "/husky/"
-	oidcClientID  = "test-husky"
-	oidcSecret    = "fixture-client-secret"
-	sessionName   = "__Secure-husky_session"
-	attemptName   = "__Secure-husky_oidc"
-)
-
-type issuerAttempt struct {
-	nonce, challenge, scenario string
-}
-
-type testOIDCIssuer struct {
-	url      string
-	config   server.OIDCConfig
-	attempts sync.Map
-}
-
-func newTestOIDCIssuer(t *testing.T, withLogout bool) *testOIDCIssuer {
-	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := &testOIDCIssuer{}
-	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		issuer := "https://" + r.Host + "/realm"
-		switch r.URL.Path {
-		case "/realm/.well-known/openid-configuration":
-			metadata := map[string]any{
-				"issuer": issuer, "authorization_endpoint": issuer + "/authorize",
-				"token_endpoint": issuer + "/token", "jwks_uri": issuer + "/jwks",
-				"authorization_response_iss_parameter_supported": true,
-				"code_challenge_methods_supported":               []string{"S256"},
-				"token_endpoint_auth_methods_supported":          []string{"client_secret_basic"},
-			}
-			if withLogout {
-				metadata["end_session_endpoint"] = issuer + "/logout"
-			}
-			server.WriteJSON(w, http.StatusOK, metadata)
-		case "/realm/jwks":
-			server.WriteJSON(w, http.StatusOK, map[string]any{"keys": []map[string]string{{
-				"kty": "RSA", "kid": "fixture", "alg": "RS256", "use": "sig",
-				"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
-				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
-			}}})
-		case "/realm/token":
-			redeemTestCode(t, fixture, key, issuer, w, r)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(upstream.Close)
-	dir := t.TempDir()
-	caFile := filepath.Join(dir, "oidc-ca.pem")
-	secretFile := filepath.Join(dir, "secret")
-	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: upstream.Certificate().Raw}), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(secretFile, []byte(oidcSecret+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	fixture.url = upstream.URL + "/realm"
-	fixture.config = server.OIDCConfig{
-		PublicBaseURL: publicBase, Issuer: fixture.url, ClientID: oidcClientID, ClientSecretFile: secretFile,
-		CAFile: caFile, RequiredRole: "login", SessionTTL: 15 * time.Minute,
-	}
-	return fixture
-}
-
-func redeemTestCode(t *testing.T, fixture *testOIDCIssuer, key *rsa.PrivateKey, issuer string, w http.ResponseWriter, r *http.Request) {
-	t.Helper()
-	clientID, secret, basic := r.BasicAuth()
-	attemptValue, exists := fixture.attempts.LoadAndDelete(r.FormValue("code"))
-	attempt, _ := attemptValue.(issuerAttempt)
-	verifier := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-	if !exists {
-		// 授權碼只能用一次，重放的回呼由此遭拒。
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
-		return
-	}
-	if r.Method != http.MethodPost || !basic || clientID != oidcClientID || secret != oidcSecret ||
-		r.Form.Get("grant_type") != "authorization_code" || r.Form.Get("redirect_uri") != publicBase+"auth/callback" ||
-		r.Form.Has("client_secret") || base64.RawURLEncoding.EncodeToString(verifier[:]) != attempt.challenge {
-		t.Errorf("token exchange did not use the expected PKCE verifier, callback, and Basic client authentication")
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
-		return
-	}
-	now := time.Now()
-	claims := map[string]any{
-		"iss": issuer, "sub": "issuer-stable-subject", "aud": oidcClientID,
-		"exp": now.Add(time.Minute).Unix(), "iat": now.Unix(), "nonce": attempt.nonce,
-		"name": "王小明", "email": "ming@example.com", "husky_roles": []string{"login", "other"},
-	}
-	switch attempt.scenario {
-	case "outage":
-		server.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server_error"})
-		return
-	case "nonce":
-		claims["nonce"] = "other-nonce"
-	case "issuer":
-		claims["iss"] = "https://other.example"
-	case "audience":
-		claims["aud"] = "other-client"
-	case "authorized party":
-		claims["aud"] = []string{oidcClientID, "other-client"}
-		claims["azp"] = "other-client"
-	case "expired":
-		claims["exp"] = now.Add(-time.Hour).Unix()
-	case "role":
-		claims["husky_roles"] = []string{"read"}
-	case "role type":
-		claims["husky_roles"] = "login"
-	case "missing subject":
-		delete(claims, "sub")
-	}
-	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","kid":"fixture","typ":"JWT"}`))
-	body, _ := json.Marshal(claims)
-	message := header + "." + base64.RawURLEncoding.EncodeToString(body)
-	digest := sha256.Sum256([]byte(message))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
-	if err != nil {
-		t.Errorf("could not sign fixture ID token: %v", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	if attempt.scenario == "signature" {
-		signature[0] ^= 1
-	}
-	server.WriteJSON(w, http.StatusOK, map[string]string{
-		"access_token": "fixture-access-token", "token_type": "Bearer",
-		"id_token": message + "." + base64.RawURLEncoding.EncodeToString(signature),
-	})
-}
-
-func (f *testOIDCIssuer) newServer(t *testing.T, db *store.Store, sessions provider.SessionStore, ttl time.Duration) *server.Server {
-	t.Helper()
-	config := f.config
-	config.SessionTTL = ttl
-	auth, err := server.NewBrowserAuth(t.Context(), config, sessions)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newServer(t, db, server.Options{BrowserAuth: auth, NamedUsersAreGlobalAdmins: true})
-}
-
-func (f *testOIDCIssuer) begin(t *testing.T, srv http.Handler, returnTo, scenario string) (*http.Cookie, url.Values) {
-	t.Helper()
-	query := url.Values{"returnTo": {returnTo}}
-	req := httptest.NewRequest(http.MethodGet, "/auth/login?"+query.Encode(), nil)
-	req.Header.Set("X-Forwarded-Host", "ignored.example")
-	w := sendBrowserRequest(t, srv, req, http.StatusSeeOther)
-	binding := requireCookie(t, w, attemptName, "/husky/auth/")
-	location, err := url.Parse(w.Header().Get("Location"))
-	if err != nil || location == nil || location.Scheme+"://"+location.Host+location.Path != f.url+"/authorize" {
-		t.Fatalf("unexpected authorization URL: %s", w.Header().Get("Location"))
-	}
-	params := location.Query()
-	if params.Get("client_id") != oidcClientID || params.Get("response_type") != "code" ||
-		params.Get("redirect_uri") != publicBase+"auth/callback" || params.Get("code_challenge_method") != "S256" ||
-		params.Get("state") == "" || params.Get("nonce") == "" || params.Get("code_challenge") == "" ||
-		params.Get("state") == binding.Value || params.Has("client_secret") || params.Has("prompt") {
-		t.Fatal("authorization request lacks expected redirect binding and PKCE parameters")
-	}
-	code := params.Get("nonce")
-	f.attempts.Store(code, issuerAttempt{params.Get("nonce"), params.Get("code_challenge"), scenario})
-	return binding, url.Values{"state": {params.Get("state")}, "code": {code}, "iss": {f.url}}
-}
+const browserOrigin = "https://husky.example"
+const sessionName = "__Secure-husky_session"
 
 func sendBrowserRequest(t *testing.T, srv http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
 	t.Helper()
@@ -237,215 +65,288 @@ func requireCookie(t *testing.T, w *httptest.ResponseRecorder, name, path string
 	return nil
 }
 
-func TestOIDCBrowserRejectsInvalidCallbacks(t *testing.T) {
-	issuer := newTestOIDCIssuer(t, true)
-	srv := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
-	for _, target := range []string{
-		"https://outside.example/husky/", "//outside.example", "/husky/../outside",
-		"/husky/%2e%2e/outside", "/husky/%252e%252e/outside", "/husky/%5c/outside",
-		"/husky%2foutside", "/husky-else/boards", "/husky/auth/login", "/husky/api/v1/session",
-	} {
-		req := httptest.NewRequest(http.MethodGet, "/auth/login?returnTo="+url.QueryEscape(target), nil)
-		sendBrowserRequest(t, srv, req, http.StatusBadRequest)
+func testConfig() server.LDAPConfig {
+	return server.LDAPConfig{PublicBaseURL: browserOrigin + "/husky", URL: "ldaps://directory.example", BaseDN: "dc=example", RequiredGroupDN: "cn=staff,dc=example", SessionTTL: time.Hour}
+}
+
+type memorySessions struct {
+	token   string
+	session domain.Session
+	id      domain.ExternalIdentity
+	count   int
+}
+
+func (m *memorySessions) CreateSession(_ context.Context, id domain.ExternalIdentity, ttl time.Duration) (string, domain.Session, error) {
+	if m.token != "" {
+		return "", domain.Session{}, fmt.Errorf("old session still active")
 	}
-	sendBrowserRequest(t, srv, httptest.NewRequest(http.MethodHead, "/auth/login", nil), http.StatusMethodNotAllowed)
-	for _, test := range []struct {
-		name   string
-		status int
-	}{
-		{"nonce", 401}, {"issuer", 401}, {"audience", 401}, {"authorized party", 401},
-		{"expired", 401}, {"signature", 401}, {"missing subject", 401},
-		{"role", 403}, {"role type", 401}, {"outage", 503},
-		{"missing cookie", 400}, {"wrong state", 400}, {"duplicate state", 400},
-		{"wrong callback issuer", 400}, {"missing callback issuer", 400}, {"duplicate code", 400},
-		{"tampered cookie", 400},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			binding, query := issuer.begin(t, srv, "/husky/", test.name)
-			switch test.name {
-			case "missing cookie":
-				binding = nil
-			case "tampered cookie":
-				flipped := []byte(binding.Value)
-				flipped[len(flipped)/2] ^= 1
-				binding.Value = string(flipped)
-			case "wrong state":
-				query.Set("state", "invalid")
-			case "duplicate state":
-				query.Add("state", "duplicate")
-			case "wrong callback issuer":
-				query.Set("iss", "https://outside.example")
-			case "missing callback issuer":
-				query.Del("iss")
-			case "duplicate code":
-				query.Add("code", "duplicate")
+	m.id = id
+	m.count++
+	m.token = fmt.Sprintf("token-%d", m.count)
+	m.session = domain.Session{User: domain.NamedUser{ID: "abc", DisplayName: id.DisplayName, Email: id.Email}, CSRFToken: "csrf", ExpiresAt: time.Now().Add(ttl)}
+	return m.token, m.session, nil
+}
+func (m *memorySessions) LookupSession(_ context.Context, token string) (domain.Session, error) {
+	if token != m.token {
+		return domain.Session{}, provider.ErrInvalidSession
+	}
+	return m.session, nil
+}
+func (m *memorySessions) RevokeSession(_ context.Context, token string) error {
+	if token == m.token {
+		m.token = ""
+	}
+	return nil
+}
+
+func loginRequest(user, password string) *http.Request {
+	req := requestWithCookie("POST", "/auth/login", nil, "", fmt.Sprintf(`{"username":%q,"password":%q}`, user, password))
+	req.Header.Set("Origin", browserOrigin)
+	return req
+}
+
+func TestLDAPBrowserLogin(t *testing.T) {
+	for _, startTLS := range []bool{false, true} {
+		t.Run(fmt.Sprintf("StartTLS=%v", startTLS), func(t *testing.T) {
+			cfg := mockDirectory(t, startTLS)
+			sessions := &memorySessions{}
+			auth, err := server.NewBrowserAuth(cfg, sessions)
+			if err != nil {
+				t.Fatal(err)
 			}
-			path := "/auth/callback?" + query.Encode()
-			req := requestWithCookie(http.MethodGet, path, binding, "", "")
-			w := sendBrowserRequest(t, srv, req, test.status)
-			if w.Header().Get("Location") != "" {
-				t.Fatal("invalid callback redirected")
+			srv := newServer(t, nil, server.Options{BrowserAuth: auth})
+			sendBrowserRequest(t, srv, httptest.NewRequest("GET", "/api/v1/session", nil), 401)
+			w := sendBrowserRequest(t, srv, loginRequest("alice", "valid"), 200)
+			cookie := requireCookie(t, w, sessionName, "/husky/")
+			if sessions.id.Subject != "00112233-4455-6677-8899-aabbccddeeff" || sessions.id.DisplayName != "Alice" || sessions.id.Email != "a@example.test" || sessions.id.Issuer == "" {
+				t.Fatalf("bad identity %+v", sessions.id)
 			}
-			for _, cookie := range w.Result().Cookies() {
-				if cookie.Name == sessionName {
-					t.Fatal("invalid callback created a session cookie")
-				}
+			restored := sendBrowserRequest(t, srv, requestWithCookie("GET", "/api/v1/session", cookie, "", ""), 200)
+			if w.Body.String() != restored.Body.String() || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"csrfToken":"csrf"`) {
+				t.Fatal("invalid session response")
 			}
-			// 通過回呼檢查的請求，重放時授權碼已用過；其餘維持拒絕原因。
-			replay := test.status
-			if test.status != http.StatusBadRequest {
-				replay = http.StatusUnauthorized
+			bearer := requestWithCookie("GET", "/api/v1/workspaces", cookie, "", "")
+			bearer.Header.Set("Authorization", "Bearer dev")
+			sendBrowserRequest(t, srv, bearer, 401)
+			req := loginRequest("alice", "valid")
+			req.AddCookie(cookie)
+			next := requireCookie(t, sendBrowserRequest(t, srv, req, 200), sessionName, "/husky/")
+			sendBrowserRequest(t, srv, requestWithCookie("GET", "/api/v1/session", cookie, "", ""), 401)
+			sendBrowserRequest(t, srv, requestWithCookie("POST", "/auth/logout", next, "wrong", ""), 403)
+			w = sendBrowserRequest(t, srv, requestWithCookie("POST", "/auth/logout", next, "csrf", ""), 204)
+			if requireCookie(t, w, sessionName, "/husky/").MaxAge != -1 || w.Body.Len() != 0 {
+				t.Fatal("logout did not clear cookie")
 			}
-			sendBrowserRequest(t, srv, req, replay)
+			sendBrowserRequest(t, srv, requestWithCookie("GET", "/api/v1/session", next, "", ""), 401)
 		})
 	}
 }
 
-type rejectingSessionStore struct{}
-
-func (rejectingSessionStore) CreateSession(context.Context, domain.OIDCIdentity, time.Duration) (string, domain.Session, error) {
-	return "", domain.Session{}, errors.New("fixture must never issue a session")
-}
-
-func (rejectingSessionStore) LookupSession(context.Context, string) (domain.Session, error) {
-	return domain.Session{}, errors.New("fixture unavailable")
-}
-
-func (rejectingSessionStore) RevokeSession(context.Context, string) error {
-	return errors.New("fixture unavailable")
-}
-
-func TestOIDCBrowserLoginIsStateless(t *testing.T) {
-	issuer := newTestOIDCIssuer(t, false)
-	first := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
-	second := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
-	binding, query := issuer.begin(t, first, "/husky/", "role")
-	for range 5001 {
-		sendBrowserRequest(t, first, httptest.NewRequest(http.MethodGet, "/auth/login", nil), http.StatusSeeOther)
+func TestLDAPBrowserRejected(t *testing.T) {
+	dev := newServer(t, nil, server.Options{})
+	if !strings.Contains(sendBrowserRequest(t, dev, httptest.NewRequest("GET", "/api/v1/session", nil), 404).Body.String(), "auth_not_enabled") {
+		t.Fatal("development session")
 	}
-	// 另一個行程可完成回呼；403 表示已通過 cookie 檢查並換到 token。
-	req := requestWithCookie(http.MethodGet, "/auth/callback?"+query.Encode(), binding, "", "")
-	sendBrowserRequest(t, second, req, http.StatusForbidden)
+	sessions := &memorySessions{}
+	auth, err := server.NewBrowserAuth(mockDirectory(t, false), sessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newServer(t, nil, server.Options{BrowserAuth: auth})
+	for _, origin := range []string{"", "https://elsewhere.example"} {
+		req := loginRequest("alice", "valid")
+		req.Header.Set("Origin", origin)
+		sendBrowserRequest(t, srv, req, 403)
+	}
+	sendBrowserRequest(t, srv, loginRequest("alice", ""), 400)
+	sendBrowserRequest(t, srv, loginRequest("*)(uid=*))(|(uid=*", "valid"), 401)
+	sendBrowserRequest(t, srv, loginRequest("outsider", "valid"), 403)
+	for _, user := range []string{"unknown", "duplicate", "missingid"} {
+		w := sendBrowserRequest(t, srv, loginRequest(user, "valid"), 401)
+		if !strings.Contains(w.Body.String(), "invalid_credentials") {
+			t.Fatal(w.Body.String())
+		}
+	}
+	for _, user := range []string{"alice", "alice", "alice", "alice", "ALICE"} {
+		req := loginRequest(user, "bad")
+		if user == "ALICE" {
+			req.RemoteAddr = "192.0.2.2:123"
+		}
+		w := sendBrowserRequest(t, srv, req, 401)
+		if !strings.Contains(w.Body.String(), "invalid_credentials") {
+			t.Fatal(w.Body.String())
+		}
+	}
+	req := loginRequest("Alice", "valid")
+	req.RemoteAddr = "192.0.2.3:987"
+	w := sendBrowserRequest(t, srv, req, 429)
+	if w.Header().Get("Retry-After") == "" || sessions.count != 0 {
+		t.Fatal("limiting or rejection failed")
+	}
 }
 
-func TestOIDCBrowserSessionPostgres(t *testing.T) {
+func TestLDAPBrowserSessionPostgres(t *testing.T) {
 	ctx, db := postgresStore(t)
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	issuer := newTestOIDCIssuer(t, true)
-	srv := issuer.newServer(t, db, db, issuer.config.SessionTTL)
-	const deepLink = "/husky/workspaces/ops/boards/service?tab=uat#candidate"
-	login := func(status int, previous *http.Cookie) (*httptest.ResponseRecorder, *http.Request) {
-		t.Helper()
-		binding, query := issuer.begin(t, srv, deepLink, "")
-		req := requestWithCookie(http.MethodGet, "/auth/callback?"+query.Encode(), binding, "", "")
-		if previous != nil {
-			req.AddCookie(previous)
-		}
-		return sendBrowserRequest(t, srv, req, status), req
-	}
-	workspaces := "/api/v1/workspaces"
-	bearer := httptest.NewRequest(http.MethodGet, workspaces, nil)
-	bearer.Header.Set("Authorization", "Bearer "+adminToken)
-	sendBrowserRequest(t, srv, bearer, http.StatusUnauthorized)
-
-	w, callback := login(http.StatusSeeOther, nil)
-	if w.Header().Get("Location") != deepLink || w.Header().Get("Referrer-Policy") != "no-referrer" {
-		t.Fatal("callback did not restore the path with query and fragment")
-	}
-	sendBrowserRequest(t, srv, callback, http.StatusUnauthorized)
-	cookie := requireCookie(t, w, sessionName, "/husky/")
-	w = sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, "/api/v1/session", cookie, "", ""), http.StatusOK)
-	session := decode[domain.Session](t, w.Body.String())
-	if session.User.ID == "" || session.User.DisplayName != "王小明" || session.User.Email != "ming@example.com" ||
-		session.CSRFToken == "" || session.CSRFToken == cookie.Value || !session.ExpiresAt.After(time.Now()) ||
-		w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "fixture-access-token") {
-		t.Fatal("unexpected browser session response")
-	}
-	bearer.AddCookie(cookie)
-	sendBrowserRequest(t, srv, bearer, http.StatusUnauthorized)
-	sendBrowserRequest(t, srv, requestWithCookie(http.MethodPost, workspaces, cookie, "", `{"name":"denied"}`), http.StatusForbidden)
-	req := requestWithCookie(http.MethodPost, workspaces, cookie, session.CSRFToken, `{"name":"denied"}`)
-	req.Header.Set("Origin", "https://other.example")
-	sendBrowserRequest(t, srv, req, http.StatusForbidden)
-	req = requestWithCookie(http.MethodPost, workspaces, cookie, session.CSRFToken, `{"name":"Named workspace"}`)
-	sendBrowserRequest(t, srv, req, http.StatusCreated)
-
-	rotated, _ := login(http.StatusSeeOther, cookie)
-	oldCookie := cookie
-	cookie = requireCookie(t, rotated, sessionName, "/husky/")
-	if cookie.Value == oldCookie.Value {
-		t.Fatal("relogin reused a session token")
-	}
-	sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, workspaces, oldCookie, "", ""), http.StatusUnauthorized)
-	sendBrowserRequest(t, srv, requestWithCookie(http.MethodPost, "/auth/logout", cookie, session.CSRFToken, ""), http.StatusForbidden)
-	w = sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, "/api/v1/session", cookie, "", ""), http.StatusOK)
-	session = decode[domain.Session](t, w.Body.String())
-	w = sendBrowserRequest(t, srv, requestWithCookie(http.MethodPost, "/auth/logout", cookie, session.CSRFToken, ""), http.StatusOK)
-	redirect := decode[struct{ RedirectTo string }](t, w.Body.String()).RedirectTo
-	logout, err := url.Parse(redirect)
-	if err != nil || logout.Query().Get("post_logout_redirect_uri") != publicBase ||
-		logout.Query().Get("client_id") != oidcClientID || logout.Query().Has("id_token_hint") ||
-		requireCookie(t, w, sessionName, "/husky/").MaxAge != -1 {
-		t.Fatal("logout did not expire the cookie and return the configured IdP logout URL")
-	}
-	sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, workspaces, cookie, "", ""), http.StatusUnauthorized)
-
-	expiredSrv := issuer.newServer(t, db, db, time.Microsecond)
-	binding, query := issuer.begin(t, expiredSrv, deepLink, "")
-	req = requestWithCookie(http.MethodGet, "/auth/callback?"+query.Encode(), binding, "", "")
-	w = sendBrowserRequest(t, expiredSrv, req, http.StatusSeeOther)
-	expired := requireCookie(t, w, sessionName, "/husky/")
-	sendBrowserRequest(t, expiredSrv, requestWithCookie(http.MethodGet, workspaces, expired, "", ""), http.StatusUnauthorized)
-
-	w, _ = login(http.StatusSeeOther, nil)
-	cookie = requireCookie(t, w, sessionName, "/husky/")
-	if err := db.DisableUser(ctx, session.User.ID); err != nil {
-		t.Fatal(err)
-	}
-	sendBrowserRequest(t, srv, requestWithCookie(http.MethodGet, workspaces, cookie, "", ""), http.StatusUnauthorized)
-	login(http.StatusForbidden, nil)
-}
-
-func TestOIDCBrowserConfigurationFailsClosed(t *testing.T) {
-	issuer := newTestOIDCIssuer(t, false)
-	for _, test := range []struct {
-		name   string
-		change func(*server.OIDCConfig)
-	}{
-		{"insecure public URL", func(c *server.OIDCConfig) { c.PublicBaseURL = "http://example.com/husky/" }},
-		{"unsafe public URL", func(c *server.OIDCConfig) { c.PublicBaseURL = "https://example.com/husky/../" }},
-		{"missing secret", func(c *server.OIDCConfig) { c.ClientSecretFile = "" }},
-		{"untrusted issuer", func(c *server.OIDCConfig) { c.CAFile = "" }},
-		{"discovery unavailable", func(c *server.OIDCConfig) { c.Issuer += "/missing" }},
-		{"session TTL over limit", func(c *server.OIDCConfig) { c.SessionTTL = 2 * time.Hour }},
-		{"invalid session TTL", func(c *server.OIDCConfig) { c.SessionTTL = 0 }},
-		{"undeclared admission", func(c *server.OIDCConfig) { c.RequiredRole = "" }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			config := issuer.config
-			test.change(&config)
-			if _, err := server.NewBrowserAuth(t.Context(), config, rejectingSessionStore{}); err == nil {
-				t.Fatal("OIDC startup accepted invalid configuration")
-			}
-		})
-	}
-	open := issuer.config
-	open.RequiredRole, open.AllowAnyUser = "", true
-	if _, err := server.NewBrowserAuth(t.Context(), open, rejectingSessionStore{}); err != nil {
-		t.Fatal(err)
-	}
-	auth, err := server.NewBrowserAuth(t.Context(), issuer.config, rejectingSessionStore{})
+	auth, err := server.NewBrowserAuth(mockDirectory(t, false), db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := server.New(nil, server.Options{BrowserAuth: auth, DevelopmentAdminToken: adminToken}); err == nil {
-		t.Fatal("OIDC server accepted legacy bearer credentials")
+	srv := newServer(t, db, server.Options{BrowserAuth: auth, NamedUsersAreGlobalAdmins: true})
+	w := sendBrowserRequest(t, srv, loginRequest("alice", "valid"), 200)
+	cookie := requireCookie(t, w, sessionName, "/husky/")
+	session := decode[domain.Session](t, w.Body.String())
+	sendBrowserRequest(t, srv, requestWithCookie("POST", "/api/v1/workspaces", cookie, session.CSRFToken, `{"name":"Named workspace"}`), 201)
+	if err := db.DisableUser(ctx, session.User.ID); err != nil {
+		t.Fatal(err)
 	}
-	srv := newServer(t, nil, server.Options{})
-	w := sendBrowserRequest(t, srv, httptest.NewRequest(http.MethodGet, "/api/v1/session", nil), http.StatusNotFound)
-	if !strings.Contains(w.Body.String(), "oidc_not_enabled") {
-		t.Fatal("legacy server did not advertise its authentication mode")
+	sendBrowserRequest(t, srv, requestWithCookie("GET", "/api/v1/session", cookie, "", ""), 401)
+	sendBrowserRequest(t, srv, loginRequest("alice", "valid"), 403)
+}
+
+// 以實際 BER 訊息驗證 TLS 升級、服務 Bind、使用者查詢與驗密順序。
+func mockDirectory(t *testing.T, startTLS bool) server.LDAPConfig {
+	t.Helper()
+	cert := httptest.NewTLSServer(nil)
+	defer cert.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	t.Cleanup(func() { listener.Close(); <-done })
+	cfg := testConfig()
+	cfg.URL = "ldaps://" + listener.Addr().String()
+	cfg.StartTLS = startTLS
+	if startTLS {
+		cfg.URL = "ldap://" + listener.Addr().String()
+		cfg.UserIDAttr = "objectGUID"
+		cfg.GroupBaseDN = "ou=groups,dc=example"
+		cfg.GroupFilter = "(member=%s)"
+	}
+	cfg.BindDN = "cn=reader,dc=example"
+	cfg.BindPasswordFile = filepath.Join(t.TempDir(), "secret")
+	cfg.CAFile = filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(cfg.BindPasswordFile, []byte("reader-pass\n"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.CAFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		defer close(done)
+		for {
+			raw, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			raw.SetDeadline(time.Now().Add(4 * time.Second))
+			serveDirectory(t, raw, cert.TLS, cfg)
+			raw.Close()
+		}
+	}()
+	return cfg
+}
+
+func serveDirectory(t *testing.T, conn net.Conn, config *tls.Config, cfg server.LDAPConfig) {
+	var id *ber.Packet
+	send := func(tag ber.Tag, fields ...*ber.Packet) {
+		msg := ber.NewSequence("")
+		msg.AppendChild(id)
+		op := ber.Encode(ber.ClassApplication, ber.TypeConstructed, tag, nil, "")
+		for _, field := range fields {
+			op.AppendChild(field)
+		}
+		msg.AppendChild(op)
+		conn.Write(msg.Bytes())
+	}
+	str := func(value string) *ber.Packet {
+		return ber.NewString(ber.ClassUniversal, ber.TypePrimitive, ber.TagOctetString, value, "")
+	}
+	result := func(tag ber.Tag, code int) {
+		send(tag, ber.NewInteger(ber.ClassUniversal, ber.TypePrimitive, ber.TagEnumerated, code, ""), str(""), str(""))
+	}
+	read := func() *ber.Packet {
+		msg, err := ber.ReadPacket(conn)
+		if err != nil {
+			return nil
+		}
+		id = msg.Children[0]
+		return msg.Children[1]
+	}
+	if cfg.StartTLS {
+		op := read()
+		if op == nil || op.Tag != ldap.ApplicationExtendedRequest {
+			t.Error("missing TLS upgrade")
+			return
+		}
+		result(ldap.ApplicationExtendedResponse, 0)
+	}
+	conn = tls.Server(conn, config)
+	const userDN = "cn=Alice (QA),dc=example"
+	bound := ""
+	for {
+		op := read()
+		if op == nil {
+			return
+		}
+		switch op.Tag {
+		case ldap.ApplicationBindRequest:
+			dn, pass := op.Children[1].Data.String(), op.Children[2].Data.String()
+			if (dn == cfg.BindDN && pass == "reader-pass") || (dn == userDN && pass == "valid") {
+				bound = dn
+				result(ldap.ApplicationBindResponse, 0)
+			} else {
+				result(ldap.ApplicationBindResponse, 49)
+			}
+		case ldap.ApplicationSearchRequest:
+			if bound != cfg.BindDN {
+				t.Error("search without service bind")
+				return
+			}
+			filter, err := ldap.DecompileFilter(op.Children[6])
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			if op.Children[0].Data.String() == cfg.GroupBaseDN {
+				if filter != "(member="+ldap.EscapeFilter(userDN)+")" {
+					t.Errorf("group filter %s", filter)
+					return
+				}
+				send(ldap.ApplicationSearchResultEntry, str("CN=Staff,DC=example"), ber.NewSequence(""))
+			} else if !strings.Contains(filter, "uid=unknown") {
+				attrs := ber.NewSequence("")
+				add := func(key, value string) {
+					attr := ber.NewSequence("")
+					attr.AppendChild(str(key))
+					values := ber.Encode(ber.ClassUniversal, ber.TypeConstructed, ber.TagSet, nil, "")
+					values.AppendChild(str(value))
+					attr.AppendChild(values)
+					attrs.AppendChild(attr)
+				}
+				add("cn", "Alice")
+				add("mail", "a@example.test")
+				if cfg.StartTLS {
+					add("objectGUID", "\x33\x22\x11\x00\x55\x44\x77\x66\x88\x99\xaa\xbb\xcc\xdd\xee\xff")
+				} else {
+					if !strings.Contains(filter, "uid=missingid") {
+						add("entryUUID", "00112233-4455-6677-8899-aabbccddeeff")
+					}
+					if !strings.Contains(filter, "uid=outsider") {
+						add("memberOf", "CN=Staff,DC=example")
+					}
+				}
+				send(ldap.ApplicationSearchResultEntry, str(userDN), attrs)
+				if strings.Contains(filter, "uid=duplicate") {
+					send(ldap.ApplicationSearchResultEntry, str(userDN), attrs)
+				}
+			}
+			result(ldap.ApplicationSearchResultDone, 0)
+		default:
+			return
+		}
 	}
 }

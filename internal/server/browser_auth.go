@@ -2,15 +2,16 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"log/slog"
+	"mime"
+	"net"
 	"net/http"
-	"net/url"
+	"strings"
+	"sync"
 	"time"
-
-	"golang.org/x/oauth2"
 
 	"husky/internal/domain"
 	"husky/internal/provider"
@@ -18,46 +19,38 @@ import (
 
 const (
 	sessionCookie  = "__Secure-husky_session"
-	attemptCookie  = "__Secure-husky_oidc"
 	csrfHeader     = "X-CSRF-Token"
-	attemptTTL     = 10 * time.Minute
 	sessionPattern = "GET /api/v1/session"
 )
 
 type BrowserAuth struct {
-	oidc       *oidcClient
-	sessions   provider.SessionStore
-	sessionTTL time.Duration
-	attempts   attemptSealer
+	authenticate func(context.Context, string, string) (domain.ExternalIdentity, error)
+	origin, path string
+	sessions     provider.SessionStore
+	sessionTTL   time.Duration
+	limit        loginLimiter
 }
 
-func NewBrowserAuth(ctx context.Context, config OIDCConfig, sessions provider.SessionStore) (*BrowserAuth, error) {
+func NewBrowserAuth(config LDAPConfig, sessions provider.SessionStore) (*BrowserAuth, error) {
 	if sessions == nil {
-		return nil, errors.New("OIDC requires a session store")
+		return nil, errors.New("LDAP requires a session store")
 	}
-	if config.SessionTTL < time.Microsecond || config.SessionTTL > maxSessionTTL {
-		return nil, fmt.Errorf("HUSKY_SESSION_TTL must be between %s and %s", time.Microsecond, maxSessionTTL)
-	}
-	client, err := newOIDCClient(ctx, config)
+	client, err := NewLDAPClient(config)
 	if err != nil {
 		return nil, err
 	}
-	attempts, err := newAttemptSealer(client.oauth.ClientSecret)
-	if err != nil {
-		return nil, err
-	}
-	return &BrowserAuth{oidc: client, sessions: sessions, sessionTTL: config.SessionTTL, attempts: attempts}, nil
+	base := client.base
+	return &BrowserAuth{authenticate: client.Authenticate, origin: "https://" + base.Host, path: base.Path, sessions: sessions, sessionTTL: config.SessionTTL}, nil
 }
 
 func (s *Server) registerBrowserAuth(auth *BrowserAuth) {
 	if auth == nil {
 		s.HandlePublic(sessionPattern, browserAuthHandler(func(w http.ResponseWriter, _ *http.Request) {
-			WriteJSON(w, http.StatusNotFound, errorResponse{Code: "oidc_not_enabled"})
+			WriteJSON(w, http.StatusNotFound, errorResponse{Code: "auth_not_enabled"})
 		}))
 		return
 	}
-	s.HandlePublic("GET /auth/login", browserAuthHandler(auth.login))
-	s.HandlePublic("GET /auth/callback", browserAuthHandler(auth.callback))
+	s.HandlePublic("POST /auth/login", browserAuthHandler(auth.login))
 	s.HandlePublic(sessionPattern, browserAuthHandler(auth.session))
 	s.HandlePublic("POST /auth/logout", browserAuthHandler(auth.logout))
 }
@@ -73,56 +66,34 @@ func browserAuthHandler(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (b *BrowserAuth) login(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		w.WriteHeader(http.StatusMethodNotAllowed)
+	if len(r.Header.Values("Authorization")) != 0 {
+		writeBrowserAuthError(w, ErrUnauthenticated)
 		return
 	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query["returnTo"]) > 1 {
-		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_return_path"})
+	if !b.sameOrigin(r) {
+		writeBrowserAuthError(w, ErrForbidden)
 		return
 	}
-	returnTo, ok := b.oidc.returnPath(query.Get("returnTo"))
-	if !ok {
-		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_return_path"})
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" {
+		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_request"})
 		return
 	}
-	attempt := loginAttempt{
-		state: oauth2.GenerateVerifier(), nonce: oauth2.GenerateVerifier(), verifier: oauth2.GenerateVerifier(),
-		returnTo: returnTo, expiresAt: time.Now().Add(attemptTTL),
-	}
-	writeAuthCookie(w, attemptCookie, b.attempts.seal(attempt), b.oidc.base.Path+"auth/", attempt.expiresAt, int(attemptTTL/time.Second))
-	http.Redirect(w, r, b.oidc.authorizationURL(attempt), http.StatusSeeOther)
-}
-
-func (b *BrowserAuth) callback(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		w.WriteHeader(http.StatusMethodNotAllowed)
+	data, err := ReadJSON[struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}](w, r)
+	user := strings.TrimSpace(data.Username)
+	if err != nil || user == "" || data.Password == "" {
+		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_request"})
 		return
 	}
-	query, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(query["state"]) != 1 {
-		writeInvalidCallback(w)
+	if !b.limit.allow(r.RemoteAddr, user, time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		WriteJSON(w, http.StatusTooManyRequests, errorResponse{Code: "rate_limited"})
 		return
 	}
-	attempt, ok := b.attempts.open(requestCookie(r, attemptCookie), time.Now())
-	if !ok || subtle.ConstantTimeCompare([]byte(attempt.state), []byte(query.Get("state"))) != 1 {
-		writeInvalidCallback(w)
-		return
-	}
-	writeAuthCookie(w, attemptCookie, "", b.oidc.base.Path+"auth/", time.Unix(1, 0), -1)
-	if (b.oidc.requireIssuer || query.Has("iss")) &&
-		(len(query["iss"]) != 1 || query.Get("iss") != b.oidc.issuer) {
-		writeInvalidCallback(w)
-		return
-	}
-	if len(query["code"]) != 1 || query.Get("code") == "" || query.Has("error") {
-		writeInvalidCallback(w)
-		return
-	}
-	identity, err := b.oidc.exchange(r.Context(), query.Get("code"), attempt)
+	identity, err := b.authenticate(r.Context(), user, data.Password)
 	if err != nil {
 		writeBrowserAuthError(w, err)
 		return
@@ -138,8 +109,8 @@ func (b *BrowserAuth) callback(w http.ResponseWriter, r *http.Request) {
 		writeBrowserAuthError(w, err)
 		return
 	}
-	writeAuthCookie(w, sessionCookie, token, b.oidc.base.Path, session.ExpiresAt, 0)
-	http.Redirect(w, r, attempt.returnTo, http.StatusSeeOther)
+	writeAuthCookie(w, sessionCookie, token, b.path, session.ExpiresAt, 0)
+	WriteJSON(w, http.StatusOK, session)
 }
 
 func (b *BrowserAuth) session(w http.ResponseWriter, r *http.Request) {
@@ -161,13 +132,7 @@ func (b *BrowserAuth) logout(w http.ResponseWriter, r *http.Request) {
 		writeBrowserAuthError(w, err)
 		return
 	}
-	writeAuthCookie(w, sessionCookie, "", b.oidc.base.Path, time.Unix(1, 0), -1)
-	if redirectTo := b.oidc.logoutURL(); redirectTo != "" {
-		WriteJSON(w, http.StatusOK, struct {
-			RedirectTo string `json:"redirectTo"`
-		}{RedirectTo: redirectTo})
-		return
-	}
+	writeAuthCookie(w, sessionCookie, "", b.path, time.Unix(1, 0), -1)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -192,10 +157,10 @@ func (b *BrowserAuth) readSession(r *http.Request) (domain.Session, string, erro
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 	default:
 		header := r.Header.Values(csrfHeader)
-		origin := r.Header.Values("Origin")
+
 		if len(header) != 1 || session.CSRFToken == "" ||
 			subtle.ConstantTimeCompare([]byte(session.CSRFToken), []byte(header[0])) != 1 ||
-			(len(origin) > 0 && (len(origin) != 1 || origin[0] != b.oidc.base.Scheme+"://"+b.oidc.base.Host)) {
+			!b.sameOrigin(r) {
 			return domain.Session{}, "", ErrForbidden
 		}
 	}
@@ -217,20 +182,69 @@ func writeAuthCookie(w http.ResponseWriter, name, value, path string, expires ti
 	})
 }
 
-func writeInvalidCallback(w http.ResponseWriter) {
-	WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_oidc_callback"})
+func (b *BrowserAuth) sameOrigin(r *http.Request) bool {
+	origin := r.Header.Values("Origin")
+	return len(origin) == 1 && origin[0] == b.origin
 }
 
 func writeBrowserAuthError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, provider.ErrInvalidSession):
 		WriteJSON(w, http.StatusUnauthorized, errorResponse{Code: "unauthenticated"})
-	case errors.Is(err, errOIDCInvalid):
-		WriteJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_oidc_token"})
+	case errors.Is(err, errInvalidCredentials):
+		WriteJSON(w, http.StatusUnauthorized, errorResponse{Code: "invalid_credentials"})
 	case errors.Is(err, ErrForbidden), errors.Is(err, provider.ErrUserDisabled):
 		WriteJSON(w, http.StatusForbidden, errorResponse{Code: "forbidden"})
 	default:
 		slog.Warn("browser authentication unavailable")
 		WriteJSON(w, http.StatusServiceUnavailable, errorResponse{Code: "authentication_unavailable"})
 	}
+}
+
+// 每個 API 程序分別計算來源 IP 及帳號最近一分鐘的嘗試次數。
+// 僅採用 TCP 對端位址，避免直接信任可偽造的轉送標頭。
+type loginLimiter struct {
+	mu        sync.Mutex
+	attempts  map[[32]byte][]time.Time
+	nextSweep time.Time
+}
+
+func (l *loginLimiter) allow(remote, user string, now time.Time) bool {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	ip := sha256.Sum256([]byte("ip:" + host))
+	account := sha256.Sum256([]byte("user:" + strings.ToLower(user)))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempts == nil {
+		l.attempts = make(map[[32]byte][]time.Time)
+	}
+	cutoff := now.Add(-time.Minute)
+	if !now.Before(l.nextSweep) {
+		for k, times := range l.attempts {
+			if !times[len(times)-1].After(cutoff) {
+				delete(l.attempts, k)
+			}
+		}
+		l.nextSweep = now.Add(time.Minute)
+	}
+	if len(l.attempts) >= 65536 {
+		return false
+	}
+	recent := func(k [32]byte) []time.Time {
+		times := l.attempts[k]
+		for len(times) > 0 && !times[0].After(cutoff) {
+			times = times[1:]
+		}
+		return times
+	}
+	ips, users := recent(ip), recent(account)
+	if len(ips) >= 30 || len(users) >= 5 {
+		return false
+	}
+	l.attempts[ip] = append(ips, now)
+	l.attempts[account] = append(users, now)
+	return true
 }

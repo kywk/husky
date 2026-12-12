@@ -2,7 +2,6 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Column, Service } from './controlCenterContracts'
-import { boardUrl } from './routes'
 import { Notice, Time } from './ui'
 import './control-center.css'
 
@@ -94,8 +93,4 @@ export function MatrixPagination({ shown, total, noun, hasNext, busy, onNext }: 
 
 export function serviceName({ name, repository }: Service) {
   return name || repository.path?.split('/').at(-1) || repository.projectId || '服務看板'
-}
-
-export function cardDetailUrl(workspaceId: string, boardId: string, cardId: string) {
-  return `${boardUrl(workspaceId, boardId)}?${new URLSearchParams({ card: cardId, detail: '1' })}`
 }

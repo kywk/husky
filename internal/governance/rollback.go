@@ -31,7 +31,7 @@ const HoldApplies = `h.board_id = $1 AND h.released_at IS NULL AND (h.target_env
 // ActiveRollbackHolds 回傳看板未解除的退版保留，新到舊。
 func ActiveRollbackHolds(ctx context.Context, db Querier, boardID string) ([]RollbackHold, error) {
 	rows, err := db.Query(ctx, `SELECT h.id, h.rollback_id, r.archive_id, a.snapshot->>'releaseKey', h.target_environment,
-		       r.sha, r.artifact_id, r.status, r.request_reason, h.created_at
+		       r.sha, r.artifact_id, r.phase, r.request_reason, h.created_at
 		  FROM release_rollback_holds h
 		  JOIN release_rollbacks r ON r.id = h.rollback_id
 		  JOIN release_archives a ON a.id = r.archive_id

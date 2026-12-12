@@ -263,6 +263,9 @@ export const rollback = {
   "requestedBy": "sample",
   "requestedAt": "2026-01-02T03:04:05Z",
   "requestReason": "sample",
+  "abandonedAt": "2026-01-02T03:04:05Z",
+  "abandonedBy": "sample",
+  "abandonedReason": "sample",
   "retryable": true
 } satisfies Rollback
 
@@ -286,6 +289,9 @@ export const rollbackPage = {
       "requestedBy": "sample",
       "requestedAt": "2026-01-02T03:04:05Z",
       "requestReason": "sample",
+      "abandonedAt": "2026-01-02T03:04:05Z",
+      "abandonedBy": "sample",
+      "abandonedReason": "sample",
       "retryable": true
     }
   ],

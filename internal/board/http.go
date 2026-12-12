@@ -25,6 +25,8 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/boards/{id}", h.getBoard)
 	srv.Handle("POST /api/v1/boards/{id}/releases", h.createRelease)
 	srv.Handle("PUT /api/v1/releases/{id}/priority", h.putReleasePriority)
+	srv.Handle("POST /api/v1/boards/{id}/cards/{card}/archive", h.archiveOrphan)
+	srv.Handle("POST /api/v1/boards/{id}/cards/reextract-ticket-keys", h.reextractTicketKeys)
 	srv.Handle("PATCH /api/v1/boards/{id}/cards/{card}", h.moveCard)
 	srv.Handle("GET /api/v1/boards/{id}/runs", h.listRuns)
 	srv.Handle("GET /api/v1/boards/{id}/runs/summary", h.runSummaries)
@@ -32,6 +34,10 @@ func Register(srv *server.Server, db *store.Store) {
 	srv.Handle("GET /api/v1/boards/{id}/environments/{env}/run-failure", h.environmentRunFailure)
 	srv.Handle("GET /api/v1/runs/{id}", h.getRun)
 	srv.Handle("GET /api/v1/workspaces/{id}/tickets/{key}", h.getTicket)
+	for _, method := range []string{"GET ", "PUT "} {
+		srv.Handle(method+"/api/v1/workspaces/{workspace}/settings", h.workspaceSettings)
+		srv.Handle(method+"/api/v1/workspaces/{workspace}/tickets/{key}/metadata", h.ticketMetadata)
+	}
 	srv.Handle("GET /api/v1/boards/{id}/governance", h.getGovernance)
 	srv.Handle("PUT /api/v1/boards/{id}/governance", h.putGovernance)
 	srv.Handle("GET /api/v1/boards/{id}/governance/events", h.listGovernanceEvents)

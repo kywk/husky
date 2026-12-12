@@ -52,10 +52,10 @@ func (s *Server) SecondApproverForced() bool { return s.secondApprover }
 func New(db *store.Store, options Options) (*Server, error) {
 	if options.BrowserAuth != nil {
 		if options.DevelopmentAdminEnabled || options.DevelopmentAdminToken != "" {
-			return nil, errors.New("OIDC and development administrator credentials are mutually exclusive")
+			return nil, errors.New("LDAP and development administrator credentials are mutually exclusive")
 		}
 		if options.Identity != nil && options.Identity != options.BrowserAuth {
-			return nil, errors.New("OIDC requires its browser identity provider")
+			return nil, errors.New("LDAP requires its browser identity provider")
 		}
 		options.Identity = options.BrowserAuth
 	}
@@ -79,7 +79,7 @@ func New(db *store.Store, options Options) (*Server, error) {
 		devAdminTokenHash: sha256.Sum256([]byte(options.DevelopmentAdminToken)),
 		namedGlobalAdmin:  options.NamedUsersAreGlobalAdmins,
 		secondApprover:    options.RequireSecondApprover,
-		// OIDC 模式的 HUSKY_PUBLIC_BASE_URL 必為 HTTPS。
+		// LDAP 模式的 HUSKY_PUBLIC_BASE_URL 必為 HTTPS。
 		httpsDeployment: options.BrowserAuth != nil,
 	}
 	s.HandlePublic("GET /healthz", http.HandlerFunc(s.health))

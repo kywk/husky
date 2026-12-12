@@ -27,6 +27,9 @@ const (
 )
 
 type Card struct {
+	TicketTitle   string    `json:"ticketTitle"`
+	Notes         string    `json:"notes"`
+	ExternalURL   string    `json:"externalUrl"`
 	ID            string    `json:"id"`
 	BranchRef     string    `json:"branchRef"`
 	TicketKey     string    `json:"ticketKey,omitempty"`
@@ -77,4 +80,10 @@ type MoveCard struct {
 	ExpectedRevision  Revision `json:"expectedRevision"`
 	DestinationListID string   `json:"destinationListId"`
 	BeforeCardID      string   `json:"beforeCardId,omitempty"`
+}
+
+type TicketFields struct {
+	Title       string `json:"title"`
+	Notes       string `json:"notes"`
+	ExternalURL string `json:"externalUrl"`
 }

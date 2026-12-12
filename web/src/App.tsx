@@ -90,7 +90,8 @@ function WorkspaceStart({ account, userId }: { account: ReactNode; userId?: stri
   if (workspace) return <Navigate replace to={workspaceUrl(workspace.id)} />
   return <main className="standalone section-stack">
     <Empty title="尚無可見的工作區">
-      <button className="button primary" type="button" onClick={() => setCreating(true)}>
+      <button className="button primary" type="button" aria-haspopup="dialog"
+        onClick={(event) => { event.currentTarget.focus(); setCreating(true) }}>
         <Plus size={17} aria-hidden="true" />新增工作區
       </button>
     </Empty>
@@ -140,6 +141,7 @@ function BoardLayout() {
   const { workspace, boards } = useWorkspace()
   const [search, setSearch] = useSearchParams()
   const { key: locationKey } = useLocation()
+  const [detailActions, setDetailActions] = useState<HTMLDivElement | null>(null)
   const cardId = search.get('detail') === '1' ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
@@ -157,18 +159,19 @@ function BoardLayout() {
     <RollbackHoldNotice workspaceId={workspace.id} boardId={summary.id} />
     <PageErrorBoundary resetKey={locationKey}>
       <Suspense fallback={<Loading />}>
-        <Outlet context={{ board: summary, workspace } satisfies BoardRouteScope} />
+        <Outlet context={{ board: summary, workspace, detailActions } satisfies BoardRouteScope} />
       </Suspense>
     </PageErrorBoundary>
     {cardId ? <PageErrorBoundary key={cardId} dialog={{ title: '工單詳情', onClose: closeCard }}>
       <Suspense fallback={null}>
-        <CardDetailPanel key={cardId} board={summary} cardId={cardId} onClose={closeCard} />
+        <CardDetailPanel key={cardId} board={summary} cardId={cardId} actionsRef={setDetailActions} onClose={closeCard} />
       </Suspense>
     </PageErrorBoundary> : null}
   </div>
 }
 
 function BoardDataBoundary({ preloadBoard = false }: { preloadBoard?: boolean }) {
+  const { detailActions } = useOutletContext<BoardRouteScope>()
   const { workspaceId, id: boardId } = useBoardSummary()
   const client = useQueryClient()
   useEffect(() => {
@@ -186,7 +189,7 @@ function BoardDataBoundary({ preloadBoard = false }: { preloadBoard?: boolean })
   if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title="看板無法開啟" />
   return <>
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
-    <Outlet context={{ board, stale: query.isError } satisfies BoardScope} />
+    <Outlet context={{ board, detailActions, stale: query.isError } satisfies BoardScope} />
   </>
 }
 

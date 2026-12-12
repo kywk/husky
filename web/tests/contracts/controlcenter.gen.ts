@@ -40,7 +40,9 @@ export const overview = {
           "preview": [
             {
               "ticketKey": "sample",
-              "title": "sample"
+              "title": "sample",
+              "notes": "sample",
+              "externalUrl": "sample"
             }
           ],
           "targets": [
@@ -90,6 +92,9 @@ export const overview = {
   ],
   "warnings": [
     {
+      "title": "sample",
+      "notes": "sample",
+      "externalUrl": "sample",
       "kind": "merge_conflict",
       "boardId": "sample",
       "cardId": "sample",
@@ -114,7 +119,9 @@ export const cellTickets = {
   "items": [
     {
       "ticketKey": "sample",
-      "title": "sample"
+      "title": "sample",
+      "notes": "sample",
+      "externalUrl": "sample"
     }
   ],
   "nextCursor": "sample"
@@ -141,6 +148,8 @@ export const ticketIndex = {
     {
       "ticketKey": "sample",
       "title": "sample",
+      "notes": "sample",
+      "externalUrl": "sample",
       "different": true,
       "services": [
         {
@@ -190,6 +199,9 @@ export const ticketIndex = {
 export const relatedServices = {
   "items": [
     {
+      "title": "sample",
+      "notes": "sample",
+      "externalUrl": "sample",
       "ticketKey": "sample",
       "boardId": "sample",
       "boardName": "sample",

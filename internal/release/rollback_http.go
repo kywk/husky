@@ -90,3 +90,30 @@ func writeRollback(w http.ResponseWriter, status int, value any, err error) {
 		writeCommandError(w, err)
 	}
 }
+
+func (h routes) abandonRollback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("rollback")
+	boardID, err := h.state.boardOfRollback(ctx, id)
+	if err == nil {
+		_, err = h.server.Board(ctx, boardID)
+	}
+	if err == nil {
+		err = h.server.RequireGlobalAdmin(ctx)
+	}
+	if err != nil {
+		server.WriteError(w, err)
+		return
+	}
+	request, err := server.ReadJSON[abandonRequest](w, r)
+	if err == nil {
+		err = request.validate()
+	}
+	if err != nil {
+		server.WriteError(w, err)
+		return
+	}
+	subject, _ := server.SubjectFromContext(ctx)
+	abandoned, err := h.state.abandonRollback(ctx, boardID, id, subject.ID, request.Reason)
+	writeRollback(w, http.StatusOK, abandoned, err)
+}

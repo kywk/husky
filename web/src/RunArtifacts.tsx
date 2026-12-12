@@ -25,7 +25,7 @@ export function RunArtifactSection(props: ArtifactScope) {
 export function RunArtifactPanel({ board, runId, targetId }: ArtifactScope) {
   const client = useQueryClient()
   const session = client.getQueryData<SessionStatus>(['browser-session'])
-  const user = session?.mode === 'oidc' ? session.session : undefined
+  const user = session?.mode === 'ldap' ? session.session : undefined
   const query = useInfiniteQuery({
     queryKey: ['run-artifacts', user?.user.id, user?.expiresAt, board.workspaceId, board.id, runId, targetId],
     initialPageParam: '',

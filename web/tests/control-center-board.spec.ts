@@ -242,7 +242,7 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
   expect(requests[1].lines[1].stages.map(({ id }) => id)).toEqual(['review'])
   expect(requests[1].targets).toEqual(requests[0].targets)
   await signIn(page, `${prefix}${base}/lines/settings?section=targets&target=sit`)
-  await expect(page.getByRole('group', { name: 'SIT', exact: true }).getByLabel('GitLab 環境')).toHaveValue('SIT')
+  await expect(page.getByRole('group', { name: 'SIT', exact: true })).toContainText('GitLab 環境 SIT')
 })
 
 test('環境部署直達可重試，區分待核對與空目標', async ({ page }) => {
@@ -280,6 +280,6 @@ test('環境部署直達可重試，區分待核對與空目標', async ({ page 
   await expect(page.getByText('尚無成功部署', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: '發佈線的實體目標設定' }).click()
   await expect(page).toHaveURL(`${prefix}${staffBase}/lines/settings?section=targets&target=sit`)
-  await expect(page.getByRole('group', { name: 'SIT', exact: true }).getByLabel('GitLab 環境')).toHaveValue('SIT')
+  await expect(page.getByRole('group', { name: 'SIT', exact: true })).toContainText('GitLab 環境 SIT')
   expect(fullBoardReads).toBe(0)
 })

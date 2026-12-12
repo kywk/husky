@@ -24,6 +24,7 @@ func RegisterRoutes(srv *server.Server, state *Store) {
 	srv.Handle("POST /api/v1/releases/{id}/publish", h.publish)
 	srv.Handle("GET /api/v1/publishes/{id}", h.getPublish)
 	srv.Handle("POST /api/v1/publishes/{id}/abandon", h.abandon)
+	srv.Handle("POST /api/v1/rollbacks/{rollback}/abandon", h.abandonRollback)
 	srv.Handle("GET /api/v1/boards/{id}/rollback-versions", h.rollbackVersions)
 	srv.Handle("GET /api/v1/boards/{id}/rollbacks", h.rollbackHistory)
 	srv.Handle("POST /api/v1/boards/{id}/rollbacks", h.createRollback)

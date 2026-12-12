@@ -59,21 +59,26 @@ func readBoardCards(ctx context.Context, tx pgx.Tx, board *domain.Board) error {
 		lists[list.ID] = list
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT c.list_id::text, c.id::text, c.branch_ref, COALESCE(c.ticket_key, ''), c.sha, c.branch_present, c.updated_at
+		SELECT c.list_id::text, c.id::text, c.branch_ref, COALESCE(c.ticket_key, ''), c.sha, c.branch_present, c.updated_at,
+		       COALESCE(m.title, ''), COALESCE(m.notes, ''), w.ticket_url_template
 		FROM cards c JOIN board_lists l ON l.board_id = c.board_id AND l.id = c.list_id
+		JOIN workspaces w ON w.id = $2
+		LEFT JOIN workspace_ticket_metadata m ON m.workspace_id=w.id AND m.ticket_key=c.ticket_key
 		WHERE c.board_id = $1 AND c.archived_at IS NULL AND l.archived_at IS NULL
 		ORDER BY c.list_id, c.position, c.id
-	`, board.ID)
+	`, board.ID, board.WorkspaceID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var listID string
+		var listID, template string
 		var card domain.Card
-		if err := rows.Scan(&listID, &card.ID, &card.BranchRef, &card.TicketKey, &card.SHA, &card.BranchPresent, &card.UpdatedAt); err != nil {
+		if err := rows.Scan(&listID, &card.ID, &card.BranchRef, &card.TicketKey, &card.SHA, &card.BranchPresent,
+			&card.UpdatedAt, &card.TicketTitle, &card.Notes, &template); err != nil {
 			return err
 		}
+		card.ExternalURL = store.TicketURL(template, card.TicketKey)
 		list := lists[listID]
 		list.Cards = append(list.Cards, card)
 	}
@@ -143,8 +148,12 @@ func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key st
 		    GROUP BY c.board_id, c.branch_ref
 		)
 		SELECT board_id::text, branch_ref, COALESCE(active.id::text, ''), COALESCE(active.kind, ''),
-		       COALESCE(active.release_key, ''), COALESCE(archived.refs, '[]'::jsonb)
+		       COALESCE(active.release_key, ''), COALESCE(archived.refs, '[]'::jsonb),
+		       COALESCE(m.title, ''), COALESCE(m.notes, ''), w.ticket_url_template
 		FROM active FULL JOIN archived USING (board_id, branch_ref)
+		JOIN boards b ON b.id=board_id
+		JOIN workspaces w ON w.id=b.workspace_id
+		LEFT JOIN workspace_ticket_metadata m ON m.workspace_id=w.id AND m.ticket_key=$2
 	`, boardIDs, key)
 	if err != nil {
 		return nil, err
@@ -152,10 +161,13 @@ func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key st
 	defer rows.Close()
 	matches := make(map[string][]ticketEntry)
 	for rows.Next() {
+		var template string
 		entry := ticketEntry{Assignments: []ticketAssignment{}}
-		if err := rows.Scan(&entry.BoardID, &entry.BranchRef, &entry.CardID, &entry.ListKind, &entry.ReleaseKey, &entry.Archives); err != nil {
+		if err := rows.Scan(&entry.BoardID, &entry.BranchRef, &entry.CardID, &entry.ListKind, &entry.ReleaseKey,
+			&entry.Archives, &entry.Title, &entry.Notes, &template); err != nil {
 			return nil, err
 		}
+		entry.ExternalURL = store.TicketURL(template, key)
 		matches[entry.BoardID] = append(matches[entry.BoardID], entry)
 	}
 	return matches, rows.Err()

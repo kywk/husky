@@ -41,11 +41,13 @@ export interface WorkspaceScope {
 }
 
 export interface BoardRouteScope {
+  detailActions: HTMLDivElement | null
   board: BoardSummary
   workspace: Workspace
 }
 
 export interface BoardScope {
+  detailActions: HTMLDivElement | null
   board: Board
   stale: boolean
 }
@@ -54,5 +56,3 @@ export const useWorkspace = () => useOutletContext<WorkspaceScope>()
 export const useBoardRoute = () => useOutletContext<BoardRouteScope>()
 export const useBoardSummary = () => useBoardRoute().board
 export const useBoard = () => useOutletContext<BoardScope>()
-
-export const boardLineSettingsUrl = lineSettingsUrl
