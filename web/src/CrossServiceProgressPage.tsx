@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
+import { MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { snapshotIssue, ticketIndexQuery } from './controlCenterQueries'
-import { ticketUrl, useWorkspace } from './routes'
+import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
 
 export function CrossServiceProgressPage() {

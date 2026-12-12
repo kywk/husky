@@ -1,22 +1,5 @@
-.target-settings {
-  --ink: #193448;
-  --muted: #526a7a;
-  --border: #d5e0e6;
-  --accent: #276c94;
-  --accent-dark: #112c42;
-  --focus: #276c94;
-  color: var(--ink);
-}
-
-dialog:has(.target-settings) {
-  inline-size: min(43rem, calc(100% - 2rem));
-}
-
-.target-settings h2 {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-}
+dialog:has(.target-tabs) { inline-size: min(56rem, calc(100% - 2rem)); }
+.target-tabs button[aria-selected="true"] { color: var(--accent); font-weight: 650; }
 
 .target-settings fieldset {
   align-items: start;
@@ -25,7 +8,8 @@ dialog:has(.target-settings) {
 }
 
 .target-settings input, .target-settings select,
-.target-settings .button, .environment-controls .button, .environment-controls select {
+.target-settings .button {
+  block-size: 2.5rem;
   min-block-size: 2.5rem;
 }
 
@@ -47,10 +31,6 @@ dialog:has(.target-settings) {
 }
 .target-settings .form-actions { align-items: center; }
 .target-settings output { margin-inline-end: auto; }
-.environment-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; }
-.environment-controls label { display: grid; gap: .25rem; max-inline-size: 100%; font-size: .875rem; font-weight: 650; }
-.environment-controls select { inline-size: min(100%, 22rem); min-inline-size: 11rem; }
-.target-record-links { display: flex; flex-wrap: wrap; gap: .65rem; margin-block-start: .75rem; }
 
 @media (max-width: 38.75rem) {
   .target-settings .field-grid { grid-template-columns: minmax(0, 1fr); }

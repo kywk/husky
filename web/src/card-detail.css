@@ -1,12 +1,4 @@
 dialog:has(.card-detail) {
-  --ink: #193448;
-  --muted: #526a7a;
-  --border: #d5e0e6;
-  --tint: #f5f7f9;
-  --accent: #276c94;
-  --accent-dark: #112c42;
-  --accent-border: #b6c9d3;
-  --focus: #276c94;
   inline-size: min(43rem, calc(100% - 1.5rem));
   max-block-size: calc(100% - 1.5rem);
   padding: clamp(1rem, 3vw, 1.55rem);
@@ -14,7 +6,6 @@ dialog:has(.card-detail) {
   overflow-wrap: anywhere;
 }
 
-dialog:has(.card-detail)::backdrop { background: #112c4280; }
 dialog:has(.card-detail) .dialog-header { align-items: start; }
 dialog:has(.card-detail) .dialog-header h1 { font-size: 1.35rem; }
 dialog:has(.card-detail) :is(.button, .icon-button) { min-block-size: 40px; }

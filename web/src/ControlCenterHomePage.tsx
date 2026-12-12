@@ -3,11 +3,11 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, isUnavailable } from './api'
 import type { Cell, Column, Overview, OverviewRow, Target, Version } from './controlCenterContracts'
-import { cardDetailUrl, MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
+import { MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { overviewCellQuery, overviewQuery, snapshotIssue } from './controlCenterQueries'
 import type { OverviewCellScope } from './controlCenterQueries'
 import type { Workspace } from './contracts'
-import { boardUrl, runUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
+import { cardDetailUrl, boardUrl, runUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 
 interface CellSelection {

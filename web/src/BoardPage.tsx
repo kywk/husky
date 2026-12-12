@@ -14,7 +14,7 @@ import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } f
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
-import { TargetDialog } from './TargetPanel'
+import { DeploymentInfoDialog } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Badge, HotfixBadge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
@@ -521,7 +521,7 @@ function BoardWorkspace() {
                   </h3>
                   <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
                   {target ? <button className="icon-button column-settings" type="button" aria-haspopup="dialog"
-                    aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={() => setSettingsTargetId(target.id)}>
+                    aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={(event) => { event.currentTarget.focus(); setSettingsTargetId(target.id) }}>
                     <Settings2 size={16} aria-hidden="true" />
                   </button> : <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
                     <Settings2 size={16} aria-hidden="true" />
@@ -585,7 +585,7 @@ function BoardWorkspace() {
       locked={locked} busy={place.isPending} error={place.error} onClose={() => setAction(undefined)} onAdd={addDestinations} /> : null}
     {creating ? <ReleaseDialog scope={creating.scope} locked={locked} busy={create.isPending} error={create.error}
       onClose={() => setCreating(undefined)} onCreate={(input) => create.mutate(input)} /> : null}
-    {openedTarget && targetDialog ? <TargetDialog key={openedTarget.id} target={openedTarget} title={targetDialog.title}
+    {openedTarget && targetDialog ? <DeploymentInfoDialog key={openedTarget.id} target={openedTarget} title={targetDialog.title}
       board={board} data={data} onClose={() => setTargetDialog(undefined)} /> : null}
     {settingsTarget ? <TargetSettingsDialog key={settingsTarget.id} target={settingsTarget} board={board} data={data}
       onClose={() => setSettingsTargetId(undefined)} /> : null}

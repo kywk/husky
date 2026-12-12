@@ -114,14 +114,35 @@ export function Dialog({ title, children, busy, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const opener = useRef<HTMLElement | null>(null)
+  const pressedOutside = useRef(false)
+
+  function onBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target !== event.currentTarget) return false
+    const rect = event.currentTarget.getBoundingClientRect()
+    return event.clientX < rect.left || event.clientX >= rect.right ||
+      event.clientY < rect.top || event.clientY >= rect.bottom
+  }
+
   useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal()
+    const dialog = ref.current
+    if (!dialog || dialog.open) return
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    dialog.showModal()
   }, [])
 
   return <dialog
     ref={ref}
     aria-labelledby={titleId}
-    onClose={onClose}
+    onPointerDown={(event) => { pressedOutside.current = !busy && onBackdrop(event) }}
+    onClick={(event) => {
+      if (!busy && pressedOutside.current && onBackdrop(event)) event.currentTarget.close()
+      pressedOutside.current = false
+    }}
+    onClose={() => {
+      opener.current?.focus({ preventScroll: true })
+      onClose()
+    }}
     onCancel={(event) => { if (busy) event.preventDefault() }}
   >
     <div className="dialog-header">

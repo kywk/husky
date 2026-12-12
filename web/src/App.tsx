@@ -90,7 +90,8 @@ function WorkspaceStart({ account, userId }: { account: ReactNode; userId?: stri
   if (workspace) return <Navigate replace to={workspaceUrl(workspace.id)} />
   return <main className="standalone section-stack">
     <Empty title="尚無可見的工作區">
-      <button className="button primary" type="button" onClick={() => setCreating(true)}>
+      <button className="button primary" type="button" aria-haspopup="dialog"
+        onClick={(event) => { event.currentTarget.focus(); setCreating(true) }}>
         <Plus size={17} aria-hidden="true" />新增工作區
       </button>
     </Empty>

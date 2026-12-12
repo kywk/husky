@@ -181,7 +181,7 @@
   font-size: .8125rem;
   font-weight: 700;
 }
-.cc-service-chip:is(:hover, :focus-visible) { background: #dbeaf3; color: #153d59; }
+.cc-service-chip:is(:hover, :focus-visible) { background: #dbeaf3; color: var(--accent-dark); }
 .cc-service-chip small { display: block; font-weight: 500; font-size: .75rem; }
 .cc-service-branches, .cc-other-branches { min-inline-size: 0; max-inline-size: 100%; }
 .cc-service-branches summary { display: list-item; list-style-position: inside; inline-size: fit-content; }

@@ -40,7 +40,7 @@
 }
 .board-workspace [data-kind="dev"] { --lane-ink: #337792; }
 .board-workspace [data-kind="sit"] { --lane-ink: #8a651c; }
-.board-workspace [data-kind="release"] { --lane-ink: #267263; }
+.board-workspace [data-kind="release"] { --lane-ink: var(--accent-dark); }
 .board-workspace .kanban-column[data-target="true"] { background: var(--accent-light); border-color: var(--accent); }
 .board-workspace .column-head {
   gap: .3rem;
