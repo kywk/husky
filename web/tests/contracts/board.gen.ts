@@ -528,6 +528,7 @@ export const cardComments = {
         "email": "sample"
       },
       "body": "sample",
+      "updatedAt": "2026-01-02T03:04:05Z",
       "createdAt": "2026-01-02T03:04:05Z"
     }
   ],

@@ -142,14 +142,7 @@ func (r branchRules) verifies(ref string, tracked bool) bool {
 }
 
 func (r branchRules) ticket(ref string) string {
-	match := r.key.FindStringSubmatch(strings.TrimPrefix(ref, branchref.Heads))
-	if len(match) > 1 {
-		return match[1]
-	}
-	if len(match) == 1 {
-		return match[0]
-	}
-	return ""
+	return branchref.TicketKey(r.key, ref)
 }
 
 func (w *Worker) branchRules(ctx context.Context, binding store.Binding) (branchRules, error) {

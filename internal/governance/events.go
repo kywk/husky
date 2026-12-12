@@ -25,6 +25,9 @@ const (
 	ReleaseRollbackRequested Action = "release.rollback_requested"
 	ReleaseRollbackRetried   Action = "release.rollback_retried"
 
+	CardOrphanArchived         Action = "card.orphan_archived"
+	BoardTicketKeysReextracted Action = "board.ticket_keys_reextracted"
+
 	PolicyUpdated Action = "policy.updated"
 
 	FreezeCreated   Action = "freeze.created"

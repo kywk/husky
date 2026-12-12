@@ -40,6 +40,8 @@ func RegisterCardCollaboration(srv *server.Server, db *store.Store, platforms ma
 	srv.Handle("GET "+card, h.getCardDetail)
 	srv.Handle("GET "+card+"/comments", h.getCardComments)
 	srv.Handle("POST "+card+"/comments", h.postCardComment)
+	srv.Handle("PATCH "+card+"/comments/{comment}", h.changeComment)
+	srv.Handle("DELETE "+card+"/comments/{comment}", h.changeComment)
 	srv.Handle("GET "+card+"/incoming-merge-requests", h.getCardMergeRequests)
 	return nil
 }
