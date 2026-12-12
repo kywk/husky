@@ -1,14 +1,13 @@
 import { compactId } from './displayText'
 import { QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { ArrowRight, LockKeyhole, LogOut } from 'lucide-react'
+import { LockKeyhole, LogOut } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { useHref, useLocation } from 'react-router'
 import { activateBrowserSession, ApiError, api, loadBrowserSession, logoutBrowserSession, setBearerToken } from './api'
 import type { NamedSession, SessionStatus } from './api'
 import { App } from './App'
-import { LoginPage } from './LoginPage'
+import { LdapLoginForm, LoginPage } from './LoginPage'
 import { createQueryClient } from './queryClient'
 import { queries } from './queries'
 import { LoadError, Loading, Notice } from './ui'
@@ -17,40 +16,37 @@ const sessionKey = ['browser-session'] as const
 
 export function Session() {
   const client = useQueryClient()
-  const [ended, setEnded] = useState<{ expired: boolean; redirectTo?: string }>()
-  const returnTo = useHref(useLocation())
-  const loginURL = useHref({ pathname: '/auth/login', search: new URLSearchParams({ returnTo }).toString() })
+  const [expired, setExpired] = useState(false)
   const session = useQuery({
     queryKey: sessionKey,
     queryFn: ({ signal }) => loadBrowserSession(signal),
     staleTime: Infinity,
   })
 
-  const endSession = useCallback((expired: boolean, redirectTo?: string) => {
-    setEnded({ expired, redirectTo })
-    client.setQueryData<SessionStatus>(sessionKey, { mode: 'oidc' })
+  const endSession = useCallback((expired: boolean) => {
+    setExpired(expired)
+    client.setQueryData<SessionStatus>(sessionKey, { mode: 'ldap' })
   }, [client])
 
-  useEffect(() => {
-    if (ended?.redirectTo) window.location.assign(ended.redirectTo)
-  }, [ended])
+  function startSession(session: NamedSession) {
+    setExpired(false)
+    client.setQueryData<SessionStatus>(sessionKey, (): SessionStatus => ({ mode: 'ldap', session }))
+  }
 
   if (session.isPending) return <SessionLoading />
   if (session.isError) return <LoginPage description="無法確認登入狀態。">
     <LoadError error={session.error} retry={() => void session.refetch()} />
   </LoginPage>
   if (session.data.mode === 'development') return <DevelopmentSession />
-  if (session.data.session && !ended) return <NamedWorkspace session={session.data.session} endSession={endSession} />
+  if (session.data.session) return <NamedWorkspace session={session.data.session} endSession={endSession} />
 
-  return <LoginPage description="前往組織的身分服務，使用團隊帳號登入。">
-    {ended?.expired ? <Notice tone="warning">登入已失效，請重新登入。</Notice> : null}
-    <a className="button primary" href={loginURL}>
-      使用 SSO 登入<ArrowRight size={18} aria-hidden="true" />
-    </a>
+  return <LoginPage description="請使用企業帳號與密碼登入。">
+    {expired ? <Notice tone="warning">登入已失效，請重新登入。</Notice> : null}
+    <LdapLoginForm onLogin={startSession} />
   </LoginPage>
 }
 
-function NamedWorkspace({ session, endSession }: { session: NamedSession; endSession: (expired: boolean, redirectTo?: string) => void }) {
+function NamedWorkspace({ session, endSession }: { session: NamedSession; endSession: (expired: boolean) => void }) {
   const [active, setActive] = useState<{ session: NamedSession; client: QueryClient; dispose: () => void }>()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -82,9 +78,9 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
     setPending(true)
     setError('')
     try {
-      const redirectTo = await logoutBrowserSession()
+      await logoutBrowserSession()
       active.dispose()
-      endSession(false, redirectTo)
+      endSession(false)
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) {
         setError(error instanceof Error ? error.message : '登出失敗，請重試。')

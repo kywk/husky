@@ -4,7 +4,7 @@ import type { Board, Card } from '../src/contracts'
 import type { CardComment, CardCommentInput, CardDetail, CardMergeRequest } from '../src/cardDetailContracts'
 import { boardUrl, cardDetailUrl, runUrl } from '../src/routes'
 import { loadControlCenterCC01 } from './control-center-fixture'
-import { lineView } from './fixtures'
+import { lineView, signInLdap } from './fixtures'
 
 const cc01 = loadControlCenterCC01()
 const staff = cc01.workspaces[0].boards.find((board) => board.id === 'commerce-staff')!
@@ -40,11 +40,11 @@ async function mockCollaboration(page: Page) {
     signedIn = false
     await route.fulfill({ status: 204 })
   })
-  await page.route('**/auth/login?*', async (route) => {
+  const session = { user: { id: 'operator', displayName: '驗收成員甲' }, csrfToken: csrf,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString() }
+  await page.route('**/auth/login', async (route) => {
     signedIn = true
-    const returnTo = new URL(route.request().url()).searchParams.get('returnTo')
-    expect(returnTo).toBe(`${staffPath}?card=${primary}`)
-    await route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${JSON.stringify(returnTo)})</script>` })
+    await route.fulfill({ json: session })
   })
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
@@ -52,8 +52,7 @@ async function mockCollaboration(page: Page) {
     const path = url.pathname.split('/api/v1')[1]
     if (!signedIn) return route.fulfill({ status: 401, json: { code: 'unauthenticated' } })
     const fixed: Record<string, unknown> = {
-      '/session': { user: { id: 'operator', displayName: '驗收成員甲' }, csrfToken: csrf,
-        expiresAt: new Date(Date.now() + 3_600_000).toISOString() },
+      '/session': session,
       '/workspaces': cc01.workspaces,
       ...Object.fromEntries(cc01.workspaces.map(({ id, boards }) => [`/workspaces/${id}/boards`, boards])),
     }
@@ -193,7 +192,8 @@ test('CC-AC05 具名留言保留本文、重送只一筆，且不跨卡或工作
   await page.getByRole('button', { name: '功能選單', exact: true }).click()
   await page.getByRole('navigation', { name: '功能選單', exact: true })
     .getByRole('button', { name: '登出', exact: true }).click()
-  await page.getByRole('link', { name: '使用 SSO 登入' }).click()
+  await signInLdap(page)
+  await expect(page).toHaveURL(new URL(`${staffPath}?card=${primary}`, page.url()).href)
   const primaryTile = page.locator(`[data-card-id="${primary}"]`)
   await primaryTile.getByRole('button', { name: '開啟 COM-248 詳情' }).click()
   await expect(detail.getByText(note, { exact: true })).toBeVisible()

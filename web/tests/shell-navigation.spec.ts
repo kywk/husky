@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 import { loadControlCenterCC01 } from './control-center-fixture'
-import { conflictRun, lineView } from './fixtures'
+import { conflictRun, lineView, signInLdap } from './fixtures'
 
 const prefix = process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky' : ''
 const apiPrefix = `${prefix}/api/v1`
@@ -12,7 +12,7 @@ const workspacePath = (id: string) => `/workspaces/${id}`
 const boardPath = (workspaceId: string, boardId: string) => `${workspacePath(workspaceId)}/boards/${boardId}`
 const cmsPath = boardPath(commerce.id, cms.id)
 const foreignPath = boardPath(identity.id, foreignCms.id)
-const login = (page: Page) => page.getByRole('link', { name: '使用 SSO 登入' })
+const login = (page: Page) => page.getByLabel('企業帳號')
 const toggle = (page: Page) => page.getByRole('button', { name: '功能選單', exact: true })
 const menu = (page: Page) => page.getByRole('navigation', { name: '功能選單', exact: true })
 const rail = (page: Page) => page.getByRole('navigation', { name: '工作區導覽' })
@@ -28,15 +28,13 @@ async function mockControlCenter(page: Page, member: Member | null = 'a', handle
   let signedIn = member
   let nextMember: Member = 'a'
   let available = [commerce, identity]
-  let returnTo = ''
   let logoutHeader: string | undefined
   const boardRequests: string[] = []
   const expiresAt = new Date(Date.now() + 60_000).toISOString()
 
   await page.route((url) => url.pathname === `${prefix}/auth/login`, async (route) => {
-    returnTo = new URL(route.request().url()).searchParams.get('returnTo') ?? `${prefix}/`
     signedIn = nextMember
-    await route.fulfill({ status: 303, headers: { location: returnTo } })
+    await route.fulfill({ json: { user: members[signedIn], csrfToken: `csrf-fixture-${signedIn}`, expiresAt } })
   })
   await page.route((url) => url.pathname === `${prefix}/auth/logout`, async (route) => {
     logoutHeader = route.request().headers()['x-csrf-token']
@@ -67,25 +65,23 @@ async function mockControlCenter(page: Page, member: Member | null = 'a', handle
   return {
     next: (member: Member) => { nextMember = member },
     restrictToCommerce: () => { available = [commerce] },
-    returnTo: () => returnTo,
     logoutHeader: () => logoutHeader,
     boardRequests,
   }
 }
 
 test('品牌登入在深連結保留子路徑、查詢與錨點，Logo 回目前工作區首頁', async ({ page }) => {
-  const mocked = await mockControlCenter(page, null)
+  await mockControlCenter(page, null)
   const deepLink = `${prefix}${cmsPath}/runs/${conflictRun.id}?from=alerts#conflict`
   await page.goto(deepLink)
   await expect(page.getByRole('heading', { name: '登入工作區' })).toBeVisible()
   await expect(page.locator('.brand-login-art')).toBeVisible()
-  await expect(page.locator('input[type=password]')).toHaveCount(0)
-  await login(page).click()
+  await expect(page.locator('input[type=password]')).toBeVisible()
+  await signInLdap(page)
   await expect(page).toHaveURL(new URL(deepLink, page.url()).href)
   await expect(page.getByRole('heading', { name: cms.name, exact: true })).toBeVisible()
   await expect(page.locator('.workspace-bar')).toContainText(cms.repository.path)
   await expect(page.getByText(conflictRun.steps.find((step) => step.conflictFiles?.length)!.conflictFiles![0])).toBeVisible()
-  expect(mocked.returnTo()).toBe(deepLink)
 
   await logo(page).click()
   await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
@@ -187,7 +183,7 @@ test('具名使用者各自還原最近選區，失去可見權後回可用首�
 
   mocked.next('b')
   await page.goto(`${prefix}/`)
-  await login(page).click()
+  await signInLdap(page)
   await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
   await toggle(page).click()
   await expect(menu(page).getByRole('group', { name: '登入身分' })).toHaveText(members.b.displayName)
@@ -198,7 +194,7 @@ test('具名使用者各自還原最近選區，失去可見權後回可用首�
   mocked.next('a')
   mocked.restrictToCommerce()
   await page.goto(prefix + foreignPath)
-  await login(page).click()
+  await signInLdap(page)
   await expect(page).toHaveURL(new URL(prefix + workspacePath(commerce.id), page.url()).href)
   await toggle(page).click()
   await expect(menu(page).getByRole('link', { name: identity.name })).toHaveCount(0)
@@ -211,7 +207,8 @@ test('達到工作階段的絕對期限時回登入，保留目前網址', async
   await page.goto(path)
   await expect(rail(page)).toBeVisible()
   await page.clock.fastForward(65_000)
-  await expect(login(page)).toHaveAttribute('href', `${prefix}/auth/login?` + new URLSearchParams({ returnTo: path }))
+  await expect(login(page)).toBeVisible()
+  await expect(page).toHaveURL(new URL(path, page.url()).href)
   await expect(page.getByText('登入已失效，請重新登入。')).toBeVisible()
   await expect(rail(page)).toHaveCount(0)
 })
