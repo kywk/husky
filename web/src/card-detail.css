@@ -12,6 +12,7 @@ dialog:has(.card-detail) :is(.button, .icon-button) { min-block-size: 40px; }
 dialog:has(.card-detail) .dialog-header .icon-button { min-inline-size: 40px; }
 
 .card-detail { font-size: .9375rem; }
+.card-detail .ticket-info, .card-detail-facts + div:not(:empty) { margin-block: .75rem; }
 .card-detail-facts {
   display: grid;
   gap: .8rem 1rem;

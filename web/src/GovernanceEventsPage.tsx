@@ -9,6 +9,9 @@ import { Empty, LoadError, Loading, Sha, Time } from './ui'
 
 // 對應 internal/governance 的事件類型。未列出的類型顯示原始代碼。
 const actionNames: Record<string, string> = {
+  'workspace.settings_updated': '更新工作區設定',
+  'card.orphan_archived': '封存孤兒卡',
+  'board.ticket_keys_reextracted': '回溯重算既有卡片單號',
   'release.approved': '核准驗收',
   'release.publish_requested': '要求正式發版',
   'release.publish_resumed': '續作發版',

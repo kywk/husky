@@ -1,3 +1,4 @@
+import { ExternalTicket } from './TicketTools'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import type { RelatedService } from './controlCenterContracts'
@@ -27,7 +28,9 @@ export function RelatedServices({ workspaceId, boardId, releaseId, revision }: {
     {behind ? <Notice tone="warning">有 {behind} 項相關服務尚未確認到 UAT 或正式環境。此為提示，仍可繼續發版。</Notice> : null}
     <ul>
       {items.map((item) => <li key={`${item.ticketKey}:${item.boardId}`}>
-        <code>{item.ticketKey}</code> <Link to={boardUrl(workspaceId, item.boardId)}>{item.boardName}</Link>
+        <code>{item.ticketKey}</code> {item.title}
+        <ExternalTicket url={item.externalUrl} ticketKey={item.ticketKey} />{' '}
+        <Link to={boardUrl(workspaceId, item.boardId)}>{item.boardName}</Link>
         {' · '}{progressLabel(item)}{reachedVerification(item) ? null : <strong>（未到 UAT）</strong>}
       </li>)}
     </ul>

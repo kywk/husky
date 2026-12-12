@@ -229,7 +229,37 @@ function snapshotPageParams(query: SnapshotPageQuery) {
   return params
 }
 
+interface WorkspaceSettings { workspaceId: string; ticketUrlTemplate: string }
+interface TicketFields { title: string; notes: string }
+interface TicketMetadata extends TicketFields { workspaceId: string; ticketKey: string; externalUrl: string }
+interface KeyChanges {
+  dryRun: boolean
+  changedCount: number
+  changes: { cardId: string; branchRef: string; oldTicketKey: string; newTicketKey: string }[]
+}
+
+const metadataPath = (id: string, key: string) => `${workspacePath(id)}/tickets/${segment(key)}/metadata`
+const commentPath = (board: string, card: string, id: string) => `${cardPath(board, card)}/comments/${segment(id)}`
+
 export const api = {
+  workspaceSettings: (id: string, signal: AbortSignal) =>
+    request<WorkspaceSettings>(`${workspacePath(id)}/settings`, { signal }),
+  saveWorkspaceSettings: (id: string, ticketUrlTemplate: string) =>
+    write<WorkspaceSettings>(`${workspacePath(id)}/settings`, 'PUT', { ticketUrlTemplate }),
+  ticketMetadata: (id: string, key: string, signal: AbortSignal) =>
+    request<TicketMetadata>(metadataPath(id, key), { signal }),
+  saveTicketMetadata: (id: string, key: string, input: TicketFields) =>
+    write<TicketMetadata>(metadataPath(id, key), 'PUT', input),
+  archiveOrphan: (board: string, card: string, expectedRevision: number, reason: string) =>
+    write<{ cardId: string; revision: number; archived: boolean }>(`${cardPath(board, card)}/archive`, 'POST', { expectedRevision, reason }),
+  reextractTicketKeys: (board: string, dryRun: boolean) =>
+    write<KeyChanges>(`${boardPath(board)}/cards/reextract-ticket-keys`, 'POST', { dryRun }),
+  editComment: (board: string, card: string, id: string, body: string) =>
+    write<CardComment>(commentPath(board, card, id), 'PATCH', { body }),
+  deleteComment: async (board: string, card: string, id: string) => {
+    const { response } = await fetchApi(commentPath(board, card, id), { method: 'DELETE' })
+    if (response.status !== 204) throw new Error('無法確認留言是否已刪除。')
+  },
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
   workspaceGitLab: (id: string, signal: AbortSignal) =>
     request<WorkspaceGitLab>(workspaceGitLabPath(id), { signal }),

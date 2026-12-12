@@ -1,16 +1,17 @@
 import { compactId, shortName } from './displayText'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Search } from 'lucide-react'
-import { useId, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { ArrowUpRight } from 'lucide-react'
+import { useId } from 'react'
+import { Link, useParams } from 'react-router'
 import type { TicketAssignment, TicketEntry, TicketRunProgress } from './contracts'
 import { queries } from './queries'
 import { RoutingReading } from './RoutingReading'
-import { boardUrl, runUrl, ticketUrl, useWorkspace } from './routes'
+import { boardUrl, cardDetailUrl, runUrl, useWorkspace } from './routes'
 import {
   Empty, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, deploymentStatuses,
   listName, runStatuses, stepStatuses,
 } from './ui'
+import { TicketInfo, TicketSearch } from './TicketTools'
 import './TicketPage.css'
 
 export function TicketPage() {
@@ -26,24 +27,12 @@ export function TicketPage() {
     <search><TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} /></search>
     {ticketKey ? query.isPending ? <Loading label="查詢工單…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
-      : query.data?.length ? <TicketResults workspaceId={workspace.id} rows={query.data} />
+      : query.data?.length ? <>
+        <TicketInfo key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} fields={query.data[0]} />
+        <TicketResults workspaceId={workspace.id} rows={query.data} />
+      </>
       : <Empty title="查無符合的工單">確認工單編號或選擇其他工作區後再查詢。</Empty> : null}
   </section>
-}
-
-function TicketSearch({ workspaceId, ticketKey }: { workspaceId: string; ticketKey: string }) {
-  const [value, setValue] = useState(ticketKey)
-  const navigate = useNavigate()
-  return <form className="search-form" onSubmit={(event) => {
-    event.preventDefault()
-    if (value.trim()) navigate(ticketUrl(workspaceId, value.trim()))
-  }}>
-    <label>工單編號<input type="search" required value={value} placeholder="例如 PAY-123"
-      onChange={(event) => setValue(event.target.value)} /></label>
-    <button className="button primary" disabled={!value.trim()}>
-      <Search size={17} aria-hidden="true" />查詢工單
-    </button>
-  </form>
 }
 
 function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: TicketEntry[] }) {
@@ -55,7 +44,7 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
         <th scope="col">正式發版</th></tr></thead>
       <tbody>{rows.map((row) => {
         const board = boardUrl(workspaceId, row.boardId)
-        const card = row.cardId ? `${board}?card=${encodeURIComponent(row.cardId)}` : board
+        const card = row.cardId ? cardDetailUrl(workspaceId, row.boardId, row.cardId) : board
         return <tr key={`${row.boardId}:${row.branchRef}`}>
           <th scope="row">
             <Link className="inline-link" to={card} title={row.repository.path || row.repository.projectId}>{shortName(row.repository.path || row.repository.projectId)}<ArrowUpRight size={14} aria-hidden="true" /></Link>
@@ -87,7 +76,10 @@ function TicketAssignmentProgress({ assignment, board, cardId, runHref }: {
   runHref: (id: string) => string
 }) {
   const location = new URLSearchParams({ line: assignment.lineId, assignment: assignment.id })
-  if (cardId) location.set('card', cardId)
+  if (cardId) {
+    location.set('card', cardId)
+    location.set('detail', '1')
+  }
   const { current, lastConfirmed, latestRun } = assignment
   return <li className="cell-stack">
     <strong><Link to={`${board}?${location}`}>{assignment.lineName}／{assignment.stageName}

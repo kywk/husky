@@ -1,4 +1,6 @@
 import './board-workspace.css'
+import { createPortal } from 'react-dom'
+import { ExternalTicket } from './TicketTools'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, List, Plus, RadioTower, RefreshCw, Settings2, Ticket } from 'lucide-react'
@@ -79,7 +81,9 @@ function BoardSyncNotice() {
 }
 
 function BoardWorkspace() {
-  const { board, stale } = useBoard()
+  const { board, stale, detailActions } = useBoard()
+  const [filter, setFilter] = useState('')
+  const [abnormal, setAbnormal] = useState(false)
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
   const focusedAssignment = search.get('assignment')
@@ -129,6 +133,13 @@ function BoardWorkspace() {
     ])
   }
 
+  function refreshDetail() {
+    if (!detailOpen || !focusedCard) return
+    return client.invalidateQueries({
+      queryKey: [...boardKey, 'card', focusedCard], predicate: query => query.queryKey.at(-1) === 'detail',
+    })
+  }
+
   const place = useMutation({
     mutationFn: async (change: PlacementChange) => {
       if ('localOrder' in change) {
@@ -140,6 +151,7 @@ function BoardWorkspace() {
         await client.invalidateQueries({ queryKey: boardKey, exact: true })
       }
       void client.invalidateQueries({ queryKey: runSummaryKey, exact: true })
+      await refreshDetail()
     },
     onSuccess: (_, change) => {
       setAction(undefined)
@@ -163,7 +175,7 @@ function BoardWorkspace() {
         setAction(undefined)
         setFeedback({ text: '看板順序已有更新，正在重新載入。' })
         try {
-          await refresh(true)
+          await Promise.all([refresh(true), refreshDetail()])
           setFeedback({ text: '看板順序已有更新，已載入最新順序。請重新移動卡片或新增指派。' })
         } catch {
           setFeedback({ text: '看板順序已有更新，但重新載入失敗。請重新整理看板。', error: true })
@@ -255,7 +267,23 @@ function BoardWorkspace() {
   if (!activeLine) return <Notice tone="warning">此看板尚未設定部署線。</Notice>
 
   const activeColumns = byLine.get(activeLine.id) ?? []
-  const columns = [local, ...activeColumns]
+  const allColumns = [local, ...activeColumns]
+  const term = filter.trim().toLowerCase()
+  const filtering = Boolean(term || abnormal)
+  const originalIndex = new Map<BoardEntry, number>()
+  const columns = filtering ? allColumns.map(column => {
+    const run = column.legacyList && latest.get(column.legacyList.id)
+    const conflicts = new Map(run?.steps.filter(step => step.status === 'conflict').map(step => [step.cardId, step.inputSha]))
+    const entries = column.entries.filter((entry, index) => {
+      const { card } = entry
+      if (abnormal && card.branchPresent && conflicts.get(card.id) !== card.sha) return false
+      if (term && !card.ticketKey?.toLowerCase().includes(term) && !card.branchRef.toLowerCase().includes(term)) return false
+      originalIndex.set(entry, index)
+      return true
+    })
+    return { ...column, entries }
+  }) : allColumns
+  const countCards = (lanes: BoardColumn[]) => lanes.reduce((total, lane) => total + lane.entries.length, 0)
   const occupiedLanes = columns.filter((lane) => lane.entries.length).length
   const isFocused = (entry: BoardEntry) => focusedAssignment
     ? entry.assignment?.id === focusedAssignment && entry.card.id === focusedCard
@@ -286,6 +314,7 @@ function BoardWorkspace() {
   function openCardDetail(entry: BoardEntry) {
     if (focusedCard === entry.card.id && detailOpen) return
     const next = new URLSearchParams(search)
+    setFeedback(undefined)
     next.set('line', activeLine.id)
     next.set('card', entry.card.id)
     next.set('detail', '1')
@@ -420,8 +449,27 @@ function BoardWorkspace() {
     setAction({ kind, selection: selected })
   }
 
+  // 詳情與看板共用移卡命令。以完整欄位定位，避免篩選或多重指派改變操作對象。
+  const positions = detailActions && focusedCard ? [local, ...groups.flatMap(group => group.columns)]
+    .flatMap(column => column.entries.flatMap((entry, index) => entry.card.id === focusedCard
+      ? [{ selected: selection(column, entry, index), column }] : [])) : []
+
   const releaseHref = (id: string) => `${base}/releases/${encodeURIComponent(id)}`
   return <div className="page-stack board-workspace">
+    {detailActions && positions.length ? createPortal(<>
+      <div className="button-row">
+        {positions.map(({ selected, column }) => {
+          const line = data.lines.find(line => line.id === column.location?.lineId)
+          return <button key={entryId(selected.entry)} className="button" disabled={locked} aria-haspopup="dialog"
+            onClick={() => openCardAction('move', selected)}>
+            移動卡片{positions.length > 1 ? ` · ${line?.name} / ${column.name}` : ''}
+          </button>
+        })}
+        {hasDestinations ? <button className="button" disabled={locked} aria-haspopup="dialog"
+          onClick={() => openCardAction('add', positions[0].selected)}>同時發佈</button> : null}
+      </div>
+      {feedback ? <p role="status">{feedback.text}</p> : null}
+    </>, detailActions) : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
     {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
@@ -462,6 +510,16 @@ function BoardWorkspace() {
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine}>
         <div className="lane-tools">
+          <input type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
+            onChange={event => setFilter(event.target.value)} />
+          <label className="occupied-toggle">
+            <input type="checkbox" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
+            僅看異常（衝突／分支已刪除）
+          </label>
+          {filtering ? <>
+            <span role="status">符合 {countCards(columns)} / {countCards(allColumns)} 張</span>
+            <button className="button" onClick={() => { setFilter(''); setAbnormal(false) }}>清除篩選</button>
+          </> : null}
           {occupiedLanes > 0 ? <label className="occupied-toggle">
             <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
             只看有工單
@@ -556,7 +614,8 @@ function BoardWorkspace() {
                 {column.entries.map((entry, cardIndex) => {
                   const id = entryId(entry)
                   const step = steps.get(entry.card.id)
-                  const selected = selection(column, entry, cardIndex)
+                  const original = allColumns[index]
+                  const selected = selection(original, entry, originalIndex.get(entry) ?? cardIndex)
                   return <BoardCard key={id} entry={entry}
                     focused={focusedColumn === column && isFocused(entry)} disabled={locked}
                     dragging={dragging === id} before={dropTarget?.columnId === column.id && dropTarget.beforeId === id}
@@ -646,19 +705,22 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
       <span className="card-key"><Ticket size={15} aria-hidden="true" /><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
         <button ref={detailButton} className="icon-button" type="button" onClick={openDetails}
-          aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title="詳情">
+          aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title={`開啟 ${name} 詳情`}>
           <List size={17} aria-hidden="true" />
         </button>
         <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={onMove}
-          aria-label={`移動 ${name}`} aria-haspopup="dialog" title="移動卡片">
+          aria-label={`移動 ${name}`} aria-haspopup="dialog" aria-describedby={branchId} title={`移動卡片 ${name}`}>
           <ArrowRightLeft size={16} aria-hidden="true" />
         </button>
         {onAdd ? <button className="icon-button" type="button" disabled={disabled} onClick={onAdd}
-          aria-label={`同時發佈 ${name} 到多個欄位`} aria-haspopup="dialog" title="同時發佈到…">
+          aria-label={`同時發佈 ${name} 到多個欄位`} aria-haspopup="dialog" aria-describedby={branchId} title={`同時發佈 ${name} 到多個欄位`}>
           <Plus size={17} aria-hidden="true" />
         </button> : null}
       </div>
     </div>
+    {card.ticketTitle || card.externalUrl ? <div className="card-ticket-title">
+      {card.ticketTitle}<ExternalTicket url={card.externalUrl} ticketKey={card.ticketKey} />
+    </div> : null}
     <p id={branchId} className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
     <div className="card-meta"><GitCommitHorizontal size={14} aria-hidden="true" /><Sha value={card.sha} /><Time value={card.updatedAt} />
     </div>

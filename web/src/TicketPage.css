@@ -1,3 +1,5 @@
+.ticket-lookup .ticket-info { min-inline-size: 0; overflow-wrap: anywhere; }
+
 .ticket-results tbody th {
   position: sticky;
   inset-inline-start: 0;

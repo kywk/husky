@@ -224,3 +224,36 @@ test.describe('CC-AC05 手機 390 × 844', () => {
     await expect(detail).toHaveCount(0)
   })
 })
+
+test('本人留言編輯與刪除，其他作者只可閱讀', async ({ page }) => {
+  await mockCollaboration(page)
+  const scope = { boardId: staff.id, cardId: primary }
+  const items: CardComment[] = ['operator', 'other'].map(id => ({
+    ...scope, id, author: { id, displayName: id }, body: id, createdAt: stamp,
+  }))
+  await page.route('**/cards/' + primary + '/comments**', route => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ json: { ...scope, items } })
+    expect(req.headers()['x-csrf-token']).toBe(csrf)
+    expect(req.url()).toMatch(/comments\/operator$/)
+    if (req.method() === 'PATCH') {
+      Object.assign(items[0], req.postDataJSON(), { updatedAt: stamp })
+      return route.fulfill({ json: items[0] })
+    }
+    expect(req.method()).toBe('DELETE')
+    items.shift()
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto(staffPath + '?card=' + primary + '&detail=1')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('編輯留言').click()
+  await dialog.getByLabel('修改留言').fill('更新交接')
+  await dialog.getByText('儲存留言').click()
+  await expect(dialog.getByText(/已編輯/)).toBeVisible()
+  await expect(dialog.getByText('更新交接')).toBeVisible()
+  await dialog.getByText('刪除留言').click()
+  await dialog.getByText('確認刪除').click()
+  await expect(dialog.getByText('更新交接')).toHaveCount(0)
+  await expect(dialog.getByText('編輯留言')).toHaveCount(0)
+  await expect(dialog.locator('.card-comment-body')).toHaveText('other')
+})
