@@ -9,7 +9,7 @@ export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
   [...queries.board(workspaceId, boardId).queryKey, 'runs']
 
 export const rollbackActive = ({ status }: Rollback) =>
-  status === 'queued' || status === 'preparing' || status === 'deploying'
+  status === 'queued' || status === 'preparing' || status === 'deploying' || status === 'unknown'
 
 export const queries = {
   workspaces: () => queryOptions({

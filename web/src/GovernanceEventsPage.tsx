@@ -14,6 +14,7 @@ const actionNames: Record<string, string> = {
   'release.publish_resumed': '續作發版',
   'release.publish_abandoned': '放棄正式部署',
   'release.rollback_requested': '要求退版',
+  'rollback.abandoned': '放棄退版',
   'release.rollback_retried': '重試退版',
   'release.priority_updated': '變更批次優先權',
   'policy.updated': '修改發版治理政策',

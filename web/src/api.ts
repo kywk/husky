@@ -368,6 +368,8 @@ export const api = {
     write<PublishJob>(`${releasePath(releaseId)}/publish`, 'POST', input),
   createRollback: (boardId: string, input: RollbackInput) =>
     write<Rollback>(`${boardPath(boardId)}/rollbacks`, 'POST', input),
+  abandonRollback: (id: string, reason: string) =>
+    write<Rollback>(`/rollbacks/${segment(id)}/abandon`, 'POST', { reason }),
   retryRollback: (boardId: string, id: string) =>
     write<Rollback>(`${boardPath(boardId)}/rollbacks/${segment(id)}/retry`, 'POST'),
   abandonPublish: (id: string, reason: string) =>

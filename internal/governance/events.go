@@ -23,6 +23,7 @@ const (
 	ReleasePriorityUpdated  Action = "release.priority_updated"
 
 	ReleaseRollbackRequested Action = "release.rollback_requested"
+	RollbackAbandoned        Action = "rollback.abandoned"
 	ReleaseRollbackRetried   Action = "release.rollback_retried"
 
 	PolicyUpdated Action = "policy.updated"
