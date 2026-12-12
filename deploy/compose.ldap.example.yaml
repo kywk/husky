@@ -1,0 +1,41 @@
+# 僅供本機測試。與 compose.yaml 疊加，憑證和密碼建立方式見 README.md。
+services:
+  openldap:
+    image: osixia/openldap:1.5.0
+    hostname: openldap
+    command: ["--copy-service"]
+    environment:
+      LDAP_ORGANISATION: Husky Lab
+      LDAP_DOMAIN: lab.example
+      LDAP_ADMIN_PASSWORD_FILE: /run/secrets/lab_password
+      LDAP_CONFIG_PASSWORD_FILE: /run/secrets/lab_config_password
+      LDAP_TLS: "true"
+      LDAP_TLS_ENFORCE: "true"
+      LDAP_TLS_VERIFY_CLIENT: never
+      LDAP_TLS_CRT_FILENAME: ldap.crt
+      LDAP_TLS_KEY_FILENAME: ldap.key
+      LDAP_TLS_CA_CRT_FILENAME: ca.crt
+    volumes:
+      - ./backups/ldap-lab/certs:/container/service/slapd/assets/certs:ro
+    secrets:
+      - lab_password
+      - lab_config_password
+
+  api:
+    environment:
+      HUSKY_AUTH_MODE: ldap
+      HUSKY_PUBLIC_BASE_URL: https://localhost/
+      HUSKY_LDAP_URL: ldaps://openldap:636
+      HUSKY_LDAP_STARTTLS: "false"
+      HUSKY_LDAP_CA_FILE: /etc/husky/lab-ca.pem
+      HUSKY_LDAP_BASE_DN: dc=lab,dc=example
+      HUSKY_LDAP_BIND_DN: cn=admin,dc=lab,dc=example
+      HUSKY_LDAP_BIND_PASSWORD_FILE: /etc/husky/lab-password
+      HUSKY_LDAP_REQUIRED_GROUP_DN: cn=husky,dc=lab,dc=example
+      HUSKY_LDAP_ALLOW_ANY_USER: "false"
+
+secrets:
+  lab_password:
+    file: ./secrets/lab-password
+  lab_config_password:
+    file: ./backups/ldap-lab/config-password

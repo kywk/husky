@@ -8,7 +8,7 @@
 | `compose.yaml` | `postgres`、`api`、`worker`，資料在 `postgres` 與 `artifacts` 兩個 volume。 |
 | `.env`（自 `.env.example`） | 映像版本、資料庫密碼、對外位址。 |
 | `husky.env`（自 `husky.env.example`） | API 與 worker 的啟動設定與機密。 |
-| `secrets/` | 掛載到容器 `/etc/husky/`（唯讀）：client secret、CA、Webhook 簽章金鑰。 |
+| `secrets/` | 掛載到容器 `/etc/husky/`（唯讀）：LDAP Bind 密碼、CA、Webhook 簽章金鑰。 |
 
 `.env`、`husky.env`、`secrets/` 與 `backups/` 已排除版本控制，請限制主機上的讀取權限。
 
@@ -24,16 +24,63 @@
    chmod 600 .env husky.env
    ```
 
-3. 把 OIDC client secret 寫入 `secrets/oidc-client-secret`。容器以 UID 10001 讀取，在 Linux 主機執行 `sudo chown 10001 secrets/oidc-client-secret && sudo chmod 400 secrets/oidc-client-secret`。
+3. 依下方「企業 LDAP／AD」設定目錄連線、群組與服務帳號，確認 UID 10001 可讀取密碼檔。
 4. 啟動並確認三個服務為 `healthy`。API 與 worker 啟動時自動套用 migration。
 
    ```sh
    docker compose up -d
    docker compose ps
+   docker compose exec api husky-config check
    curl -fsS http://127.0.0.1:8080/healthz
    ```
 
 5. 設定 TLS 反向代理，轉送到 `127.0.0.1:8080`。具名登入要求 `HUSKY_PUBLIC_BASE_URL` 為 HTTPS。
+
+### 企業 LDAP／AD
+
+在 `husky.env` 設定以下項目，完整欄位見[企業 LDAP 環境變數](../docs/api/session.md#企業-ldap-環境變數)。
+
+- 設定 `HUSKY_AUTH_MODE=ldap`，將 `HUSKY_PUBLIC_BASE_URL` 設為瀏覽器實際使用的 HTTPS 網址，含部署子路徑。
+- `HUSKY_LDAP_URL` 使用 `ldaps://directory.example:636`，或使用 `ldap://directory.example:389` 並設定 `HUSKY_LDAP_STARTTLS=true`。主機名稱須符合憑證。企業 CA 的 PEM 檔放在 `secrets/ldap-ca.pem`，設定 `HUSKY_LDAP_CA_FILE=/etc/husky/ldap-ca.pem`。
+- 以 `HUSKY_LDAP_BASE_DN` 限定使用者搜尋範圍。OpenLDAP 預設以 uid 查詢並使用 entryUUID。AD 可設 `HUSKY_LDAP_USER_FILTER='(&(objectClass=user)(!(objectClass=computer))(sAMAccountName=%s))'` 與 `HUSKY_LDAP_USER_ID_ATTR=objectGUID`。
+- 設定 `HUSKY_LDAP_REQUIRED_GROUP_DN` 限制登入群組。沒有 memberOf 時，依範例一併設定 `HUSKY_LDAP_GROUP_BASE_DN` 和 `HUSKY_LDAP_GROUP_FILTER`。只有明確允許所有驗證成功的帳號登入時，才移除群組限制並設 `HUSKY_LDAP_ALLOW_ANY_USER=true`。
+- 以 `HUSKY_LDAP_BIND_DN` 指定僅能查詢必要使用者、屬性與群組的服務帳號。將非空白密碼存入 `secrets/ldap-bind-password`，設定 `HUSKY_LDAP_BIND_PASSWORD_FILE=/etc/husky/ldap-bind-password`。若目錄允許匿名查詢，可同時移除兩項。
+
+Linux 主機建議執行下列指令。檢查工具只接受權限為 0400 或 0600 的一般密碼檔，父目錄也須允許 UID 10001 通行。
+
+```sh
+sudo chown 10001 secrets/ldap-bind-password
+sudo chmod 400 secrets/ldap-bind-password
+```
+
+`husky-config check` 先檢查 LDAP 設定、TLS 握手與已設定的服務帳號 Bind，再核對資料庫白名單。它不會輸出密碼。上線前另以允許與拒絕的帳號驗證實際搜尋、驗密與群組判斷。
+
+### 本機 OpenLDAP 檢查
+
+在獨立的測試用 `deploy/` 目錄完成安裝步驟 1、2，僅使用測試設定。範本以[OpenLDAP 測試映像](https://github.com/osixia/docker-openldap/blob/v1.5.0/README.md)的管理帳號驗證 Bind，未建立使用者與群組。目錄只在 Compose 內網提供服務。下例需要 Linux、OpenSSL 1.1.1 以上與 Docker Compose。
+
+```sh
+(
+  set -e
+  umask 077
+  mkdir -p backups/ldap-lab/certs
+  openssl rand -hex 24 > secrets/lab-password
+  openssl rand -hex 24 > backups/ldap-lab/config-password
+  openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=openldap \
+    -addext subjectAltName=DNS:openldap \
+    -keyout backups/ldap-lab/certs/ldap.key -out backups/ldap-lab/certs/ldap.crt
+  cp backups/ldap-lab/certs/ldap.crt backups/ldap-lab/certs/ca.crt
+  cp backups/ldap-lab/certs/ca.crt secrets/lab-ca.pem
+  sudo chown 10001 secrets/lab-password secrets/lab-ca.pem
+  sudo chmod 400 secrets/lab-password secrets/lab-ca.pem
+)
+lab_compose() { docker compose -p husky-ldap -f compose.yaml -f compose.ldap.example.yaml "$@"; }
+lab_compose up -d --wait openldap api  # API 啟動時套用資料庫 migration
+# 等待目錄初始化完成後執行，預期顯示「LDAP 檢查通過」與白名單結果。
+lab_compose exec api husky-config check
+# 僅在要清除本次測試資料時執行。
+# lab_compose down -v
+```
 
 ### 網路與路徑
 
@@ -83,7 +130,7 @@ docker compose up -d
    ```
 
 3. 把 `.env` 的 `HUSKY_IMAGE` 改為新版本，執行 `docker compose pull api worker`（本機建置的映像略過）。
-4. 以新版映像檢查白名單是否涵蓋資料庫中的引用。有缺漏時補齊 `husky.env` 再繼續。
+4. 以新版映像檢查 LDAP 連線與服務帳號 Bind，並確認白名單是否涵蓋資料庫中的引用。有缺漏時補齊 `husky.env` 再繼續。
 
    ```sh
    docker compose run --rm api husky-config check
@@ -102,7 +149,7 @@ docker compose up -d
 | --- | --- |
 | `HUSKY_GITLAB_ALLOWED_HOSTS` | 拒絕所有 GitLab 連線，同步、組版與部署停止。 |
 | `HUSKY_ALLOWED_SECRET_REFS` | 拒絕所有 `env:` 憑證與 webhook 參照。 |
-| `HUSKY_OIDC_REQUIRED_ROLE` 或 `HUSKY_OIDC_ALLOW_ANY_USER=true` | 具名模式的 API 啟動失敗。 |
+| `HUSKY_LDAP_REQUIRED_GROUP_DN` 或 `HUSKY_LDAP_ALLOW_ANY_USER=true` | 具名模式的 API 啟動失敗。 |
 
 升級當下進行中的登入需重新開始。
 
@@ -122,7 +169,7 @@ docker compose up -d
 
 | 現象 | 檢查 |
 | --- | --- |
-| API 反覆重啟 | `docker compose logs api`，常見為佔位值未改、准入角色未設定、client secret 檔讀不到。 |
+| API 反覆重啟 | `docker compose logs api`，常見為佔位值未改、准入群組未設定、LDAP Bind 密碼檔讀不到。 |
 | 內部 GitLab 憑證不受信任 | 在 `husky.env` 設定 `SSL_CERT_FILE` 與 `GIT_SSL_CAINFO`。 |
 | 停權使用者 | `docker compose exec api husky-session disable <user-uuid>` |
 | 改了資料庫密碼後連不上 | `HUSKY_POSTGRES_PASSWORD` 只在首次初始化生效，需在資料庫內 `ALTER USER husky`。 |

@@ -1,7 +1,8 @@
-// Command husky-config 檢查啟動設定是否涵蓋資料庫中引用的伺服器參照與 GitLab 主機。
+// Command husky-config 檢查 LDAP 連線、伺服器參照與 GitLab 主機。
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"husky/internal/secrets"
+	"husky/internal/server"
 	"husky/internal/store"
 )
 
@@ -35,6 +37,9 @@ func run(ctx context.Context, args []string, databaseURL string, output io.Write
 	if _, err := secrets.RunnerRefs(); err != nil {
 		return err
 	}
+	if err := checkLDAP(ctx, os.Getenv, output); err != nil {
+		return err
+	}
 	db, err := store.Open(ctx, databaseURL)
 	if err != nil {
 		return err
@@ -45,6 +50,39 @@ func run(ctx context.Context, args []string, databaseURL string, output io.Write
 		return fmt.Errorf("讀取連線設定：%w", err)
 	}
 	return report(references, output)
+}
+
+func checkLDAP(ctx context.Context, getenv func(string) string, output io.Writer) error {
+	switch getenv("HUSKY_AUTH_MODE") {
+	case "", "development":
+		return nil
+	case "ldap":
+	default:
+		return errors.New("HUSKY_AUTH_MODE must be development or ldap")
+	}
+	config, err := server.ReadLDAPConfig(getenv)
+	if err != nil {
+		return err
+	}
+	if path := config.BindPasswordFile; path != "" {
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || (info.Mode().Perm() != 0400 && info.Mode().Perm() != 0600) {
+			return errors.New("HUSKY_LDAP_BIND_PASSWORD_FILE 必須是權限為 0400 或 0600 的一般檔案")
+		}
+		data, err := os.ReadFile(path)
+		if err != nil || len(bytes.TrimSpace(data)) == 0 {
+			return errors.New("HUSKY_LDAP_BIND_PASSWORD_FILE 無法讀取或內容空白")
+		}
+	}
+	client, err := server.NewLDAPClient(*config)
+	if err != nil {
+		return err
+	}
+	if err := client.Check(ctx); err != nil {
+		return errors.New("LDAP 檢查失敗，請確認目錄連線、TLS 憑證與服務帳號 Bind 設定")
+	}
+	fmt.Fprintln(output, "LDAP 檢查通過")
+	return nil
 }
 
 // report 只輸出參照名稱與主機。
