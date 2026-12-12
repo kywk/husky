@@ -28,8 +28,11 @@ func TestSecurityHeaders(t *testing.T) {
 	}))
 	check(static, "/boards", http.StatusOK, "same-origin", false)
 
-	issuer := newTestOIDCIssuer(t, false)
-	named := issuer.newServer(t, nil, rejectingSessionStore{}, issuer.config.SessionTTL)
+	auth, err := server.NewBrowserAuth(testConfig(), &memorySessions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := newServer(t, nil, server.Options{BrowserAuth: auth})
 	check(named, "/api/v1/workspaces", http.StatusUnauthorized, "same-origin", true)
 	check(named, "/not-found", http.StatusNotFound, "same-origin", true)
 }

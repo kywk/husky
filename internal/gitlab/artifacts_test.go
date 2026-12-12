@@ -23,7 +23,7 @@ type artifactTransport func(*http.Request) (*http.Response, error)
 
 func (f artifactTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestArtifactRunnerVerifiesGitLabOIDCAndAuthoritativeJob(t *testing.T) {
+func TestArtifactRunnerVerifiesGitLabJWTAndAuthoritativeJob(t *testing.T) {
 	const issuer, audience = "https://git.example.test/gitlab", "https://husky.example.test/artifacts"
 	const projectID, pipelineID, jobID = "101", "1011", "911"
 	sha := strings.Repeat("a", 40)

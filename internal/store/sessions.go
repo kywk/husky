@@ -19,7 +19,7 @@ import (
 
 const sessionTokenSize = 32
 
-func (s *Store) CreateSession(ctx context.Context, identity domain.OIDCIdentity, lifetime time.Duration) (string, domain.Session, error) {
+func (s *Store) CreateSession(ctx context.Context, identity domain.ExternalIdentity, lifetime time.Duration) (string, domain.Session, error) {
 	if strings.TrimSpace(identity.Issuer) == "" || strings.TrimSpace(identity.Subject) == "" {
 		return "", domain.Session{}, fmt.Errorf("%w: issuer and subject are required", ErrInvalid)
 	}

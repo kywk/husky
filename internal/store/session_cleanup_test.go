@@ -13,7 +13,7 @@ func TestPostgresDeleteStaleSessions(t *testing.T) {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	identity := domain.OIDCIdentity{Issuer: "https://idp.example/realms/husky", Subject: "cleanup-user"}
+	identity := domain.ExternalIdentity{Issuer: "https://idp.example/realms/husky", Subject: "cleanup-user"}
 	create := func(age, revoked string) string {
 		t.Helper()
 		token, _, err := db.CreateSession(ctx, identity, time.Hour)

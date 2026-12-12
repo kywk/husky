@@ -20,7 +20,7 @@ func TestPostgresNamedIdentityBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sessions provider.SessionStore = db
-	identity := domain.OIDCIdentity{
+	identity := domain.ExternalIdentity{
 		Issuer: "https://idp.example/realms/husky", Subject: "test-user",
 		DisplayName: "王小明", Email: "ming@example.com",
 	}
@@ -104,9 +104,9 @@ func TestPostgresSessionLifecycle(t *testing.T) {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	identity := domain.OIDCIdentity{Issuer: "https://idp.example", Subject: "user", DisplayName: "測試人員"}
-	other := domain.OIDCIdentity{Issuer: identity.Issuer, Subject: "coworker"}
-	create := func(identity domain.OIDCIdentity, lifetime time.Duration) (string, domain.Session) {
+	identity := domain.ExternalIdentity{Issuer: "https://idp.example", Subject: "user", DisplayName: "測試人員"}
+	other := domain.ExternalIdentity{Issuer: identity.Issuer, Subject: "coworker"}
+	create := func(identity domain.ExternalIdentity, lifetime time.Duration) (string, domain.Session) {
 		t.Helper()
 		token, session, err := db.CreateSession(ctx, identity, lifetime)
 		if err != nil {
@@ -143,7 +143,7 @@ func TestPostgresSessionLifecycle(t *testing.T) {
 	if token, session, err := db.CreateSession(ctx, identity, 0); !errors.Is(err, ErrInvalid) || token != "" || session.User.ID != "" {
 		t.Fatalf("sign-in with invalid lifetime: error = %v", err)
 	}
-	if _, _, err := db.CreateSession(ctx, domain.OIDCIdentity{Issuer: identity.Issuer}, time.Hour); !errors.Is(err, ErrInvalid) {
+	if _, _, err := db.CreateSession(ctx, domain.ExternalIdentity{Issuer: identity.Issuer}, time.Hour); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("sign-in without subject: error = %v", err)
 	}
 
@@ -198,7 +198,7 @@ func TestPostgresDisableUserDuringSignIn(t *testing.T) {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	identity := domain.OIDCIdentity{Issuer: "https://idp.example", Subject: "user"}
+	identity := domain.ExternalIdentity{Issuer: "https://idp.example", Subject: "user"}
 	_, first, err := db.CreateSession(ctx, identity, time.Hour)
 	if err != nil {
 		t.Fatal(err)
