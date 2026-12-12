@@ -1,5 +1,6 @@
 import { compactId } from './displayText'
 import './operations.css'
+import { CursorPagination } from './CursorPagination'
 import { ChevronRight, Tag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -44,10 +45,8 @@ function ArchiveList({ cursor, listPath }: { cursor: string; listPath: string })
       ) : <Empty title={cursor ? '這一頁沒有發版封存' : '尚無發版封存'}>
         {cursor ? null : '正式發版完成後可在這裡追溯當次快照。'}
       </Empty>}
-    {cursor || nextCursor ? <nav className="button-row" aria-label="發版封存分頁">
-      {cursor ? <Link className="button" to={listPath}>回到最新紀錄</Link> : null}
-      {nextCursor ? <Link className="button" to={`${listPath}?cursor=${encodeURIComponent(nextCursor)}`}>下一頁</Link> : null}
-    </nav> : null}
+    <CursorPagination label="發版封存分頁" cursor={cursor} nextCursor={nextCursor}
+      pagePath={value => value ? `${listPath}?cursor=${encodeURIComponent(value)}` : listPath} />
   </>
 }
 

@@ -41,6 +41,7 @@ export function FreezeSettings() {
 function CreateFreezeForm() {
   const board = useBoardSummary()
   const refresh = useRefreshFreezes()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const [invalidRange, setInvalidRange] = useState(false)
   const create = useMutation({
     mutationFn: (form: FormData) => api.createFreeze(board.workspaceId, {
@@ -69,8 +70,9 @@ function CreateFreezeForm() {
         <option value="workspace">整個工作區</option>
       </select>
     </label>
-    <label>開始時間<input type="datetime-local" name="startsAt" required /></label>
-    <label>結束時間<input type="datetime-local" name="endsAt" required /></label>
+    <p id="freeze-time-zone" className="muted">開始與結束時間請依瀏覽器本機時區（{timeZone}）輸入，送出時會自動轉換為 UTC。</p>
+    <label>開始時間<input type="datetime-local" aria-describedby="freeze-time-zone" name="startsAt" required /></label>
+    <label>結束時間<input type="datetime-local" aria-describedby="freeze-time-zone" name="endsAt" required /></label>
     <label>凍結原因<input name="reason" required maxLength={500} /></label>
     {invalidRange ? <Notice tone="danger">結束時間須晚於開始時間與現在。</Notice> : null}
     {create.error ? <Notice tone="danger">{create.error.message}</Notice> : null}
