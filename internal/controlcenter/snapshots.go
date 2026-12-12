@@ -41,8 +41,9 @@ type snapshotMember struct {
 }
 
 type snapshotContents struct {
-	scopes  []scopeCount
-	members []snapshotMember
+	metadata map[string]store.TicketMetadata
+	scopes   []scopeCount
+	members  []snapshotMember
 }
 
 func newSnapshotContents() snapshotContents {
@@ -57,9 +58,9 @@ func (c *snapshotContents) addTickets(scope string, keys []string) (*int, []Tick
 	total := len(keys)
 	c.addScope(scope, &total)
 	for i, key := range keys {
-		c.members = append(c.members, snapshotMember{Scope: scope, SortKey: i + 1, Item: TicketRef{TicketKey: key}})
+		c.members = append(c.members, snapshotMember{Scope: scope, SortKey: i + 1, Item: TicketRef{TicketKey: key, TicketFields: c.metadata[key].TicketFields}})
 	}
-	return &total, ticketPreview(keys)
+	return &total, c.ticketPreview(keys)
 }
 
 func cellScope(board, column, target string) string {

@@ -8,9 +8,11 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/orchestration"
+	"husky/internal/store"
 )
 
 type matrix struct {
+	metadata map[string]store.TicketMetadata
 	boards   []boardTopology
 	columns  []Column
 	targets  map[string][]*deploymentTarget
@@ -38,7 +40,13 @@ func readMatrix(ctx context.Context, db orchestration.Queryer, workspace string,
 	}
 	m := matrix{boards: boards, columns: matrixColumns(targets),
 		targets: make(map[string][]*deploymentTarget), branches: make(map[string][]branchRecord)}
+	keys := map[string]bool{}
 	for scope, target := range targets {
+		for _, version := range []versionMembers{target.members, target.last} {
+			for _, branch := range version.branches {
+				keys[branch.ticketKey] = true
+			}
+		}
 		m.targets[scope.boardID] = append(m.targets[scope.boardID], target)
 	}
 	for _, group := range m.targets {
@@ -47,9 +55,12 @@ func readMatrix(ctx context.Context, db orchestration.Queryer, workspace string,
 		})
 	}
 	for _, branch := range branches {
+		keys[branch.ticketKey] = true
 		m.branches[branch.boardID] = append(m.branches[branch.boardID], branch)
 	}
-	return m, nil
+	delete(keys, "")
+	m.metadata, err = store.ReadTicketMetadata(ctx, db, workspace, sortedKeys(keys))
+	return m, err
 }
 
 type branchEvidence struct {
@@ -211,7 +222,7 @@ func (m matrix) ticketRows() []TicketRow {
 				comparable = comparable && !branch.unknown && hasComparablePosition
 			}
 			if byTicket[key] == nil {
-				byTicket[key] = &TicketRow{TicketRef: TicketRef{TicketKey: key}}
+				byTicket[key] = &TicketRow{TicketRef: TicketRef{TicketKey: key, TicketFields: m.metadata[key].TicketFields}}
 			}
 			row := byTicket[key]
 			row.Services = append(row.Services, service)
@@ -257,6 +268,7 @@ const previewLimit = 5
 func (m matrix) overviewRows(local map[string][]string) ([]OverviewRow, snapshotContents) {
 	rows := make([]OverviewRow, 0, len(m.boards))
 	contents := newSnapshotContents()
+	contents.metadata = m.metadata
 	for _, board := range m.boards {
 		row := OverviewRow{Service: board.Service, Cells: make([]Cell, 0, len(m.columns))}
 		byColumn := make(map[string][]*deploymentTarget)
@@ -315,7 +327,7 @@ func populateCell(cell *Cell, contents *snapshotContents, boardID string, target
 		cell.TotalTickets, cell.Preview = contents.addTickets(scope, union)
 	case known:
 		cell.Coverage = "partial"
-		cell.Preview = ticketPreview(union)
+		cell.Preview = contents.ticketPreview(union)
 		contents.addScope(scope, nil)
 	default:
 		cell.Coverage = "unknown"
@@ -332,10 +344,10 @@ func sortedKeys[V any](set map[string]V) []string {
 	return keys
 }
 
-func ticketPreview(keys []string) []TicketRef {
+func (m *snapshotContents) ticketPreview(keys []string) []TicketRef {
 	preview := make([]TicketRef, 0, min(len(keys), previewLimit))
 	for _, key := range keys[:min(len(keys), previewLimit)] {
-		preview = append(preview, TicketRef{TicketKey: key})
+		preview = append(preview, TicketRef{TicketKey: key, TicketFields: m.metadata[key].TicketFields})
 	}
 	return preview
 }

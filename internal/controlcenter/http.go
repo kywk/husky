@@ -96,6 +96,10 @@ func (h handler) overview(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		for i := range result.Warnings {
+			warning := &result.Warnings[i]
+			warning.TicketFields = m.metadata[warning.TicketKey].TicketFields
+		}
 		tickets, local := m.overviewTickets()
 		rows, contents := m.overviewRows(local)
 		snapshot, err := createSnapshot(ctx, tx, scope, m.columns, false, contents)

@@ -9,7 +9,7 @@ import (
 
 type TicketRef struct {
 	TicketKey string `json:"ticketKey"`
-	Title     string `json:"title,omitempty"`
+	domain.TicketFields
 }
 
 type Column struct {
@@ -71,6 +71,7 @@ type OverviewRow struct {
 }
 
 type Warning struct {
+	domain.TicketFields
 	Kind        string `json:"kind"`
 	BoardID     string `json:"boardId"`
 	CardID      string `json:"cardId"`
