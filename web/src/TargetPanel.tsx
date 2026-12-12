@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, RadioTower, Settings2, Webhook } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import { RadioTower, Settings2 } from 'lucide-react'
+import { useId } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from './api'
 import type { Board, BoardSummary } from './contracts'
@@ -12,54 +12,10 @@ import { queries } from './queries'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runHistoryUrl, runUrl } from './routes'
 import { RoutingReading } from './RoutingReading'
 import { TargetArtifactDownloads } from './TargetArtifactPanel'
-import { TargetWebhooks } from './TargetWebhooks'
 import { EnvironmentPanel } from './UatPanel'
 import { Badge, Dialog, HotfixBadge, LoadError, Loading, PipelineLink, Sha, StatusBadge, Time, runStatuses } from './ui'
 
-const targetTabs = [
-  { id: 'deployment', title: '部署紀錄', Icon: RadioTower },
-  { id: 'artifacts', title: '產物下載', Icon: Download },
-  { id: 'webhooks', title: '外部 Webhook', Icon: Webhook },
-] as const
-
-type TargetTab = (typeof targetTabs)[number]['id']
-
-function TargetTabs(panels: Record<TargetTab, ReactNode>) {
-  const [active, setActive] = useState<TargetTab>('deployment')
-  const uid = useId()
-  const tabs = useRef<HTMLDivElement>(null)
-  const nativeFocus = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'focusGroup')
-
-  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (nativeFocus) return
-    const count = targetTabs.length
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
-      : event.key === 'ArrowLeft' ? (index + count - 1) % count
-      : event.key === 'ArrowRight' ? (index + 1) % count : undefined
-    if (next === undefined) return
-    event.preventDefault()
-    tabs.current?.querySelectorAll('button')[next]?.focus()
-  }
-
-  return <>
-    <div className="target-tabs" role="tablist" aria-label="部署目標" ref={tabs}
-      {...(nativeFocus ? { focusgroup: 'tablist nomemory' } : {})}>
-      {targetTabs.map(({ id, title, Icon }, index) => <button key={id} id={`${uid}-${id}-tab`} type="button" role="tab"
-        aria-controls={`${uid}-${id}-panel`} aria-selected={id === active}
-        tabIndex={nativeFocus ? undefined : id === active ? 0 : -1}
-        {...(nativeFocus && id === active ? { focusgroupstart: '' } : {})}
-        onClick={() => setActive(id)} onKeyDown={(event) => moveFocus(event, index)}>
-        <Icon size={16} aria-hidden="true" />{title}
-      </button>)}
-    </div>
-    {targetTabs.map(({ id }) => <div key={id} id={`${uid}-${id}-panel`} role="tabpanel"
-      aria-labelledby={`${uid}-${id}-tab`} hidden={active !== id} tabIndex={active === id ? 0 : undefined}>
-      {id === 'deployment' || id === active ? panels[id] : null}
-    </div>)}
-  </>
-}
-
-export function TargetDialog({ target, title, board, data, onClose }: {
+export function DeploymentInfoDialog({ target, title, board, data, onClose }: {
   target: DeploymentTarget
   title: string
   board: Board
@@ -71,15 +27,14 @@ export function TargetDialog({ target, title, board, data, onClose }: {
   </Dialog>
 }
 
-export function TargetDetails({ target, board, data, onSettings, renderVersion }: {
+interface TargetProps {
   target: DeploymentTarget
   board: BoardSummary
   data: DeploymentLines
-  onSettings?: () => void
-  renderVersion?: (runId: string, sha: string) => ReactNode
-}) {
+}
+
+function useTargetRuntime({ target, board, data }: TargetProps) {
   const query = useQuery(queries.target(board.workspaceId, board.id, target.id))
-  const heading = useId()
   const defaultLine = data.lines.find(({ id }) => id === 'default')
   const legacyStage = defaultLine?.stages.find(({ id, targetId }) => id === target.id && targetId === id)
   const environment = legacyStage ? legacyEnvironment(target.id) : undefined
@@ -97,11 +52,34 @@ export function TargetDetails({ target, board, data, onSettings, renderVersion }
     ? runtime.latest : undefined
   const current = runtime?.current ?? legacy?.current ?? legacy?.lastSuccessful
   const active = runtime?.active ?? legacy?.active
+  const pending = query.isPending || (loadLegacy && legacyQuery.isPending)
+  const error = loadLegacy ? legacyQuery.error : missing ? null : query.error
+  const retry = loadLegacy ? legacyQuery.refetch : query.refetch
+  const loadState = pending ? <Loading label={loadLegacy ? '讀取環境部署…' : '讀取部署目標…'} />
+    : error || (query.isSuccess && !runtime) ? <LoadError
+      error={error ?? new Error('實體目標已變更，請重新載入部署資訊。')} retry={() => void retry()} /> : null
+
+  return { runtime, legacy, latest, current, active, loadState, missing, loadLegacy, legacyBoard,
+    legacyMatches, environment, defaultLine }
+}
+
+export function TargetArtifacts({ board, target, data }: TargetProps) {
+  const { runtime, legacy, latest, current, active, loadState } = useTargetRuntime({ board, target, data })
   const artifactRuns = [
     current ? { ...current, label: (runtime?.state ?? legacy?.state) === 'confirmed' ? '現行版本' : '最近確認版本' } : undefined,
     active?.runId ? { runId: active.runId, label: '進行中', sha: active.candidateSha } : undefined,
     latest?.runId ? { runId: latest.runId, label: '最近執行', sha: latest.candidateSha } : undefined,
   ]
+  return loadState ?? <TargetArtifactDownloads board={board} targetId={target.id} environment={target.environment} runs={artifactRuns} />
+}
+
+export function TargetDetails({ target, board, data, onSettings, renderVersion }: TargetProps & {
+  onSettings?: () => void
+  renderVersion?: (runId: string, sha: string) => ReactNode
+}) {
+  const heading = useId()
+  const { runtime, latest, loadState, missing, loadLegacy, legacyBoard, legacyMatches, environment, defaultLine } =
+    useTargetRuntime({ board, target, data })
 
   function origin(lineId: string, stageId: string) {
     const line = data.lines.find(({ id }) => id === lineId)
@@ -132,17 +110,10 @@ export function TargetDetails({ target, board, data, onSettings, renderVersion }
     </>
   }
 
-  const pending = query.isPending || (loadLegacy && legacyQuery.isPending)
-  const error = loadLegacy ? legacyQuery.error : missing ? null : query.error
-  const retry = loadLegacy ? legacyQuery.refetch : query.refetch
-  const loadState = pending ? <Loading label={loadLegacy ? '讀取環境部署…' : '讀取部署目標…'} />
-    : error || (query.isSuccess && !runtime) ? <LoadError
-      error={error ?? new Error('實體目標已變更，請重新載入部署資訊。')} retry={() => void retry()} /> : null
-
-  const deployment = <div className="section-stack target-details">
+  return <div className="section-stack target-details">
     <div className="button-row">
       {!loadLegacy ? <p className="target-environment">GitLab 環境 <code>{target.environment}</code></p> : null}
-      {onSettings ? <button type="button" className="button" aria-haspopup="dialog" onClick={onSettings}>
+      {onSettings ? <button type="button" className="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); onSettings() }}>
         <Settings2 size={16} aria-hidden="true" />環境設定
       </button> : <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, target.id)}>
         環境部署紀錄
@@ -211,7 +182,4 @@ export function TargetDetails({ target, board, data, onSettings, renderVersion }
       </div>
     </section> : null}
   </div>
-  return <TargetTabs key={`${board.workspaceId}/${board.id}/${target.id}/${target.environment}`} deployment={deployment}
-    artifacts={loadState ?? <TargetArtifactDownloads board={board} targetId={target.id} environment={target.environment} runs={artifactRuns} />}
-    webhooks={<TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={target.id} />} />
 }

@@ -1,18 +1,11 @@
-dialog:has(.target-tabs), dialog:has(.webhooks-panel) {
-  inline-size: min(56rem, calc(100% - 2rem));
-}
-
 .webhooks-panel, .webhook-history {
   display: grid;
   gap: .85rem;
-  color: #193448;
+  color: var(--ink);
 }
 
-.webhooks-panel .muted { color: #526a7a; }
 .webhooks-panel input:not([type="checkbox"]), .webhooks-panel .button { min-block-size: 40px; }
-.webhooks-panel .button.primary { background: #276c94; border-color: #276c94; }
-.webhooks-panel .button.primary:not(:disabled):hover { background: #193448; border-color: #193448; }
-.webhooks-panel .button[aria-pressed="true"] { color: #193448; background: #edf4f8; border-color: #b1cad9; }
+.webhooks-panel .button[aria-pressed="true"] { color: var(--ink); background: var(--tint); border-color: var(--accent-border); }
 
 .webhook-heading {
   display: flex;
@@ -33,7 +26,7 @@ dialog:has(.target-tabs), dialog:has(.webhooks-panel) {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-block-end: 1px solid #d5e0e6;
+  border-block-end: 1px solid var(--border);
 }
 
 .webhook-list li {
@@ -43,7 +36,7 @@ dialog:has(.target-tabs), dialog:has(.webhooks-panel) {
   justify-content: space-between;
   gap: .5rem 1rem;
   padding-block: .8rem;
-  border-block-start: 1px solid #d5e0e6;
+  border-block-start: 1px solid var(--border);
 }
 
 .webhook-endpoint {
@@ -58,7 +51,7 @@ dialog:has(.target-tabs), dialog:has(.webhooks-panel) {
 .webhook-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .webhook-events { display: flex; flex-wrap: wrap; column-gap: 1rem; }
 .webhook-error { color: #85283b; }
-.webhook-editor, .webhook-history { padding-block-start: .85rem; border-block-start: 1px solid #d5e0e6; }
+.webhook-editor, .webhook-history { padding-block-start: .85rem; border-block-start: 1px solid var(--border); }
 .webhook-removed summary { cursor: pointer; font-weight: 650; padding-block: .4rem; }
 
 @media (max-width: 34rem) {

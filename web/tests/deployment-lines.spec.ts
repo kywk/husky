@@ -130,6 +130,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   const requests: DeploymentLineSettings[] = []
   await mockApi(page, {
     'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'GET /boards/payments/settings': (route) => route.fulfill({ json: { baseBranch: 'main' } }),
     'PUT /boards/payments/lines': async (route) => {
       const request = route.request().postDataJSON() as DeploymentLineSettings
       requests.push(request)
@@ -162,11 +163,12 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
 
   await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
-  const newTarget = page.getByRole('group', { name: '新部署目標' })
+  const newTarget = page.getByRole('dialog', { name: /新部署目標/ })
   await newTarget.getByLabel('目標識別碼').fill('staging')
   await newTarget.getByLabel('GitLab 環境').fill('staging/internal')
-  await newTarget.getByLabel('成功部署分支（選填）').fill('deploy/staging')
-  await newTarget.getByLabel('目標名稱').fill('Internal Staging')
+  await newTarget.getByLabel('成功部署分支').fill('deploy/staging')
+  await newTarget.getByLabel('環境顯示名稱').fill('Internal Staging')
+  await page.getByRole('button', { name: '套用至部署線草稿' }).click()
   await page.getByRole('button', { name: '部署流程', exact: true }).click()
   await page.getByRole('button', { name: '新增部署線' }).click()
   const newLine = page.getByRole('group', { name: '新部署線', exact: true })
@@ -194,9 +196,11 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await signIn(page, `${base}/lines/settings`)
   await page.getByRole('combobox', { name: '部署線', exact: true }).selectOption({ label: '內測' })
   await page.getByRole('button', { name: '編輯此部署目標' }).click()
-  const savedBranch = page.getByRole('group', { name: 'Internal Staging', exact: true }).getByLabel('成功部署分支（選填）')
+  await page.getByRole('button', { name: '部署目標設定' }).click()
+  const savedBranch = page.getByRole('dialog').getByLabel('成功部署分支')
   await expect(savedBranch).toHaveValue('deploy/staging')
   await savedBranch.clear()
+  await page.getByRole('button', { name: '套用至部署線草稿' }).click()
   await save.click()
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
   expect(requests[2].targets.at(-1)).not.toHaveProperty('successBranch')
@@ -210,6 +214,7 @@ test('逐字輸入新目標 dev2 會保留既有 dev 的部署及組版來源', 
   const requests: DeploymentLineSettings[] = []
   await mockApi(page, {
     'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'GET /boards/payments/settings': (route) => route.fulfill({ json: { baseBranch: 'main' } }),
     'PUT /boards/payments/lines': async (route) => {
       const input = route.request().postDataJSON() as DeploymentLineSettings
       requests.push(input)
@@ -221,10 +226,11 @@ test('逐字輸入新目標 dev2 會保留既有 dev 的部署及組版來源', 
   await signIn(page, `${base}/lines/settings`)
   await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
-  const target = page.getByRole('group', { name: '新部署目標' })
+  const target = page.getByRole('dialog', { name: /新部署目標/ })
   await target.getByLabel('目標識別碼').pressSequentially('dev2')
   await target.getByLabel('GitLab 環境').fill('dev2')
-  await target.getByLabel('目標名稱').fill('第二套 DEV')
+  await target.getByLabel('環境顯示名稱').fill('第二套 DEV')
+  await page.getByRole('button', { name: '套用至部署線草稿' }).click()
   await page.getByRole('button', { name: '儲存部署線設定' }).click()
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()
   expect(requests[0].lines[0].stages[0].targetId).toBe('dev')

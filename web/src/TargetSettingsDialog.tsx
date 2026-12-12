@@ -1,18 +1,73 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { SlidersHorizontal } from 'lucide-react'
+import { Download, SlidersHorizontal, Webhook } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { api, ApiError } from './api'
 import type { BoardSummary } from './contracts'
 import type { DeploymentLines, DeploymentTarget, DeploymentTopology, TriggerMode } from './deploymentLineContracts'
 import { cacheDeploymentLines, queries, runQueryKey } from './queries'
 import { isFormalTarget, triggerLabels } from './targetCI'
 import { Dialog, LoadError, Loading, Notice } from './ui'
+import { TargetArtifacts } from './TargetPanel'
+import { TargetWebhooks } from './TargetWebhooks'
 
 import './target-settings.css'
 
+const targetTabs = [
+  { id: 'ci', title: '環境與 CI/CD', Icon: SlidersHorizontal },
+  { id: 'artifacts', title: '產物下載', Icon: Download },
+  { id: 'webhooks', title: '外部 Webhook', Icon: Webhook },
+] as const
+
+type TargetTab = (typeof targetTabs)[number]['id']
+
+export function TargetDialog({ title, busy, onClose, initial = 'ci', ...panels }: Record<TargetTab, ReactNode> & {
+  title: string
+  busy?: boolean
+  onClose: () => void
+  initial?: TargetTab
+}) {
+  const [active, setActive] = useState<TargetTab>(initial)
+  const [visited, setVisited] = useState<TargetTab[]>([initial])
+  const uid = useId()
+  const tabs = useRef<HTMLDivElement>(null)
+  const nativeFocus = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'focusGroup')
+
+  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (nativeFocus) return
+    const count = targetTabs.length
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
+      : event.key === 'ArrowLeft' ? (index + count - 1) % count
+      : event.key === 'ArrowRight' ? (index + 1) % count : undefined
+    if (next === undefined) return
+    event.preventDefault()
+    tabs.current?.querySelectorAll('button')[next]?.focus()
+  }
+
+  return <Dialog title={title} busy={busy} onClose={onClose}>
+    <div className="target-tabs" role="tablist" aria-label="部署目標" ref={tabs}
+      {...(nativeFocus ? { focusgroup: 'tablist nomemory' } : {})}>
+      {targetTabs.map(({ id, title, Icon }, index) => <button key={id} id={`${uid}-${id}-tab`} type="button" role="tab"
+        aria-controls={`${uid}-${id}-panel`} aria-selected={id === active}
+        tabIndex={nativeFocus ? undefined : id === active ? 0 : -1}
+        {...(nativeFocus && id === active ? { focusgroupstart: '' } : {})}
+        onClick={() => {
+          setActive(id)
+          if (!visited.includes(id)) setVisited([...visited, id])
+        }} onKeyDown={(event) => moveFocus(event, index)}>
+        <Icon size={16} aria-hidden="true" />{title}
+      </button>)}
+    </div>
+    {targetTabs.map(({ id }) => <div key={id} id={`${uid}-${id}-panel`} role="tabpanel"
+      aria-labelledby={`${uid}-${id}-tab`} hidden={active !== id} tabIndex={active === id ? 0 : undefined}>
+      {visited.includes(id) ? panels[id] : null}
+    </div>)}
+  </Dialog>
+}
+
 function targetDraft(target: DeploymentTarget) {
   return {
+    id: target.id,
     name: target.name,
     environment: target.environment,
     successBranch: target.successBranch ?? '',
@@ -44,11 +99,17 @@ function defaultSuccessBranches(data: DeploymentTopology, targetId: string) {
   return [...branches].reverse().join('、')
 }
 
-export function TargetSettingsDialog({ board, data, target, onClose }: {
+export function TargetSettingsDialog({ board, data, target, onClose, lineDraft }: {
   board: BoardSummary
   data: DeploymentLines
   target: DeploymentTarget
   onClose: () => void
+  lineDraft?: {
+    topology: DeploymentTopology
+    isNew?: boolean
+    branchError?: string
+    apply: (value: DeploymentTarget) => void
+  }
 }) {
   const id = useId()
   const feedback = useRef<HTMLDivElement>(null)
@@ -57,7 +118,8 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
   const settings = useQuery(queries.settings(board.workspaceId, board.id))
   const [source, setSource] = useState(data)
   const [draft, setDraft] = useState(() => targetDraft(target))
-  const [issue, setIssue] = useState<Issue>()
+  const [issue, setIssue] = useState<Issue | undefined>(() => lineDraft?.branchError
+    ? { field: 'successBranch', message: lineDraft.branchError } : undefined)
   const [saved, setSaved] = useState(false)
   const [reloading, setReloading] = useState(false)
   const save = useMutation({
@@ -69,10 +131,12 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
   })
   const conflict = data.revision !== source.revision ||
     (save.error instanceof ApiError && save.error.code === 'revision_conflict')
-  const formal = isFormalTarget(source, target.id, draft.environment.trim(), settings.data?.productionEnvironment)
+  const topology = lineDraft?.topology ?? source
+  const formal = isFormalTarget(topology, draft.id, draft.environment.trim(), settings.data?.productionEnvironment)
   const mode: TriggerMode = formal ? 'approval_only' : draft.mode === 'manual' ? 'manual' : 'after_merge'
   const busy = save.isPending || reloading
-  const message = conflict ? '設定已由其他操作更新。載入最新值後可重新編輯。' : issue?.message ?? save.error?.message
+  const conflictMessage = lineDraft ? '部署線設定已更新。請關閉對話框並重新檢查部署線草稿。' : '設定已由其他操作更新。載入最新值後可重新編輯。'
+  const message = conflict ? conflictMessage : issue?.message ?? save.error?.message
   const baseBranch = settings.data?.baseBranch
   const runtimeKey = queries.target(board.workspaceId, board.id, target.id).queryKey
   const presubmitLocked = busy || conflict || !settings.isSuccess || lines.isError
@@ -119,13 +183,20 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
       return
     }
     setIssue(undefined)
-    save.mutate({
-      id: target.id,
+    const updatedTarget: DeploymentTarget = {
+      id: draft.id,
       name: draft.name.trim(),
       environment: draft.environment.trim(),
       successBranch: formal ? undefined : draft.successBranch.trim() || undefined,
-      ci: { triggerMode: mode, deploymentJob: draft.job.trim() || null, artifactPaths: paths },
-    }, {
+      ci: lineDraft && !target.ci && mode === 'after_merge' && !draft.job.trim() && !paths.length
+        ? undefined : { triggerMode: mode, deploymentJob: draft.job.trim() || null, artifactPaths: paths },
+    }
+    if (lineDraft) {
+      lineDraft.apply(updatedTarget)
+      event.currentTarget.closest('dialog')?.close()
+      return
+    }
+    save.mutate(updatedTarget, {
       onSuccess: async (updated) => {
         const latest = updated.targets.find(({ id }) => id === target.id)
         if (updated.boardId !== board.id || !latest) {
@@ -150,13 +221,17 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
     }
   }
 
-  return <Dialog title={`環境設定 · ${target.name}`} busy={busy} onClose={onClose}>
+  const ci = <>
     {settings.isPending ? <Loading label="讀取服務設定…" /> : null}
     {settings.isError ? <LoadError error={settings.error} retry={() => void settings.refetch()} /> : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void lines.refetch()} /> : null}
-    <form className="form target-settings" aria-labelledby={`${id}-ci`} onSubmit={submit}>
-      <h2 id={`${id}-ci`}><SlidersHorizontal size={18} aria-hidden="true" />環境與 CI/CD</h2>
-      <fieldset className="field-grid" aria-labelledby={`${id}-ci`} disabled={busy || conflict || !settings.isSuccess}>
+    <form className="form target-settings" aria-label="環境與 CI/CD" onSubmit={submit}>
+      {lineDraft ? <p className="muted">套用後，請儲存部署線設定才會生效。Webhook 異動會立即儲存。</p> : null}
+      <fieldset className="field-grid" aria-label="環境與 CI/CD" disabled={busy || conflict || !settings.isSuccess}>
+        {lineDraft?.isNew ? <label className="full-field">目標識別碼
+          <input {...fieldProps('id')} required pattern="[a-z0-9][a-z0-9_\-]{0,63}" maxLength={64}
+            autoCapitalize="none" spellCheck={false} value={draft.id} onChange={(event) => edit('id', event.target.value)} />
+        </label> : null}
         <label htmlFor={`${id}-name`}>環境顯示名稱
           <input {...fieldProps('name')} required value={draft.name} onChange={(event) => edit('name', event.target.value)} />
         </label>
@@ -171,7 +246,7 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
             onChange={(event) => edit('successBranch', event.target.value)} />
           <p id={`${id}-branch-help`} className="muted">
             {formal ? '核准發版時快轉基底分支。' : <>填寫 Git 短分支名。留空時依組版來源或派送方式使用
-              <code> {defaultSuccessBranches(source, target.id)}</code>。</>}
+              <code> {defaultSuccessBranches(topology, draft.id)}</code>。</>}
           </p>
         </div>
         <div className="target-field">
@@ -201,13 +276,19 @@ export function TargetSettingsDialog({ board, data, target, onClose }: {
       </div> : null}
       <div className="form-actions">
         <output aria-live="polite">{saved && !conflict ? '已儲存環境設定' : ''}</output>
-        {conflict ? <button type="button" className="button" disabled={busy} onClick={() => void reload()}>
+        {conflict && !lineDraft ? <button type="button" className="button" disabled={busy} onClick={() => void reload()}>
           {reloading ? '載入中…' : '載入最新設定並捨棄草稿'}
         </button> : null}
         <button className="button primary" type="submit" disabled={presubmitLocked}>
-          {save.isPending ? '儲存中…' : '儲存環境設定'}
+          {lineDraft ? '套用至部署線草稿' : save.isPending ? '儲存中…' : '儲存環境設定'}
         </button>
       </div>
     </form>
-  </Dialog>
+  </>
+  const persisted = data.targets.find((item) => item.id === target.id && !lineDraft?.isNew)
+  const unavailable = <p className="muted">請先儲存部署線設定，建立實體目標後即可使用。</p>
+  return <TargetDialog title={`部署目標 · ${target.name || '新部署目標'}`} busy={busy} onClose={onClose}
+    ci={ci}
+    artifacts={persisted ? <TargetArtifacts key={persisted.environment} board={board} target={persisted} data={data} /> : unavailable}
+    webhooks={persisted ? <TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={persisted.id} /> : unavailable} />
 }

@@ -9,6 +9,7 @@ test('RR-07 部署線保留路徑衝突草稿並可重新儲存', async ({ page 
   const revisions: number[] = []
   await mockApi(page, {
     'GET /boards/payments/lines': (route) => route.fulfill({ json: data }),
+    'GET /boards/payments/settings': (route) => route.fulfill({ json: { baseBranch: 'main' } }),
     'PUT /boards/payments/lines': (route) => {
       const input = route.request().postDataJSON() as DeploymentLineSettings
       revisions.push(input.expectedRevision)
@@ -25,17 +26,21 @@ test('RR-07 部署線保留路徑衝突草稿並可重新儲存', async ({ page 
   await signIn(page, `${base}/lines/settings`)
   await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: 'DEV', exact: true }).click()
-  const branch = page.getByRole('group', { name: 'DEV', exact: true }).getByLabel('成功部署分支（選填）')
+  await page.getByRole('button', { name: '部署目標設定' }).click()
+  const branch = page.getByRole('dialog').getByLabel('成功部署分支')
   await branch.fill('deploy/staging/next')
+  await page.getByRole('button', { name: '套用至部署線草稿' }).click()
   await page.getByRole('button', { name: '部署流程', exact: true }).click()
   const save = page.getByRole('button', { name: '儲存部署線設定' })
   await save.click()
   const overlap = page.getByRole('alert')
   await expect(overlap).toContainText('部署目標「UAT（uat）」的成功部署分支「deploy/staging」與「DEV（dev）」的分支「deploy/staging/next」衝突。')
+  await page.getByRole('button', { name: '部署目標設定' }).click()
   await expect(branch).toHaveValue('deploy/staging/next')
   await expect(branch).toHaveAttribute('aria-invalid', 'true')
   await expect(branch).toHaveAccessibleDescription(/deploy\/staging\/next.*衝突/)
   await branch.fill('deploy/dev')
+  await page.getByRole('button', { name: '套用至部署線草稿' }).click()
   await expect(overlap).toHaveCount(0)
   await save.click()
   await expect(page.getByText('已儲存部署線設定。')).toBeVisible()

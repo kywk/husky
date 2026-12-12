@@ -1,5 +1,5 @@
-.run-register thead th { background: #e9eeea; color: var(--ink); }
-.run-register tbody tr:hover > *, .run-register tbody tr:focus-within > * { background: #f3f7f4; }
+.run-register thead th { background: var(--wash); color: var(--ink); }
+.run-register tbody tr:hover > *, .run-register tbody tr:focus-within > * { background: var(--tint); }
 .run-register tbody th { position: sticky; inset-inline-start: 0; z-index: 1; }
 .run-register td time, .run-register th a { white-space: nowrap; }
 

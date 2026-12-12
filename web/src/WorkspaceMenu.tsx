@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { BoardSummary, Workspace } from './contracts'
-import { boardLineSettingsUrl, workspaceUrl } from './routes'
+import { lineSettingsUrl, workspaceUrl } from './routes'
 
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
 
@@ -70,7 +70,7 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
           <Settings size={17} aria-hidden="true" />工作區 GitLab
         </Link> : null}
         {settingsBoard ? <Link className="utility-option"
-          to={boardLineSettingsUrl(workspace.id, settingsBoard.id)} onClick={close}>
+          to={lineSettingsUrl(workspace.id, settingsBoard.id)} onClick={close}>
           <Workflow size={17} aria-hidden="true" />發佈線設定
         </Link> : null}
         {workspace.canManageDeploymentTemplates ? <Link className="utility-option"

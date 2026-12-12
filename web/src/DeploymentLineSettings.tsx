@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, PanelsTopLeft, Plus, Trash2, Webhook } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, PanelsTopLeft, Plus, Trash2, Settings2, Webhook } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -11,8 +11,9 @@ import { batchScope } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
 import { boardEnvironmentsUrl, useBoardRoute, workspaceUrl } from './routes'
 import { describeSuccessBranchOverlap } from './successBranchOverlap'
+import { TargetDialog, TargetSettingsDialog } from './TargetSettingsDialog'
 import { TargetWebhooks } from './TargetWebhooks'
-import { Dialog, LoadError, Loading, Notice } from './ui'
+import { LoadError, Loading, Notice } from './ui'
 
 import './deployment-flow.css'
 
@@ -155,7 +156,8 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   const [lineKey, setLineKey] = useState(() => `line-${params.get('line') ?? ''}`)
   const [stageKey, setStageKey] = useState(() => `stage-${params.get('stage') ?? ''}`)
   const [targetKey, setTargetKey] = useState(() => savedTargetKey(params.get('target') ?? ''))
-  const [webhookTargetId, setWebhookTargetId] = useState('')
+  const [editing, setEditing] = useState<TargetDraft>()
+  const [legacyOpen, setLegacyOpen] = useState(false)
   const sequence = useRef(0)
   const pipeline = useRef<HTMLOListElement>(null)
   const errorSummary = useRef<HTMLDivElement>(null)
@@ -196,8 +198,6 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   const production = settings.data?.productionEnvironment
   const legacyProduction = production && !data.targets.some(target => target.environment === production)
     ? { id: '@legacy-prod', name: production } : undefined
-  const webhookTarget = webhookTargetId === legacyProduction?.id ? legacyProduction
-    : data.targets.find(target => target.id === webhookTargetId)
   const batches = data.releaseBatches
   const outdated = revisionConflict || current.expectedRevision !== data.revision
   const branchOverlap = outdated ? undefined : describeSuccessBranchOverlap(save.error, current.targets)
@@ -227,11 +227,15 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
     edit((value) => ({ ...value, lines: value.lines.map((line) => line.key === key ? change(line) : line) }))
   }
 
-  function updateTarget(key: string, change: Partial<DeploymentTarget>) {
+  function applyTarget(target: TargetDraft, change: DeploymentTarget) {
+    const updated = { ...target, ...change }
     edit((value) => ({
       ...value,
-      targets: value.targets.map((item) => item.key === key ? { ...item, ...change } : item),
+      targets: value.targets.some(({ key }) => key === target.key)
+        ? value.targets.map((item) => item.key === target.key ? updated : item)
+        : [...value.targets, updated],
     }))
+    setTargetKey(target.key)
   }
 
   function clearDraft() {
@@ -400,15 +404,14 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
           <div><h3 id="targets-heading">實體部署目標</h3>
             <p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p>
           </div>
-          <button className="button" type="button" disabled={locked} onClick={() => {
-            const next = { ...newRow(), id: '', name: '', environment: '' }
-            setTargetKey(next.key)
-            edit((value) => ({ ...value, targets: [...value.targets, next] }))
+          <button className="button" type="button" disabled={locked || outdated} aria-haspopup="dialog" onClick={(event) => {
+            event.currentTarget.focus()
+            setEditing({ ...newRow(), id: '', name: '', environment: '' })
           }}><Plus size={16} aria-hidden="true" />新增目標</button>
         </div>
         {legacyProduction ? <div className="settings-group-heading">
           <span>正式部署 <code>{legacyProduction.name}</code></span>
-          <button className="button" type="button" aria-haspopup="dialog" onClick={() => setWebhookTargetId(legacyProduction.id)}>
+          <button className="button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setLegacyOpen(true) }}>
             <Webhook size={16} aria-hidden="true" />正式部署的外部 Webhook
           </button>
         </div> : null}
@@ -421,35 +424,18 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
           const boundStages = current.lines.flatMap((line) => line.stages.filter(({ targetKey }) => targetKey === target.key)
             .map((stage) => `${line.name} / ${stage.name}`))
           const inUse = boundStages.length > 0 || current.lines.some((line) => line.stages.some(({ upstreamKey }) => upstreamKey === target.key))
-          const branchInvalid = branchOverlap?.targetIds.includes(target.id)
-          const helpId = `success-branch-help-${target.key}`
           return <fieldset disabled={locked} key={target.key}>
-            <legend>{target.name || '新部署目標'}</legend>
-            <div className="field-grid">
-              <Identifier label="目標識別碼" row={target} onChange={(id) => updateTarget(target.key, { id })} />
-              <label>目標名稱<input required name="target-name" value={target.name}
-                onChange={(event) => updateTarget(target.key, { name: event.target.value })} /></label>
-              <label>GitLab 環境<input required name="target-environment" value={target.environment}
-                autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                onChange={(event) => updateTarget(target.key, { environment: event.target.value })} /></label>
-              <div className="full-field">
-                <label>成功部署分支（選填）
-                  <input name="target-success-branch" value={target.successBranch ?? ''} placeholder="deploy/staging"
-                    autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                    aria-invalid={branchInvalid || undefined}
-                    aria-describedby={branchInvalid ? `${helpId} ${errorId}` : helpId}
-                    onChange={(event) => updateTarget(target.key, { successBranch: event.target.value })} />
-                </label>
-                <small className="muted" id={helpId}>填寫 Git 短分支名。留空會沿用預設分支。</small>
-              </div>
-            </div>
+            <legend>{target.name}</legend>
+            <p>目標識別碼 <code>{target.id}</code> · GitLab 環境 <code>{target.environment}</code></p>
             <div className="settings-row-actions">
+              <button className="button" type="button" disabled={outdated} aria-haspopup="dialog"
+                onClick={(event) => { event.currentTarget.focus(); setEditing(target) }}>
+                <Settings2 size={16} aria-hidden="true" />部署目標設定
+              </button>
               <span className="muted">{boundStages.length ? boundStages.join('、') : '尚無階段綁定'}</span>
               {!target.isNew ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, target.id)}>
                 查看環境部署
               </Link> : null}
-              {!target.isNew ? <button className="button" type="button" aria-haspopup="dialog"
-                onClick={() => setWebhookTargetId(target.id)}><Webhook size={16} aria-hidden="true" />外部 Webhook</button> : null}
               {inUse ? <span className="muted">已有階段使用</span> : null}
               <RemoveButton label={`移除目標 ${target.name || target.id || '新部署目標'}`} disabled={inUse}
                 onClick={() => edit((value) => ({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) }))} />
@@ -467,9 +453,18 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
         </button>
       </div>
     </form>
-    {webhookTarget ? <Dialog title={`${webhookTarget.name} 外部 Webhook`} onClose={() => setWebhookTargetId('')}>
-      <TargetWebhooks key={webhookTarget.id} workspaceId={board.workspaceId} boardId={board.id} targetId={webhookTarget.id} />
-    </Dialog> : null}
+    {editing ? <TargetSettingsDialog board={board} data={data} target={editing} onClose={() => setEditing(undefined)}
+      lineDraft={{
+        topology: requestFrom(current),
+        isNew: editing.isNew,
+        branchError: branchOverlap?.targetIds.includes(editing.id) ? branchOverlap.message : undefined,
+        apply: (value) => applyTarget(editing, value),
+      }} /> : null}
+    {legacyOpen && legacyProduction ? <TargetDialog title={`部署目標 · ${legacyProduction.name}`} initial="webhooks"
+      onClose={() => setLegacyOpen(false)}
+      ci={<p>正式環境 <code>{legacyProduction.name}</code> 沿用服務接入設定與發版核准流程。</p>}
+      artifacts={<p>尚未綁定實體目標，請從組版紀錄查看產物。</p>}
+      webhooks={<TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={legacyProduction.id} />} /> : null}
   </section>
 }
 
