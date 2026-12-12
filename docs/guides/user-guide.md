@@ -242,11 +242,11 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 
 ### 使用工作台
 
-1. 從「功能選單」切換工作區，再從導覽列選取服務。選單中的「接入服務」可從工作區的 GitLab 清單選取專案建立看板，也可手動接入。「發佈線設定」可透過頁首的「服務」欄位換到同一工作區的其他服務。從看板的「接入設定」可修改分支規則、查看 webhook 路徑或送出環境核對要求。
-2. 從卡片標題、分支名稱或空白處拖曳，依插入線確認排序或跨欄位置後放開。拖向捲動區域邊緣可繼續捲動。也可用卡片的「移動」按鈕選擇目的欄位與位置。若有修訂版衝突，等待看板重新載入，再依最新順序移卡。雙擊卡片、點「詳情」或在該按鈕按 Enter 可開啟工單分支、規劃位置、部署證據、合併衝突、合併請求與討論串。重新開啟詳情網址會回到原部署線與卡片，也可點「查看工單的部署進度」追蹤同一主單在其他服務的進度。
-3. 在「環境部署」選取或展開實體目標，可查看已確認或最近確認的版本、SHA、部署時間及等待批次。展開「查看版本工單」會載入該次組版及其上游快照。移卡後可回到此頁核對實際版本，也可點「環境設定」編輯該目標。
-4. 從「組版紀錄」查看各部署線的固定快照、合併步驟與部署嘗試，使用「下一頁」查閱舊紀錄。從「發版封存」可追溯正式版本。工單摘要的服務連結會定位活動卡片，正式發版連結會展開對應的封存快照。切回「看板」時會重新取得卡片順序與部署資訊。
-5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版，並從同頁追蹤發版結果與處置說明。
+1. 從「功能選單」切換工作區，再從導覽列選取服務。選單中的「接入服務」可從工作區的 GitLab 清單選取專案建立看板，也可手動接入；「工作區 GitLab 設定」可一併設定外部議題連結範本（如 `https://jira.example/browse/{ticketKey}`）。首頁與「跨服務開發進度」頂部皆提供全域工單搜尋欄，可依主單號直接跳轉。「發佈線設定」可透過頁首的「服務」欄位換到同一工作區的其他服務。從看板的「接入設定」可修改分支規則、對既有活動卡片執行「回溯重算單號」（支援預覽）、一鍵複製 webhook 路徑或送出環境核對要求。
+2. 服務看板頂部支援依單號／分支文字與「僅看異常（衝突／分支已刪除）」篩選卡片。從卡片標題、分支名稱或空白處拖曳，依插入線確認排序或跨欄位置後放開；也可用卡片的「移動」按鈕選擇目的欄位與位置。雙擊卡片、點「詳情」或由跨服務／工單頁連結進入，均開啟同一個卡片詳情對話框，內含可編輯的主單標題／備註、外部議題連結、可直連操作的規劃位置（移動卡片／同時發佈）、部署證據、合併衝突、合併請求與可編輯／刪除本人留言的討論串。若遠端分支已刪除，詳情內提供「封存孤兒卡」（須填原因並留稽核）。
+3. 在「環境部署」選取或展開實體目標，可查看已確認或最近確認的版本、SHA、部署時間及等待批次。從看板欄首、環境部署或發佈線實體目標皆開啟單一「部署目標對話框」，內含「環境與 CI/CD」、「產物下載」、「外部 Webhook」三個分頁。
+4. 從「組版紀錄」、「發版封存」與「操作紀錄」可使用「上一頁」、「下一頁」與「回到最新紀錄」瀏覽游標分頁。切回「看板」時會重新取得卡片順序與部署資訊。
+5. 從 release 欄位的管理按鈕進入 UAT 與發版頁。核對組版 SHA 與產物後送出核准或發版；退版若因外部結果不明處於 `unknown` 狀態，管理員於確認實際環境後可在退版頁執行「放棄退版」（須填原因並留稽核）解除看板鎖定。
 
 ### 設定外部 Webhook
 
@@ -256,29 +256,25 @@ HUSKY_API_PROXY_TARGET=http://127.0.0.1:8080 npm run dev
 
 聊天網址取得者即可發訊息到頻道，因此不在畫面填寫。請平台人員把 Slack Incoming Webhook 或 Teams Workflows webhook 的完整網址存成 `HUSKY_WEBHOOK_SIGNING_KEY_DIR` 內的檔案（API 與 worker 都要掛載），並將網址主機加入 `HUSKY_WEBHOOK_ALLOWED_HOSTS`。檔名 `release-chat-url` 即填 `ref:release-chat-url`。儲存後畫面不顯示網址；退版結果以「退版成功」「退版失敗」呈現，沿用部署成功與部署失敗的勾選。
 
-### 部署 OIDC 具名登入
+### 部署企業 LDAP 具名登入
 
-在身分服務建立 confidential client，啟用 Authorization Code、PKCE S256 與 `client_secret_basic`，並限制此 client 的登入資格。以 `https://deploy.example/husky/` 為例，註冊回呼網址 `https://deploy.example/husky/auth/callback` 與登出返回網址 `https://deploy.example/husky/`。
+Husky 直接透過加密連線（`ldaps://` 或 `ldap://` 搭配 `StartTLS`）對接企業 LDAP／Active Directory，採「服務帳號查詢 DN → 使用者 DN Bind 驗密 → 群組准入檢查」雙階段流程。瀏覽器於登入頁提交企業帳密至 `POST /auth/login`，驗證成功後由 Go API 簽發 `__Secure-husky_session` Cookie 與 CSRF Token。
 
 | API 環境變數 | 設定 |
 | --- | --- |
-| `HUSKY_AUTH_MODE` | 設為 `oidc`。移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN` 的開發設定。 |
-| `HUSKY_PUBLIC_BASE_URL` | 瀏覽器使用的 HTTPS 入口，例如 `https://deploy.example/husky/`。 |
-| `HUSKY_OIDC_ISSUER` | 身分服務公告的 HTTPS issuer URL，包含 realm 路徑。 |
-| `HUSKY_OIDC_CLIENT_ID` | 身分服務的 client ID。 |
-| `HUSKY_OIDC_CLIENT_SECRET_FILE` | API 程序可讀取的 client secret 檔案路徑。 |
-| `HUSKY_OIDC_CA_FILE` | 選填。將指定 PEM 憑證加入 API 連線的系統信任根。瀏覽器也須信任身分服務的憑證。 |
-| `HUSKY_OIDC_REQUIRED_ROLE` | 准入角色，例如 `login`。要求已驗證的 ID token 在 `husky_roles` 字串陣列包含此角色。未設定且未開放所有帳號時，API 啟動失敗。 |
-| `HUSKY_OIDC_ALLOW_ANY_USER` | 預設 `false`。身分服務已限制此 client 的登入資格、不使用角色檢查時設為 `true`，接受身分服務驗過的任何帳號。已設定准入角色時仍照常檢查角色。 |
+| `HUSKY_AUTH_MODE` | 設為 `ldap`。移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN` 的開發設定。 |
+| `HUSKY_PUBLIC_BASE_URL` | 瀏覽器使用的 HTTPS 入口，例如 `https://deploy.example/husky/`。用於 Cookie `Path`、HSTS 與 `Origin` 驗證。 |
+| `HUSKY_LDAP_URL` | 企業目錄位址，例如 `ldaps://ldap.corp.example:636`（使用 `ldap://` 時須設 `HUSKY_LDAP_STARTTLS=true`）。 |
+| `HUSKY_LDAP_CA_FILE` | 選填。將企業 CA PEM 憑證加入 API 的系統信任根，強制 TLS 1.2+。 |
+| `HUSKY_LDAP_BIND_DN` / `HUSKY_LDAP_BIND_PASSWORD_FILE` | 查詢用服務帳號 DN 與密碼檔路徑（權限 `0400` 或 `0600`）。 |
+| `HUSKY_LDAP_BASE_DN` | 使用者搜尋基底 DN（例如 `DC=corp,DC=example,DC=com`）。 |
+| `HUSKY_LDAP_USER_FILTER` / `HUSKY_LDAP_USER_ID_ATTR` | 依目錄調整：OpenLDAP 預設 `(&(objectClass=person)(uid=%s))` 與 `entryUUID`；Active Directory 設 `(&(objectClass=user)(!(objectClass=computer))(sAMAccountName=%s))` 與 `objectGUID`。 |
+| `HUSKY_LDAP_REQUIRED_GROUP_DN` | 准入群組 DN（可逗號分隔多個）。與 `HUSKY_LDAP_ALLOW_ANY_USER=true` 皆未設定時 API 啟動失敗（fail-closed）。 |
 | `HUSKY_SESSION_TTL` | 選填。絕對工作階段效期，預設與上限為 `1h`，可依停權時限設為 `30m` 等較短的值。 |
 
-在 `web/` 執行 `npm run build -- --base=/husky/`，以 HTTPS 部署 `web/dist`。反向代理將 `/husky/auth/` 、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。其餘工作台深層連結由 `index.html` 處理。登入嘗試保存在瀏覽器的加密 cookie，有效 10 分鐘；多個 API 行程使用同一份 client secret 即可處理彼此的回呼。更換 client secret 時，進行中的登入需重新開始。直接部署於根目錄時使用 `npm run build`，代理路徑為 `/auth/` 與 `/api/v1/`。
+部署前可執行 `husky-config check` 檢查 LDAP 設定、密碼檔權限與目錄 TLS／Bind 連線（絕不輸出密碼）。在 `web/` 執行 `npm run build -- --base=/husky/`，反向代理將 `/husky/auth/`、`/husky/api/v1/` 與 `/husky/healthz` 轉給 API 並移除 `/husky` 前綴。
 
-API 回應與內建網頁（`HUSKY_BUNDLED_WEB_DIR`）帶 CSP（含 `frame-ancestors 'none'`）、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy`，具名模式另帶 HSTS。由反向代理直接提供 `web/dist` 時，這些標頭須在代理設定，政策內容見 `internal/server/security_headers.go`。
-
-到期或撤銷超過 7 天的工作階段由 worker 每小時分批刪除，使用者資料與操作署名保留。
-
-登出會撤銷本地工作階段。有提供 `end_session_endpoint` 的身分服務會接續處理登出，確認方式依各服務設定。停權時可在 Husky 撤銷使用者的工作階段，既有工作階段也會依部署設定的絕對效期失效。 [工作階段 API](../api/session.md)
+API 回應與內建網頁（`HUSKY_BUNDLED_WEB_DIR`）帶 CSP（含 `frame-ancestors 'none'`）、`X-Content-Type-Options: nosniff` 與 `Referrer-Policy`，具名模式另帶 HSTS。到期或撤銷超過 7 天的工作階段由 worker 每小時分批刪除；登出固定回 `204` 並撤銷本地工作階段。停權時可透過 `husky-session disable <user-uuid>` 立即撤銷工作階段。[工作階段契約](../api/session.md)
 
 ## lab 具名登入驗收
 

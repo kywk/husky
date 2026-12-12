@@ -31,7 +31,8 @@ func TestPostgresCardLifecycle(t *testing.T) {
 	user := func(name string) domain.Subject {
 		return domain.Subject{ID: seedString(t, db.Pool().QueryRow(ctx, `INSERT INTO users(display_name,email) VALUES($1,'') RETURNING id`, name)), NamedUser: true}
 	}
-	actors := cc06NamedIdentity{"alice": user("甲"), "bob": user("乙"), "admin": {ID: "admin", DevelopmentAdmin: true}}
+	actors := cc06NamedIdentity{"alice": user("甲"), "bob": user("乙"), "admin": {ID: "admin", NamedUser: true}}
+	ticketFixtureExec(t, ctx, db, `INSERT INTO workspace_memberships (workspace_id, subject_id, role) VALUES ($1, 'admin', 'admin')`, b.WorkspaceID)
 	srv, err := server.New(db, server.Options{Identity: actors, Authorization: testAuthorization{workspaceID: b.WorkspaceID}})
 	if err != nil {
 		t.Fatal(err)
