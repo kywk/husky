@@ -7,9 +7,8 @@
 ```mermaid
 flowchart LR
     UI["React 看板與工單摘要"] --> API["Go API"]
-    UI -->|瀏覽器登入| IdP["OIDC 身分服務"]
-    API -->|換碼與驗章| IdP
-    IdP -. Keycloak 可整合 .-> Enterprise["企業 LDAP 或 OIDC／SAML"]
+    UI -->|"帳密登入 (HTTPS)"| API
+    API -->|"LDAPS / StartTLS 查詢與 Bind"| LDAP["企業 LDAP / AD"]
     LAB["自架 GitLab"] -->|Webhook| API
     API --> Policy["身分與授權"]
     API -->|交易寫入看板與待辦| DB[("PostgreSQL")]
@@ -110,3 +109,7 @@ flowchart LR
 ## 發版復原與查詢責任
 
 GitLab adapter 判讀平台是否受理請求，部署 guard 保存派送事實，正式發版 worker 依持久化結果決定等待、續作或封存。查詢端由已授權的看板範圍產生工單摘要與封存讀模型。瀏覽器依路由訂閱需要的資料。[狀態轉移與查詢設計](recovery-and-reads.md)
+
+## 工單增強、介面精進與企業 LDAP
+
+TW 期的企業 LDAP 雙階段驗證流程、工作區主單中繼資料、孤兒卡封存、單號回溯重算與未知退版放棄狀態機詳見[工單增強與企業 LDAP 架構](ticket-ux-ldap.md)。

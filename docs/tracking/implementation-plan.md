@@ -1,5 +1,58 @@
 # Husky 實作計畫
 
+## 工單增強、介面精進與企業 LDAP 實作計畫
+
+本期（TW 期）聚焦四項主軸：工單中繼資料與生命週期補強、前端設計落差修復與操作體驗升級、全面改接企業 LDAP／AD 取代 OIDC，以及補齊未知退版放棄脫困路徑。行為以[產品規格](../requirements/spec.md#工單增強介面精進與企業-ldap-規格) `TW-AC01`～`TW-AC14` 為準，架構與流程見[架構文件](../architecture/ticket-ux-ldap.md)，契約與 migration 佔號見[契約文件](../api/ticket-ux-ldap.md)與[工作階段契約](../api/session.md)。認領順序見[分工任務](tasks.md#工單增強介面精進與企業-ldap-分工)。
+
+> **開發期原則**：本專案尚無正式歷史資料轉移需求，不保留 OIDC 或舊版資料相容層；新寫程式碼一律以最新需求架構為主。後端「舊版固定列表 `board_lists` vs 部署線 `deployment_line_assignments`」雙軌收斂則獨立排於下一階段（`TW11`），避免與本波功能交錯放大風險。
+
+### 分批交付
+
+```mermaid
+flowchart LR
+    B1A["第 1 批 A：企業 LDAP 後端與設定檢查 (TW01、TW02)"] --> B1B["第 1 批 B：企業 LDAP 前端登入與測試 (TW03)"]
+    B2["第 2 批：工單中繼資料、孤兒卡、重算與留言 (TW04、TW05)"] --> B3B["第 3 批 B：工單搜尋、篩選與詳情直連 UI (TW07)"]
+    B3A["第 3 批 A：主題統一、部署目標三分頁與死碼清理 (TW06)"] --> B3B
+    B3B --> B4["第 4 批：細節打磨、退版放棄與整合驗收 (TW08、TW09、TW10)"]
+    B1B --> B4
+    B4 -. 下一階段獨立架構簡化 .-> TW11["TW11：收斂部署線單一模型"]
+```
+
+第 1 批 A（LDAP）、第 2 批（工單後端）、第 3 批 A（前端主題與目標對話框）彼此無資料表衝突，可**三軌平行開工**。
+
+| 批次 | 任務 | 可獨立交付的成果 | 驗收門檻 |
+| --- | --- | --- | --- |
+| 1 | TW01～TW03 | 企業 LDAP 雙階段驗證、登入限流、移除 OIDC、`husky-config check` LDAP 檢查、登入表單 UI 與 E2E | TW-AC09～TW-AC12 |
+| 2 | TW04～TW05 | 工作區外部連結範本、主單標題／備註與投影、孤兒卡手動封存、單號規則回溯重算、留言編輯／刪除 | TW-AC01～TW-AC04 |
+| 3 | TW06～TW07 | 統一深藍主題與單一三分頁部署目標對話框、死碼清理、全域工單搜尋、看板篩選、詳情直連移卡／編輯主單 | TW-AC05～TW-AC07 |
+| 4 | TW08～TW10 | 未知狀態退版手動放棄（前後端）、首頁防閃爍與表單／分頁細節打磨、HD00／操作指南更新與全量回歸 | TW-AC08、TW-AC13、TW-AC14 |
+| 下階段 | TW11 | 移除 `board_lists` 舊版雙寫觸發器與雙軌查詢，全面收斂至部署線單一模型 | 既有 AC、DL、CC-AC、HD-AC、TW-AC 全量回歸 |
+
+### 檔案責任與衝突控制
+
+| 共用熱點 | 處理方式 |
+| --- | --- |
+| `internal/server/browser_auth.go`、`cmd/api/auth.go`、`go.mod` | `TW01` 專屬，移除 `go-oidc`/`oauth2` 並導入 `go-ldap/ldap/v3`。 |
+| `cmd/husky-config/main.go` | `TW02` 專屬，接續 `TW01` 的 LDAP 設定結構體。 |
+| `internal/store/migrations/` | 依契約嚴格佔號：`0034`（TW04）、`0035`、`0036`（TW05）、`0037`（TW08）。 |
+| `internal/controlcenter/projection.go`、`internal/board/card_detail.go` | `TW04` 統一擴充主單標題與外部連結投影，避免與 `TW05` 衝突。 |
+| `web/src/styles.css`、`ui.tsx`、`TargetSettingsDialog.tsx`、`TargetPanel.tsx` | `TW06` 先合併，完成主題統一與部署目標三分頁對話框後，`TW07` 與 `TW09` 再疊加頁面互動。 |
+| `web/src/api.ts`、`contracts.ts` | 依批次指定整合者合併，維持 Go 契約樣本與前端型別同步（HD-AC22）。 |
+
+### Agent 分工
+
+| 角色 | 任務 | 完成時交付 |
+| --- | --- | --- |
+| Go 後端（認證／平台） | TW01、TW02 | LDAP 驗證器、限流、移除 OIDC、`husky-config check`、單元與模擬 LDAP 整合測試 |
+| Go 後端（工單／治理） | TW04、TW05、TW08 | migrations `0034`～`0037`、API 與投影、稽核事件、PostgreSQL 整合測試 |
+| React 前端 | TW03、TW06、TW07、TW09 | 登入表單、主題統一與目標三分頁對話框、搜尋／篩選／詳情直連、細節打磨、Playwright 測試 |
+| 整合與文件驗收 | TW10 | 跨模組回歸（`go test -race`、PostgreSQL 測試、Playwright、型別契約檢查）、更新 HD00 與操作指南 |
+
+### 驗證標準
+- **後端**：`go test ./...`、`go test -race ./internal/server/... ./internal/board/... ./internal/release/...`，以及隔離 `HUSKY_TEST_DATABASE_URL` 下的完整 PostgreSQL 整合測試；LDAP 測試須涵蓋 AD `objectGUID` 與 OpenLDAP `entryUUID` 替身、空密碼、注入字元、群組拒絕與限流。
+- **前端**：`npm ci`、`npm run build`、`npm test`（Playwright 涵蓋根路徑與 `/husky/` 子路徑、桌面與 390 px 窄螢幕、LDAP 表單登入、三分頁目標對話框、搜尋篩選與詳情直連移卡）。
+- **契約與文件**：執行 HD19 契約一致性檢查，確認 Go 回應欄位與前端型別完全對齊；實作完成後同步更新 [HD00](handoff/HD00.md) 與[操作指南](../guides/user-guide.md)。
+
 ## 上線強化與發版治理實作計畫
 
 本期處理上線前的安全缺口、交付維運、效能與事故處理能力。行為以[產品規格](../requirements/spec.md#上線強化與發版治理規格) HD-AC01～HD-AC22 為準，機制見[架構](../architecture/hardening-and-governance.md)，端點、設定與 migration 佔號見[治理契約](../api/governance.md)。認領順序見[分工](tasks.md#上線強化與發版治理分工)，開工前確認見 [HD00](handoff/HD00.md)。

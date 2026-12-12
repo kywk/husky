@@ -1,5 +1,45 @@
 # Husky 分工計畫
 
+## 工單增強、介面精進與企業 LDAP 分工
+
+狀態建立於 2026-12-12：已完成需求對齊、規格與契約定稿，待認領開工。依[實作計畫](implementation-plan.md#工單增強介面精進與企業-ldap-實作計畫)的批次與合併順序認領，驗收依[產品規格](../requirements/spec.md#工單增強介面精進與企業-ldap-規格) `TW-AC01`～`TW-AC14`。完成時在 `handoff/` 留下 `TWxx.md` 記錄改動、執行命令、結果與未驗項目。
+
+### 第 1 批：企業 LDAP 取代 OIDC
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| TW01 企業 LDAP 認證核心與移除 OIDC | Go；無相依；待認領 | 移除 `oidc_client.go`、`oidc_config.go`、`login_attempt.go`、`/auth/callback` 及 `go-oidc`/`oauth2` 依賴；新增 `go-ldap/ldap/v3` 雙階段 Bind 驗證器（強制 LDAPS/StartTLS、支援 AD `objectGUID` 與 OpenLDAP `entryUUID`、fail-closed 群組准入）；實作 `POST /auth/login`、`POST /auth/logout`（固定 204）、Origin 檢查、空密碼與注入防護、IP＋帳號限流；`OIDCIdentity` 更名 `ExternalIdentity`；更新 `deploy/husky.env.example`。 | TW-AC09、10、11、12 |
+| TW02 LDAP 設定檢查與部署範本 | Go／平台；依 TW01；待認領 | 擴充 `cmd/husky-config check` 檢查 LDAP 必填項、TLS/StartTLS 規則、准入規則、Bind 密碼檔權限與目錄連線測試（不輸出機密）；更新 `deploy/README.md` 與本機測試用 OpenLDAP Compose 範本。 | TW-AC09 |
+| TW03 前端企業 LDAP 登入畫面與 E2E | React；依 TW01 契約；待認領 | 更新 `Session.tsx`、`LoginPage.tsx`、`api.ts`、`vite.config.ts`（補 `/auth` proxy）：改為帳密表單提交 `POST /auth/login`、處理 `auth_not_enabled` / `invalid_credentials` / `forbidden` / `rate_limited`、保留深層連結；改寫 `web/tests/session.spec.ts` Playwright 測試。 | TW-AC10、11、12 |
+
+### 第 2 批：工單功能後端增強
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| TW04 工作區主單中繼資料與外部連結 | Go／PostgreSQL；無相依；待認領 | migration `0034_workspace_tickets.sql`；實作 `GET/PUT /api/v1/workspaces/{workspace}/settings`（外部連結範本與協定驗證）與 `GET/PUT .../tickets/{key}/metadata`；於總覽、跨服務進度、看板、卡片詳情與發版相關服務提示統一投影 `title`、`notes`、`externalUrl`；寫入 `workspace.settings_updated` 稽核。 | TW-AC01 |
+| TW05 孤兒卡封存、單號重算與留言編輯刪除 | Go／PostgreSQL；無相依；待認領 | migrations `0035_card_orphan_archive.sql`、`0036_card_comment_edits.sql`；實作 `POST /api/v1/boards/{board}/cards/{card}/archive`（限 `branch_present=false`、檢查修訂版與稽核）、`POST .../reextract-ticket-keys`（支援 `dryRun`、僅重算活動卡、寫稽核）、`PATCH/DELETE .../comments/{comment}`（限作者本人）；補齊 PostgreSQL 整合測試。 | TW-AC02、03、04 |
+
+### 第 3 批：UI/UX 設計對齊與操作升級
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| TW06 主題統一、部署目標三分頁對話框與死碼清理 | React；無相依；待認領 | 收斂 A 方案深藍變數至 `styles.css` `:root`，清除 5 份 CSS 重複宣告與舊墨綠殘留；將 `TargetSettingsDialog`、`TargetPanel` 與 `DeploymentLineSettings` 的目標設定整合為單一三分頁對話框（環境與 CI/CD、產物下載、外部 Webhook）；刪除未使用之 `WorkspaceHomePage.tsx` 與重複 helper；補齊 `prefers-reduced-motion` 與 `<dialog>` 點遮罩關閉。 | TW-AC05、08（遮罩部分） |
+| TW07 全域搜尋、看板篩選與詳情直連操作 | React；依 TW04、TW05、TW06；待認領 | 首頁與跨服務頁新增全域工單搜尋框；看板新增單號／分支／異常狀態篩選與卡片主單標題、操作鈕語意改善；卡片詳情整合編輯主單標題／備註、外部連結、直連「移動卡片／同時發佈」、孤兒卡手動封存與本人留言編輯／刪除；統一各處卡片連結直接開啟詳情；於接入設定新增外部連結範本與單號重算操作。 | TW-AC01～04、06、07 |
+
+### 第 4 批：事故脫困、細節打磨與整合驗收
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| TW08 未知狀態退版手動放棄（前後端） | Go／React；無相依；待認領 | migration `0037_rollback_abandon.sql`；實作 `POST /api/v1/rollbacks/{rollback}/abandon`（僅 `unknown` 允許、須填原因、解除看板退版鎖定、寫入 `rollback.abandoned` 稽核）；前端 `RollbackPage.tsx` 補齊放棄操作與狀態呈現；整合測試含 worker 重啟與放棄後重新發版。 | TW-AC13 |
+| TW09 前端互動細節打磨 | React；依 TW06；待認領 | 首頁重載保留舊資料防閃爍（非侵入式更新指示）、凍結期時間欄標示本機時區、Webhook 路徑一鍵複製、組版紀錄／封存／操作紀錄游標分頁補「上一頁」。 | TW-AC08 |
+| TW10 整合驗收、HD00 與操作指南同步 | QA／Tech Lead；依 TW01～TW09；待認領 | 執行 Go 全量測試、PostgreSQL 整合測試、契約型別檢查（HD-AC22）與 Playwright 全套測試；更新 [HD00](handoff/HD00.md) 補齊 LDAP 盤點項與[操作指南](../guides/user-guide.md)；產出 `handoff/TW-integration.md`。 | TW-AC01～TW-AC14 |
+
+### 下一階段獨立架構簡化
+
+| 任務 | 主責／相依／狀態 | 交付與完成條件 | 驗收 |
+| --- | --- | --- | --- |
+| TW11 收斂部署線單一模型（移除 `board_lists` 雙軌） | Go／PostgreSQL／React；依 TW10；排程於下階段 | 移除舊版固定列表 `board_lists` 與 `deployment_line_assignments` 的雙寫觸發器及雙軌查詢路徑（如 `queries.go`、`related.go`、`release/postgres.go`），全面以部署線為單一事實來源並通過全量回歸。 | AC、DL、CC-AC、HD-AC、TW-AC 全量回歸 |
+
 ## 上線強化與發版治理分工
 
 狀態更新於 2026-12-08：HD01～HD19 已併入並通過本機整合驗證，實機與平台項目見[整合交接](handoff/HD-integration.md)。依[實作計畫](implementation-plan.md#上線強化與發版治理實作計畫)的批次與合併順序認領，驗收依[產品規格](../requirements/spec.md#上線強化與發版治理規格)。完成時在 `handoff/` 留 `HDxx.md`：改動、執行命令與結果、未驗項目。下方控制中心與更早期的待驗項目仍保留。
