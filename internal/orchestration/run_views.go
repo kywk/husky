@@ -42,15 +42,15 @@ func (q *Queries) ListRunSummaries(ctx context.Context, boardID string) ([]ListR
 			WHERE r.board_id = l.board_id AND r.list_id = l.id AND r.line_id IS NULL
 			ORDER BY r.created_at DESC, r.id DESC LIMIT 1
 		) r ON true
-		LEFT JOIN deployment_line_release_batches batch ON (batch.board_id, batch.list_id) = (l.board_id, l.id)
+		LEFT JOIN deployment_line_legacy_destinations d ON (d.board_id, d.list_id) = (l.board_id, l.id)
 		LEFT JOIN LATERAL (
 			SELECT jsonb_agg(jsonb_build_object('cardId', m.card_id, 'inputSha', m.input_sha, 'status', m.status)
 			                 ORDER BY m.ordinal) AS items
 			FROM orchestration_merge_steps m
 			JOIN cards c ON c.id = m.card_id AND c.board_id = l.board_id AND c.archived_at IS NULL AND c.sha = m.input_sha
 			JOIN deployment_line_assignments a ON (a.board_id, a.card_id) = (c.board_id, c.id)
-				AND (a.line_id, a.stage_id) = (COALESCE(batch.line_id, 'default'), COALESCE(batch.stage_id, l.kind))
-				AND a.release_list_id IS NOT DISTINCT FROM batch.list_id
+				AND (a.line_id, a.stage_id) = (d.line_id, d.stage_id)
+				AND a.release_list_id IS NOT DISTINCT FROM d.release_list_id
 			WHERE m.run_id = r.id
 		) steps ON true
 		WHERE l.board_id = $1 AND l.archived_at IS NULL AND l.kind <> 'local'

@@ -78,14 +78,18 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 		if err := lockBoard(ctx, tx, i.boardID); err != nil {
 			return err
 		}
+		var destination lineIntent
+		destination.boardID = i.boardID
 		var env domain.Environment
 		var releaseKey, target string
 		snapshot := domain.RunSnapshot{BaseSHA: baseSHA, Cards: []domain.CardSnapshot{}}
 		err := tx.QueryRow(ctx, `
-			SELECT i.environment, i.release_key, t.target_environment, l.revision, `+upstreamJSON+`
+			SELECT i.environment, i.release_key, t.target_environment, l.revision,
+			       d.line_id, d.stage_id, COALESCE(d.release_list_id::text, ''), `+upstreamJSON+`
 			  FROM orchestration_queue i
 			  JOIN boards b ON b.id = i.board_id
 			  JOIN board_lists l ON l.id = i.list_id
+			  JOIN deployment_line_legacy_destinations d ON (d.board_id, d.list_id) = (i.board_id, i.list_id)
 			  JOIN orchestration_targets t ON t.board_id = i.board_id AND t.environment = i.environment
 			  JOIN orchestration_physical_queue p ON p.board_id = i.board_id AND p.kind = 'legacy' AND p.list_id = i.list_id
 			  LEFT JOIN orchestration_versions v ON v.operation_id = t.upstream_operation_id
@@ -98,15 +102,15 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 			   AND NOT EXISTS (SELECT 1 FROM orchestration_target_reservations p
 			                    WHERE p.board_id = b.id AND p.target_environment = t.target_environment)
 		`, i.boardID, i.listID, i.generation, i.changedAt, i.revision, now, i.baseRef).
-			Scan(&env, &releaseKey, &target, &snapshot.ListRevision, &snapshot.Upstream)
+			Scan(&env, &releaseKey, &target, &snapshot.ListRevision,
+				&destination.lineID, &destination.stageID, &destination.listID, &snapshot.Upstream)
 		if err != nil {
 			return err
 		}
-		cards, err := listCards(ctx, tx, i.boardID, i.listID)
+		snapshot.Cards, err = lineCards(ctx, tx, destination)
 		if err != nil {
 			return err
 		}
-		snapshot.Cards = cards
 		var runID string
 		if err := tx.QueryRow(ctx, `SELECT gen_random_uuid()::text`).Scan(&runID); err != nil {
 			return err
@@ -140,27 +144,6 @@ func (s *Store) createRun(ctx context.Context, i intent, baseSHA string, now tim
 			AND pending.release_list_id IS NOT DISTINCT FROM legacy.release_list_id`, i.listID)
 		return err
 	})
-}
-
-func listCards(ctx context.Context, tx pgx.Tx, boardID, listID string) ([]domain.CardSnapshot, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT id::text, branch_ref, COALESCE(ticket_key,''), sha, branch_present
-		  FROM cards WHERE board_id = $1 AND list_id = $2 AND archived_at IS NULL
-		 ORDER BY position, id
-	`, boardID, listID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	cards := []domain.CardSnapshot{}
-	for rows.Next() {
-		var card domain.CardSnapshot
-		if err := rows.Scan(&card.CardID, &card.BranchRef, &card.TicketKey, &card.SHA, &card.BranchPresent); err != nil {
-			return nil, err
-		}
-		cards = append(cards, card)
-	}
-	return cards, rows.Err()
 }
 
 func initialSteps(snapshot domain.RunSnapshot) []domain.MergeStep {

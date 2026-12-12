@@ -9,6 +9,24 @@ import (
 	"husky/internal/store"
 )
 
+func TestTicketSingleListProjection(t *testing.T) {
+	extra := ticketPlacement{ticketAssignment: ticketAssignment{
+		LineID: "internal", StageID: "verify", ReleaseListID: "other", ReleaseKey: "R2",
+	}}
+	entry := ticketEntry{ListKind: domain.ListLocal}
+	entry.addPlacement(extra)
+	if entry.ListKind != domain.ListLocal || entry.ReleaseKey != "" {
+		t.Fatalf("line-only batch changed local source: %+v", entry)
+	}
+	entry.addPlacement(ticketPlacement{legacyListID: "batch", ticketAssignment: ticketAssignment{
+		LineID: "default", StageID: "uat", ReleaseListID: "batch", ReleaseKey: "R1",
+	}})
+	entry.addPlacement(ticketPlacement{ticketAssignment: ticketAssignment{LineID: "qa", StageID: "sit"}})
+	if entry.ListKind != domain.ListRelease || entry.ReleaseKey != "R1" || len(entry.Assignments) != 3 {
+		t.Fatalf("lost mirrored batch or supplemental assignments: %+v", entry)
+	}
+}
+
 func TestPostgresTicketAssignmentProofs(t *testing.T) {
 	ctx, db := testStore(t)
 	visible := seedBoard(t, ctx, db, "", "101")

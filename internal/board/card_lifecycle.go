@@ -106,7 +106,7 @@ func archiveCard(ctx context.Context, tx pgx.Tx, scope provider.CardMoveScope, a
 		return err
 	}
 	if _, err = tx.Exec(ctx, `DELETE FROM rebuild_intents WHERE board_id=$1 AND list_id=$2
-		AND NOT EXISTS (SELECT 1 FROM cards WHERE board_id=$1 AND list_id=$2 AND archived_at IS NULL)`, board, list); err != nil {
+		AND NOT EXISTS (SELECT 1 FROM deployment_line_assignments WHERE board_id=$1 AND legacy_list_id=$2)`, board, list); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE boards SET revision=revision+1 WHERE id=$1`, board); err != nil {

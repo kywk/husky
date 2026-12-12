@@ -134,7 +134,7 @@ func readTicket(ctx context.Context, tx pgx.Tx, boards []store.Board, key string
 func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key string) (map[string][]ticketEntry, error) {
 	rows, err := tx.Query(ctx, `
 		WITH active AS (
-		    SELECT c.board_id, c.branch_ref, c.id, l.kind, l.release_key
+		    SELECT c.board_id, c.branch_ref, c.id
 		    FROM cards c JOIN board_lists l ON (l.board_id, l.id) = (c.board_id, c.list_id)
 		    WHERE c.board_id = ANY($1::text[]::uuid[]) AND c.ticket_key = $2
 		      AND c.archived_at IS NULL AND l.archived_at IS NULL
@@ -147,8 +147,8 @@ func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key st
 		    WHERE c.board_id = ANY($1::text[]::uuid[]) AND c.ticket_key = $2
 		    GROUP BY c.board_id, c.branch_ref
 		)
-		SELECT board_id::text, branch_ref, COALESCE(active.id::text, ''), COALESCE(active.kind, ''),
-		       COALESCE(active.release_key, ''), COALESCE(archived.refs, '[]'::jsonb),
+		SELECT board_id::text, branch_ref, COALESCE(active.id::text, ''),
+		       COALESCE(archived.refs, '[]'::jsonb),
 		       COALESCE(m.title, ''), COALESCE(m.notes, ''), w.ticket_url_template
 		FROM active FULL JOIN archived USING (board_id, branch_ref)
 		JOIN boards b ON b.id=board_id
@@ -163,7 +163,7 @@ func findTicketEntries(ctx context.Context, tx pgx.Tx, boardIDs []string, key st
 	for rows.Next() {
 		var template string
 		entry := ticketEntry{Assignments: []ticketAssignment{}}
-		if err := rows.Scan(&entry.BoardID, &entry.BranchRef, &entry.CardID, &entry.ListKind, &entry.ReleaseKey,
+		if err := rows.Scan(&entry.BoardID, &entry.BranchRef, &entry.CardID,
 			&entry.Archives, &entry.Title, &entry.Notes, &template); err != nil {
 			return nil, err
 		}
