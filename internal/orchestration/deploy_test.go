@@ -456,3 +456,64 @@ func TestPostgresDispatchClaimAndRunnerAuthorization(t *testing.T) {
 	body.Environment = "PROD"
 	validate(body, "test-runner", 403)
 }
+
+func TestPostgresRepeatedReportsAfterWorkerRestart(t *testing.T) {
+	for _, final := range []domain.DeploymentStatus{domain.DeploymentSucceeded, domain.DeploymentFailed, domain.DeploymentCIFailed} {
+		t.Run(string(final), func(t *testing.T) {
+			f, ci, git := deploymentFixture(t)
+			list := f.release("A", 3)
+			f.card(list, "PAY-1", sha("b"), 0)
+			f.queue(list, true)
+			f.now = f.now.Add(10 * time.Second)
+			run := f.buildNext(list)
+			f.phase(1)
+			op := run.Deployments[0].OperationID
+			pipeline := f.run(run.ID).Deployments[0].Pipeline
+			if pipeline == nil {
+				t.Fatal("missing dispatched pipeline")
+			}
+			wake := func() {
+				f.work = f.withProviders(f.repo, git, ci)
+				check(t, pgx.BeginFunc(f.ctx, f.db.Pool(), func(tx pgx.Tx) error {
+					return f.store.WakePipeline(f.ctx, tx, f.board.Repository.RepositoryID, pipeline.ID)
+				}))
+				f.now = f.now.Add(5 * time.Second)
+				f.phase(3)
+			}
+			ci.reports[op] = domain.DeploymentAttempt{OperationID: op, Status: domain.DeploymentUnknown}
+			for range 2 {
+				wake()
+				env := f.environments()[domain.EnvUAT]
+				if ci.starts != 1 || env.State != domain.EnvironmentUnknown || env.Current != nil || env.Active == nil || env.Active.RunID != run.ID {
+					t.Fatalf("unknown after restart: starts=%d env=%+v", ci.starts, env)
+				}
+			}
+			wantStatus, wantEvent := domain.RunFailed, "deploy_failed"
+			if final == domain.DeploymentSucceeded {
+				f.success(ci, run)
+				wantStatus, wantEvent = domain.RunSucceeded, "deploy_succeeded"
+			} else {
+				ci.reports[op] = domain.DeploymentAttempt{OperationID: op, Status: final}
+			}
+			for range 2 {
+				wake()
+				got, env := f.run(run.ID), f.environments()[domain.EnvUAT]
+				if got.Status != wantStatus || got.Deployments[0].Status != final || env.Active != nil || ci.starts != 1 {
+					t.Fatalf("result=%+v env=%+v starts=%d", got, env, ci.starts)
+				}
+				if final == domain.DeploymentSucceeded {
+					if env.Current == nil || env.Current.RunID != run.ID || git.fixedWrites != 1 {
+						t.Fatalf("current=%+v writes=%d", env.Current, git.fixedWrites)
+					}
+				} else if env.Current != nil || git.fixedWrites != 0 {
+					t.Fatal("failed deployment published a version")
+				}
+				var events int
+				check(t, f.db.Pool().QueryRow(f.ctx, `SELECT count(*) FROM deployment_webhook_events WHERE operation_id=$1 AND type=$2`, op, wantEvent).Scan(&events))
+				if events != 1 {
+					t.Fatalf("%s events=%d", wantEvent, events)
+				}
+			}
+		})
+	}
+}
