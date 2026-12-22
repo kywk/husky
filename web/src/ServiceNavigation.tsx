@@ -4,16 +4,18 @@ import { Link, NavLink, useMatch } from 'react-router'
 import type { BoardSummary } from './contracts'
 import { boardEnvironmentsUrl, lineSettingsUrl, boardUrl } from './routes'
 import './service-navigation.css'
+import { useCurrentLink } from './useCurrentLink'
 
 export function ServiceNavigation({ board }: { board: BoardSummary }) {
   const { workspaceId, id } = board
   const caps = useRead<Capabilities>(scope(workspaceId, id), '/capabilities', true, 30000)
   const plugins = !caps.error && caps.data?.enabled && caps.data.read
+  const navigation = useCurrentLink(caps.error ? undefined : caps.data)
   const base = boardUrl(workspaceId, id)
   const environments = useMatch('/workspaces/:workspaceId/boards/:boardId/environments')
   const release = useMatch('/workspaces/:workspaceId/boards/:boardId/releases/:releaseId')
   return <div className="service-navigation">
-    <nav className="tabs service-tabs" aria-label="服務看板功能">
+    <nav ref={navigation} className="tabs service-tabs" aria-label="服務看板功能">
       <NavLink to={base} end><LayoutPanelLeft size={17} aria-hidden="true" />看板</NavLink>
       <Link to={boardEnvironmentsUrl(workspaceId, id)} aria-current={environments || release ? 'page' : undefined}>
         <Server size={17} aria-hidden="true" />環境部署
@@ -25,8 +27,8 @@ export function ServiceNavigation({ board }: { board: BoardSummary }) {
       <NavLink to={`${base}/governance`}><ScrollText size={17} aria-hidden="true" />操作紀錄</NavLink>
       <NavLink to={`${base}/settings`}><SlidersHorizontal size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
-    <NavLink className="button service-line-settings" aria-label="設定此服務的發佈線" to={lineSettingsUrl(workspaceId, id)}>
-      <Workflow size={17} aria-hidden="true" />發佈線設定
+    <NavLink className="button service-line-settings" aria-label="設定此服務的發佈線" title="發佈線設定" to={lineSettingsUrl(workspaceId, id)}>
+      <Workflow size={17} aria-hidden="true" /><span>發佈線設定</span>
     </NavLink>
   </div>
 }

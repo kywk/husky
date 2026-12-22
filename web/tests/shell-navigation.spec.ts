@@ -255,6 +255,18 @@ for (const native of [true, false]) {
 test.describe('手機觸控', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  test('從深連結開啟服務設定時，導覽自動顯示目前的頁籤', async ({ page }) => {
+    await mockControlCenter(page)
+    await page.goto(prefix + cmsPath + '/settings')
+    const tabs = page.getByRole('navigation', { name: '服務看板功能' })
+    const current = tabs.getByRole('link', { name: '接入設定' })
+    await expect(current).toHaveAttribute('aria-current', 'page')
+    await expect(current).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 340, height: 740 })
+    await expect(current).toBeInViewport({ ratio: 1 })
+    await expect(toggle(page)).toBeInViewport()
+  })
+
   test('導覽在自身區域捲動，點選其他工作區時整頁維持在視窗內', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await mockControlCenter(page, 'a', {

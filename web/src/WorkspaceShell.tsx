@@ -2,8 +2,8 @@ import { scope, useRead, type Capabilities } from './plugins/api'
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { Library, Container, HardDrive, KeyRound, PanelLeft, Box, ChevronRight, FolderKanban } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowUp, Library, Container, HardDrive, KeyRound, PanelLeft, Box, ChevronRight, FolderKanban } from 'lucide-react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
 import { activateWorkspaceRequests, ApiError, isUnavailable } from './api'
@@ -17,6 +17,7 @@ import { lineSettingsUrl, boardName, boardUrl, ticketUrl, workspaceUrl } from '.
 import type { WorkspaceScope } from './routes'
 import { LoadError, Loading } from './ui'
 import { WorkspaceMenu } from './WorkspaceMenu'
+import { useCurrentLink } from './useCurrentLink'
 
 export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
   const [client, setClient] = useState<QueryClient>()
@@ -46,6 +47,12 @@ const pageTitles: Record<string, string> = {
   'boards/new': '接入服務',
 }
 
+const mobileRail = window.matchMedia('(max-width: 760px)')
+function watchRail(notify: () => void) {
+  mobileRail.addEventListener('change', notify)
+  return () => mobileRail.removeEventListener('change', notify)
+}
+
 export function WorkspaceShell({ workspace, workspaces, account, onCreate, refreshWorkspaces }: {
   workspace: Workspace
   workspaces: Workspace[]
@@ -56,7 +63,11 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const { pathname, hash, key: locationKey } = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
+  const body = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
+  const mobile = useSyncExternalStore(watchRail, () => mobileRail.matches)
+  const [collapsed, setCollapsed] = useState(false)
+  const compact = collapsed && !mobile
   const previousPath = useRef<string>(null)
   const boardMatch = useMatch('/workspaces/:workspaceId/boards/:boardId/*')
   const page = useMatch('/workspaces/:workspaceId/*')?.params['*']?.replace(/\/+$/, '') ?? ''
@@ -70,6 +81,12 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const base = workspaceUrl(workspace.id)
   const alternateWorkspace = workspaces.find((item) => item.id !== workspace.id)
 
+  function toTop() {
+    main.current?.focus({ preventScroll: true })
+    body.current?.scrollTo(0, 0)
+    window.scrollTo(0, 0)
+  }
+
   useEffect(() => { document.title = `${pageTitle} · ${workspace.name} · Husky` }, [pageTitle, workspace.name])
   useEffect(() => {
     if (boards.error instanceof ApiError && [403, 404].includes(boards.error.status)) refreshWorkspaces()
@@ -78,14 +95,13 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
     const previous = previousPath.current
     previousPath.current = pathname
     if (!hash && previous !== pathname && (previous !== null || navigationType !== 'POP')) {
-      main.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
+      toTop()
     }
   }, [hash, navigationType, pathname])
 
   const caps = useRead<Capabilities>(scope(workspace.id), '/capabilities', true, 30000)
   const permissions = caps.error ? undefined : caps.data
-  const [compact, setCompact] = useState(false)
+  const navigation = useCurrentLink(permissions, boards.data)
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
     <a className="skip-link" href="#main">跳至主要內容</a>
     <aside className="sidebar workspace-rail">
@@ -93,8 +109,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
       </Link>
       <button className="side-link" aria-expanded={!compact} title={compact ? '展開側欄' : '收合側欄'}
-        aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCompact(!compact)}><PanelLeft size={17} /></button>
-      <nav aria-label="工作區導覽" className="side-nav">
+        aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCollapsed(!compact)}><PanelLeft size={17} /></button>
+      <nav ref={navigation} aria-label="工作區導覽" className="side-nav">
         <h2 className="rail-label">團隊工作區</h2>
         <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
           <FolderKanban size={17} aria-hidden="true" />{!compact && "跨服務開發進度"}
@@ -118,10 +134,15 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         })}
         </>}
       </nav>
-      <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
-        account={account} onCreate={onCreate} />
+      <div className="workspace-tools">
+        <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
+          account={account} onCreate={onCreate} />
+        {mobile ? <button type="button" className="utility-trigger" onClick={toTop}>
+          <ArrowUp size={16} aria-hidden="true" />回到頂端
+        </button> : null}
+      </div>
     </aside>
-    <div className="workspace-body">
+    <div className="workspace-body" ref={body}>
       <header className="workspace-bar">
         <div className="workspace-heading">
           <span className="workspace-name" title={workspace.name}>{workspace.name}</span>
