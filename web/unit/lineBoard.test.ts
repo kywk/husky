@@ -1,0 +1,30 @@
+import { expect, test } from 'vitest'
+import { deploying, lineView } from '../tests/fixtures'
+import { buildBoardColumns, entryId, verificationStages } from '../src/lineBoard'
+
+test('依批次及指派位置排序，已指派來源離開 LOCAL，忽略缺失來源', () => {
+  const data = lineView()
+  const board = structuredClone(deploying)
+  const card = { ...board.lists[3].cards[0], id: 'local-card' }
+  board.lists[0].cards.push(card)
+  const first = data.assignments.find(a => a.releaseListId === 'release-a')!
+  first.position = 1
+  data.releaseBatches.reverse()
+  data.assignments.push(
+    { ...first, cardId: card.id, id: 'extra', position: 0 },
+    { ...first, cardId: 'missing', id: 'orphan' },
+  )
+  const { local, byLine } = buildBoardColumns(board, data)
+  expect(local.entries.map(entryId)).not.toContain(card.id)
+  const columns = byLine.get('default')!
+  expect(columns.filter(c => c.batch).map(c => c.batch?.id)).toEqual(['release-a', 'release-b'])
+  expect(columns.find(c => c.batch?.id === 'release-a')!.entries.map(entryId)).toEqual(['extra', first.id])
+  expect(columns.at(-1)?.location).toBeUndefined()
+})
+
+test('只取最後發版前的部署階段，無發版時回傳空陣列', () => {
+  const line = lineView().lines[0]
+  const [dev, sit, uat, release] = line.stages
+  expect(verificationStages({ ...line, stages: [dev, release, sit, release, uat] })).toEqual([dev, sit])
+  expect(verificationStages({ ...line, stages: [dev] })).toEqual([])
+})
