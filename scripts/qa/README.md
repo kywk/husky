@@ -64,3 +64,14 @@ python3 -B lab/lab.py --instance qa qa-lines-runner-down "$DL5_PROJECT_ID"
 ## CC10 控制中心實機驗收
 
 從最終整合提交的 checkout 使用 `cc10-control` 專用 lab。驗收入口沿用 T11 專案 Runner、GitLab 入站和 DL5 的部署線組版查詢。 [CC10 命令、證據及回切](../../docs/tracking/handoff/CC10-live.md)
+
+## HA 雙副本驗收
+
+在 `~/workspace/tests/husky/<任務>/` 準備隔離快取與拋棄式 PostgreSQL 17，注入 `HUSKY_TEST_DATABASE_URL`。腳本建置同一提交的 API 與 `scripts/qa/hadb`，以隨機 `ha_*` schema 啟動兩組獨立 API 程序（各自的埠與私有目錄），再跑 `TestHA*` 同程序雙副本案例。
+
+```sh
+python3 -B scripts/qa/ha.py --evidence ~/workspace/tests/husky/HA01/evidence
+python3 -B scripts/qa/ha.py --evidence ~/workspace/tests/husky/HA10/evidence --strict
+```
+
+`report.json` 逐案列 PASS、GAP、FAIL 或 NOT_RUN 及負責批次，`timeline.jsonl` 記錄程序啟停，`go-test.jsonl` 保存 Go 原始事件。預設模式只有 FAIL 會使退出碼非 0；`--strict` 連 GAP 也失敗，Go 案例同時設定 `HUSKY_HA_STRICT=1`。結束時停止本次程序並刪除 schema，`--keep` 保留 schema 供追查。案例與缺口對照見 [HA01 紀錄](../../docs/tracking/devlog/HA01.md)。

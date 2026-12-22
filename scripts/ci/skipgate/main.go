@@ -21,6 +21,7 @@ var optIn = []string{
 	"HUSKY_CC03_BENCH_DIR",
 	"HUSKY_TICKET_BENCH_DIR",
 	"HUSKY_HD09_BENCH",
+	"HUSKY_HA_STRICT", // 尚待後續 HA 批次修正的已知缺口，HA10 以嚴格模式清零
 }
 
 type event struct {

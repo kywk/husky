@@ -23,6 +23,9 @@ const maxPayload = 256 << 20
 var segment = regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$")
 var rejected = errors.New("runner operation rejected")
 
+// ServerConfig returns the mTLS listener configuration used by Serve.
+func (f TLSFiles) ServerConfig() (*tls.Config, error) { return f.config(true) }
+
 func (f TLSFiles) config(server bool) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(f.CertFile, f.KeyFile)
 	if err != nil {
@@ -83,6 +86,9 @@ func decode(r io.Reader, v any) error {
 	}
 	return nil
 }
+
+// Handler exposes the machine routes so HA tests can run several replicas.
+func Handler(b Backend) http.Handler { return handler(b) }
 
 func handler(b Backend) http.Handler {
 	mux := http.NewServeMux()

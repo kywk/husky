@@ -21,6 +21,16 @@ type Client struct {
 	Claim         ClaimRequest
 	BaseDir       string
 	RegistryHosts []string // exact host[:port] allowlist, empty disables pulls
+	// Executor replaces image preparation and Docker in tests. Nil uses Docker.
+	Executor Executor
+	// RenewEvery overrides the 15 second renewal period in tests.
+	RenewEvery time.Duration
+}
+
+// Executor prepares and runs one leased plan on this host.
+type Executor interface {
+	Prepare(context.Context, Job) error
+	Run(context.Context, pluginrunner.Plan, *pluginrunner.Proxy) (pluginrunner.Result, error)
 }
 
 type poller struct {
@@ -108,7 +118,7 @@ func (p poller) renew(ctx context.Context, cancel context.CancelFunc, lease Leas
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(min(15*time.Second, left/4)):
+		case <-time.After(min(p.renewEvery(), left/4)):
 		}
 		var next renewal
 		beat, done := context.WithDeadline(ctx, until)
@@ -119,6 +129,13 @@ func (p poller) renew(ctx context.Context, cancel context.CancelFunc, lease Leas
 		}
 		until = next.ExpiresAt
 	}
+}
+
+func (p poller) renewEvery() time.Duration {
+	if p.RenewEvery > 0 {
+		return p.RenewEvery
+	}
+	return 15 * time.Second
 }
 
 func (p poller) process(parent context.Context, j Job) error {
@@ -135,15 +152,18 @@ func (p poller) process(parent context.Context, j Job) error {
 		err := p.post(ctx, path+"deliver", message{Lease: j.Lease, Delivery: &d}, &r)
 		return r, err
 	}}
-	runner := pluginrunner.Docker{BaseDir: p.BaseDir, Reserve: pluginrunner.ReserveTmpfs, Proxy: proxy, Parallelism: p.Claim.Capacity}
+	exec := p.Executor
+	if exec == nil {
+		exec = dockerExecutor{p.Client}
+	}
 	report := Report{Result: pluginrunner.Result{Execution: "failed"}}
-	if prepare(ctx, p.BaseDir, j, p.RegistryHosts) != nil {
+	if exec.Prepare(ctx, j) != nil {
 		report.Failure = "image_unavailable"
 	} else {
 		if err := p.post(ctx, path+"started", message{Lease: j.Lease}, nil); err != nil {
 			return err
 		}
-		result, err := runner.Run(ctx, j.Plan)
+		result, err := exec.Run(ctx, j.Plan, proxy)
 		if err != nil {
 			report.Failure = "invalid_manifest"
 		} else {
@@ -154,4 +174,14 @@ func (p poller) process(parent context.Context, j Job) error {
 		return ctx.Err()
 	}
 	return p.post(ctx, path+"complete", message{Lease: j.Lease, Report: &report}, nil)
+}
+
+type dockerExecutor struct{ c Client }
+
+func (d dockerExecutor) Prepare(ctx context.Context, j Job) error {
+	return prepare(ctx, d.c.BaseDir, j, d.c.RegistryHosts)
+}
+
+func (d dockerExecutor) Run(ctx context.Context, plan pluginrunner.Plan, proxy *pluginrunner.Proxy) (pluginrunner.Result, error) {
+	return pluginrunner.Docker{BaseDir: d.c.BaseDir, Reserve: pluginrunner.ReserveTmpfs, Proxy: proxy, Parallelism: d.c.Claim.Capacity}.Run(ctx, plan)
 }
