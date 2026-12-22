@@ -13,19 +13,19 @@
 | RF02 | 0／前端 QA | RF01 | 重現並定位 Playwright 收尾，獨立驗證修正或記錄無法重現條件 | 04 | 進行中（rf-front） |
 | RF03 | 1／文件 | RF01 | D1、D2 更新登入、PL、API、部署與操作入口 | 02、03 | [已完成](devlog/RF03.md) dc0a583 |
 | RF04 | 1／文件 | RF03 | D3 文件清冊、歷史歸檔、刪除過期重複說明與斷鏈檢查 | 03 | [已完成](devlog/RF04.md) 094a2f4 |
-| RF05 | 2／Go | RF01 | T1 internal/branchref 表格測試與跨服務案例 | 05 | [已完成](devlog/RF05.md)（Codex） |
+| RF05 | 2／Go | RF01 | T1 internal/branchref 表格測試與跨服務案例 | 05 | [已完成](devlog/RF05.md) 3a7c002 |
 | RF06 | 2／Go | RF01 | T2 plugins/schema 與 server/ldap_config 特徵測試 | 06、07 | [已完成](devlog/RF06.md) 36f8610 |
-| RF07 | 2／資料層 | RF01 | T3 store 工作區設定與 PostgreSQL 回滾測試 | 08 | 進行中（rf-rules） |
-| RF08 | 2／外掛 | RF01 | T4 flows、http、pluginsource 與 pluginrunner 失敗注入及並發測試 | 09、10、12 | 進行中（rf-plugins） |
-| RF09 | 2／部署 | RF01 | T5 orchestration 派送與恢復，盤點其餘 Go 套件及 Python 缺口並補測 | 11、13 | 進行中（Codex） |
-| RF10 | 2／前端 | RF01 | T6 Vitest、lockfile、純函式測試、看板特徵與 CI | 04、11 | 待相依 |
+| RF07 | 2／資料層 | RF01 | T3 store 工作區設定與 PostgreSQL 回滾測試 | 08 | [已完成](devlog/RF07.md) 8217772 |
+| RF08 | 2／外掛 | RF01 | T4 flows、http、pluginsource 與 pluginrunner 失敗注入及並發測試 | 09、10、12 | [已完成](devlog/RF08.md) 20840b9、d0e808b |
+| RF09 | 2／部署 | RF01 | T5 orchestration 派送與恢復，盤點其餘 Go 套件及 Python 缺口並補測 | 11、13 | [已完成](devlog/RF09.md) 18d9769、753f0dd、8727d12、521ffa6 |
+| RF10 | 2／前端 | RF01 | T6 Vitest、lockfile、純函式測試、看板特徵與 CI | 04、11 | 進行中（rf-front） |
 | RF11 | 3／外掛 | RF06 | R1 拆 schema，保留驗證順序 | 06 | [已完成](devlog/RF11.md) 7874ade |
-| RF12 | 3／認證 | RF06 | R2 拆 NewLDAPClient | 07 | 待整合（rf-rules） |
+| RF12 | 3／認證 | RF06 | R2 拆 NewLDAPClient | 07 | [已完成](devlog/RF12.md) c10461d |
 | RF13 | 4／前端 | RF02、RF10 | R3 先移卡判斷後拖曳與寫入，補抽出函式測試 | 11 | 待相依 |
-| RF14 | 4／外掛 | RF08、RF11 | R4 拆 scope.compile | 09 | 待相依 |
-| RF15 | 4／外掛 | RF14 | R5 拆 api.route，重驗同鍵競爭 | 10 | 待相依 |
-| RF16 | 4／執行環境 | RF08 | R6 拆 Docker.execute，核對取消與清理 | 12 | 待相依 |
-| RF17 | 5／資料層 | RF07 | R7 重評後拆 SaveWorkspaceGitLab | 08 | 待相依 |
+| RF14 | 4／外掛 | RF08、RF11 | R4 拆 scope.compile | 09 | [已完成](devlog/RF14.md) 76e0714 |
+| RF15 | 4／外掛 | RF14 | R5 拆 api.route，重驗同鍵競爭 | 10 | [已完成](devlog/RF15.md) f5f7631 |
+| RF16 | 4／執行環境 | RF08 | R6 拆 Docker.execute，核對取消與清理 | 12 | [本機完成](devlog/RF16.md) b10b589、2166724，專用 Linux 輸出留額待驗 |
+| RF17 | 5／資料層 | RF07 | R7 重評後拆 SaveWorkspaceGitLab | 08 | [已完成](devlog/RF17.md) 868291e |
 | RF18 | 6／整合 | RF04、RF05、RF09、RF12、RF13、RF15、RF16、RF17 | 全套回歸、重新評分、交付 RF-integration.md | 01–13 | 待相依 |
 
 ## PL 交接入口
