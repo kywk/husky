@@ -67,8 +67,8 @@ func schema(raw string) (object, error) {
 	if !fields(r, "imageId command args timeoutSeconds cpuMillis memoryMiB scratchMiB") || text(r["imageId"]) == "" || len(array(r["command"])) == 0 {
 		return nil, invalid("invalid_runtime")
 	}
-	for k, max := range map[string]int{"timeoutSeconds": 3600, "cpuMillis": 4000, "memoryMiB": 4096, "scratchMiB": 2048} {
-		if number(r[k]) < 1 || number(r[k]) > max {
+	for k, max := range map[string]int{"timeoutSeconds": 3600, "cpuMillis": 4000, "memoryMiB": 4096, "scratchMiB": 1024} {
+		if number(r[k]) < map[string]int{"cpuMillis": 10, "memoryMiB": 16, "scratchMiB": 2, "timeoutSeconds": 1}[k] || number(r[k]) > max {
 			return nil, invalid("invalid_limit_" + k)
 		}
 	}

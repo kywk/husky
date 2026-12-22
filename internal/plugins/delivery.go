@@ -19,6 +19,9 @@ func (b Backend) endpoint(ctx context.Context, runner string, l plugintransport.
 		if err != nil {
 			return err
 		}
+		if err = tx.QueryRow(ctx, "SELECT manifest FROM plugin_jobs WHERE id=$1", j.id).Scan(&j.plan); err != nil {
+			return err
+		}
 		p := j.plan
 		if j.state != "running" || p.DryRun || p.WorkspaceID != d.WorkspaceID || p.FamilyID != d.FamilyID || p.AttemptID != d.AttemptID {
 			return denied

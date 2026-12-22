@@ -118,3 +118,4 @@
 .compact .workspace-rail :is(.side-link,.brand,.utility-trigger) { justify-content:center; padding-inline:0; }
 .compact .workspace-rail .utility-trigger { font-size:0; gap:0; }
 .compact .utility-trigger svg:last-child { display:none; }
+@media (max-width: 760px) { .workspace-rail button.side-link { display: none; } }

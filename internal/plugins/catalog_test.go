@@ -19,6 +19,7 @@ inputs: {source: none, artifacts: none}
 parameters:
   threshold: {type: integer, min: 0, max: 100, label: 分數, default: 80, overridable: true}
 completion: {successExitCodes: [0]}
+connections: [{alias: mail, action: notify}]
 `
 	draft := f.call("POST", f.w+"templates", object{"name": "scan", "yaml": raw}, 201)
 	path := f.w + "drafts/" + text(draft["draftId"])

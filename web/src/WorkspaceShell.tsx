@@ -1,3 +1,4 @@
+import { scope, useRead, type Capabilities } from './plugins/api'
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
@@ -82,6 +83,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
     }
   }, [hash, navigationType, pathname])
 
+  const caps = useRead<Capabilities>(scope(workspace.id), '/capabilities', true, 30000)
+  const permissions = caps.error ? undefined : caps.data
   const [compact, setCompact] = useState(false)
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
     <a className="skip-link" href="#main">跳至主要內容</a>
@@ -103,13 +106,17 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           </NavLink>)}
         </div>
         {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+        {permissions?.enabled && permissions.read && <>
         <h2 className="rail-label">工作區外掛管理</h2>
         {Object.entries({ templates: Library, images: Container, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
+          if (key === 'images' && !permissions.develop) return null
+          if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
           const label = pageTitles['plugins/' + key]
           return <NavLink key={key} className="side-link" title={label} aria-label={label} to={base + '/plugins/' + key}>
             <Icon size={17} />{!compact && label}
           </NavLink>
         })}
+        </>}
       </nav>
       <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
         account={account} onCreate={onCreate} />

@@ -58,6 +58,12 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 			r.Warnings = append(r.Warnings, "cleanup_failed")
 		}
 	}()
+	var random [16]byte
+	rand.Read(random[:])
+	name := "husky-" + hex.EncodeToString(random[:])
+	if os.WriteFile(filepath.Join(work, ".runner-owner"), []byte(name), 0600) != nil {
+		return
+	}
 	paths := map[string]string{}
 	for key, files := range inputs {
 		paths[key] = filepath.Join(work, key)
@@ -113,9 +119,6 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 	if err != nil || volumes != "0" {
 		return
 	}
-	var random [16]byte
-	rand.Read(random[:])
-	name := "husky-" + hex.EncodeToString(random[:])
 	remove := func() bool {
 		cleanup, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

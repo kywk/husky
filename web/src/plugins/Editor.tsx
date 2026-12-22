@@ -69,21 +69,26 @@ type CanvasProps = PanelProps & { path: string; saved: Flow; versions: Version[]
 function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
   const client = useQueryClient()
   const draft = draftKey(base, path)
-  const cached = useQuery<Flow>({ queryKey: draft, enabled: false, gcTime: Infinity })
+  // Controlled inputs need synchronous updates. Keep an independent copy for tab navigation.
+  const [local, setLocal] = useState(() => client.getQueryData<Flow>(draft))
   const [params, route] = useSearchParams()
   const requested = versions.find((v) => v.status === 'published' && v.versionId === params.get('version'))
-  const dirty = !!cached.data && caps.edit
-  const f = dirty ? cached.data! : saved
+  const dirty = !!local && caps.edit
+  const f = dirty ? local! : saved
   const groups = f.groups ?? []
   const [selected, select] = useState('')
   const [search, filter] = useState('')
   const [warning, warn] = useState('')
   const action = useAction(base)
   const update = (change: Partial<Flow>) => {
-    if (caps.edit) client.setQueryData(draft, { ...f, ...change })
+    if (!caps.edit) return
+    const next = { ...f, ...change }
+    setLocal(next)
+    client.setQueryData(draft, next)
   }
   const reset = () => {
-    void client.resetQueries({ queryKey: draft })
+    setLocal(undefined)
+    client.removeQueries({ queryKey: draft, exact: true })
     warn('')
   }
   const index = groups.findIndex((g) => g.steps.some((s) => s.id === selected))

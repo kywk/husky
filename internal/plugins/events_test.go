@@ -11,7 +11,7 @@ import (
 func TestEvents(t *testing.T) {
 	f := setup(t)
 	d := f.flow()
-	e := pluginsource.Event{BoardID: strings.Split(f.b, "/")[4], LineID: "default", StageID: "sit", Kind: "deployment.succeeded", At: time.Now(), Key: "first"}
+	e := pluginsource.Event{BoardID: strings.Split(f.b, "/")[4], LineID: "default", StageID: "sit", Kind: "deployment.succeeded", At: f.eventTime(), Key: "first"}
 	b := NewBackend(f.db)
 	observe := func(key string) {
 		t.Helper()
@@ -29,10 +29,21 @@ func TestEvents(t *testing.T) {
 	observe("shadow")
 	observe("first")
 	observe("first")
-	e.At = time.Now()
+	e.At = f.eventTime()
 	observe("later")
 	items := array(f.call("GET", f.b+"runs", nil, 200)["items"])
 	if len(items) != 1 || number(obj(items[0])["flowRevision"]) != 1 {
 		t.Fatalf("wrong runs: %d", len(items))
 	}
+}
+
+// Use the same clock as plugin_documents.recorded_at, even when the database
+// is in a separate VM.
+func (f fixture) eventTime() time.Time {
+	f.t.Helper()
+	var at time.Time
+	if err := f.db.Pool().QueryRow(context.Background(), "SELECT clock_timestamp()").Scan(&at); err != nil {
+		f.t.Fatal(err)
+	}
+	return at
 }

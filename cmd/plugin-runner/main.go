@@ -38,6 +38,15 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	base, err := filepath.EvalSymlinks(c.BaseDir)
+	if err != nil || strings.ContainsAny(base, " ,\t\n\\") {
+		log.Fatal("unsupported runner path")
+	}
+	lock, err := recoverRunner(ctx, base)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer lock.Close()
 	if err := c.Run(ctx); err != nil {
 		log.Fatal(err)
 	}

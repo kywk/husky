@@ -28,7 +28,7 @@ func main() {
 		t := time.NewTicker(15 * time.Minute)
 		defer t.Stop()
 		for {
-			if plugins.Maintenance(ctx, db) != nil {
+			if os.Getenv("HUSKY_PLUGINS_HOUSEKEEPING") == "true" && plugins.Maintenance(ctx, db) != nil {
 				log.Print("plugin maintenance incomplete")
 			}
 			select {

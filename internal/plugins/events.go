@@ -11,7 +11,7 @@ import (
 )
 
 func (b Backend) Observe(ctx context.Context, full bool) error {
-	if !enabled("OBSERVE") {
+	if !enabled("CATALOG") || !enabled("OBSERVE") {
 		return nil
 	}
 	since, err := time.Parse(time.RFC3339, os.Getenv("HUSKY_PLUGINS_SINCE"))

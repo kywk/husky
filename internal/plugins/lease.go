@@ -64,7 +64,7 @@ LEFT JOIN (
  max(updated_at) FILTER (WHERE generation>0) last_use
  FROM plugin_jobs GROUP BY workspace_id
 ) usage_by_ws ON usage_by_ws.workspace_id=j.workspace_id
-WHERE j.state='queued' AND usage_by_ws.active < (pool.data->>'concurrency')::bigint
+WHERE j.state='queued' AND EXISTS(SELECT 1 FROM plugin_current r WHERE r.workspace_id=j.workspace_id AND r.board_scope=j.board_scope AND r.kind='run' AND r.id=j.id AND CASE WHEN r.data->>'kind'='automatic' THEN $3::boolean ELSE $4::boolean END) AND usage_by_ws.active < (pool.data->>'concurrency')::bigint
  AND (j.generation=0 OR j.updated_at + CASE WHEN j.generation=1 THEN interval '15 seconds' ELSE interval '60 seconds' END <=clock_timestamp())
  AND NOT EXISTS (SELECT 1 FROM plugin_jobs busy WHERE busy.runner=$2 AND busy.state IN ('preparing','running'))
 ORDER BY usage_by_ws.last_use NULLS FIRST,j.created_at,j.id
@@ -90,7 +90,7 @@ func (b Backend) Claim(ctx context.Context, runner string, q plugintransport.Cla
 		}
 		j := leasedJob{scope: scope{ctx: ctx, tx: tx, db: b.DB}}
 		var family string
-		err := tx.QueryRow(ctx, claimSQL, pool, runner).Scan(&j.id, &j.workspace, &j.board, &family, &job.Plan, &evidence)
+		err := tx.QueryRow(ctx, claimSQL, pool, runner, enabled("CATALOG") && enabled("AUTOMATIC"), enabled("CATALOG") && enabled("MANUAL")).Scan(&j.id, &j.workspace, &j.board, &family, &job.Plan, &evidence)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

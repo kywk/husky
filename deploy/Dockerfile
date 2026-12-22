@@ -23,7 +23,7 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 RUN export CGO_ENABLED=0 \
-    && for command in api:husky-api worker:husky-worker husky-session:husky-session husky-config:husky-config; do \
+    && for command in api:husky-api worker:husky-worker plugin-worker:husky-plugin-worker husky-session:husky-session husky-config:husky-config; do \
          go build -trimpath -ldflags="-s -w" -o "/out/${command#*:}" "./cmd/${command%:*}" || exit 1; \
        done
 
