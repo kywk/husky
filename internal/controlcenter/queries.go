@@ -188,6 +188,20 @@ const branchesSQL = `
 	      JOIN orchestration_runs r ON (r.board_id, r.id) = (a.board_id, a.run_id)
 	     WHERE a.board_id = ANY($1::text[]::uuid[])
 	       AND (a.status = 'succeeded' OR (a.dispatch_started_at IS NOT NULL AND a.status <> 'ci_failed'))
+	), historical_cards AS (
+	    -- A long-lived branch can be merged into hundreds of candidates. Collapse
+	    -- identical evidence before looking up today's ticket key, but only AFTER
+	    -- matching both the card and the SHA against that candidate's merge steps.
+	    SELECT DISTINCT p.board_id, m.card_id, card->>'ticketKey' AS ticket_key,
+	           card->>'branchRef' AS branch_ref, p.succeeded, p.target_environment
+	      FROM past_targets p
+	      JOIN orchestration_runs candidate ON (candidate.board_id, candidate.id) = (p.board_id, p.candidate_id)
+	      CROSS JOIN LATERAL jsonb_array_elements(
+	          CASE WHEN jsonb_typeof(candidate.snapshot->'cards') = 'array' THEN candidate.snapshot->'cards' ELSE '[]'::jsonb END
+	      ) card
+	      JOIN orchestration_merge_steps m ON m.run_id = p.candidate_id AND m.kind = 'card' AND m.status = 'merged'
+	         AND m.card_id::text = card->>'cardId' AND m.input_sha = card->>'sha'
+	     WHERE card->>'branchRef' LIKE 'refs/heads/_%'
 	), sources AS (
 	    SELECT c.board_id, c.id::text AS card_id, c.ticket_key, c.branch_ref,
 	           true AS active, false AS archived, NULL::text AS deployed, NULL::text AS possible
@@ -203,20 +217,14 @@ const branchesSQL = `
 	         AND c.id::text = archive.snapshot->'cards'->((a.position - 1)::int)->>'cardId'
 	     WHERE a.board_id = ANY($1::text[]::uuid[]) AND a.ticket_key <> '' AND a.branch_ref <> ''
 	    UNION ALL
-	    SELECT p.board_id, m.card_id::text, resolved.ticket_key, card->>'branchRef',
+	    SELECT p.board_id, p.card_id::text, resolved.ticket_key, p.branch_ref,
 	           false, false,
 	           CASE WHEN p.succeeded THEN p.target_environment END, CASE WHEN NOT p.succeeded THEN p.target_environment END
-	      FROM past_targets p
-	      JOIN orchestration_runs candidate ON (candidate.board_id, candidate.id) = (p.board_id, p.candidate_id)
-	      CROSS JOIN LATERAL jsonb_array_elements(
-	          CASE WHEN jsonb_typeof(candidate.snapshot->'cards') = 'array' THEN candidate.snapshot->'cards' ELSE '[]'::jsonb END
-	      ) card
-	      JOIN orchestration_merge_steps m ON m.run_id = p.candidate_id AND m.kind = 'card' AND m.status = 'merged'
-	         AND m.card_id::text = card->>'cardId' AND m.input_sha = card->>'sha'
-	      LEFT JOIN cards source ON source.id = m.card_id
+	      FROM historical_cards p
+	      LEFT JOIN cards source ON source.id = p.card_id
 	     CROSS JOIN LATERAL (SELECT CASE WHEN source.id IS NOT NULL AND source.archived_at IS NULL
-	          THEN source.ticket_key ELSE card->>'ticketKey' END AS ticket_key) resolved
-	     WHERE (source.id IS NULL OR source.board_id = p.board_id) AND resolved.ticket_key <> '' AND card->>'branchRef' LIKE 'refs/heads/_%'
+	          THEN source.ticket_key ELSE p.ticket_key END AS ticket_key) resolved
+	     WHERE (source.id IS NULL OR source.board_id = p.board_id) AND resolved.ticket_key <> ''
 	)
 	SELECT board_id::text, card_id, ticket_key, branch_ref, bool_or(active), bool_or(archived),
 	       array_agg(DISTINCT deployed) FILTER (WHERE deployed IS NOT NULL),

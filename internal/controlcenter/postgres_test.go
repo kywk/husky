@@ -152,6 +152,47 @@ func TestPostgresControlCenterWorkspace(t *testing.T) {
 	assertMatrixError(t, f.api(t, unavailable), commerce+"/overview", "full", 500, "internal_error")
 }
 
+func TestPostgresRepeatedBranchEvidence(t *testing.T) {
+	f := seedMatrixDatabase(t)
+	staff := f.boards["commerce-staff"]
+	card := f.cards["staff-241"]
+	input := fixtureSnapshot()
+	input.Cards = []domain.CardSnapshot{card}
+	sha := strings.Repeat("b", 40)
+	at := time.Date(2026, 12, 3, 5, 0, 0, 0, time.UTC)
+	for _, id := range []string{"first", "again"} {
+		run := f.newRun(t, staff, "dev", "DEV", input, sha, domain.RunSucceeded, at, "")
+		f.addAttempt(t, run, id, domain.DeploymentSucceeded, ccProof("DEV", id, sha, at), at)
+		at = at.Add(time.Minute)
+	}
+	failed := f.newRun(t, staff, "dev", "DEV", input, sha, domain.RunFailed, at, "")
+	f.addAttempt(t, failed, "uncertain", domain.DeploymentFailed, nil, at)
+	// A successful attempt with a mismatched merge step proves nothing about this card.
+	mismatch := f.newRun(t, staff, "sit", "SIT", input, sha, domain.RunSucceeded, at, "")
+	ccExec(t, f.db, "UPDATE orchestration_merge_steps SET input_sha = repeat('e',40) WHERE run_id = $1", mismatch)
+	f.addAttempt(t, mismatch, "mismatch", domain.DeploymentSucceeded, ccProof("SIT", "mismatch", sha, at), at)
+	ccExec(t, f.db, "UPDATE cards SET ticket_key = 'REKEY-241' WHERE id = $1", card.CardID)
+
+	records, err := readBranches(t.Context(), f.db.Pool(), []string{staff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var matches int
+	for _, branch := range records {
+		if branch.cardID != card.CardID {
+			continue
+		}
+		matches++
+		if !branch.active || branch.ticketKey != "REKEY-241" || !slices.Equal(branch.deployed, []string{"DEV"}) ||
+			!slices.Equal(branch.possible, []string{"DEV"}) {
+			t.Fatalf("repeated evidence: %+v", branch)
+		}
+	}
+	if matches != 1 {
+		t.Fatalf("got %d rows for one active branch", matches)
+	}
+}
+
 func TestPostgresControlCenterFailureAndRollback(t *testing.T) {
 	f := seedMatrixDatabase(t)
 	api := f.api(t, f.db.Pool())

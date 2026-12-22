@@ -70,22 +70,29 @@ type branchEvidence struct {
 }
 
 func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map[branchIdentity]*branchEvidence {
-	branches := make(map[branchIdentity]*branchEvidence)
-	byEnvironment := make(map[string]*deploymentTarget)
+	branches := make(map[branchIdentity]*branchEvidence, len(records))
+	byEnvironment := make(map[string]*deploymentTarget, len(targets))
 	for _, target := range targets {
 		byEnvironment[target.Target.Environment] = target
 	}
-	for _, record := range records {
-		if record.cardID == "" {
-			continue
-		}
-		branch := &branchEvidence{branchRecord: record}
-		for _, environment := range slices.Concat(record.deployed, record.possible) {
+	uncertain := func(environments []string) bool {
+		for _, environment := range environments {
 			if target := byEnvironment[environment]; target != nil && !target.exact() {
-				branch.unknown = true
+				return true
 			}
 		}
-		branches[record.branchIdentity] = branch
+		return false
+	}
+	var legacy []branchIdentity
+	for _, record := range records {
+		if record.cardID == "" {
+			legacy = append(legacy, record.branchIdentity)
+			continue
+		}
+		branches[record.branchIdentity] = &branchEvidence{
+			branchRecord: record,
+			unknown:      uncertain(record.deployed) || uncertain(record.possible),
+		}
 	}
 	unresolvedMembership := false
 	for _, target := range targets {
@@ -106,7 +113,15 @@ func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map
 		}
 	}
 
-	// Old archives may have a branch ref without a card ID.
+	if unresolvedMembership {
+		for _, branch := range branches {
+			branch.unknown = branch.unknown || branch.active
+		}
+	}
+	// Build the secondary index only for boards with old archives missing card IDs.
+	if len(legacy) == 0 {
+		return branches
+	}
 	type branchRef struct{ ticketKey, ref string }
 	identified := make(map[branchRef][]*branchEvidence)
 	for _, branch := range branches {
@@ -114,18 +129,14 @@ func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map
 			ref := branchRef{branch.ticketKey, branch.branchRef}
 			identified[ref] = append(identified[ref], branch)
 		}
-		branch.unknown = branch.unknown || (unresolvedMembership && branch.active)
 	}
-	for _, record := range records {
-		if record.cardID != "" {
-			continue
-		}
+	for _, record := range legacy {
 		ref := branchRef{record.ticketKey, record.branchRef}
 		for _, branch := range identified[ref] {
 			branch.archived = true
 		}
 		if len(identified[ref]) == 0 {
-			getBranch(branches, record.branchIdentity).archived = true
+			getBranch(branches, record).archived = true
 		}
 	}
 	return branches
