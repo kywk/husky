@@ -92,12 +92,15 @@ def free_port() -> int:
 
 
 def http(method: str, url: str, body: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = 10) -> int:
+    """Return the status code, or 0 when the request timed out or failed."""
     req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:
             return res.status
     except urllib.error.HTTPError as err:
         return err.code
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 0
 
 
 class Replica:
@@ -172,6 +175,45 @@ def scenario_readiness(report: Report, replicas: list[Replica]) -> None:
     report.add(Result("role-readiness", "HA-AC09", status, "process", json.dumps(codes), "" if status == "PASS" else "HA02"))
 
 
+def scenario_drain(report: Report, a: Replica, b: Replica) -> None:
+    """SIGTERM turns A unready first while it still answers; B keeps serving."""
+    a.proc.send_signal(signal.SIGTERM)
+    time.sleep(0.5)
+    ready, health = http("GET", a.url + "/readyz"), http("GET", a.url + "/healthz")
+    other = http("GET", b.url + "/readyz")
+    a.timeline("sigterm", a.name, ready=ready, health=health)
+    a.proc.wait(30)
+    ok = ready == 503 and health == 200 and other == 200
+    report.add(Result("api-drain-sigterm", "HA-AC09", "PASS" if ok else "FAIL", "process", f"A readyz={ready} healthz={health} B readyz={other} exit={a.proc.returncode}"))
+    a.start()
+
+
+def scenario_database_outage(report: Report, a: Replica, b: Replica, seed: dict, hadb, container: str) -> None:
+    """Pause the disposable database: replicas stop taking writes, then recover."""
+    body = json.dumps({"object_kind": "push", "project_id": int(seed["project"]), "ref": "refs/heads/ticket/HA-2-api", "after": "b" * 40}).encode()
+    headers = {"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": a.env["HUSKY_HA_WEBHOOK_SECRET"], "Idempotency-Key": "ha-outage-1", "Content-Type": "application/json"}
+    path = f"/api/v1/hooks/gitlab/{seed['connection']}"
+    before = int(hadb("count", "gitlab_event_inbox").strip())
+    subprocess.run(["docker", "pause", container], check=True, capture_output=True)
+    a.timeline("db-pause", container)
+    try:
+        during = [http("GET", r.url + "/readyz", timeout=8) for r in (a, b)]
+        write = http("POST", b.url + path, body, headers, timeout=20)
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True, capture_output=True)
+        a.timeline("db-unpause", container)
+    deadline, after = time.time() + 30, []
+    while time.time() < deadline:
+        after = [http("GET", r.url + "/readyz") for r in (a, b)]
+        if after == [200, 200]:
+            break
+        time.sleep(0.5)
+    resend = http("POST", a.url + path, body, headers)
+    rows = int(hadb("count", "gitlab_event_inbox").strip())
+    ok = all(c == 503 for c in during) and write in (0, 503) and after == [200, 200] and resend == 204 and rows == before + 1
+    report.add(Result("database-pause-resume", "HA-AC09", "PASS" if ok else "FAIL", "process", f"during={during} write={write} after={after} resend={resend} rows={before}->{rows}"))
+
+
 def scenario_login_limit(report: Report, a: Replica, b: Replica) -> None:
     codes = []
     for i in range(6):
@@ -202,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strict", action="store_true", help="GAP 也視為失敗（HA10）")
     parser.add_argument("--skip-go", action="store_true", help="只跑程序層情境")
     parser.add_argument("--keep", action="store_true", help="保留 schema 供追查")
+    parser.add_argument("--db-container", help="拋棄式 PostgreSQL 容器名稱；提供時以 docker pause 模擬資料庫中斷")
     args = parser.parse_args(argv)
     evidence = args.evidence.resolve()
     workspace = (Path.home() / "workspace").resolve()
@@ -238,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
         base = {k: v for k, v in env.items() if not k.startswith("HUSKY_") or k in ("HUSKY_GITLAB_ALLOWED_HOSTS", "HUSKY_ALLOWED_SECRET_REFS")}
         base.update({"HUSKY_DATABASE_URL": f"{url}{sep}search_path={schema}", "HUSKY_EMBEDDED_WORKER": "false", "HUSKY_HA_ENABLED": "true",
                      "HUSKY_HA_WEBHOOK_SECRET": secrets.token_hex(16), "HUSKY_HA_GITLAB_TOKEN": "unused"})
-        dev = dict(base, HUSKY_DEV_ADMIN_ENABLED="true", HUSKY_DEV_ADMIN_TOKEN=secrets.token_hex(16))
+        dev = dict(base, HUSKY_DEV_ADMIN_ENABLED="true", HUSKY_DEV_ADMIN_TOKEN=secrets.token_hex(16), HUSKY_HA_DRAIN_DELAY="3s")
         seed = json.loads(hadb("seed"))
         a, b = Replica("api-a", bin_dir / "api", evidence, dev, timeline), Replica("api-b", bin_dir / "api", evidence, dev, timeline)
         replicas += [a, b]
@@ -246,6 +289,12 @@ def main(argv: list[str] | None = None) -> int:
         b.start()
         scenario_readiness(report, [a, b])
         scenario_webhook(report, a, b, seed, hadb)
+        scenario_drain(report, a, b)
+        if args.db_container:
+            scenario_database_outage(report, a, b, seed, hadb, args.db_container)
+        else:
+            report.add(Result("database-pause-resume", "HA-AC09", "NOT_RUN", "process", "需要 --db-container"))
+        report.add(Result("machine-channel-two-hosts", "HA-AC03~05", "NOT_RUN", "process", "雙程序外掛 Worker 與兩台 Linux Runner 實機需 Infrastructure 環境；同程序雙副本案例見 Go 結果"))
         ldap = dict(base, **ldap_env(evidence))
         c, d = Replica("api-ldap-a", bin_dir / "api", evidence, ldap, timeline), Replica("api-ldap-b", bin_dir / "api", evidence, ldap, timeline)
         replicas += [c, d]

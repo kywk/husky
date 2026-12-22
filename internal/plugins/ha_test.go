@@ -240,9 +240,25 @@ func TestHAClaimRace(t *testing.T) {
 	if j, err := c.b.backend.Claim(ctx, c.runners[1].Fingerprint, claim); err != nil || j != nil {
 		t.Fatalf("draining node claimed %v %v", j, err)
 	}
-	reasons := c.call("GET", "/api/v1/platform/plugins/runners", nil, 200)
-	if !strings.Contains(strings.ToLower(text(reasons["queueReason"])), "drain") {
-		hatest.Gap(t, "HA09", "HA-AC03", "no queue reason is exposed for a job waiting on draining or busy nodes")
+	reason := func() (string, object) {
+		t.Helper()
+		q := c.call("GET", "/api/v1/platform/plugins/queue", nil, 200)
+		items := array(q["items"])
+		if len(items) != 1 {
+			t.Fatalf("queue %v", q)
+		}
+		return text(obj(items[0])["reason"]), obj(q["summary"])
+	}
+	if r, summary := reason(); r != "nodes_busy" || number(summary["queued"]) != 1 || number(summary["active"]) != 1 || number(summary["drainingNodes"]) != 1 {
+		t.Fatalf("busy reason %s summary %v", r, summary)
+	}
+	c.call("POST", "/api/v1/platform/plugins/runners/"+c.runners[0].Fingerprint+"/drain", object{"expectedRevision": 1}, 201)
+	if r, _ := reason(); r != "nodes_draining" {
+		t.Fatalf("draining reason %s", r)
+	}
+	t.Setenv("HUSKY_PLUGINS_AUTOMATIC", "false")
+	if r, _ := reason(); r != "dispatch_paused" {
+		t.Fatalf("paused reason %s", r)
 	}
 }
 

@@ -199,3 +199,34 @@ husky-plugin-runner -worker "$WORKER_ORIGIN" -cert "$CLIENT_CERT" -key "$CLIENT_
 ```
 
 每個工作目錄只允許一個程序，重啟時檢查所有權標記、容器標籤和輸出掛載再回收。核對失敗請保留現場。緊急停派先關 OUTBOUND、AUTOMATIC、MANUAL，再排空節點。保留 CATALOG 可調閱歷史。已領取工作需監看至結束或待核對，外部接收紀錄未確認前不可補送。完整限制見[整合交接](../docs/tracking/handoff/PL-integration.md)。
+
+## 選配的服務高可用（HA）
+
+`HUSKY_HA_ENABLED` 預設關閉，單機 Compose 行為不變。多副本由 Infrastructure 提供負載平衡、共用 PostgreSQL、共享 POSIX 一般產物目錄、時間同步與 mTLS 入口；本 Compose 的具名 volume 不能證明跨主機共享。完整規格見 [HA 規格](../docs/requirements/service-ha.md)、[契約](../docs/api/service-ha.md)。
+
+| 設定 | 適用 | 用途 |
+| --- | --- | --- |
+| `HUSKY_HA_ENABLED=true` | 全部角色 | 開啟 HA。API 拒絕 `HUSKY_EMBEDDED_WORKER=true`，背景工作改由獨立 worker |
+| `HUSKY_HA_MIGRATION_OWNER=true` | 恰一個副本 | 只有它套 migration，其他副本在 schema 補齊前 `/readyz` 回 `schema_pending` |
+| `HUSKY_REPLICA_ID` | 全部角色 | 副本名稱（英數、`_.-`，最多 64），出現在 `/readyz`、結構化紀錄與產物 probe |
+| `HUSKY_HA_DRAIN_DELAY` | 全部角色 | SIGTERM 後保持存活但不就緒的時間，預設 5s，需大於負載平衡健康檢查間隔 |
+| `HUSKY_ARTIFACT_ROOT_ID` | API、worker | 共享產物根目錄 `.husky-artifact-root` 的內容。HA 必填；不符或缺少即拒絕啟動，執行中失效則停止寫入、清理與下載 |
+| `HUSKY_TRUSTED_PROXIES` | API | 可提供 `X-Forwarded-For` 的代理 CIDR。未列入時只用 TCP 來源 |
+| `HUSKY_METRICS_ADDR` | worker、外掛 worker | 管理埠提供 `/healthz`、`/readyz`、`/metrics` |
+
+負載平衡以 `/readyz` 判斷能否接單，以 `/healthz` 判斷程序是否存活。`/readyz` 503 的 `code` 為 `draining`、`database_unavailable`、`schema_pending`、`artifact_root_unavailable`、`artifact_root_divergent` 或 `machine_tls_unavailable`。機器入口須端到端 mTLS 直通（TCP），不可使用會自動重送 POST 的代理。
+
+### 上線
+
+1. 備份並在隔離環境驗證還原，記錄版本、待辦與在途工作。在共享目錄建立 `.husky-artifact-root`（權限 0600、目錄 0700），內容與各副本的 `HUSKY_ARTIFACT_ROOT_ID` 相同，再把既有產物逐檔比對摘要後搬入。
+2. HA 關閉下升級所有服務與 Runner，套用 0044～0046（只新增表）。排空在途外掛工作：先關 `HUSKY_PLUGINS_AUTOMATIC`、`MANUAL`，以平台 API 排空節點，等 `GET /api/v1/platform/plugins/queue` 的 `active` 歸零。
+3. 所有副本設定一致後，一台設 `HUSKY_HA_MIGRATION_OWNER=true`，全部設 `HUSKY_HA_ENABLED=true`，逐台重啟，確認 `/readyz` 200 後才開放入口與領取。
+4. 逐台撤離驗證：送 SIGTERM，確認該台轉為 503 後負載平衡停止導入，其他副本處理新 Webhook、查詢與 Runner 續租。
+
+### 回退
+
+先隔離新流量並停派新外掛工作，讓已領取的 Runner 完成續租與回報；未能排空的工作依到期規則轉為待核對，不重新派送 unknown。保留新資料、收據、共享目錄與新增 schema，縮回單副本並關閉 HA，重驗查詢與去重後恢復。舊版可讀新增的表；若舊版無法讀取新資料，維持新版單副本修復，不以舊快照覆寫。
+
+### 維運查詢
+
+平台管理員以 `GET /api/v1/platform/plugins/queue` 查排隊原因與待核對數。`items[].reason` 依序為 `dispatch_paused`、`no_runner_binding`、`no_compatible_node`、`nodes_draining`、`nodes_offline`、`workspace_concurrency_full`、`retry_backoff`、`nodes_busy`、`waiting_for_claim`；`summary` 含 `queued`、`oldestQueuedAt`、`active`、`unknown`、`pendingReceipts`、`offlineNodes`、`drainingNodes`。機器通道每次呼叫寫一筆 `plugin machine call` 結構化紀錄，以 `replica`、`runId`、`generation`、`runner`（指紋前綴）、`status` 串接，不含內容或憑證。驗收入口見 [scripts/qa/README.md](../scripts/qa/README.md#ha-雙副本驗收)。

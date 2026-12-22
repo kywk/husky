@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"regexp"
@@ -94,9 +95,43 @@ func decode(r io.Reader, v any) error {
 // Handler exposes the machine routes so HA tests can run several replicas.
 func Handler(b Backend) http.Handler { return handler(b) }
 
+// statusWriter remembers the status for the structured access record.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+
+// Hijack keeps fault-injection wrappers working in tests.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func replicaID() string {
+	if id := os.Getenv("HUSKY_REPLICA_ID"); id != "" {
+		return id
+	}
+	host, _ := os.Hostname()
+	return host
+}
+
 func handler(b Backend) http.Handler {
 	mux := http.NewServeMux()
-	call := func(w http.ResponseWriter, r *http.Request) {
+	replica := replicaID()
+	call := func(rw http.ResponseWriter, r *http.Request) {
+		w := &statusWriter{ResponseWriter: rw, status: http.StatusOK}
+		var runID, runner string
+		var generation int64
+		started := time.Now()
+		// One record per machine call, joinable across replicas by runId,
+		// runner and generation. No bodies, secrets or certificates.
+		defer func() {
+			level := slog.LevelInfo
+			if w.status < 300 && actionName(r) == "heartbeat" {
+				level = slog.LevelDebug // routine renewals every 15s
+			}
+			slog.Log(r.Context(), level, "plugin machine call", "role", "plugin-worker", "replica", replica, "action", actionName(r),
+				"runId", runID, "generation", generation, "runner", runner, "status", w.status, "ms", time.Since(started).Milliseconds())
+		}()
 		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.VerifiedChains[0]) == 0 {
 			w.WriteHeader(403)
 			return
@@ -107,6 +142,7 @@ func handler(b Backend) http.Handler {
 			return
 		}
 		id := fmt.Sprintf("sha256:%x", sha256.Sum256(leaf.Raw))
+		runner = id[:19]
 		ctx := r.Context()
 		var result any
 		var err error
@@ -121,6 +157,7 @@ func handler(b Backend) http.Handler {
 			job, err = b.Claim(ctx, id, q)
 			if job != nil {
 				result = job
+				runID, generation = job.AttemptID, job.LeaseGeneration
 			}
 		} else {
 			var m message
@@ -132,6 +169,7 @@ func handler(b Backend) http.Handler {
 				w.WriteHeader(400)
 				return
 			}
+			runID, generation = m.AttemptID, m.LeaseGeneration
 			switch action {
 			case "heartbeat":
 				var expiry time.Time
@@ -180,4 +218,11 @@ func handler(b Backend) http.Handler {
 	mux.HandleFunc("POST "+prefix+"/claims", call)
 	mux.HandleFunc("POST "+prefix+"/attempts/{id}/{action}", call)
 	return mux
+}
+
+func actionName(r *http.Request) string {
+	if a := r.PathValue("action"); a != "" {
+		return a
+	}
+	return "claim"
 }
