@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -64,6 +65,33 @@ type LDAPConfig struct {
 	GroupBaseDN, GroupFilter, RequiredGroupDN                     string
 	StartTLS, AllowAnyUser                                        bool
 	Timeout, SessionTTL                                           time.Duration
+	// TrustedProxies may supply X-Forwarded-For (HUSKY_TRUSTED_PROXIES).
+	TrustedProxies []netip.Prefix
+}
+
+// ParseTrustedProxies reads a comma-separated list of CIDRs or addresses.
+func ParseTrustedProxies(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if !strings.Contains(item, "/") {
+			addr, err := netip.ParseAddr(item)
+			if err != nil {
+				return nil, fmt.Errorf("HUSKY_TRUSTED_PROXIES: invalid address %q", item)
+			}
+			out = append(out, netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(item)
+		if err != nil || p.Bits() == 0 {
+			return nil, fmt.Errorf("HUSKY_TRUSTED_PROXIES: invalid or catch-all range %q", item)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }
 
 func ReadLDAPConfig(getenv func(string) string) (*LDAPConfig, error) {
@@ -93,6 +121,11 @@ func ReadLDAPConfig(getenv func(string) string) (*LDAPConfig, error) {
 			*dst = d
 		}
 	}
+	proxies, err := ParseTrustedProxies(getenv("HUSKY_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
+	c.TrustedProxies = proxies
 	c.defaults()
 	return c, nil
 }

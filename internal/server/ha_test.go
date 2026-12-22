@@ -3,6 +3,7 @@ package server_test
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"husky/internal/domain"
@@ -36,7 +37,7 @@ func TestHABrowserSessionAcrossReplicas(t *testing.T) {
 
 	// Alternate failed logins for one account; a forged forwarding header must
 	// not create a fresh source either.
-	limited := 0
+	var codes []int
 	for i := range 6 {
 		req := loginRequest("bob", "wrong")
 		req.Header.Set("X-Forwarded-For", "198.51.100."+strings.Repeat("1", i+1))
@@ -44,14 +45,49 @@ func TestHABrowserSessionAcrossReplicas(t *testing.T) {
 		if i%2 == 1 {
 			target = b
 		}
-		rec := httptestRecorder(target, req)
-		if rec == http.StatusTooManyRequests {
-			limited++
+		codes = append(codes, httptestRecorder(target, req))
+	}
+	for i, code := range codes {
+		want := http.StatusUnauthorized
+		if i == 5 {
+			want = http.StatusTooManyRequests
+		}
+		if code != want {
+			t.Fatalf("alternating attempts %v, want five 401 then 429", codes)
 		}
 	}
-	if limited == 0 {
-		hatest.Gap(t, "HA04", "HA-AC07", "six alternating failures for one account were never limited: the counter is per process")
+
+	// Concurrent attempts for a fresh account through both replicas spend the
+	// budget exactly once.
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	passed := 0
+	for i := range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			target := a
+			if i%2 == 1 {
+				target = b
+			}
+			if httptestRecorder(target, loginRequest("carol", "wrong")) != http.StatusTooManyRequests {
+				mu.Lock()
+				passed++
+				mu.Unlock()
+			}
+		}()
 	}
+	wg.Wait()
+	if passed != 5 {
+		t.Fatalf("%d concurrent attempts passed the shared limit, want 5", passed)
+	}
+
+	// No silent fallback to a per-process counter when the database is gone.
+	db.Close()
+	if code := httptestRecorder(a, loginRequest("dave", "wrong")); code != http.StatusServiceUnavailable {
+		t.Fatalf("limiter without database answered %d", code)
+	}
+	_ = hatest.Strict
 }
 
 func httptestRecorder(h http.Handler, req *http.Request) int {

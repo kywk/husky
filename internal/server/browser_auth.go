@@ -9,12 +9,14 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
 
 	"husky/internal/domain"
 	"husky/internal/provider"
+	"husky/internal/store"
 )
 
 const (
@@ -29,7 +31,17 @@ type BrowserAuth struct {
 	sessions     provider.SessionStore
 	sessionTTL   time.Duration
 	limit        loginLimiter
+	shared       sharedLimiter
+	trusted      []netip.Prefix
 }
+
+// sharedLimiter is implemented by the PostgreSQL store. When present every
+// replica shares one budget and an unavailable database refuses the login.
+type sharedLimiter interface {
+	AllowLogin(context.Context, []store.LoginLimit) (bool, error)
+}
+
+var errLimiterUnavailable = errors.New("login limiter unavailable")
 
 func NewBrowserAuth(config LDAPConfig, sessions provider.SessionStore) (*BrowserAuth, error) {
 	if sessions == nil {
@@ -40,7 +52,9 @@ func NewBrowserAuth(config LDAPConfig, sessions provider.SessionStore) (*Browser
 		return nil, err
 	}
 	base := client.base
-	return &BrowserAuth{authenticate: client.Authenticate, origin: "https://" + base.Host, path: base.Path, sessions: sessions, sessionTTL: config.SessionTTL}, nil
+	auth := &BrowserAuth{authenticate: client.Authenticate, origin: "https://" + base.Host, path: base.Path, sessions: sessions, sessionTTL: config.SessionTTL, trusted: config.TrustedProxies}
+	auth.shared, _ = sessions.(sharedLimiter)
+	return auth, nil
 }
 
 func (s *Server) registerBrowserAuth(auth *BrowserAuth) {
@@ -88,7 +102,12 @@ func (b *BrowserAuth) login(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusBadRequest, errorResponse{Code: "invalid_request"})
 		return
 	}
-	if !b.limit.allow(r.RemoteAddr, user, time.Now()) {
+	allowed, err := b.allow(r, user)
+	if err != nil {
+		writeBrowserAuthError(w, errLimiterUnavailable)
+		return
+	}
+	if !allowed {
 		w.Header().Set("Retry-After", "60")
 		WriteJSON(w, http.StatusTooManyRequests, errorResponse{Code: "rate_limited"})
 		return
@@ -201,19 +220,67 @@ func writeBrowserAuthError(w http.ResponseWriter, err error) {
 	}
 }
 
-// 每個 API 程序分別計算來源 IP 及帳號最近一分鐘的嘗試次數。
-// 僅採用 TCP 對端位址，避免直接信任可偽造的轉送標頭。
+const (
+	sourceLimit  = 30
+	accountLimit = 5
+)
+
+func (b *BrowserAuth) allow(r *http.Request, user string) (bool, error) {
+	host := clientAddress(r, b.trusted)
+	if b.shared == nil {
+		return b.limit.allow(host, user, time.Now()), nil
+	}
+	return b.shared.AllowLogin(r.Context(), []store.LoginLimit{
+		{Key: sha256.Sum256([]byte("ip:" + host)), Limit: sourceLimit},
+		{Key: sha256.Sum256([]byte("user:" + strings.ToLower(user))), Limit: accountLimit},
+	})
+}
+
+// clientAddress uses the TCP peer. Only a peer inside a trusted proxy range may
+// supply X-Forwarded-For; the rightmost address outside those ranges wins, so
+// a client cannot prepend a forged hop.
+func clientAddress(r *http.Request, trusted []netip.Prefix) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	peer, err := netip.ParseAddr(host)
+	if err != nil || !inPrefixes(peer.Unmap(), trusted) {
+		return host
+	}
+	var hops []string
+	for _, header := range r.Header.Values("X-Forwarded-For") {
+		hops = append(hops, strings.Split(header, ",")...)
+	}
+	for i := len(hops) - 1; i >= 0; i-- {
+		addr, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			return host
+		}
+		if !inPrefixes(addr.Unmap(), trusted) {
+			return addr.Unmap().String()
+		}
+	}
+	return host
+}
+
+func inPrefixes(addr netip.Addr, prefixes []netip.Prefix) bool {
+	for _, p := range prefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// 未接 PostgreSQL 的測試與工具才使用程序內計數；共用資料庫時由 AllowLogin 處理。
 type loginLimiter struct {
 	mu        sync.Mutex
 	attempts  map[[32]byte][]time.Time
 	nextSweep time.Time
 }
 
-func (l *loginLimiter) allow(remote, user string, now time.Time) bool {
-	host, _, err := net.SplitHostPort(remote)
-	if err != nil {
-		host = remote
-	}
+func (l *loginLimiter) allow(host, user string, now time.Time) bool {
 	ip := sha256.Sum256([]byte("ip:" + host))
 	account := sha256.Sum256([]byte("user:" + strings.ToLower(user)))
 	l.mu.Lock()
@@ -241,7 +308,7 @@ func (l *loginLimiter) allow(remote, user string, now time.Time) bool {
 		return times
 	}
 	ips, users := recent(ip), recent(account)
-	if len(ips) >= 30 || len(users) >= 5 {
+	if len(ips) >= sourceLimit || len(users) >= accountLimit {
 		return false
 	}
 	l.attempts[ip] = append(ips, now)

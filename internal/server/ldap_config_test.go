@@ -60,11 +60,11 @@ func TestLoginIPWindow(t *testing.T) {
 	var limit loginLimiter
 	now := time.Now()
 	for i := range 30 {
-		if !limit.allow(fmt.Sprintf("192.0.2.1:%d", i), fmt.Sprint(i), now) {
+		if !limit.allow("192.0.2.1", fmt.Sprint(i), now) {
 			t.Fatal("premature IP limit")
 		}
 	}
-	if limit.allow("192.0.2.1:50", "new", now) || !limit.allow("192.0.2.2:50", "new", now) || !limit.allow("192.0.2.1:50", "new", now.Add(time.Minute)) {
+	if limit.allow("192.0.2.1", "new", now) || !limit.allow("192.0.2.2", "new", now) || !limit.allow("192.0.2.1", "new", now.Add(time.Minute)) {
 		t.Fatal("IP rate limit or expiration failed")
 	}
 }
