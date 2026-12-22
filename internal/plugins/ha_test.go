@@ -491,3 +491,64 @@ func TestHAReplicaDrainStopsClaims(t *testing.T) {
 		t.Fatalf("draining replica refused renewal: %v", err)
 	}
 }
+
+// HA-AC02: observers on both replicas see the same trusted evidence many times
+// at once. Each legitimate stage event yields exactly one plan; a second target
+// and a source retry are separate events; shadow events are never backfilled.
+func TestHAConcurrentObservers(t *testing.T) {
+	c := haSetup(t)
+	ctx := context.Background()
+	at := c.eventTime()
+	event := func(target, attempt string) pluginsource.Event {
+		e := pluginsource.Event{BoardID: c.board, LineID: "default", StageID: "sit", Kind: "deployment.succeeded", At: at, SourceRunID: "run-1", TargetID: target, AttemptID: attempt}
+		e.Key = strings.Join([]string{e.Kind, e.BoardID, e.SourceRunID, e.TargetID, e.AttemptID}, "/")
+		return e
+	}
+	events := []pluginsource.Event{event("sit-a", "attempt-1"), event("sit-b", "attempt-1"), event("sit-a", "attempt-2")}
+	var wg sync.WaitGroup
+	errs := make(chan error, 48)
+	for i := range 16 {
+		for _, e := range events {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				r := c.a
+				if i%2 == 1 {
+					r = c.b
+				}
+				if err := r.backend.observe(ctx, e); err != nil {
+					errs <- err
+				}
+			}()
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	var jobs, queued int
+	c.db.Pool().QueryRow(ctx, `SELECT count(*) FROM plugin_jobs`).Scan(&jobs)
+	c.db.Pool().QueryRow(ctx, `SELECT count(*) FROM plugin_events WHERE outcome='queued' AND run_id IS NOT NULL`).Scan(&queued)
+	if jobs != 3 || queued != 3 {
+		t.Fatalf("jobs=%d queued events=%d, want 3 each", jobs, queued)
+	}
+
+	// Observation mode records a shadow; enabling automation later must not
+	// turn that shadow into a run.
+	t.Setenv("HUSKY_PLUGINS_AUTOMATIC", "false")
+	shadow := event("sit-a", "attempt-3")
+	if err := c.b.backend.observe(ctx, shadow); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HUSKY_PLUGINS_AUTOMATIC", "true")
+	if err := c.a.backend.observe(ctx, shadow); err != nil {
+		t.Fatal(err)
+	}
+	var outcome string
+	c.db.Pool().QueryRow(ctx, `SELECT outcome FROM plugin_events WHERE event_key=$1`, shadow.Key).Scan(&outcome)
+	c.db.Pool().QueryRow(ctx, `SELECT count(*) FROM plugin_jobs`).Scan(&jobs)
+	if outcome != "shadow" || jobs != 3 {
+		t.Fatalf("shadow backfilled: outcome=%s jobs=%d", outcome, jobs)
+	}
+}
