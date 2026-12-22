@@ -267,6 +267,9 @@ func image(s *scope, _ *http.Request, in object) (any, error) {
 		}
 		d["name"] = in["filename"]
 		d["digest"] = digest
+		if err = s.reserve(int64(len(b))); err != nil {
+			return nil, err
+		}
 		d["sizeBytes"] = len(b)
 		if _, err = s.tx.Exec(s.ctx, `INSERT INTO plugin_image_data VALUES($1,$2,$3)`, s.workspace, id, b); err != nil {
 			return nil, err

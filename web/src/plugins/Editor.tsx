@@ -1,3 +1,4 @@
+import { newId } from './api'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
@@ -70,7 +71,7 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
   const draft = draftKey(base, path)
   const cached = useQuery<Flow>({ queryKey: draft, enabled: false, gcTime: Infinity })
   const [params, route] = useSearchParams()
-  const requested = versions.find((v) => v.versionId === params.get('version'))
+  const requested = versions.find((v) => v.status === 'published' && v.versionId === params.get('version'))
   const dirty = !!cached.data && caps.edit
   const f = dirty ? cached.data! : saved
   const groups = f.groups ?? []
@@ -90,22 +91,39 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
   const version = (s: Step) => versions.find((v) => v.versionId === s.versionId)
   const available = versions.filter((v) => v.status === 'published')
   function arrange(next: Flow['groups']) {
-    const preceding = new Set<string>()
+    const preceding = new Map<string, Step>()
     for (const g of next) {
       for (const s of g.steps)
-        if (s.bindings?.some((b) => !preceding.has(b.stepId))) {
+        if (
+          s.bindings?.some(
+            (b) =>
+              !preceding.has(b.stepId) ||
+              !version(preceding.get(b.stepId)!)?.schema.outputs?.some(
+                (o) =>
+                  o.name === b.output &&
+                  version(s)?.schema.inputs?.upstream?.some(
+                    (i) => i.name === b.input && i.mediaType === o.mediaType,
+                  ),
+              ),
+          )
+        ) {
           warn('請先解除下游 ' + s.id + ' 的輸入引用')
           return false
         }
-      for (const s of g.steps) if (s.enabled) preceding.add(s.id)
+      for (const s of g.steps) if (s.enabled) preceding.set(s.id, s)
     }
     warn('')
     update({ groups: next.filter((g) => g.steps.length) })
     return true
   }
+  function reorder(from: number, to: number) {
+    const next = [...groups]
+    next.splice(to, 0, ...next.splice(from, 1))
+    arrange(next)
+  }
   function place(s: Step, target: number) {
     const next = groups.map((g) => ({ ...g, steps: g.steps.filter((x) => x.id !== s.id) }))
-    if (target === groups.length) next.push({ id: crypto.randomUUID(), steps: [] })
+    if (target === groups.length) next.push({ id: newId(), steps: [] })
     if (target >= 0) {
       const pos = groups[target]?.steps.findIndex((x) => x.id === s.id) ?? -1
       next[target].steps.splice(pos < 0 ? next[target].steps.length : pos, 0, s)
@@ -113,15 +131,15 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
     if (arrange(next)) select(target < 0 ? '' : s.id)
   }
   function add(id: string, target = groups.length) {
-    if (!available.some((v) => v.versionId === id)) return
-    place({ id: crypto.randomUUID(), versionId: id, enabled: true, overrides: {}, onError: 'continue' }, target)
+    if (!caps.edit || !available.some((v) => v.versionId === id)) return
+    place({ id: newId(), versionId: id, enabled: true, overrides: {}, onError: 'continue' }, target)
   }
   function submit(command: string) {
     void action.act(async () => {
       const { source, artifacts, trigger, enabled, topologyRevision, defaultsRevision, revision } = f
       const payload = {
         source,
-        artifacts,
+        artifacts: artifacts?.job || artifacts?.paths?.length ? artifacts : undefined,
         trigger,
         enabled,
         topologyRevision,
@@ -242,7 +260,12 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
             <input
               value={f.artifacts?.paths?.join(',') ?? ''}
               onChange={(e) =>
-                update({ artifacts: { job: f.artifacts?.job ?? '', paths: e.target.value.split(',') } })
+                update({
+                  artifacts: {
+                    job: f.artifacts?.job ?? '',
+                    paths: e.target.value ? e.target.value.split(',') : [],
+                  },
+                })
               }
             />
           </label>
@@ -277,7 +300,19 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
           <h3>流程畫布 · 同組平行，跨組循序</h3>
           {groups.map((g, i) => (
             <article key={g.id} {...drop(i)}>
-              <h3>第 {i + 1} 組</h3>
+              <div className="row">
+                <h3>第 {i + 1} 組</h3>
+                {caps.edit && (
+                  <>
+                    <button disabled={!i || action.pending} onClick={() => reorder(i, i - 1)}>
+                      上移
+                    </button>
+                    <button disabled={i === groups.length - 1 || action.pending} onClick={() => reorder(i, i + 1)}>
+                      下移
+                    </button>
+                  </>
+                )}
+              </div>
               <div className="row">
                 {g.steps.map((s) => (
                   <button
@@ -350,7 +385,7 @@ function Canvas({ base, path, saved, versions, caps, workspace }: CanvasProps) {
               </select>
             </label>
             <div className="row">
-              <button onClick={() => place({ ...step, id: crypto.randomUUID() }, index)}>複製</button>
+              <button onClick={() => place({ ...step, id: newId() }, index)}>複製</button>
               <button onClick={() => place(step, -1)}>移除</button>
             </div>
             <label>

@@ -1,10 +1,11 @@
+import { Operations } from './Operations'
 import { Runs } from './Runs'
 import { Editor } from './Editor'
 import './style.css'
 import { Library } from './Library'
 import { Assets } from './Assets'
 import { useParams } from 'react-router'
-import { scope, useRead, useList, type Capabilities, type PanelProps } from './api'
+import { scope, useRead, type Capabilities } from './api'
 import { LoadError, Loading } from '../ui'
 
 export default function PluginPage() {
@@ -15,7 +16,9 @@ export default function PluginPage() {
     return <p>找不到此功能。</p>
   if (caps.error) return <LoadError error={caps.error} retry={() => void caps.refetch()} />
   if (!caps.data) return <Loading />
+  if (caps.data.read === false) return <p>沒有外掛讀取權限</p>
   if (!caps.data.enabled || !caps.data.read) return <p>{caps.data.enabled ? '沒有外掛讀取權限' : '外掛未啟用'}</p>
+  if (section === 'flows' && caps.data.design === false) return <p>尚未開放流程編輯</p>
   const View =
     section === 'runs'
       ? Runs
@@ -25,7 +28,7 @@ export default function PluginPage() {
           ? Library
           : section === 'images' || section === 'credentials'
             ? Assets
-            : Panel
+            : Operations
   return (
     <section className="pl">
       <View
@@ -33,27 +36,5 @@ export default function PluginPage() {
         {...{ base, workspace, board, section, caps: caps.data }}
       />
     </section>
-  )
-}
-
-function Panel({ base, section }: PanelProps) {
-  const rows = useList<{ id: string; displayName?: string; stageId?: string; alias?: string }>(
-    base,
-    '/' + section,
-    section !== 'usage',
-  )
-  const usage = useRead<{ usedBytes: number }>(base, '/usage', section === 'usage')
-  const active = section === 'usage' ? usage : rows
-  if (active.error) return <LoadError error={active.error} retry={() => void active.refetch()} />
-  if (active.isPending) return <Loading />
-  if (usage.data) return <p>已使用 {usage.data.usedBytes} bytes</p>
-  return rows.data?.length ? (
-    <ul>
-      {rows.data.map((item, i) => (
-        <li key={i}>{item.displayName || item.stageId || item.alias || item.id}</li>
-      ))}
-    </ul>
-  ) : (
-    <p>尚無資料</p>
   )
 }

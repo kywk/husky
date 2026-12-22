@@ -81,6 +81,13 @@ func (b Backend) Claim(ctx context.Context, runner string, q plugintransport.Cla
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('plugin/claim',0))"); err != nil {
 			return err
 		}
+		tag, nodeErr := tx.Exec(ctx, `UPDATE plugin_nodes SET heartbeat=now() WHERE id=$1 AND pool=$2 AND platform=$3 AND capacity>=$4 AND NOT draining`, runner, pool, q.Platform, q.Capacity)
+		if nodeErr != nil {
+			return nodeErr
+		}
+		if tag.RowsAffected() != 1 {
+			return nil
+		}
 		j := leasedJob{scope: scope{ctx: ctx, tx: tx, db: b.DB}}
 		var family string
 		err := tx.QueryRow(ctx, claimSQL, pool, runner).Scan(&j.id, &j.workspace, &j.board, &family, &job.Plan, &evidence)

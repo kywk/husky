@@ -31,7 +31,12 @@ const split = (v: FormDataEntryValue | null) =>
 export function Assets({ base, section, caps }: PanelProps) {
   const images = section === 'images'
   const path = '/' + section
-  const list = useList<Asset>(base, path)
+  const list = useList<Asset>(base, path, caps.manage || (images && caps.develop))
+  const versions = useList<{ versionId: string; displayName: string; version: string }>(
+    base,
+    '/templates',
+    !images && caps.manage,
+  )
   const pools = useList<Runner>(base, '/runners', images && caps.manage)
   const [current, set] = useState<Asset>()
   const { act, status, pending } = useAction(base)
@@ -59,7 +64,10 @@ export function Assets({ base, section, caps }: PanelProps) {
                     alias: data.get('alias'),
                     secretRef: data.get('secretRef'),
                     ...Object.fromEntries(
-                      ['actions', 'versionIds', 'destinations'].map((k) => [k, split(data.get(k))]),
+                      ['actions', 'versionIds', 'destinations'].map((k) => [
+                        k,
+                        k === 'versionIds' ? data.getAll(k) : split(data.get(k)),
+                      ]),
                     ),
                     expectedRevision: current?.revision ?? 0,
                   }
@@ -104,12 +112,26 @@ export function Assets({ base, section, caps }: PanelProps) {
                   秘密參照（請勿輸入密碼）
                   <input name="secretRef" required autoComplete="off" />
                 </label>
-                {(['versionIds', 'destinations', 'actions'] as const).map((k, i) => (
-                  <label key={k}>
-                    {['版本 ID', '目的地', '動作'][i]}（逗號分隔）
-                    <input name={k} required defaultValue={current?.[k]?.join(',')} />
-                  </label>
-                ))}
+                {(['versionIds', 'destinations', 'actions'] as const).map((k, i) =>
+                  k === 'versionIds' ? (
+                    <label key={k}>
+                      允許的元件版本（可複選）
+                      <select multiple required name={k} defaultValue={current?.versionIds ?? []}>
+                        {!versions.error &&
+                          versions.data?.map((v) => (
+                            <option key={v.versionId} value={v.versionId}>
+                              {v.displayName} · {v.version}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <label key={k}>
+                      {['版本 ID', '目的地', '動作'][i]}（逗號分隔）
+                      <input name={k} required defaultValue={current?.[k]?.join(',')} />
+                    </label>
+                  ),
+                )}
               </>
             )}
             <button className="primary">{images ? '匯入待審' : '儲存憑證'}</button>

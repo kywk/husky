@@ -4,7 +4,7 @@ import { request, apiSessionScope } from '../api'
 export type Capabilities = Record<
   'enabled' | 'read' | 'manage' | 'edit' | 'develop' | 'operate' | 'platform',
   boolean
->
+> & { design?: boolean }
 export type Values = Record<string, string | number | boolean>
 export interface Port {
   name: string
@@ -32,6 +32,7 @@ export interface Version {
   id: string
   templateId: string
   versionId: string
+  revision?: number
   version: string
   name: string
   displayName: string
@@ -116,7 +117,11 @@ export function useList<T>(base: string, path: string, enabled = true, interval?
     },
   })
 }
-export function write<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST', id = crypto.randomUUID()) {
+// 內網 HTTP 也能以 Web Crypto 建立獨立的命令與實例識別碼。
+export function newId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+}
+export function write<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST', id = newId()) {
   return request<T>(path, {
     method,
     headers: { 'Idempotency-Key': id },

@@ -100,9 +100,13 @@ func (s *scope) enqueue(p pr.Plan, e ps.Event, f object, kind, parent, reason st
 	if !enabled("MANUAL") && kind != "automatic" {
 		return nil, problem{503, "dispatch_paused"}
 	}
+	var reserved int64
 	steps := []object{}
 	for _, group := range p.Groups {
 		for _, x := range group {
+			if x.Enabled && len(x.Outputs) > 0 {
+				reserved += 64 << 20
+			}
 			steps = append(steps, object{"id": x.ID, "versionId": x.VersionID, "execution": "queued"})
 		}
 	}
@@ -113,8 +117,11 @@ func (s *scope) enqueue(p pr.Plan, e ps.Event, f object, kind, parent, reason st
 	if p.DryRun {
 		d["testRunId"] = id
 	}
+	if err := s.reserve(reserved); err != nil {
+		return nil, err
+	}
 	inputs := object{"source": f["source"], "artifacts": f["artifacts"]}
-	_, err := s.tx.Exec(s.ctx, `INSERT INTO plugin_jobs(id,workspace_id,board_scope,family,state,manifest,evidence,inputs) VALUES($1,$2,$3,$4,'queued',$5,$6,$7)`, id, s.workspace, s.board, p.FamilyID, p, e, inputs)
+	_, err := s.tx.Exec(s.ctx, `INSERT INTO plugin_jobs(id,workspace_id,board_scope,family,state,manifest,evidence,inputs,reserved_bytes) VALUES($1,$2,$3,$4,'queued',$5,$6,$7,$8)`, id, s.workspace, s.board, p.FamilyID, p, e, inputs, reserved)
 	if err != nil {
 		return nil, err
 	}

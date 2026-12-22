@@ -25,6 +25,20 @@ func main() {
 	}
 	b := plugins.NewBackend(db)
 	go func() {
+		t := time.NewTicker(15 * time.Minute)
+		defer t.Stop()
+		for {
+			if plugins.Maintenance(ctx, db) != nil {
+				log.Print("plugin maintenance incomplete")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	go func() {
 		t := time.NewTicker(10 * time.Second)
 		defer t.Stop()
 		for {

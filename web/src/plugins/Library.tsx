@@ -19,7 +19,9 @@ export function Library({ base, workspace, caps }: PanelProps) {
   const versions = useList<Version>(base, '/templates')
   const edit = caps.develop || caps.manage
   const drafts = useList<Draft>(base, '/drafts', edit)
-  const [selected, select] = useState<Version>()
+  const images = useList<{ id: string; name: string; status: string }>(base, '/images', edit)
+  const [choice, select] = useState<Version>()
+  const selected = versions.data?.find((v) => v.versionId === choice?.versionId)
   const [draft, set] = useState<Draft>(empty)
   const [schema, preview] = useState<Schema>()
   const [values, change] = useState<Values>({})
@@ -71,6 +73,7 @@ export function Library({ base, workspace, caps }: PanelProps) {
       return '驗證通過'
     })
   }
+  if (versions.error || drafts.error) return <Failure error={versions.error || drafts.error} />
   const options = versions.data ?? []
   const old = options.find((v) => v.versionId === compare)
   return (
@@ -115,15 +118,10 @@ export function Library({ base, workspace, caps }: PanelProps) {
             </h2>
             <div className="row">
               {edit && <button onClick={() => load(draft)}>複製為新版本</button>}
-              {caps.manage && (
+              {caps.manage && selected.status === 'published' && (
                 <button
                   onClick={() =>
-                    act(() =>
-                      changeState(
-                        base + '/versions/' + enc(id) + '/disable',
-                        Number((selected as Version & { revision?: number }).revision ?? 0),
-                      ),
-                    )
+                    act(() => changeState(base + '/versions/' + enc(id) + '/disable', selected.revision ?? 0))
                   }
                 >
                   停用版本
@@ -190,6 +188,66 @@ export function Library({ base, workspace, caps }: PanelProps) {
           </label>
         ) : (
           <p>請選擇版本</p>
+        )}
+        {!selected && edit && (
+          <label>
+            選用已核准映像檔
+            <select
+              value=""
+              disabled={!draft.name}
+              onChange={(e) => {
+                const image = JSON.stringify(e.target.value)
+                const yaml = draft.yaml
+                if (yaml && !/^ +imageId:.*$/m.test(yaml)) {
+                  alert('請在 runtime 中填入 imageId ' + image)
+                  return
+                }
+                set({
+                  ...draft,
+                  yaml: yaml
+                    ? yaml.replace(/^ +imageId:.*$/m, (line) => line.split(':')[0] + ': ' + image)
+                    : `apiVersion: husky/v1
+kind: Plugin
+metadata:
+  name: ${JSON.stringify(draft.name)}
+  displayName: ${JSON.stringify(draft.name)}
+  category: custom
+  version: "1.0.0"
+runtime:
+  imageId: ${image}
+  command: []
+  args: []
+  timeoutSeconds: 600
+  cpuMillis: 1000
+  memoryMiB: 512
+  scratchMiB: 256
+inputs:
+  source: none
+  artifacts: none
+  upstream: []
+parameters: {}
+completion:
+  successExitCodes: [0]
+outputs: []
+connections: []
+`,
+                })
+                preview(undefined)
+              }}
+            >
+              <option value="" disabled>
+                選擇映像檔後，請確認 command
+              </option>
+              {!images.error &&
+                images.data
+                  ?.filter((i) => i.status === 'approved')
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} · {i.id}
+                    </option>
+                  ))}
+            </select>
+          </label>
         )}
         {(selected || edit) && (
           <label>
