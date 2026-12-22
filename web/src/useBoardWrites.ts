@@ -1,0 +1,157 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState, type RefObject } from 'react'
+import { ApiError, api } from './api'
+import { isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
+import type { Board } from './contracts'
+import type { AssignmentLocation, CreateRelease, DeploymentLine, DeploymentLines } from './deploymentLineContracts'
+import type { BoardColumn, CardSelection } from './lineBoard'
+import { cacheDeploymentLines, queries } from './queries'
+
+interface WriteOptions {
+  board: Board
+  data?: DeploymentLines
+  readOnly: boolean
+  focusedCard: string | null
+  laneRegion: RefObject<HTMLDivElement | null>
+}
+
+export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion }: WriteOptions) {
+  const client = useQueryClient()
+  const boardKey = queries.board(board.workspaceId, board.id).queryKey
+  const linesKey = queries.lines(board.workspaceId, board.id).queryKey
+  const runSummaryKey = queries.runSummary(board.workspaceId, board.id).queryKey
+  const moveFocus = useRef<{ columnId: string; cardId: string } | null>(null)
+  const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
+  const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
+
+  async function acceptBoard(updated: Board) {
+    if (updated.id !== board.id || updated.workspaceId !== board.workspaceId) {
+      throw new Error('API 回應的看板識別碼與目前服務不符。')
+    }
+    await client.cancelQueries({ queryKey: boardKey, exact: true })
+    client.setQueryData<Board>(boardKey, (current) =>
+      current && current.revision > updated.revision ? current : updated,
+    )
+  }
+
+  async function refresh(throwOnError = false) {
+    await Promise.all([
+      client.refetchQueries({ queryKey: boardKey, exact: true }, { throwOnError }),
+      client.refetchQueries({ queryKey: linesKey, exact: true }, { throwOnError }),
+    ])
+  }
+
+  function refreshDetail() {
+    if (!focusedCard) return
+    return client.invalidateQueries({
+      queryKey: [...boardKey, 'card', focusedCard], predicate: query => query.queryKey.at(-1) === 'detail',
+    })
+  }
+
+  const place = useMutation({
+    mutationFn: async (change: PlacementChange) => {
+      if ('localOrder' in change) {
+        await acceptBoard(await api.moveCard(board.id, change.cardId, change.localOrder))
+        await client.invalidateQueries({ queryKey: linesKey, exact: true })
+      } else {
+        const updated = await api.changeAssignments(board.id, change)
+        await cacheDeploymentLines(client, board.workspaceId, board.id, updated)
+        await client.invalidateQueries({ queryKey: boardKey, exact: true })
+      }
+      void client.invalidateQueries({ queryKey: runSummaryKey, exact: true })
+      await refreshDetail()
+    },
+    onSuccess: (_, change) => {
+      setAction(undefined)
+      setFeedback({ text: 'operation' in change && change.operation === 'add'
+        ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。' })
+      const destination = moveFocus.current
+      moveFocus.current = null
+      if (destination) requestAnimationFrame(() => {
+        const column = `[data-column-id="${CSS.escape(destination.columnId)}"]`
+        const card = `[data-card-id="${CSS.escape(destination.cardId)}"]`
+        const trigger = laneRegion.current?.querySelector<HTMLButtonElement>(`${column} ${card} [data-move-card]`)
+        if (trigger?.getClientRects().length) {
+          trigger.closest('.work-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          trigger.focus({ preventScroll: true })
+        } else laneRegion.current?.focus({ preventScroll: true })
+      })
+    },
+    onError: async (error) => {
+      moveFocus.current = null
+      if (error instanceof ApiError && error.code === 'revision_conflict') {
+        setAction(undefined)
+        setFeedback({ text: '看板順序已有更新，正在重新載入。' })
+        try {
+          await Promise.all([refresh(true), refreshDetail()])
+          setFeedback({ text: '看板順序已有更新，已載入最新順序。請重新移動卡片或新增指派。' })
+        } catch {
+          setFeedback({ text: '看板順序已有更新，但重新載入失敗。請重新整理看板。', error: true })
+        }
+        return
+      }
+      setFeedback({ text: error.message, error: true })
+      try {
+        await refresh(true)
+      } catch {
+        setAction(undefined)
+        setFeedback({ text: `${error.message} 重新載入失敗，請重新整理看板。`, error: true })
+      }
+    },
+  })
+  const create = useMutation({
+    mutationFn: async (input: CreateRelease) => {
+      await acceptBoard(await api.createRelease(board.id, input))
+      await client.invalidateQueries({ queryKey: linesKey, exact: true })
+    },
+    onSuccess: () => {
+      setCreating(undefined)
+      setFeedback({ text: '已新增 release。' })
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'revision_conflict') {
+        setCreating(undefined)
+        await refresh()
+        setFeedback({ text: '部署線或批次已有更新。請依目前的部署線重新建立 release。', error: true })
+      }
+    },
+  })
+
+  const locked = readOnly || place.isPending || create.isPending
+
+  function isNoOp(selected: CardSelection, column: BoardColumn, beforeId?: string) {
+    return !!data && isSamePosition(selected, column.id, beforeId, data, board.revision)
+  }
+
+  function moveCard(selected: CardSelection, column: BoardColumn, beforeId?: string) {
+    if (locked || !data) return
+    if (isNoOp(selected, column, beforeId)) {
+      setAction(undefined)
+      return
+    }
+    setFeedback(undefined)
+    if (action?.kind === 'move') moveFocus.current = { columnId: column.id, cardId: selected.entry.card.id }
+    const change = placementChange(selected, column, data.localListId, beforeId)
+    if (change) place.mutate(change)
+  }
+
+  function addDestinations(selected: CardSelection, destinations: BoardColumn[]) {
+    if (locked) return
+    const locations = destinations.flatMap(({ location }): AssignmentLocation[] => location ? [location] : [])
+    if (!locations.length) return
+    setFeedback(undefined)
+    place.mutate({ expectedRevision: selected.revision, cardId: selected.entry.card.id, operation: 'add', destinations: locations })
+  }
+
+  function openCardAction(kind: 'move' | 'add', selected: CardSelection) {
+    place.reset()
+    setFeedback(undefined)
+    setAction({ kind, selection: selected })
+  }
+
+  return {
+    place, create, locked, refresh, feedback, setFeedback, action, setAction, creating, setCreating,
+    isNoOp, moveCard, addDestinations, openCardAction,
+  }
+}
