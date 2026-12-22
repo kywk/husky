@@ -5,12 +5,13 @@ import { ExternalTicket } from './TicketTools'
 import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, List, Plus, RadioTower, RefreshCw, Settings2, Ticket } from 'lucide-react'
-import { useEffect, useEffectEvent, useSyncExternalStore, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useSyncExternalStore, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import { AddAssignmentsDialog, MoveDialog, ReleaseDialog } from './BoardCardDialogs'
-import { insertionIndex, isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
+import { useBoardDrag } from './useBoardDrag'
+import { isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
 import type { Board } from './contracts'
 import type { AssignmentLocation, CreateRelease, DeploymentLine, ReleaseBatch } from './deploymentLineContracts'
 import { DeploymentLineTabs } from './DeploymentLineTabs'
@@ -22,11 +23,6 @@ import { DeploymentInfoDialog } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Badge, HotfixBadge, LoadError, Loading, Notice, Sha, StatusBadge, Time, runStatuses, stepStatuses } from './ui'
 
-interface DropTarget {
-  columnId: string
-  beforeId?: string
-}
-
 const compactBoard = '(max-width: 47rem)'
 
 function watchBoardWidth(notify: () => void) {
@@ -37,14 +33,6 @@ function watchBoardWidth(notify: () => void) {
 
 function isCompactBoard() {
   return window.matchMedia(compactBoard).matches
-}
-
-function edgeScroll(point: number, start: number, end: number) {
-  if (point < start || point > end || start >= end) return 0
-  const edge = Math.min(48, (end - start) / 3)
-  if (point < start + edge) return -Math.ceil(14 * (1 - (point - start) / edge))
-  if (point > end - edge) return Math.ceil(14 * (1 - (end - point) / edge))
-  return 0
 }
 
 export function BoardPage() {
@@ -103,10 +91,8 @@ function BoardWorkspace() {
   const onlyOccupied = occupiedByLayout[layout]
   const laneRegion = useRef<HTMLDivElement>(null)
   const detailWasOpen = useRef(detailOpen)
-  const drag = useRef<CardSelection | null>(null)
+
   const moveFocus = useRef<{ columnId: string; cardId: string } | null>(null)
-  const [dragging, setDragging] = useState<string | null>(null)
-  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
   const [targetDialog, setTargetDialog] = useState<{ id: string; title: string }>()
   const [settingsTargetId, setSettingsTargetId] = useState<string>()
@@ -210,24 +196,6 @@ function BoardWorkspace() {
     },
   })
 
-  const scrollDrag = useEffectEvent((x: number, y: number) => {
-    const region = laneRegion.current
-    const root = document.scrollingElement
-    const selected = drag.current
-    if (!region || !root || !selected) return
-    const bounds = region.getBoundingClientRect()
-    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return
-    const left = region.scrollLeft
-    const top = root.scrollTop
-    region.scrollLeft += edgeScroll(x, bounds.left, bounds.right)
-    root.scrollTop += edgeScroll(y, 0, window.innerHeight)
-    if (left === region.scrollLeft && top === root.scrollTop) return
-    const lane = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-column-id]')
-    const column = lane && columns.find(({ id }) => lane.dataset.columnId === id)
-    if (lane && column && canDrop(column)) markTarget(lane, column, selected, y)
-    else setDropTarget(null)
-  })
-
   useEffect(() => {
     if (detailWasOpen.current && !detailOpen && document.activeElement === document.body) {
       laneRegion.current?.focus({ preventScroll: true })
@@ -235,40 +203,26 @@ function BoardWorkspace() {
     detailWasOpen.current = detailOpen
   }, [detailOpen])
 
-  useEffect(() => {
-    if (!dragging) return
-    let point: { x: number; y: number } | undefined
-    let frame: number
-    const track = (event: globalThis.DragEvent) => { point = { x: event.clientX, y: event.clientY } }
-    const tick = () => {
-      if (!drag.current) return
-      if (point) scrollDrag(point.x, point.y)
-      frame = requestAnimationFrame(tick)
-    }
-    window.addEventListener('dragover', track, { capture: true, passive: true })
-    frame = requestAnimationFrame(tick)
-    return () => {
-      window.removeEventListener('dragover', track, true)
-      cancelAnimationFrame(frame)
-    }
-  }, [dragging])
+  const data = lines.data
+  const requestedLine = search.get('line')
+  const activeLine = data?.lines.find(({ id }) => id === requestedLine)
+    ?? data?.lines.find(({ id }) => focusedCard && data.assignments.some((a) =>
+      a.cardId === focusedCard && a.lineId === id && (!focusedAssignment || a.id === focusedAssignment)))
+    ?? data?.lines[0]
+  const allColumns = placements && activeLine ? [placements.local, ...(placements.byLine.get(activeLine.id) ?? [])] : []
+  const locked = stale || lines.isError || place.isPending || create.isPending
+  const { dragging, dropTarget, beginDrag, endDrag, dragOver, dragLeave, drop } = useBoardDrag({
+    laneRegion, columns: allColumns, localId: data?.localListId, locked, isNoOp, moveCard,
+  })
 
   if (lines.isPending) return <Loading label="讀取部署線…" />
   if (lines.isError && (!lines.data || isUnavailable(lines.error))) {
     return <LoadError error={lines.error} retry={() => void lines.refetch()} />
   }
-  const data = lines.data
-  if (!placements) return null
+  if (!placements || !data) return null
   const { local, byLine } = placements
-  const requestedLine = search.get('line')
-  const activeLine = data.lines.find(({ id }) => id === requestedLine)
-    ?? data.lines.find(({ id }) => focusedCard && data.assignments.some((a) =>
-      a.cardId === focusedCard && a.lineId === id && (!focusedAssignment || a.id === focusedAssignment)))
-    ?? data.lines[0]
   if (!activeLine) return <Notice tone="warning">此看板尚未設定部署線。</Notice>
 
-  const activeColumns = byLine.get(activeLine.id) ?? []
-  const allColumns = [local, ...activeColumns]
   const term = filter.trim().toLowerCase()
   const filtering = Boolean(term || abnormal)
   const originalIndex = new Map<BoardEntry, number>()
@@ -300,11 +254,11 @@ function BoardWorkspace() {
   const settingsTarget = settingsTargetId ? targets.get(settingsTargetId) : undefined
   const groups = data.lines.map((line) => ({ line, columns: (byLine.get(line.id) ?? []).filter((column) => column.location) }))
   const hasDestinations = groups.some(({ columns }) => columns.length)
-  const locked = stale || lines.isError || place.isPending || create.isPending
+
   const base = boardUrl(board.workspaceId, board.id)
   const runHref = (id: string) => runUrl(board.workspaceId, board.id, id)
 
-  function selectLine(id: string) {
+  const selectLine = (id: string) => {
     if (id === activeLine.id) return
     endDrag()
     const next = new URLSearchParams(search)
@@ -312,7 +266,7 @@ function BoardWorkspace() {
     setSearch(next, { replace: true })
   }
 
-  function openCardDetail(entry: BoardEntry) {
+  const openCardDetail = (entry: BoardEntry) => {
     if (focusedCard === entry.card.id && detailOpen) return
     const next = new URLSearchParams(search)
     setFeedback(undefined)
@@ -324,24 +278,24 @@ function BoardWorkspace() {
     setSearch(next, { replace: true })
   }
 
-  function selection(column: BoardColumn, entry: BoardEntry, index: number): CardSelection {
+  const selection = (column: BoardColumn, entry: BoardEntry, index: number): CardSelection => {
     const next = column.entries[index + 1]
     return { entry, columnId: column.id, nextId: next && entryId(next), revision: data.revision, boardRevision: board.revision }
   }
 
   function isNoOp(selected: CardSelection, column: BoardColumn, beforeId?: string) {
-    return isSamePosition(selected, column.id, beforeId, data, board.revision)
+    return !!data && isSamePosition(selected, column.id, beforeId, data, board.revision)
   }
 
   function moveCard(selected: CardSelection, column: BoardColumn, beforeId?: string) {
-    if (locked) return
+    if (locked || !data) return
     if (isNoOp(selected, column, beforeId)) {
       setAction(undefined)
       return
     }
     setFeedback(undefined)
     if (action?.kind === 'move') moveFocus.current = { columnId: column.id, cardId: selected.entry.card.id }
-    const change = placementChange(selected, column, local.id, beforeId)
+    const change = placementChange(selected, column, data.localListId, beforeId)
     if (change) place.mutate(change)
   }
 
@@ -351,75 +305,6 @@ function BoardWorkspace() {
     if (!locations.length) return
     setFeedback(undefined)
     place.mutate({ expectedRevision: selected.revision, cardId: selected.entry.card.id, operation: 'add', destinations: locations })
-  }
-
-  function beginDrag(event: DragEvent, selected: CardSelection) {
-    if (locked) {
-      event.preventDefault()
-      return
-    }
-    drag.current = selected
-    event.dataTransfer.effectAllowed = 'move'
-    event.dataTransfer.setData('text/plain', selected.entry.card.branchRef)
-    setDragging(entryId(selected.entry))
-  }
-
-  function endDrag() {
-    drag.current = null
-    setDragging(null)
-    setDropTarget(null)
-  }
-
-  function beforeEntry(lane: HTMLElement, selected: CardSelection, column: BoardColumn, y: number) {
-    if (column.id === local.id && selected.entry.assignment) return undefined
-    const list = Array.from(lane.children).find((child) => child.classList.contains('cards'))
-    if (!list) return undefined
-    const cards = list.children
-    const count = cards.length
-    const start = insertionIndex(count, y, index => {
-      const bounds = cards[index].getBoundingClientRect()
-      return bounds.top + bounds.height / 2
-    })
-    for (let index = start; index < count; index++) {
-      const card = cards[index]
-      if (card.getAttribute('data-card-id') !== selected.entry.card.id) {
-        return card.getAttribute('data-entry-id') ?? undefined
-      }
-    }
-    return undefined
-  }
-
-  function canDrop(column: BoardColumn) {
-    return !locked && (Boolean(column.location) || column.id === local.id)
-  }
-
-  function markTarget(lane: HTMLElement, column: BoardColumn, selected: CardSelection, y: number) {
-    const beforeId = beforeEntry(lane, selected, column, y)
-    if (isNoOp(selected, column, beforeId)) {
-      setDropTarget(null)
-      return
-    }
-    setDropTarget((current) => current?.columnId === column.id && current.beforeId === beforeId
-      ? current : { columnId: column.id, beforeId })
-  }
-
-  function dragOver(event: DragEvent<HTMLElement>, column: BoardColumn) {
-    const selected = drag.current
-    if (!selected || !canDrop(column)) return
-    event.preventDefault()
-    event.stopPropagation()
-    event.dataTransfer.dropEffect = 'move'
-    markTarget(event.currentTarget, column, selected, event.clientY)
-  }
-
-  function drop(event: DragEvent<HTMLElement>, column: BoardColumn) {
-    const selected = drag.current
-    if (!selected || !canDrop(column)) return
-    event.preventDefault()
-    event.stopPropagation()
-    const beforeId = beforeEntry(event.currentTarget, selected, column, event.clientY)
-    endDrag()
-    moveCard(selected, column, beforeId)
   }
 
   function openCardAction(kind: 'move' | 'add', selected: CardSelection) {
@@ -546,10 +431,7 @@ function BoardWorkspace() {
             return <section className="kanban-column" key={column.id} aria-labelledby={id} tabIndex={-1} data-empty={!column.entries.length}
               data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}
               onDragOver={(event) => dragOver(event, column)} onDrop={(event) => drop(event, column)}
-              onDragLeave={(event) => {
-                if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
-                setDropTarget((current) => current?.columnId === column.id ? null : current)
-              }}>
+              onDragLeave={(event) => dragLeave(event, column)}>
               <header className="column-head">
                 <div className="column-title">
                   {column.id === local.id ? <Inbox className="lane-icon" size={17} aria-hidden="true" /> : <span className="lane-mark" aria-hidden="true" />}
