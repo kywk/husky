@@ -185,6 +185,10 @@ func (d Docker) run(ctx context.Context, p Plan, exec executor) (Result, error) 
 					rows[i].Execution = "canceled"
 					return
 				}
+				if d.Gate != nil && d.Gate(ctx) != nil {
+					rows[i].Execution = "canceled"
+					return
+				}
 				rows[i] = d.step(ctx, p, s, prior, exec)
 			})
 		}

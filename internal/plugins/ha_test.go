@@ -167,7 +167,7 @@ func newRecorder(pauseAt string) *recorder {
 
 func (r *recorder) Prepare(context.Context, plugintransport.Job) error { return nil }
 
-func (r *recorder) Run(ctx context.Context, p pluginrunner.Plan, _ *pluginrunner.Proxy) (pluginrunner.Result, error) {
+func (r *recorder) Run(ctx context.Context, p pluginrunner.Plan, _ *pluginrunner.Proxy, gate func(context.Context) error) (pluginrunner.Result, error) {
 	r.runs.Add(1)
 	zero := 0
 	res := pluginrunner.Result{Execution: "succeeded"}
@@ -181,8 +181,8 @@ func (r *recorder) Run(ctx context.Context, p pluginrunner.Plan, _ *pluginrunner
 					return res, ctx.Err()
 				}
 			}
-			if ctx.Err() != nil {
-				return res, ctx.Err()
+			if err := gate(ctx); err != nil {
+				return res, err
 			}
 			r.mu.Lock()
 			r.started = append(r.started, s.ID)
@@ -266,7 +266,7 @@ func TestHARunnerFailover(t *testing.T) {
 	close(rec.resume)
 	if !c.waitState(t, id, "succeeded", 5*time.Second) {
 		s, _ := c.state(t, id)
-		hatest.Gap(t, "HA07", "HA-AC04", "one failed renewal cancels the plan (state %s, runs %d)", s, rec.runs.Load())
+		t.Fatalf("failover did not finish the plan (state %s, runs %d)", s, rec.runs.Load())
 	}
 	if rec.runs.Load() != 1 || c.a.faults.Count("started")+c.b.faults.Count("started") != 1 || c.b.faults.Count("complete") != 1 {
 		t.Fatalf("runs=%d started=%d", rec.runs.Load(), c.a.faults.Count("started"))
@@ -286,7 +286,7 @@ func TestHALostStartedAck(t *testing.T) {
 	c.runClient(t, c.runners[0], rec)
 	if !c.waitState(t, id, "succeeded", 5*time.Second) {
 		s, _ := c.state(t, id)
-		hatest.Gap(t, "HA07", "HA-AC04", "lost started ack abandons a running job (state %s, started requests %d)", s, c.a.faults.Count("started"))
+		t.Fatalf("lost started ack abandoned the job (state %s, started requests %d)", s, c.a.faults.Count("started"))
 	}
 	if rec.runs.Load() != 1 {
 		t.Fatalf("executed %d times", rec.runs.Load())
@@ -316,7 +316,7 @@ func TestHALostCompleteAck(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if c.a.faults.Count("complete") < 2 {
-		hatest.Gap(t, "HA07", "HA-AC04", "Runner does not resend the identical report after a lost completion ack")
+		t.Fatal("Runner did not resend the identical report after a lost completion ack")
 	}
 	if rec.runs.Load() != 1 {
 		t.Fatalf("executed %d times", rec.runs.Load())

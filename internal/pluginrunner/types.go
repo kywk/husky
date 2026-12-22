@@ -15,6 +15,9 @@ type Docker struct {
 	Reserve     func(dir string, bytes int64) (release func() error, err error)
 	Proxy       *Proxy
 	Parallelism int
+	// Gate, when set, must return nil before each step starts. The polling
+	// Runner blocks here while its lease is unconfirmed.
+	Gate func(context.Context) error
 }
 
 type Plan struct {

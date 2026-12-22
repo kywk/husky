@@ -113,7 +113,7 @@ func TestMachineAPI(t *testing.T) {
 	if err := p.post(ctx, "/claims", p.Claim, &j); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.process(ctx, j); err != nil {
+	if err := p.process(ctx, j, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if r := <-b.reports; r.Result.Execution != "skipped" || b.calls.Load() != 2 {
@@ -145,7 +145,7 @@ func TestMachineAPI(t *testing.T) {
 	}
 	leaseCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go p.renew(leaseCtx, cancel, Lease{"attempt", 2}, time.Now().Add(400*time.Millisecond))
+	go p.renew(leaseCtx, cancel, newLease(Lease{"attempt", 2}, time.Now(), time.Now().Add(safetyMargin+400*time.Millisecond)))
 	select {
 	case <-leaseCtx.Done():
 	case <-time.After(time.Second):
@@ -192,5 +192,67 @@ esac`
 		job.Images[1].Reference = ref
 		job.Plan.Groups[0][1].Image = ref
 		deny(hosts)
+	}
+}
+
+// HA-AC04/05: with the worker unreachable the Runner retries with backoff,
+// blocks new steps and deliveries, and cancels at the local safety deadline
+// without extending it. A reconnect before the deadline resumes work.
+func TestLeaseReconnectBounded(t *testing.T) {
+	files, _ := testTLS(t)
+	cfg, err := files.config(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unreachable := httptest.NewUnstartedServer(nil)
+	url := "https://" + unreachable.Listener.Addr().String()
+	unreachable.Listener.Close()
+	p := poller{Client{WorkerURL: url, RenewEvery: 50 * time.Millisecond}, &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, Timeout: time.Second}}
+	l := newLease(Lease{"attempt", 1}, time.Now(), time.Now().Add(safetyMargin+1500*time.Millisecond))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	start := time.Now()
+	done := make(chan struct{})
+	go func() { defer close(done); p.renew(ctx, cancel, l) }()
+	time.Sleep(300 * time.Millisecond)
+	if _, online, _ := l.state(); online {
+		t.Fatal("lease still confirmed while the worker is unreachable")
+	}
+	gated := make(chan error, 1)
+	go func() { gated <- l.gate(ctx) }()
+	select {
+	case <-gated:
+		t.Fatal("gate let a new step start while offline")
+	case <-time.After(200 * time.Millisecond):
+	}
+	<-done
+	if took := time.Since(start); took > 2500*time.Millisecond || ctx.Err() == nil {
+		t.Fatalf("not canceled at the safety deadline (took %s)", took)
+	}
+	if err := <-gated; err == nil {
+		t.Fatal("gate opened after the lease was lost")
+	}
+
+	// Reconnect inside the window reopens the gate.
+	l = newLease(Lease{"attempt", 1}, time.Now(), time.Now().Add(time.Minute))
+	l.offline()
+	go func() { time.Sleep(100 * time.Millisecond); l.confirm(time.Now(), time.Now().Add(time.Minute)) }()
+	if err := l.gate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaimRejectsExpiredOrSkewedLease(t *testing.T) {
+	p := poller{Client: Client{BaseDir: t.TempDir()}}
+	plan := pluginrunner.Plan{AttemptID: "attempt"}
+	now := time.Now()
+	for name, expires := range map[string]time.Time{
+		"expired":     now.Add(-time.Second),
+		"clock ahead": now.Add(leaseTTL + time.Minute),
+		"clock back":  now.Add(leaseTTL - 40*time.Second),
+	} {
+		if err := p.process(t.Context(), Job{Lease: Lease{"attempt", 1}, ExpiresAt: expires, Plan: plan}, now); !errors.Is(err, rejected) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

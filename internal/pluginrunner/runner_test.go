@@ -226,3 +226,24 @@ esac`
 		}
 	}
 }
+
+// HA-AC05: a closed gate (lost lease) starts no further step and stops the plan.
+func TestGateStopsNewSteps(t *testing.T) {
+	p := Plan{Groups: [][]Step{{fixture("a")}, {fixture("b")}}}
+	calls := 0
+	open := true
+	d := Docker{Gate: func(context.Context) error {
+		if !open {
+			return context.Canceled
+		}
+		return nil
+	}}
+	r, err := d.run(t.Context(), p, func(context.Context, Step, map[string][]File) StepResult {
+		calls++
+		open = false
+		return StepResult{Execution: "succeeded"}
+	})
+	if err != nil || calls != 1 || r.Steps[0].Execution != "succeeded" || r.Steps[1].Execution != "canceled" || r.Execution != "canceled" {
+		t.Fatalf("calls=%d %+v %v", calls, r, err)
+	}
+}
