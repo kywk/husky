@@ -1,14 +1,15 @@
 # 部署、備份、升級與回切
 
-以 Docker Compose 在單一主機部署 PostgreSQL、API（含網頁）與 worker。下列指令都在 `deploy/` 執行。啟動變數的意義見[治理契約](../docs/api/governance.md#啟動設定)與[操作指南](../docs/guides/user-guide.md)。
+以 Docker Compose 在單一主機部署 PostgreSQL、API（含網頁）與 worker，選配外掛 worker；外掛 Runner 部署在另一台專用主機，見 [Runner 主機部署](runner/README.md)。下列指令都在 `deploy/` 執行。啟動變數的意義見[治理契約](../docs/api/governance.md#啟動設定)與[操作指南](../docs/guides/user-guide.md)。
 
 | 檔案 | 內容 |
 | --- | --- |
-| `Dockerfile` | 非 root（UID 10001）單一映像，含 `git`、`husky-api`、`husky-worker`、`husky-session`、`husky-config`。 |
-| `compose.yaml` | `postgres`、`api`、`worker`，資料在 `postgres` 與 `artifacts` 兩個 volume。 |
+| `Dockerfile` | 預設目標為服務映像：非 root（UID 10001），含 `git`、`husky-api`、`husky-worker`、`husky-plugin-worker`、`husky-session`、`husky-config`。`--target runner` 產生外掛 Runner 映像。 |
+| `compose.yaml` | `postgres`、`api`、`worker`；`--profile plugins` 另啟 `plugin-worker`。資料在 `postgres` 與 `artifacts` 兩個 volume。 |
+| `runner/` | 外掛 Runner 主機的 Compose、環境範本與手冊。 |
 | `.env`（自 `.env.example`） | 映像版本、資料庫密碼、對外位址。 |
 | `husky.env`（自 `husky.env.example`） | API 與 worker 的啟動設定與機密。 |
-| `secrets/` | 掛載到容器 `/etc/husky/`（唯讀）：LDAP Bind 密碼、CA、Webhook 簽章金鑰。 |
+| `secrets/` | 掛載到容器 `/etc/husky/`（唯讀）：LDAP Bind 密碼、CA、Webhook 簽章金鑰、外掛機器入口憑證（`secrets/plugins/`）。 |
 
 `.env`、`husky.env`、`secrets/` 與 `backups/` 已排除版本控制，請限制主機上的讀取權限。
 
@@ -95,7 +96,7 @@ lab_compose exec api husky-config check
 
 ```sh
 stamp=$(date +%Y%m%d-%H%M%S)
-docker compose stop api worker
+docker compose stop api worker  # 啟用外掛時一併停止 plugin-worker
 docker compose exec -T postgres pg_dump -U husky -d husky -Fc > "backups/husky-$stamp.dump"
 docker compose run --rm --no-deps -T api tar -C /var/lib/husky/artifacts -czf - . > "backups/artifacts-$stamp.tgz"
 docker compose start api worker
@@ -191,12 +192,31 @@ docker compose up -d
 | OUTBOUND、DESTINATIONS、OUTBOUND_REFS、OUTBOUND_IPS | 外送另開。逗號分隔完整 HTTPS URL、`env:NAME`、核准公開 IPv4。NAME 同時列入 `HUSKY_ALLOWED_SECRET_REFS`，實值只供專用 worker 使用。驗收前保持關閉 |
 | QUOTA_BYTES、HOUSEKEEPING | 平台儲存上限，未設定且區內為 0 代表未設限。先人工預覽，再開每日清理。每 15 分鐘檢查各區當地時間，02:00 起每區每日最多成功一次 |
 
-在獨立 Linux Docker 主機建置 `go build -o husky-plugin-runner ./cmd/plugin-runner`。需可掛載 tmpfs、支援容器資源限制、專用本機 daemon 及權限 0700 的私人工作目錄。以平台總覽註冊憑證指紋、平台、容量和池，在工作區映像檔頁綁定同一池。啟動範例使用部署端提供的路徑。
+### 啟動外掛 worker
 
-```sh
-husky-plugin-runner -worker "$WORKER_ORIGIN" -cert "$CLIENT_CERT" -key "$CLIENT_KEY" \
-  -ca "$SERVER_CA" -pool "$POOL_ID" -capacity 2 -base-dir "$RUNNER_DIR" -registries "$REGISTRY_HOSTS"
-```
+`compose.yaml` 的 `plugin-worker` 屬於 `plugins` profile，與 API 共用 `husky.env`。機器入口位址、憑證路徑與暫存目錄已在 compose 內設定，一般產物以唯讀掛載。
+
+1. 準備機器入口憑證，放在 `secrets/plugins/`。檔案須讓 UID 10001 可讀，例如 `sudo chown 10001 secrets/plugins/*.pem && sudo chmod 400 secrets/plugins/server-key.pem`。
+
+   | 檔案 | 內容 |
+   | --- | --- |
+   | `server.pem`、`server-key.pem` | 外掛 worker 的伺服器憑證與私鑰，主機名稱須符合 Runner 設定的 `HUSKY_RUNNER_WORKER`。 |
+   | `runner-ca.pem` | 簽發 Runner 用戶端憑證的 CA。 |
+
+2. 在 `husky.env` 設定上表的外掛變數，至少包含 `CATALOG`、`POOLS`、`RUNNERS`、`REGISTRIES`。範本見 `husky.env.example` 末段。
+3. Runner 在其他主機時，`.env` 的 `HUSKY_PLUGINS_BIND` 要設為機器網段的介面位址，並以防火牆限制只允許 Runner 連線。機器入口是 TLS 直通，不可經過會終止 TLS 或重送 POST 的代理。
+4. 啟動並確認狀態。`/readyz` 會檢查資料庫與機器入口憑證，健康檢查即以它為準。
+
+   ```sh
+   docker compose --profile plugins up -d
+   docker compose ps plugin-worker
+   ```
+
+之後的 `pull`、`up`、`stop`、`start` 都要加上 `--profile plugins`，或在 `.env` 設定 `COMPOSE_PROFILES=plugins`，否則外掛 worker 不會隨其他服務升級或啟停。備份時連同 `secrets/plugins/` 一併保存。`plugin-scratch` volume 只存放暫存資料，不需要備份。
+
+### 外掛 Runner
+
+Runner 部署在獨立的 Linux Docker 主機。映像為 `$HUSKY_IMAGE/runner`，或以 `--target runner` 自行建置。主機條件、權限原因、安裝、排空更新與孤兒回收見 [Runner 主機部署](runner/README.md)。
 
 每個工作目錄只允許一個程序，重啟時檢查所有權標記、容器標籤和輸出掛載再回收。核對失敗請保留現場。緊急停派先關 OUTBOUND、AUTOMATIC、MANUAL，再排空節點。保留 CATALOG 可調閱歷史。已領取工作需監看至結束或待核對，外部接收紀錄未確認前不可補送。完整限制見[整合交接](../docs/tracking/handoff/PL-integration.md)。
 

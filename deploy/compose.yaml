@@ -1,4 +1,5 @@
-# Husky 單機部署：postgres、api（含網頁）、worker。安裝、備份、升級與回切見 README.md。
+# Husky 單機部署：postgres、api（含網頁）、worker；外掛 worker 以 --profile plugins 啟用。
+# 安裝、備份、升級與回切見 README.md，外掛 Runner 主機見 runner/README.md。
 name: husky
 
 x-husky: &husky
@@ -67,7 +68,35 @@ services:
       retries: 3
       start_period: 30s
 
+  # 選配：外掛專用 worker，對 Runner 提供雙向 TLS 機器入口。不掛 Docker socket。
+  plugin-worker:
+    <<: *husky
+    profiles: [plugins]
+    command: [husky-plugin-worker]
+    environment:
+      <<: *environment
+      HUSKY_PLUGINS_ADDR: ":8443"
+      HUSKY_PLUGINS_CERT: /etc/husky/plugins/server.pem
+      HUSKY_PLUGINS_KEY: /etc/husky/plugins/server-key.pem
+      HUSKY_PLUGINS_CA: /etc/husky/plugins/runner-ca.pem
+      HUSKY_PLUGINS_SCRATCH: /var/lib/husky/plugin-scratch
+    volumes:
+      # 一般產物只讀。
+      - artifacts:/var/lib/husky/artifacts:ro
+      - plugin-scratch:/var/lib/husky/plugin-scratch
+      - ./secrets:/etc/husky:ro
+    # Runner 從機器網段直連，TLS 不可在代理終止。
+    ports:
+      - "${HUSKY_PLUGINS_BIND:-127.0.0.1}:${HUSKY_PLUGINS_PORT:-8443}:8443"
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 volumes:
   postgres:
   artifacts:
   git-cache:
+  plugin-scratch:
