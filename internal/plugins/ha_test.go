@@ -235,9 +235,13 @@ func TestHAClaimRace(t *testing.T) {
 	if s, g := c.state(t, id); won != 1 || s != "preparing" || g != 1 {
 		t.Fatalf("won=%d state=%s generation=%d", won, s, g)
 	}
-	c.call("POST", "/api/v1/platform/plugins/runners/"+c.runners[1].Fingerprint+"/drain", object{"expectedRevision": 1}, 201)
+	winner, loser := 0, 1
+	if jobs[1] != nil {
+		winner, loser = 1, 0
+	}
+	c.call("POST", "/api/v1/platform/plugins/runners/"+c.runners[loser].Fingerprint+"/drain", object{"expectedRevision": 1}, 201)
 	c.enqueue(t, "race-2")
-	if j, err := c.b.backend.Claim(ctx, c.runners[1].Fingerprint, claim); err != nil || j != nil {
+	if j, err := c.b.backend.Claim(ctx, c.runners[loser].Fingerprint, claim); err != nil || j != nil {
 		t.Fatalf("draining node claimed %v %v", j, err)
 	}
 	reason := func() (string, object) {
@@ -252,7 +256,7 @@ func TestHAClaimRace(t *testing.T) {
 	if r, summary := reason(); r != "nodes_busy" || number(summary["queued"]) != 1 || number(summary["active"]) != 1 || number(summary["drainingNodes"]) != 1 {
 		t.Fatalf("busy reason %s summary %v", r, summary)
 	}
-	c.call("POST", "/api/v1/platform/plugins/runners/"+c.runners[0].Fingerprint+"/drain", object{"expectedRevision": 1}, 201)
+	c.call("POST", "/api/v1/platform/plugins/runners/"+c.runners[winner].Fingerprint+"/drain", object{"expectedRevision": 1}, 201)
 	if r, _ := reason(); r != "nodes_draining" {
 		t.Fatalf("draining reason %s", r)
 	}
