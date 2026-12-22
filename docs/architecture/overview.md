@@ -1,5 +1,7 @@
 # Husky 架構
 
+[HA 目標架構與故障流程](service-ha.md)說明服務切換、共用狀態及單一 Runner 的執行邊界，待實作驗收。
+
 [RF 模組責任與重構流程](refactoring.md)涵蓋看板、外掛寫入交易、Runner 清理與驗證順序。
 
 [本機已整合，預設關閉，PL16／19 待實機驗收](../tracking/handoff/PL-integration.md)｜[PL 外掛架構、事件核對與復原](plugin-pipelines.md)。外掛獨立派送，原流程無須等待。

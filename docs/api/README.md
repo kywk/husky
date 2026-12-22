@@ -1,5 +1,7 @@
 # Husky v1 API 範例
 
+[HA 服務與機器通道契約](service-ha.md)列出既有行為及待實作的續租、重送與共享狀態要求。
+
 [本機已整合，預設關閉，PL16／19 待實機驗收](../tracking/handoff/PL-integration.md)｜[PL 外掛 API、YAML 與持久化契約](plugin-pipelines.md)。與既有組版執行及外送通知分開。
 
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。

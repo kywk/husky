@@ -1,5 +1,9 @@
 # Husky v1 產品規格
 
+## HA｜服務高可用與單機執行後續流程
+
+[HA-AC01～10](service-ha.md) · [架構流程](../architecture/service-ha.md) · [分工](../tracking/tasks.md#ha-分工)。規劃中。服務可切換，每次後續流程由一台 Runner 執行。
+
 ## RF｜全專案測試與重構
 
 [RF-AC01～13](refactoring.md) · [模組責任與流程](../architecture/refactoring.md) · [分工](../tracking/tasks.md#rf-分工)。本期維持既有產品行為與公開契約。
@@ -8,7 +12,7 @@
 
 [完整規格與 PL-AC01～20](plugin-pipelines.md) · [架構](../architecture/plugin-pipelines.md) · [契約](../api/plugin-pipelines.md) · [分工](../tracking/tasks.md#pl-分工)
 
-待實作。外掛唯讀使用確切版本，不阻擋原有部署、核准或晉級。工作區共用範本，服務看板逐階段配置。
+[本機已整合，預設關閉，PL16／19 待實機驗收](../tracking/handoff/PL-integration.md)。外掛唯讀使用確切版本，不阻擋原有部署、核准或晉級。工作區共用範本，服務看板逐階段配置。
 
 Husky 讓開發者以工單卡片決定各服務的部署內容，讓測試人員查詢環境現行版本，並讓發版負責人追溯正式版本納入的工單。部署與發版的執行單位是一個微服務 repo；跨服務需求用 workspace 工單摘要追蹤。
 
