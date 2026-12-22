@@ -38,6 +38,20 @@ func main() {
 			}
 		}
 	}()
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for i := 0; ; i++ {
+			if b.Observe(ctx, i%60 == 0) != nil {
+				log.Print("plugin observation incomplete")
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	env := func(key string) string { return os.Getenv("HUSKY_PLUGINS_" + key) }
 	if err = plugintransport.Serve(ctx, env("ADDR"), plugintransport.TLSFiles{CertFile: env("CERT"), KeyFile: env("KEY"), CAFile: env("CA")}, b); err != nil {
 		log.Fatal(err)

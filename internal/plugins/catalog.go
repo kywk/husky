@@ -169,6 +169,13 @@ func connection(s *scope, r *http.Request, in object) (any, error) {
 	if len(array(in["destinations"])) != 1 || len(array(in["actions"])) == 0 {
 		return nil, invalid("invalid_connection")
 	}
+	var exists bool
+	if err := s.tx.QueryRow(s.ctx, `SELECT EXISTS(SELECT 1 FROM plugin_current WHERE workspace_id=$1 AND kind='connection' AND data->>'alias'=$2 AND id<>$3 AND data->>'status'='active')`, s.workspace, in["alias"], id).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, conflict("duplicate_alias")
+	}
 	d, err := s.save("", "connection", id, number(in["expectedRevision"]), object{"secretRef": ref, "alias": in["alias"], "actions": in["actions"], "destinations": in["destinations"], "versionIds": in["versionIds"], "status": "active"})
 	delete(d, "secretRef")
 	return d, err

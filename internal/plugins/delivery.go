@@ -2,10 +2,81 @@ package plugins
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 	"husky/internal/pluginrunner"
 	"husky/internal/plugintransport"
+	"husky/internal/secrets"
+	"os"
+	"slices"
+	"strings"
 )
 
+func (b Backend) endpoint(ctx context.Context, runner string, l plugintransport.Lease, d pluginrunner.Delivery) (pluginrunner.Endpoint, error) {
+	var ep pluginrunner.Endpoint
+	denied := conflict("delivery_denied")
+	err := pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
+		j, err := b.lockLease(ctx, tx, runner, l, false)
+		if err != nil {
+			return err
+		}
+		p := j.plan
+		if j.state != "running" || p.DryRun || p.WorkspaceID != d.WorkspaceID || p.FamilyID != d.FamilyID || p.AttemptID != d.AttemptID {
+			return denied
+		}
+		ok := false
+		for _, g := range p.Groups {
+			for _, s := range g {
+				if s.Enabled && s.ID == d.StepID && s.VersionID == d.VersionID && slices.Contains(s.Connections, d.Connection) {
+					ok = true
+				}
+			}
+		}
+		if !ok {
+			return denied
+		}
+		var grant object
+		err = tx.QueryRow(ctx, `SELECT data FROM plugin_current WHERE workspace_id=$1 AND board_scope='' AND kind='connection' AND data->>'alias'=$2 AND data->>'status'='active' AND EXISTS(SELECT 1 FROM plugin_current v WHERE v.workspace_id=$1 AND v.kind='version' AND v.id=$3 AND v.data->>'status'='published')`, d.WorkspaceID, d.Alias, d.VersionID).Scan(&grant)
+		if err != nil {
+			return denied
+		}
+		targets := stringList(grant["destinations"])
+		ref := text(grant["secretRef"])
+		if len(targets) != 1 || !allowed("DESTINATIONS", targets[0]) || !allowed("OUTBOUND_REFS", ref) || !slices.Contains(stringList(grant["versionIds"]), d.VersionID) || !slices.Contains(stringList(grant["actions"]), d.Action) {
+			return denied
+		}
+		ep.URL = targets[0]
+		ep.AllowedIPs = strings.Split(os.Getenv("HUSKY_PLUGINS_OUTBOUND_IPS"), ",")
+		ep.Bearer, err = secrets.Resolve(ref)
+		return err
+	})
+	return ep, err
+}
+
 func (b Backend) Deliver(ctx context.Context, runner string, l plugintransport.Lease, d pluginrunner.Delivery) (pluginrunner.Receipt, error) {
-	return pluginrunner.Receipt{}, conflict("delivery_disabled")
+	if !enabled("OUTBOUND") {
+		return pluginrunner.Receipt{}, conflict("delivery_disabled")
+	}
+	if _, err := b.endpoint(ctx, runner, l, d); err != nil {
+		return pluginrunner.Receipt{}, err
+	}
+	db := b.DB.Pool()
+	proxy := pluginrunner.Proxy{
+		Claim: func(ctx context.Context, key string, d pluginrunner.Delivery) (string, error) {
+			tag, err := db.Exec(ctx, `INSERT INTO plugin_receipts(id,run_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, key, d.AttemptID)
+			if err != nil || tag.RowsAffected() == 1 {
+				return "", err
+			}
+			var prior string
+			err = db.QueryRow(ctx, `SELECT status FROM plugin_receipts WHERE id=$1`, key).Scan(&prior)
+			return prior, err
+		},
+		Authorize: func(ctx context.Context, d pluginrunner.Delivery) (pluginrunner.Endpoint, error) {
+			return b.endpoint(ctx, runner, l, d)
+		},
+		Finish: func(ctx context.Context, r pluginrunner.Receipt) error {
+			_, err := db.Exec(ctx, `UPDATE plugin_receipts SET status=$2 WHERE id=$1 AND status='pending'`, r.Key, r.Status)
+			return err
+		},
+	}
+	return proxy.Send(ctx, d), nil
 }
