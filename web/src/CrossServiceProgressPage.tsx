@@ -1,6 +1,6 @@
 import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
@@ -32,11 +32,13 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
   }, [issue])
 
   return <section className="cc-page" aria-labelledby="cc-progress-title">
-    <header className="cc-intro">
-      <h1 id="cc-progress-title">跨服務開發進度</h1>
-      <p>依部署證據查看各服務已達的環境，點選服務可查看對應的工單分支。</p>
+    <header className="cc-intro cc-progress-intro">
+      <div>
+        <h1 id="cc-progress-title">跨服務開發進度</h1>
+        <p>點選服務可查看該工單的分支與部署進度。</p>
+      </div>
+      <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
     </header>
-    <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">
         {first ? <span role="status"><b>{first.totalTickets}</b> 張主單</span> : null}
@@ -67,19 +69,28 @@ interface Placement {
   service: Service
   targetId?: string
   branches: BranchProgress[]
+  parallel: boolean
 }
 
 function placementsByColumn(services: ServiceProgress[]) {
   const columns = new Map<string, Placement[]>()
   for (const service of services) {
+    const slots = new Map<string, Map<string | undefined, BranchProgress[]>>()
     for (const branch of service.branches) {
       for (const { columnId, targetId } of branch.positions) {
-        const placements = columns.get(columnId) ?? []
-        const slot = placements.find((entry) => entry.service.boardId === service.boardId && entry.targetId === targetId)
-        if (slot) slot.branches.push(branch)
-        else placements.push({ service, targetId, branches: [branch] })
-        columns.set(columnId, placements)
+        const targets = slots.get(columnId) ?? new Map<string | undefined, BranchProgress[]>()
+        const branches = targets.get(targetId) ?? []
+        branches.push(branch)
+        targets.set(targetId, branches)
+        slots.set(columnId, targets)
       }
+    }
+    for (const [columnId, targets] of slots) {
+      const placements = columns.get(columnId) ?? []
+      for (const [targetId, branches] of targets) {
+        placements.push({ service, targetId, branches, parallel: targets.size > 1 })
+      }
+      columns.set(columnId, placements)
     }
   }
   return columns
@@ -96,7 +107,7 @@ function branchUrl({ workspaceId, ticketKey }: TicketScope, service: Service, br
   return branch.cardId ? cardDetailUrl(workspaceId, service.boardId, branch.cardId) : ticketUrl(workspaceId, ticketKey)
 }
 
-function ProgressRow({ row, columns, workspaceId }: { row: TicketRow; columns: Column[]; workspaceId: string }) {
+const ProgressRow = memo(function ProgressRow({ row, columns, workspaceId }: { row: TicketRow; columns: Column[]; workspaceId: string }) {
   const placements = placementsByColumn(row.services)
   const scope = { workspaceId, ticketKey: row.ticketKey }
   return <tr>
@@ -111,19 +122,18 @@ function ProgressRow({ row, columns, workspaceId }: { row: TicketRow; columns: C
       return <td key={column.id}>
         {slots.length ? <div className="cc-slot-list">
           {slots.map((slot) => <ProgressService key={JSON.stringify([slot.service.boardId, slot.targetId])}
-            slot={slot} scope={scope} showTarget={slots.some((other) =>
-              other.service.boardId === slot.service.boardId && other.targetId !== slot.targetId)} />)}
+            slot={slot} scope={scope} />)}
         </div> : <span className="cc-muted">—</span>}
       </td>
     })}
   </tr>
-}
+})
 
-function ProgressService({ slot, scope, showTarget }: { slot: Placement; scope: TicketScope; showTarget: boolean }) {
+function ProgressService({ slot, scope }: { slot: Placement; scope: TicketScope }) {
   const { service, targetId, branches } = slot
   const label = serviceName(service)
   const repo = service.repository.path || service.repository.projectId
-  const target = showTarget && targetId ? <small>{targetId}</small> : null
+  const target = slot.parallel && targetId ? <small>{targetId}</small> : null
   if (branches.length === 1) {
     return <Link className="cc-service-chip" to={branchUrl(scope, service, branches[0])}
       title={`${repo} · ${branchName(branches[0])}`}>{label}{target ? <> {target}</> : null}</Link>

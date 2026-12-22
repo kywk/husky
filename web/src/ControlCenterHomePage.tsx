@@ -1,6 +1,6 @@
 import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, isUnavailable } from './api'
 import type { Cell, Column, Overview, OverviewRow, Target, Version } from './controlCenterContracts'
@@ -29,6 +29,7 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
   const overview = useQuery(overviewQuery(workspace.id))
   const [selected, setSelected] = useState<CellSelection | null>(null)
   const cell = useInfiniteQuery(overviewCellQuery(workspace.id, selected?.scope ?? null))
+  const warnings = useRef<HTMLHeadingElement>(null)
   const refresh = useRef<HTMLButtonElement>(null)
   const page = cell.data?.pages[0]
   const tickets = cell.data?.pages.flatMap(({ items }) => items) ?? []
@@ -53,10 +54,10 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
       <div>
         <h1 id="cc-overview-title">環境部署總覽</h1>
         <p>依部署證據核對各服務的現行版本與工單。</p>
+        <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
       </div>
       <img src={logoSrc} width={1014} height={872} alt="" />
     </header>
-    <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
 
     <div className="cc-section-heading">
       <h2>各環境現行版本</h2>
@@ -68,35 +69,24 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
     {overview.isError ? <LoadError error={overview.error} /> : null}
     {data ? <>
       <div className="cc-sheet">
-        <SnapshotTime asOf={data.asOf} reloadLabel="重新載入總覽" />
-        <div className="cc-summary">
-          <span><b>{data.totals.boards}</b> 個服務</span>
-          <span><b>{data.totals.tickets}</b> 張主單</span>
-          <span><b>{data.columns.filter(({ kind }) => kind !== 'local').length}</b> 個環境</span>
+        <div className="cc-sheet-head">
+          <div className="cc-summary">
+            <span><b>{data.totals.boards}</b> 個服務</span>
+            <span><b>{data.totals.tickets}</b> 張主單</span>
+            <span><b>{data.columns.filter(({ kind }) => kind !== 'local').length}</b> 個環境</span>
+            {data.warnings.length ? <button className="cc-conflicts" type="button" onClick={() => {
+              warnings.current?.focus({ preventScroll: true })
+              warnings.current?.scrollIntoView({ block: 'start' })
+            }}>合併衝突 {data.warnings.length} 筆</button> : null}
+          </div>
+          <SnapshotTime asOf={data.asOf} reloadLabel="重新載入總覽" />
         </div>
-        {data.rows.length ? <MatrixTable label="各環境現行版本" variant="overview" rowLabel="服務看板" columns={data.columns}>
-          {data.rows.map((row) => <tr key={row.boardId}>
-            <th scope="row">
-              <Link className="cc-repo" to={boardUrl(workspace.id, row.boardId)}>{serviceName(row)}
-                <small>{row.repository.path || row.repository.projectId}</small>
-              </Link>
-            </th>
-            {data.columns.map((column) => <OverviewCell key={column.id} workspaceId={workspace.id} row={row}
-              column={column} cell={row.cells.find(({ columnId }) => columnId === column.id)}
-              onOpen={(trigger, targets, targetId) => {
-                trigger.focus({ preventScroll: true })
-                setSelected({
-                  scope: { boardId: row.boardId, columnId: column.id, targetId, snapshotId: data.snapshotId },
-                  service: serviceName(row), column, targets,
-                })
-              }} />)}
-          </tr>)}
-        </MatrixTable>
+        {data.rows.length ? <OverviewTable data={data} workspaceId={workspace.id} select={setSelected} />
           : <Empty title="此工作區尚無可見的服務">
             {workspace.canManageGitLab !== false ? <Link to={`${workspaceUrl(workspace.id)}/boards/new`}>接入服務</Link> : null}
           </Empty>}
       </div>
-      <OverviewWarnings workspaceId={workspace.id} data={data} />
+      <OverviewWarnings workspaceId={workspace.id} data={data} heading={warnings} />
     </> : null}
 
     {selected ? <Dialog title={`${selected.service} ／ ${selected.targets.length === 1
@@ -132,6 +122,35 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
     </Dialog> : null}
   </section>
 }
+
+// Loading another dialog page must not rebuild every cell in the workspace.
+const OverviewTable = memo(function OverviewTable({ data, workspaceId, select }: {
+  data: Overview
+  workspaceId: string
+  select: (selection: CellSelection) => void
+}) {
+  return <MatrixTable label="各環境現行版本" variant="overview" rowLabel="服務看板" columns={data.columns}>
+    {data.rows.map((row) => {
+      const cells = new Map(row.cells.map((cell) => [cell.columnId, cell]))
+      return <tr key={row.boardId}>
+        <th scope="row">
+          <Link className="cc-repo" to={boardUrl(workspaceId, row.boardId)}>{serviceName(row)}
+            <small>{row.repository.path || row.repository.projectId}</small>
+          </Link>
+        </th>
+        {data.columns.map((column) => <OverviewCell key={column.id} workspaceId={workspaceId} row={row}
+          column={column} cell={cells.get(column.id)}
+          onOpen={(trigger, targets, targetId) => {
+            trigger.focus({ preventScroll: true })
+            select({
+              scope: { boardId: row.boardId, columnId: column.id, targetId, snapshotId: data.snapshotId },
+              service: serviceName(row), column, targets,
+            })
+          }} />)}
+      </tr>
+    })}
+  </MatrixTable>
+})
 
 function OverviewCell({ workspaceId, row, column, cell, onOpen }: {
   workspaceId: string
@@ -226,11 +245,15 @@ function TargetEvidence({ target, workspaceId, boardId }: { target: Target; work
   </details>
 }
 
-function OverviewWarnings({ workspaceId, data }: { workspaceId: string; data: Overview }) {
+const OverviewWarnings = memo(function OverviewWarnings({ workspaceId, data, heading }: {
+  workspaceId: string
+  data: Overview
+  heading: React.Ref<HTMLHeadingElement>
+}) {
   const rows = new Map(data.rows.map((row) => [row.boardId, row]))
   const warnings = data.warnings.filter(({ boardId }) => rows.has(boardId))
   return <section className="cc-warnings" aria-labelledby="cc-warnings-title">
-    <h2 id="cc-warnings-title">需要協作</h2>
+    <h2 ref={heading} tabIndex={-1} id="cc-warnings-title">需要協作</h2>
     {warnings.length ? <ul>{warnings.map((warning) => {
       const row = rows.get(warning.boardId)!
       const branch = warning.branchRef.replace(/^refs\/heads\//, '')
@@ -253,4 +276,4 @@ function OverviewWarnings({ workspaceId, data }: { workspaceId: string; data: Ov
       </li>
     })}</ul> : <p>目前沒有待處理的合併衝突。</p>}
   </section>
-}
+})

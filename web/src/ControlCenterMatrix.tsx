@@ -1,5 +1,5 @@
 import { RotateCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Column, Service } from './controlCenterContracts'
 import { Notice, Time } from './ui'
@@ -45,21 +45,51 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
   columns: Column[]
   children: ReactNode
 }) {
-  return <div className="cc-scroll" role="region" aria-label={label} tabIndex={0}>
-    <table className={`cc-table cc-table-${variant}`}
-      style={{ '--cc-column-count': columns.length } as CSSProperties}>
-      <thead><tr>
-        <th scope="col">{rowLabel}</th>
-        {columns.map((column) => <th key={column.id} scope="col" data-kind={column.kind}>
-          <span className="cc-column-label" data-role={column.role}>{column.label}</span>
-          {column.kind === 'local' ? <small>本機開發</small>
-            : column.role ? <small>{roleLabels[column.role]}</small>
-            : column.environment && column.environment !== column.label ? <small>{column.environment}</small> : null}
-        </th>)}
-      </tr></thead>
-      <tbody>{children}</tbody>
-    </table>
-  </div>
+  const viewport = useRef<HTMLDivElement>(null)
+  const table = useRef<HTMLTableElement>(null)
+  const [overflow, setOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const frame = viewport.current!
+    const measure = () => setOverflow(frame.scrollWidth > frame.clientWidth)
+    const resize = new ResizeObserver(measure)
+    resize.observe(frame)
+    resize.observe(table.current!)
+    measure()
+    return () => resize.disconnect()
+  }, [])
+
+  return <>
+    {overflow ? <div className="cc-jump">
+      <label>前往環境
+        <select value="" onChange={(event) => {
+          const heading = table.current?.tHead?.rows[0].cells[event.target.selectedIndex]
+          heading?.focus({ preventScroll: true })
+          heading?.scrollIntoView({ inline: 'start', block: 'nearest' })
+        }}>
+          <option value="" disabled>選擇環境</option>
+          {columns.map((column) => <option key={column.id} value={column.id}>
+            {column.label}{column.kind === 'target' ? ` · ${column.targetId}` : ''}
+          </option>)}
+        </select>
+      </label>
+    </div> : null}
+    <div className="cc-scroll" role="region" aria-label={label} tabIndex={0} ref={viewport}>
+      <table className={`cc-table cc-table-${variant}`}
+        ref={table}
+        style={{ '--cc-column-count': columns.length } as CSSProperties}>
+        <thead><tr>
+          <th scope="col">{rowLabel}</th>
+          {columns.map((column) => <th key={column.id} scope="col" tabIndex={-1} data-kind={column.kind}>
+            <span className="cc-column-label" data-role={column.role}>{column.label}</span>
+            {column.kind === 'local' ? <small>本機開發</small>
+              : column.role ? <small>{roleLabels[column.role]}</small>
+              : column.environment && column.environment !== column.label ? <small>{column.environment}</small> : null}
+          </th>)}
+        </tr></thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  </>
 }
 
 export function MatrixRefresh({ children, busy, onClick, ref }: {
