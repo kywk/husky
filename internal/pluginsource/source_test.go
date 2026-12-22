@@ -184,3 +184,29 @@ func TestFiles(t *testing.T) {
 		t.Fatal("partial output")
 	}
 }
+
+func TestPopulateRollbackAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	fill := func(root *os.Root) error { return write(root, "nested/file", []byte("ok"), 0444) }
+	err := populate(dir, "source", func(root *os.Root) error {
+		if err := fill(root); err != nil {
+			return err
+		}
+		return write(root, ".Git/config", nil, 0444)
+	})
+	if !errors.Is(err, ErrEvidence) {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "source")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("partial source", err)
+	}
+	if err = populate(dir, "source", fill); err != nil {
+		t.Fatal(err)
+	}
+	if err = populate(dir, "source", fill); !errors.Is(err, os.ErrExist) {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "source/nested/file")); err != nil || string(data) != "ok" {
+		t.Fatal(data, err)
+	}
+}

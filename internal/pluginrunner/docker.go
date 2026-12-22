@@ -64,13 +64,10 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 	if os.WriteFile(filepath.Join(work, ".runner-owner"), []byte(name), 0600) != nil {
 		return
 	}
-	paths := map[string]string{}
-	for key, files := range inputs {
-		paths[key] = filepath.Join(work, key)
-		if stage(paths[key], files) != nil {
-			r.Reason = "invalid_input"
-			return
-		}
+	paths, err := stageInputs(work, inputs)
+	if err != nil {
+		r.Reason = "invalid_input"
+		return
 	}
 	if os.Mkdir(output, 0700) != nil {
 		return
@@ -94,21 +91,7 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 	if os.Mkdir(config, 0700) != nil {
 		return
 	}
-	docker := func(c context.Context, args ...string) (string, error) {
-		cmd := exec.CommandContext(c, "docker", append([]string{"--config", config}, args...)...)
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + work}
-		cmd.WaitDelay = time.Second
-		var warnings bytes.Buffer
-		if args[0] == "create" || args[0] == "start" {
-			cmd.Stderr = &warnings
-		}
-		data, err := cmd.Output()
-		// The daemon may warn and silently discard unsupported resource limits.
-		if warnings.Len() != 0 && err == nil {
-			return "", invalid
-		}
-		return strings.TrimSpace(string(data)), err
-	}
+	docker := dockerCommand(work, config)
 	defer func() {
 		if ctx.Err() != nil && r.Execution == "failed" {
 			r.Execution = interrupted(ctx)
@@ -134,14 +117,7 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 		}
 		return
 	}
-	_, err = docker(ctx, "start", name)
-	var state string
-	if err == nil {
-		_, err = docker(ctx, "wait", name)
-	}
-	if err == nil {
-		state, err = docker(ctx, "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}} {{.State.Error}}", name)
-	}
+	state, err := docker.run(ctx, name)
 	if !remove() {
 		keep = true
 		return StepResult{Execution: "unknown", Reason: "cleanup_unconfirmed"}
@@ -149,14 +125,62 @@ func (d Docker) execute(ctx context.Context, s Step, inputs map[string][]File) (
 	if ctx.Err() != nil {
 		return StepResult{Execution: interrupted(ctx)}
 	}
+	return containerResult(output, s, state, err)
+}
+
+func containerResult(output string, s Step, state string, err error) StepResult {
+	r := StepResult{Execution: "failed", Reason: "isolation_unavailable"}
 	fields := strings.Fields(state)
 	if err != nil || len(fields) != 3 || fields[0] != "exited" || fields[1] != "false" {
 		r.Reason = "container_failed"
-		return
+		return r
 	}
 	code, err := strconv.Atoi(fields[2])
 	if err != nil {
-		return
+		return r
 	}
 	return collect(output, s, code)
+}
+
+func stageInputs(work string, inputs map[string][]File) (map[string]string, error) {
+	paths := map[string]string{}
+	for key, files := range inputs {
+		paths[key] = filepath.Join(work, key)
+		if err := stage(paths[key], files); err != nil {
+			return nil, err
+		}
+	}
+	return paths, nil
+}
+
+type dockerCLI func(context.Context, ...string) (string, error)
+
+func dockerCommand(work, config string) dockerCLI {
+	return func(c context.Context, args ...string) (string, error) {
+		cmd := exec.CommandContext(c, "docker", append([]string{"--config", config}, args...)...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + work}
+		cmd.WaitDelay = time.Second
+		var warnings bytes.Buffer
+		if args[0] == "create" || args[0] == "start" {
+			cmd.Stderr = &warnings
+		}
+		data, err := cmd.Output()
+		// The daemon may warn and silently discard unsupported resource limits.
+		if warnings.Len() != 0 && err == nil {
+			return "", invalid
+		}
+		return strings.TrimSpace(string(data)), err
+	}
+}
+
+func (docker dockerCLI) run(ctx context.Context, name string) (string, error) {
+	_, err := docker(ctx, "start", name)
+	var state string
+	if err == nil {
+		_, err = docker(ctx, "wait", name)
+	}
+	if err == nil {
+		state, err = docker(ctx, "inspect", "--format", "{{.State.Status}} {{.State.OOMKilled}} {{.State.ExitCode}} {{.State.Error}}", name)
+	}
+	return state, err
 }
