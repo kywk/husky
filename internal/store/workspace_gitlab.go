@@ -79,61 +79,77 @@ func scanWorkspaceGitLab(row pgx.Row) (WorkspaceGitLab, error) {
 	return config, notFound(err)
 }
 
-func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, input WorkspaceGitLabInput) (WorkspaceGitLab, error) {
+func normalizeWorkspaceGitLab(input *WorkspaceGitLabInput) (string, error) {
 	baseURL, err := normalizeGitLabURL(input.BaseURL)
 	if err != nil {
-		return WorkspaceGitLab{}, err
+		return "", err
 	}
 	if input.SkipTLSVerify != nil && *input.SkipTLSVerify && !strings.HasPrefix(baseURL, "https://") {
-		return WorkspaceGitLab{}, fmt.Errorf("%w: 忽略 TLS 憑證驗證需要 HTTPS 的 GitLab 網址", ErrInvalid)
+		return "", fmt.Errorf("%w: 忽略 TLS 憑證驗證需要 HTTPS 的 GitLab 網址", ErrInvalid)
 	}
 	input.GroupIdentifier = strings.TrimSpace(input.GroupIdentifier)
 	if len(input.GroupIdentifier) > 1024 || (input.GroupIdentifier != "" && !groupIdentifierPattern.MatchString(input.GroupIdentifier)) {
-		return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 群組須為數字 ID 或完整路徑", ErrInvalid)
+		return "", fmt.Errorf("%w: GitLab 群組須為數字 ID 或完整路徑", ErrInvalid)
 	}
 	for part := range strings.SplitSeq(input.GroupIdentifier, "/") {
 		if part == "." || part == ".." {
-			return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 群組路徑無效", ErrInvalid)
+			return "", fmt.Errorf("%w: GitLab 群組路徑無效", ErrInvalid)
 		}
 	}
 	if input.WebhookSecretRef != "" && !secrets.ValidRef(input.WebhookSecretRef) {
-		return WorkspaceGitLab{}, fmt.Errorf("%w: Webhook 驗證參照須使用 env:NAME", ErrInvalid)
+		return "", fmt.Errorf("%w: Webhook 驗證參照須使用 env:NAME", ErrInvalid)
 	}
 	if err := secrets.CheckGitLabURL(baseURL); err != nil {
-		return WorkspaceGitLab{}, err
+		return "", err
 	}
 	if input.WebhookSecretRef != "" {
 		if err := secrets.CheckRef(input.WebhookSecretRef); err != nil {
-			return WorkspaceGitLab{}, err
+			return "", err
 		}
 	}
+	return baseURL, nil
+}
+
+func prepareGitLabCredential(workspaceID, baseURL string, input WorkspaceGitLabInput) ([]byte, error) {
 	var ciphertext []byte
 	switch input.Authentication {
 	case "none":
 		if input.AccessToken != "" || input.CredentialRef != "" {
-			return WorkspaceGitLab{}, fmt.Errorf("%w: 請選擇對應的 GitLab 驗證方式", ErrInvalid)
+			return nil, fmt.Errorf("%w: 請選擇對應的 GitLab 驗證方式", ErrInvalid)
 		}
 	case "environment":
 		if input.AccessToken != "" || !secrets.ValidRef(input.CredentialRef) {
-			return WorkspaceGitLab{}, fmt.Errorf("%w: 權杖參照須使用 env:NAME", ErrInvalid)
+			return nil, fmt.Errorf("%w: 權杖參照須使用 env:NAME", ErrInvalid)
 		}
 		if err := secrets.CheckRef(input.CredentialRef); err != nil {
-			return WorkspaceGitLab{}, err
+			return nil, err
 		}
 	case "token":
 		if input.CredentialRef != "" || len(input.AccessToken) > 4096 ||
 			strings.ContainsFunc(input.AccessToken, func(r rune) bool { return r < 33 || r > 126 }) {
-			return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab Access Token 格式無效", ErrInvalid)
+			return nil, fmt.Errorf("%w: GitLab Access Token 格式無效", ErrInvalid)
 		}
 		if input.AccessToken != "" {
 			box, err := gitLabTokenCipher()
 			if err != nil {
-				return WorkspaceGitLab{}, err
+				return nil, err
 			}
 			ciphertext = box.Seal(nil, nil, []byte(input.AccessToken), tokenContext(workspaceID, baseURL))
 		}
 	default:
-		return WorkspaceGitLab{}, fmt.Errorf("%w: GitLab 驗證方式無效", ErrInvalid)
+		return nil, fmt.Errorf("%w: GitLab 驗證方式無效", ErrInvalid)
+	}
+	return ciphertext, nil
+}
+
+func (s *Store) SaveWorkspaceGitLab(ctx context.Context, workspaceID string, input WorkspaceGitLabInput) (WorkspaceGitLab, error) {
+	baseURL, err := normalizeWorkspaceGitLab(&input)
+	if err != nil {
+		return WorkspaceGitLab{}, err
+	}
+	ciphertext, err := prepareGitLabCredential(workspaceID, baseURL, input)
+	if err != nil {
+		return WorkspaceGitLab{}, err
 	}
 	input.IncludeSubgroups = input.GroupIdentifier != "" && input.IncludeSubgroups
 

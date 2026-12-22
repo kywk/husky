@@ -130,12 +130,33 @@ func NewLDAPClient(c LDAPConfig) (*LDAPClient, error) {
 	if c.Timeout <= 0 {
 		return nil, errors.New("HUSKY_LDAP_TIMEOUT must be positive")
 	}
+	host, addr, err := c.normalizeEndpoint()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.validateSearch(); err != nil {
+		return nil, err
+	}
+	client := &LDAPClient{config: c, base: base, addr: addr, tls: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}
+	if err := client.configureGroups(); err != nil {
+		return nil, err
+	}
+	if err := client.loadBindPassword(); err != nil {
+		return nil, err
+	}
+	if err := client.loadDirectoryCA(); err != nil {
+		return nil, err
+	}
+	return client, nil
+}
+
+func (c *LDAPConfig) normalizeEndpoint() (string, string, error) {
 	u, err := url.Parse(c.URL)
 	if err != nil || u.Hostname() == "" || u.User != nil || (u.Path != "" && u.Path != "/") || strings.ContainsAny(c.URL, "?#") || (u.Scheme != "ldap" && u.Scheme != "ldaps") {
-		return nil, errors.New("invalid HUSKY_LDAP_URL")
+		return "", "", errors.New("invalid HUSKY_LDAP_URL")
 	}
 	if (u.Scheme == "ldap") != c.StartTLS {
-		return nil, errors.New("HUSKY_LDAP_STARTTLS must be true for ldap:// and false for ldaps://")
+		return "", "", errors.New("HUSKY_LDAP_STARTTLS must be true for ldap:// and false for ldaps://")
 	}
 	port := u.Port()
 	if port == "" {
@@ -146,22 +167,26 @@ func NewLDAPClient(c LDAPConfig) (*LDAPClient, error) {
 	}
 	n, err := strconv.ParseUint(port, 10, 16)
 	if err != nil || n == 0 {
-		return nil, errors.New("invalid HUSKY_LDAP_URL port")
+		return "", "", errors.New("invalid HUSKY_LDAP_URL port")
 	}
 	host := strings.ToLower(u.Hostname())
 	addr := net.JoinHostPort(host, strconv.Itoa(int(n)))
 	if c.Issuer == "" {
 		c.Issuer = u.Scheme + "://" + addr + "/" + c.BaseDN
 	}
+	return host, addr, nil
+}
+
+func (c LDAPConfig) validateSearch() error {
 	if dn, err := ldap.ParseDN(c.BaseDN); err != nil || len(dn.RDNs) == 0 {
-		return nil, errors.New("invalid HUSKY_LDAP_BASE_DN")
+		return errors.New("invalid HUSKY_LDAP_BASE_DN")
 	}
 	if (c.GroupBaseDN == "") != (c.GroupFilter == "") {
-		return nil, errors.New("set HUSKY_LDAP_GROUP_BASE_DN and HUSKY_LDAP_GROUP_FILTER together")
+		return errors.New("set HUSKY_LDAP_GROUP_BASE_DN and HUSKY_LDAP_GROUP_FILTER together")
 	}
 	if c.GroupBaseDN != "" {
 		if _, err := ldap.ParseDN(c.GroupBaseDN); err != nil {
-			return nil, errors.New("invalid HUSKY_LDAP_GROUP_BASE_DN")
+			return errors.New("invalid HUSKY_LDAP_GROUP_BASE_DN")
 		}
 	}
 	for key, f := range map[string]string{"USER_FILTER": c.UserFilter, "GROUP_FILTER": c.GroupFilter} {
@@ -169,17 +194,21 @@ func NewLDAPClient(c LDAPConfig) (*LDAPClient, error) {
 			continue
 		}
 		if _, err := ldap.CompileFilter(f); err != nil || strings.Count(f, "%s") != 1 {
-			return nil, fmt.Errorf("invalid HUSKY_LDAP_%s: expected one %%s", key)
+			return fmt.Errorf("invalid HUSKY_LDAP_%s: expected one %%s", key)
 		}
 	}
-	client := &LDAPClient{config: c, base: base, addr: addr, tls: &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}}
+	return nil
+}
+
+func (client *LDAPClient) configureGroups() error {
+	c := client.config
 	if c.RequiredGroupDN == "" && !c.AllowAnyUser {
-		return nil, errors.New("set HUSKY_LDAP_REQUIRED_GROUP_DN or HUSKY_LDAP_ALLOW_ANY_USER=true")
+		return errors.New("set HUSKY_LDAP_REQUIRED_GROUP_DN or HUSKY_LDAP_ALLOW_ANY_USER=true")
 	}
 	if c.RequiredGroupDN != "" {
 		dn, err := ldap.ParseDN(c.RequiredGroupDN)
 		if err != nil || len(dn.RDNs) == 0 {
-			return nil, errors.New("invalid HUSKY_LDAP_REQUIRED_GROUP_DN")
+			return errors.New("invalid HUSKY_LDAP_REQUIRED_GROUP_DN")
 		}
 		// 多個完整 DN 以逗號串接時，在網域 DC 尾段後切分，保留 RDN 中跳脫的逗號。
 		start := 0
@@ -191,29 +220,39 @@ func NewLDAPClient(c LDAPConfig) (*LDAPClient, error) {
 		}
 		client.groups = append(client.groups, &ldap.DN{RDNs: dn.RDNs[start:]})
 	}
+	return nil
+}
+
+func (client *LDAPClient) loadBindPassword() error {
+	c := client.config
 	if (c.BindDN == "") != (c.BindPasswordFile == "") {
-		return nil, errors.New("set HUSKY_LDAP_BIND_DN and HUSKY_LDAP_BIND_PASSWORD_FILE together")
+		return errors.New("set HUSKY_LDAP_BIND_DN and HUSKY_LDAP_BIND_PASSWORD_FILE together")
 	}
 	if c.BindDN != "" {
 		data, err := os.ReadFile(c.BindPasswordFile)
 		if err != nil {
-			return nil, errors.New("cannot read HUSKY_LDAP_BIND_PASSWORD_FILE")
+			return errors.New("cannot read HUSKY_LDAP_BIND_PASSWORD_FILE")
 		}
 		client.password = strings.TrimRight(string(data), "\r\n")
 		if client.password == "" {
-			return nil, errors.New("empty HUSKY_LDAP_BIND_PASSWORD_FILE")
+			return errors.New("empty HUSKY_LDAP_BIND_PASSWORD_FILE")
 		}
 	}
+	return nil
+}
+
+func (client *LDAPClient) loadDirectoryCA() error {
+	c := client.config
 	if c.CAFile != "" {
 		pem, err := os.ReadFile(c.CAFile)
 		if err != nil {
-			return nil, errors.New("cannot read HUSKY_LDAP_CA_FILE")
+			return errors.New("cannot read HUSKY_LDAP_CA_FILE")
 		}
 		roots, err := x509.SystemCertPool()
 		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			return nil, errors.New("cannot load HUSKY_LDAP_CA_FILE")
+			return errors.New("cannot load HUSKY_LDAP_CA_FILE")
 		}
 		client.tls.RootCAs = roots
 	}
-	return client, nil
+	return nil
 }
