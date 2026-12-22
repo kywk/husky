@@ -1,6 +1,20 @@
 import { expect, test } from 'vitest'
 import { deploying, lineView } from '../tests/fixtures'
-import { buildBoardColumns, entryId, verificationStages } from '../src/lineBoard'
+import { batchesByTarget, buildBoardColumns, entryId, verificationStages } from '../src/lineBoard'
+
+test('批次依發佈線及階段對應實體目標，共用目標保留原順序', () => {
+  const data = lineView()
+  const primary = data.lines[0]
+  primary.stages[3].targetId = 'prod'
+  data.lines.push({ ...primary, id: 'hotfix', stages: primary.stages.map(stage =>
+    stage.id === 'uat' ? { ...stage, targetId: 'verify' } : stage) })
+  data.releaseBatches[1].lineId = 'hotfix'
+  const [first, second] = data.releaseBatches
+  const groups = batchesByTarget(data)
+  expect(groups.get('uat')?.verification).toEqual([first])
+  expect(groups.get('verify')?.verification).toEqual([second])
+  expect(groups.get('prod')?.release).toEqual([first, second])
+})
 
 test('依批次及指派位置排序，已指派來源離開 LOCAL，忽略缺失來源', () => {
   const data = lineView()

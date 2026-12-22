@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Server } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { BoardSummary } from './contracts'
 import { DeploymentVersionTickets } from './DeploymentVersionTickets'
-import { batchScope } from './lineBoard'
+import { batchesByTarget } from './lineBoard'
 import { queries } from './queries'
 import { RollbackEntry } from './RollbackNotices'
 import { boardUrl, runUrl, useBoardSummary } from './routes'
@@ -31,11 +31,7 @@ export function BoardEnvironmentsPage() {
   const isLocal = targetId === localTracking
   const missingTarget = Boolean(targetId && !target && targetId !== legacyProduction && !isLocal)
   const editingTarget = !targetId || targetId === editingId ? data?.targets.find(({ id }) => id === editingId) : undefined
-  const batches = (targetId: string, stage: 'stageId' | 'releaseStageId') => data?.releaseBatches.filter((batch) => {
-    const scope = batchScope(batch)
-    const line = data.lines.find(({ id }) => id === scope.lineId)
-    return line?.stages.find(({ id }) => id === scope[stage])?.targetId === targetId
-  }) ?? []
+  const batches = useMemo(() => data && batchesByTarget(data), [data])
 
   function selectTarget(value: string) {
     setEditingId(undefined)
@@ -76,9 +72,10 @@ export function BoardEnvironmentsPage() {
         <Link to={base}>回到服務看板</Link>
       </Empty> : null}
       {(targetId ? target ? [target] : [] : data.targets).map((item) => {
+        const group = batches?.get(item.id)
         const releaseGroups = [
-          { title: '驗收批次', items: batches(item.id, 'stageId') },
-          { title: '正式發版批次', items: batches(item.id, 'releaseStageId') },
+          { title: '驗收批次', items: group?.verification ?? [] },
+          { title: '正式發版批次', items: group?.release ?? [] },
         ]
         return <TargetRecord key={item.id + (targetId ? '/selected' : '')} title={item.name} environment={item.environment} initiallyOpen={Boolean(targetId)}>
           <TargetDetails board={board} target={item} data={data} onSettings={() => setEditingId(item.id)}

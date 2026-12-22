@@ -52,6 +52,28 @@ export function batchScope(batch: ReleaseBatch): ReleaseBatchScope {
   }
 }
 
+// Preserve API order. A target can be shared by several lines, and the same
+// stage ID can refer to different targets on different lines.
+export function batchesByTarget(data: Pick<DeploymentLines, 'lines' | 'releaseBatches'>) {
+  const targets = new Map(data.lines.map((line) => [
+    line.id, new Map(line.stages.map((stage) => [stage.id, stage.targetId])),
+  ]))
+  type Group = { verification: ReleaseBatch[]; release: ReleaseBatch[] }
+  const groups = new Map<string, Group>()
+  for (const batch of data.releaseBatches) {
+    const { lineId, stageId, releaseStageId } = batchScope(batch)
+    const stages = targets.get(lineId)
+    for (const [kind, id] of [['verification', stageId], ['release', releaseStageId]] as const) {
+      const targetId = stages?.get(id)
+      if (!targetId) continue
+      const group: Group = groups.get(targetId) ?? { verification: [], release: [] }
+      group[kind].push(batch)
+      groups.set(targetId, group)
+    }
+  }
+  return groups
+}
+
 export function legacyEnvironment(targetId?: string): Environment | undefined {
   switch (targetId) {
     case 'dev': return 'DEV'
