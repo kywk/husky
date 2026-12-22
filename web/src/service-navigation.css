@@ -18,3 +18,7 @@
   .service-line-settings { justify-self: end; }
 }
 .rollback-hold { margin-block-end: 1.15rem; }
+@media (min-width: 48.01rem) {
+  .service-navigation { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .shell .service-tabs { flex-wrap: wrap; }
+}

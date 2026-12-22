@@ -58,6 +58,7 @@ func enabled(flag string) bool { return os.Getenv("HUSKY_PLUGINS_"+flag) == "tru
 
 func RegisterRoutes(srv *server.Server, db *store.Store) {
 	a := api{srv, db}
+	a.catalog()
 	for _, root := range []string{ws, bs} {
 		a.route("GET "+root+"capabilities", "", func(s *scope, _ *http.Request, _ object) (any, error) {
 			return object{"enabled": enabled("CATALOG") && s.read, "read": s.read, "manage": s.manage, "develop": s.develop, "edit": s.edit, "operate": s.edit && enabled("MANUAL"), "platform": s.platform, "design": enabled("DESIGN")}, nil
@@ -99,8 +100,17 @@ func (a api) route(pattern, permission string, fn action) {
 		input := object{}
 		write := r.Method != "GET"
 		if write {
-			input, err = server.ReadJSON[object](w, r)
+			if pattern == "POST "+ws+"images" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+				input, err = readUpload(w, r)
+			} else {
+				input, err = server.ReadJSON[object](w, r)
+			}
 			if err != nil {
+				var issue problem
+				if errors.As(err, &issue) {
+					server.WriteJSON(w, issue.status, object{"code": issue.code})
+					return
+				}
 				server.WriteError(w, err)
 				return
 			}

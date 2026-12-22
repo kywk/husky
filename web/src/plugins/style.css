@@ -1,0 +1,111 @@
+.pl {
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.pl :is(article, fieldset, .box) {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+  margin: 0;
+}
+.pl :is(article, fieldset, .stack) {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.pl .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pl .split {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(420px, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.pl :is(h2, h3, p) {
+  margin: 0;
+}
+.pl h2 {
+  font-size: 18px;
+}
+.pl h3 {
+  font-size: 15px;
+}
+.pl :is(input, textarea, select, button) {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 9px;
+  max-width: 100%;
+  min-width: 0;
+}
+.pl :is(input:not([type='checkbox']), textarea, select) {
+  width: 100%;
+}
+.pl label {
+  display: block;
+  min-width: 0;
+}
+.pl :is(small, summary) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pl :is(button, summary) {
+  cursor: pointer;
+}
+.pl button:hover:not(:disabled),
+.pl [aria-pressed='true'] {
+  border-color: var(--accent-dark);
+  background: var(--accent-light);
+  color: var(--accent-dark);
+}
+.pl button.primary {
+  background: var(--accent-dark);
+  color: white;
+}
+.pl :disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+.pl pre,
+.pl textarea {
+  white-space: pre-wrap;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  overflow: auto;
+  max-height: 450px;
+  padding: 10px;
+  background: #f3f6fa;
+}
+.pl [role='alert'] {
+  color: #972d19;
+  background: #fff1ea;
+  padding: 10px;
+}
+.pl [role='status'] {
+  background: var(--accent-light);
+  padding: 10px;
+}
+.pl table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+.pl td,
+.pl th {
+  padding: 9px;
+  border-bottom: 1px solid var(--border);
+}
