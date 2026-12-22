@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"husky/internal/application"
+	"husky/internal/artifacts"
 	"husky/internal/ha"
 	"husky/internal/metrics"
 	"husky/internal/server"
@@ -48,7 +49,7 @@ func run(ctx context.Context) error {
 	}
 	var manage func(context.Context) error
 	if address := os.Getenv("HUSKY_METRICS_ADDR"); address != "" {
-		readiness := &ha.Readiness{Role: "worker", Config: haConfig, DB: db}
+		readiness := &ha.Readiness{Role: "worker", Config: haConfig, DB: db, Checks: []ha.Check{artifacts.ReadyCheck(db.Pool())}}
 		mux := http.NewServeMux()
 		mux.Handle("GET /readyz", readiness)
 		mux.Handle("/", metrics.Handler(db.Pool(), worker.Heartbeats()))

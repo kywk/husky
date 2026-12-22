@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"husky/internal/application"
+	"husky/internal/artifacts"
 	"husky/internal/gitlab"
 	"husky/internal/ha"
 	"husky/internal/metrics"
@@ -90,7 +91,7 @@ func run(ctx context.Context) error {
 	if err := application.RegisterRoutes(srv, db); err != nil {
 		return err
 	}
-	readiness := &ha.Readiness{Role: "api", Config: haConfig, DB: db}
+	readiness := &ha.Readiness{Role: "api", Config: haConfig, DB: db, Checks: []ha.Check{artifacts.ReadyCheck(db.Pool())}}
 	srv.HandlePublic("GET /readyz", readiness)
 	log.Printf("Husky API listening at %s", address)
 	var handler http.Handler = srv

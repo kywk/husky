@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,9 +42,18 @@ func (s *Service) cleanup(ctx context.Context) error {
 	stagingErr := s.removeDue(ctx, batchSize, `SELECT object_key::text FROM deployment_artifact_staging
 		WHERE lease_until <= statement_timestamp() ORDER BY lease_until, object_key LIMIT 1 FOR UPDATE SKIP LOCKED`,
 		`DELETE FROM deployment_artifact_staging WHERE object_key = $1`)
-	return errors.Join(stagingErr, s.removeDue(ctx, batchSize, `SELECT object_key::text FROM deployment_artifacts
+	if stagingErr != nil {
+		return stagingErr
+	}
+	return s.removeDue(ctx, batchSize, `SELECT object_key::text FROM deployment_artifacts
 		WHERE state = 'available' AND expires_at <= statement_timestamp() ORDER BY expires_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`,
-		`UPDATE deployment_artifacts SET state = 'expired', object_key = NULL WHERE object_key = $1`))
+		`UPDATE deployment_artifacts SET state = 'expired', object_key = NULL WHERE object_key = $1`)
+}
+
+// existence is implemented by the directory store. Cleanup uses it to tell a
+// published object that vanished apart from one it removes itself.
+type existence interface {
+	Exists(context.Context, string) (bool, error)
 }
 
 func (s *Service) removeDue(ctx context.Context, limit int, selectKey, update string) error {
@@ -52,6 +62,17 @@ func (s *Service) removeDue(ctx context.Context, limit int, selectKey, update st
 			var key string
 			if err := tx.QueryRow(ctx, selectKey).Scan(&key); err != nil {
 				return err
+			}
+			// Published objects must be visible on a verified root before they
+			// are marked expired; a missing one is recorded, never assumed gone.
+			if check, ok := s.objects.(existence); ok && strings.Contains(update, "deployment_artifacts") {
+				found, err := check.Exists(ctx, key)
+				if err != nil {
+					return err
+				}
+				if !found {
+					s.recordAnomaly(ctx, "", key, "missing_on_cleanup")
+				}
 			}
 			if err := s.objects.Remove(ctx, key); err != nil {
 				return err

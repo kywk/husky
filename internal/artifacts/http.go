@@ -230,6 +230,10 @@ func (s *Service) download(w http.ResponseWriter, r *http.Request, boardID, runI
 			writeError(w, errExpired)
 			return
 		}
+		if errors.Is(err, fs.ErrNotExist) {
+			// The root verified, yet a live object is gone: keep it for review.
+			s.recordAnomaly(r.Context(), rec.ID, rec.key, "missing_on_download")
+		}
 		writeError(w, errors.Join(errStorage, err))
 		return
 	}

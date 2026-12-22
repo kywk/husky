@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -321,12 +322,27 @@ func TestPostgresArtifactLifecycle(t *testing.T) {
 		attachment["filename"] != "版本 manifest.json" {
 		t.Fatalf("invalid download: %s, %q", out.Header(), out.Body.String())
 	}
+	// HA-AC08: a live object that vanishes on a verified root is reported and
+	// recorded for review, on download and again when cleanup expires it.
+	var vanished string
+	must(t, pool.QueryRow(ctx, `SELECT object_key::text FROM deployment_artifacts WHERE id = $1`, saved.ID).Scan(&vanished))
+	data, err = os.ReadFile(filepath.Join(dir, vanished))
+	must(t, err)
+	must(t, os.Remove(filepath.Join(dir, vanished)))
+	read(download, board.WorkspaceID, 503)
+	must(t, os.WriteFile(filepath.Join(dir, vanished), data, 0600))
 	var key string
 	must(t, pool.QueryRow(ctx, `UPDATE deployment_artifacts
 		SET received_at = clock_timestamp() - interval '2 days', expires_at = clock_timestamp() - interval '1 day'
 		WHERE id = $1 RETURNING object_key::text`, saved.ID).Scan(&key))
 	read(download, board.WorkspaceID, 410)
+	must(t, os.Remove(filepath.Join(dir, key)))
 	must(t, s.cleanup(ctx))
+	var anomalies string
+	must(t, pool.QueryRow(ctx, `SELECT string_agg(kind, ',' ORDER BY kind) FROM deployment_artifact_anomalies WHERE object_key = $1`, key).Scan(&anomalies))
+	if anomalies != "missing_on_cleanup,missing_on_download" {
+		t.Fatalf("anomalies %q", anomalies)
+	}
 	must(t, s.cleanup(ctx))
 	read(download, board.WorkspaceID, 410)
 	if _, _, err = objects.Open(ctx, key); !os.IsNotExist(err) {

@@ -59,6 +59,7 @@ type Service struct {
 	audience  string
 	maxBytes  int64
 	retention time.Duration
+	replica   string
 }
 
 func FromEnvironment(pool *pgxpool.Pool, runner Runner) (*Service, error) {
@@ -79,11 +80,21 @@ func FromEnvironment(pool *pgxpool.Pool, runner Runner) (*Service, error) {
 		s.retention = retention
 	}
 	if dir := os.Getenv("HUSKY_ARTIFACT_DIRECTORY"); dir != "" {
-		objects, err := openDirectory(dir)
+		rootID := strings.TrimSpace(os.Getenv("HUSKY_ARTIFACT_ROOT_ID"))
+		if rootID == "" && os.Getenv("HUSKY_HA_ENABLED") == "true" {
+			return nil, errors.New("HUSKY_HA_ENABLED requires HUSKY_ARTIFACT_ROOT_ID for the shared artifact root")
+		}
+		objects, err := openRoot(dir, rootID)
 		if err != nil {
 			return nil, fmt.Errorf("open artifact storage: %w", err)
 		}
 		s.objects = objects
+		s.replica = replicaName()
+		if rootID != "" && pool != nil {
+			if err := s.publishProbe(context.Background(), objects); err != nil {
+				return nil, fmt.Errorf("artifact root probe: %w", err)
+			}
+		}
 	} else if s.audience != "" {
 		return nil, errors.New("HUSKY_ARTIFACT_AUDIENCE requires HUSKY_ARTIFACT_DIRECTORY")
 	}
