@@ -333,3 +333,52 @@ test('手機先顯示有工單的欄位，可跳到空欄或切回全欄', async
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(emptyLane).toBeVisible()
 })
+
+test('雙視窗移卡只接受一次寫入，窄螢幕鍵盤操作保留焦點，舊視窗重載順序', async ({ browser, page }) => {
+  const other = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  let data = lineView(deploying, 13)
+  const requests: AssignmentChange[] = []
+  const destination = { lineId: 'default', stageId: 'uat', releaseListId: 'release-b' }
+  const [moving, queued] = data.assignments
+  try {
+    for (const view of [page, other]) {
+      await mockApi(view, {
+        'GET /boards/payments/lines': route => route.fulfill({ json: data }),
+        'PATCH /boards/payments/lines/assignments': route => {
+          const change = route.request().postDataJSON() as AssignmentChange
+          requests.push(change)
+          if (change.expectedRevision !== data.revision) {
+            return route.fulfill({ status: 409, json: revisionConflict })
+          }
+          data = { ...data, revision: 14, assignments: [queued, { ...moving, ...destination, position: 1 }] }
+          return route.fulfill({ json: data })
+        },
+      })
+      await signIn(view)
+      const source = view.getByRole('region', { name: 'release/20261205', exact: true })
+      const card = source.locator('.work-card')
+      if (view === page) {
+        await card.locator('.branch').dragTo(card)
+        await expect(card).toHaveAttribute('data-dragging', 'false')
+      }
+      await source.getByRole('button', { name: '移動 PAY-124' }).press('Enter')
+      await expect(view.getByRole('dialog').getByRole('button', { name: '關閉' })).toBeFocused()
+      await view.keyboard.press('Tab')
+      await expect(view.getByLabel('目的欄位')).toBeFocused()
+      await view.getByLabel('目的欄位').selectOption('default/uat/release-b')
+    }
+    expect(requests).toHaveLength(0)
+    for (const view of [other, page]) {
+      await view.getByRole('button', { name: '儲存位置' }).press('Enter')
+      const target = view.getByRole('region', { name: 'release/20261212', exact: true })
+      if (view === other) await expect(target.getByRole('button', { name: '移動 PAY-124' })).toBeFocused()
+      else await expect(view.getByText(/已載入最新順序/)).toBeVisible()
+      await expect(target.getByRole('listitem')).toHaveText([/PAY-456/, /PAY-124/])
+    }
+    const change = { operation: 'move', cardId: moving.cardId, assignmentId: moving.id,
+      expectedRevision: 13, destinations: [destination] }
+    expect(requests).toEqual([change, change])
+  } finally {
+    await other.close()
+  }
+})
