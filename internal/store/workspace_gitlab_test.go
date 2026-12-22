@@ -167,3 +167,58 @@ func TestWorkspaceGitLabTransaction(t *testing.T) {
 		t.Fatal("site-specific settings reused")
 	}
 }
+
+func TestWorkspaceGitLabProjectScope(t *testing.T) {
+	ctx := t.Context()
+	db := openPostgresSchema(t)
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(secrets.AllowedHostsEnv, "git.example")
+	t.Setenv(secrets.AllowedRefsEnv, "RF_PROJECT_REF")
+	t.Setenv(secrets.RunnerRefsEnv, "")
+	create := func(name string) WorkspaceGitLab {
+		t.Helper()
+		ws, err := db.CreateWorkspace(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := db.SaveWorkspaceGitLab(ctx, ws.ID, WorkspaceGitLabInput{BaseURL: "https://git.example", Authentication: "none"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	a, b := create("A"), create("B")
+	link := GitLabBinding{BaseURL: a.BaseURL, WorkspaceConnectionID: a.ID, WorkspaceConnectionRevision: a.Revision, ProjectID: "17"}
+	if _, err := db.CreateBoard(ctx, b.WorkspaceID, "Other", link, SettingsPatch{}); !errors.Is(err, ErrWorkspaceGitLabChanged) {
+		t.Fatalf("cross-workspace connection: %v", err)
+	}
+	board, err := db.CreateBoard(ctx, a.WorkspaceID, "Orders", link, SettingsPatch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		cfg  WorkspaceGitLab
+		want string
+	}{{a, board.ID}, {b, ""}} {
+		registered, err := db.RegisteredGitLabProjects(ctx, tc.cfg, []string{"17", "18"})
+		if err != nil || !reflect.DeepEqual(registered, map[string]string{"17": tc.want}) {
+			t.Fatalf("registration %+v: %v", registered, err)
+		}
+	}
+	t.Setenv("RF_PROJECT_REF", a.WorkspaceID)
+	skip := true
+	_, err = db.SaveWorkspaceGitLab(ctx, a.WorkspaceID, WorkspaceGitLabInput{BaseURL: a.BaseURL, ExpectedRevision: a.Revision, Authentication: "environment", CredentialRef: "env:RF_PROJECT_REF", SkipTLSVerify: &skip})
+	if err != nil {
+		t.Fatal(err)
+	}
+	access, err := db.ResolveGitLabAccess(ctx, a.Connection)
+	if err != nil || access.Token != a.WorkspaceID || !access.SkipTLSVerify {
+		t.Fatal("cached connection did not read both current settings")
+	}
+	a.Connection.WorkspaceID = b.WorkspaceID
+	if got, err := db.ResolveGitLabAccess(ctx, a.Connection); !errors.Is(err, ErrNotFound) || got != (GitLabAccess{}) {
+		t.Fatal("cross-workspace access")
+	}
+}

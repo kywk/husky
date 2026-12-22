@@ -135,3 +135,39 @@ func TestLDAPConstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadLDAPConfig(t *testing.T) {
+	env := map[string]string{}
+	read := func() (*LDAPConfig, error) { return ReadLDAPConfig(func(key string) string { return env[key] }) }
+	defaults, err := read()
+	if err != nil || defaults.Timeout != 10*time.Second || defaults.SessionTTL != time.Hour || defaults.AllowAnyUser || defaults.StartTLS || defaults.UserIDAttr != "entryUUID" {
+		t.Fatalf("defaults %+v %v", defaults, err)
+	}
+	for _, tc := range []struct{ key, value, reason string }{
+		{"HUSKY_LDAP_STARTTLS", "yes", "must be true or false"},
+		{"HUSKY_LDAP_ALLOW_ANY_USER", "1", "must be true or false"},
+		{"HUSKY_LDAP_TIMEOUT", "-1s", "must be a positive duration"},
+		{"HUSKY_SESSION_TTL", "0", "must be a positive duration"},
+		{"HUSKY_SESSION_TTL", "soon", "must be a positive duration"},
+	} {
+		env[tc.key] = tc.value
+		if c, err := read(); c != nil || err == nil || err.Error() != tc.key+" "+tc.reason {
+			t.Errorf("%s: %v", tc.key, err)
+		}
+		delete(env, tc.key)
+	}
+	env = map[string]string{
+		"HUSKY_PUBLIC_BASE_URL": "https://app.example/husky/",
+		"HUSKY_LDAP_URL":        " ldap://dir.example ", "HUSKY_LDAP_STARTTLS": " true ",
+		"HUSKY_LDAP_ALLOW_ANY_USER": "true", "HUSKY_LDAP_BASE_DN": "dc=example",
+		"HUSKY_LDAP_TIMEOUT": "250ms", "HUSKY_SESSION_TTL": "30m",
+	}
+	c, err := read()
+	if err != nil || c.Timeout != 250*time.Millisecond || c.SessionTTL != 30*time.Minute {
+		t.Fatalf("overrides %+v %v", c, err)
+	}
+	client, err := NewLDAPClient(*c)
+	if err != nil || client.config.Issuer != "ldap://dir.example:389/dc=example" {
+		t.Fatalf("unexpected client configuration: %v", err)
+	}
+}
