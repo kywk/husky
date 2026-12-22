@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -83,6 +84,15 @@ func TestWorkspaceGitLabDiscoveryAndBoardPostgres(t *testing.T) {
 	config := request(t, srv, "PUT", path+"/gitlab", adminToken, configBody(0, originalToken), 200)
 	if strings.Contains(config, originalToken) || strings.Contains(config, "accessToken") {
 		t.Fatal("configuration response disclosed the access token")
+	}
+	before, err := db.WorkspaceGitLab(ctx, workspace.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := request(t, srv, "PUT", path+"/gitlab", "member-a", configBody(1, rotatedToken), 403)
+	after, err := db.WorkspaceGitLab(ctx, workspace.ID)
+	if err != nil || !reflect.DeepEqual(before, after) || strings.Contains(denied, rotatedToken) || strings.Contains(denied, originalToken) {
+		t.Fatal("unauthorized save changed settings or disclosed a token")
 	}
 	page := request(t, srv, "GET", path+"/gitlab/projects?revision=1", adminToken, "", 200)
 	if !strings.Contains(page, `"id":"17"`) || !strings.Contains(page, `"nextCursor":"2"`) {
