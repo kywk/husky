@@ -80,3 +80,22 @@ func TestImageReplay(t *testing.T) {
 	counts(f.w, 1)
 	counts(path2, 1)
 }
+
+func TestUploadErrors(t *testing.T) {
+	f := setup(t)
+	for _, tc := range []struct{ contentType, body, want string }{
+		{"multipart/form-data", "", "{\"code\":\"invalid_upload\"}"},
+		{"multipart/form-data; boundary=test", "--test--\r\n", `{"code":"missing_file"}`},
+		{"multipart/form-data; boundary=test", "--test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.tar\"\r\n\r\nbad\r\n--test--\r\n", `{"code":"invalid_archive","message":"invalid_archive"}`},
+	} {
+		r := httptest.NewRequest("POST", f.w+"images", strings.NewReader(tc.body))
+		r.Header.Set("Content-Type", tc.contentType)
+		r.Header.Set("Authorization", "Bearer plugin-test-only")
+		r.Header.Set("Idempotency-Key", "upload")
+		w := httptest.NewRecorder()
+		f.srv.ServeHTTP(w, r)
+		if w.Code != 422 || strings.TrimSpace(w.Body.String()) != tc.want {
+			t.Fatalf("want 422 %s, got %d %s", tc.want, w.Code, w.Body)
+		}
+	}
+}

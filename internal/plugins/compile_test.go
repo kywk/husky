@@ -76,3 +76,26 @@ func TestCompileSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileSourceErrors(t *testing.T) {
+	f := setup(t)
+	tx, err := f.db.Pool().Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(t.Context())
+	s := scope{ctx: t.Context(), tx: tx, workspace: strings.Split(f.w, "/")[4]}
+	for _, tc := range []struct{ mode, path, code string }{
+		{"unknown", "file", "invalid_source"},
+		{"prepared", "file", "unapproved_preparation"},
+		{"none", "../file", "invalid_artifact"},
+	} {
+		flow := object{"enabled": true, "trigger": "manual", "source": object{"mode": tc.mode, "scriptVersionId": "missing"}, "artifacts": object{"paths": []any{tc.path}}}
+		before, _ := json.Marshal(flow)
+		err := s.compile(flow, time.Time{})
+		after, _ := json.Marshal(flow)
+		if err == nil || err.Error() != tc.code || string(before) != string(after) {
+			t.Fatalf("want %s, got %v, flow %s", tc.code, err, after)
+		}
+	}
+}
