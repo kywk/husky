@@ -173,3 +173,29 @@ docker compose up -d
 | 內部 GitLab 憑證不受信任 | 在 `husky.env` 設定 `SSL_CERT_FILE` 與 `GIT_SSL_CAINFO`。 |
 | 停權使用者 | `docker compose exec api husky-session disable <user-uuid>` |
 | 改了資料庫密碼後連不上 | `HUSKY_POSTGRES_PASSWORD` 只在首次初始化生效，需在資料庫內 `ALTER USER husky`。 |
+
+## 選配的工作區後續流程
+
+所有外掛開關預設關閉。先備份 PostgreSQL，在隔離環境啟動新版 API 套用增量遷移。原有 worker 不需要 Docker 權限。部署映像另含 `husky-plugin-worker`，須獨立啟動，使用同一 `HUSKY_DATABASE_URL`。禁止將 Docker socket 掛到 API、worker 或外掛容器。
+
+下列變數都加上 `HUSKY_PLUGINS_` 前綴。布林值只認 `true`。API 與專用 worker 的共同設定需一致，變更後重啟對應程序。
+
+| 設定 | 用途 |
+| --- | --- |
+| CATALOG、DESIGN | 開放目錄與編輯。PLATFORM_SUBJECTS 列出平台管理員的身分 ID，以逗號分隔。先用工作區 grants 指派人員 |
+| POOLS、RUNNERS | 池 ID 清單，以及以 Runner 用戶端憑證 DER 的 `sha256:` 小寫十六進位指紋為鍵、池 ID 為值的 JSON 物件。API 與 worker 均需要 |
+| ADDR、CERT、KEY、CA | 專用 worker 的監聽位址、伺服器憑證、私鑰、用戶端 CA。限機器網段，使用雙向 TLS 1.3 |
+| REGISTRIES、SCRATCH | 允許的 Registry 主機清單、worker 私有絕對暫存路徑。另以唯讀方式提供原 `HUSKY_ARTIFACT_DIRECTORY`、GitLab 連線與讀取權限 |
+| MANUAL | 開放合成試跑、手動派送和重試。先核對隔離與租約 |
+| OBSERVE、SINCE、AUTOMATIC | 觀察需明確 RFC3339 起點。先只開觀察，檢查 plugin_events。每分鐘掃描最近十分鐘，啟動及每小時全面補查，仍套用起點。影子事件不補派 |
+| OUTBOUND、DESTINATIONS、OUTBOUND_REFS、OUTBOUND_IPS | 外送另開。逗號分隔完整 HTTPS URL、`env:NAME`、核准公開 IPv4。NAME 同時列入 `HUSKY_ALLOWED_SECRET_REFS`，實值只供專用 worker 使用。驗收前保持關閉 |
+| QUOTA_BYTES、HOUSEKEEPING | 平台儲存上限，未設定且區內為 0 代表未設限。先人工預覽，再開每日清理。每 15 分鐘檢查各區當地時間，02:00 起每區每日最多成功一次 |
+
+在獨立 Linux Docker 主機建置 `go build -o husky-plugin-runner ./cmd/plugin-runner`。需可掛載 tmpfs、支援容器資源限制、專用本機 daemon 及權限 0700 的私人工作目錄。以平台總覽註冊憑證指紋、平台、容量和池，在工作區映像檔頁綁定同一池。啟動範例使用部署端提供的路徑。
+
+```sh
+husky-plugin-runner -worker "$WORKER_ORIGIN" -cert "$CLIENT_CERT" -key "$CLIENT_KEY" \
+  -ca "$SERVER_CA" -pool "$POOL_ID" -capacity 2 -base-dir "$RUNNER_DIR" -registries "$REGISTRY_HOSTS"
+```
+
+每個工作目錄只允許一個程序，重啟時檢查所有權標記、容器標籤和輸出掛載再回收。核對失敗請保留現場。緊急停派先關 OUTBOUND、AUTOMATIC、MANUAL，再排空節點。保留 CATALOG 可調閱歷史。已領取工作需監看至結束或待核對，外部接收紀錄未確認前不可補送。完整限制見[整合交接](../docs/tracking/handoff/PL-integration.md)。

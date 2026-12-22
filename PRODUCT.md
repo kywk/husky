@@ -42,6 +42,6 @@ web
 
 [互動原型](lab/ui-options/index.html) 定義操作入口、資訊順序與視覺。開發要保留既有部署、核准、復原與封存流程，逐項對接環境矩陣、卡片協作、產物上傳下載及對外通知。GitLab 為本輪來源，GitHub 合併請求留作後續擴充。上線狀態、驗收與分工以[產品規格](docs/requirements/spec.md)、[實作計畫](docs/tracking/implementation-plan.md)與[分工任務](docs/tracking/tasks.md)為準。
 
-## PL｜工作區外掛（規劃中）
+## PL｜工作區外掛（預設關閉）
 
 工作區發布[外掛範本](GLOSSARY.md)，服務看板設定開放參數，發佈線階段安排後續流程。開發人員準備範本與試跑，工作區管理員核准版本與可用能力，看板管理員編排。執行結果只供參考，任何失敗都不改變原專案、部署現況、核准或晉級。詳見[完整規格](docs/requirements/plugin-pipelines.md)。

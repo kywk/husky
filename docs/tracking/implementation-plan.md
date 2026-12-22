@@ -276,7 +276,7 @@ DL-09 與 Wave 1 平行準備樣板及分支契約。Wave 2 串入 repo 接入�
 
 [需求與驗收](../requirements/plugin-pipelines.md) · [架構](../architecture/plugin-pipelines.md) · [契約](../api/plugin-pipelines.md) · [分工](tasks.md#pl-分工) · [驗收及復原](handoff/PL00.md)
 
-採可獨立展示的六批交付。每批在前一批已整合的版本上驗收。批內依任務表相依平行，資料庫、事件語意及共用導覽各有單一整合者。所有開關初始關閉，按工作區及看板逐級允許。
+六批程式已整合，詳見[各批提交與未驗項目](handoff/PL-integration.md)。下列為原定交付計畫。每批在前一批已整合的版本上驗收。批內依任務表相依平行，資料庫、事件語意及共用導覽各有單一整合者。所有開關初始關閉，按工作區及看板逐級允許。
 
 ```mermaid
 flowchart TD

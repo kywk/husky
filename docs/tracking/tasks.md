@@ -1,6 +1,6 @@
 # Husky 分工計畫
 
-目前規劃｜[PL 分工](#pl-分工) · [開工交接 PL00](handoff/PL00.md)。
+本機整合｜[PL 分工](#pl-分工) · [開工交接 PL00](handoff/PL00.md)。
 
 ## 工單增強、介面精進與企業 LDAP 分工
 
@@ -225,7 +225,7 @@ UX1 已完成本機驗收。前端正式建置、26 項 Playwright 回歸與桌�
 
 ## PL 分工
 
-需求編號指 [PL-AC](../requirements/plugin-pipelines.md)，批次依[實作計畫](implementation-plan.md)與[開工交接](handoff/PL00.md)。PL00 為文件基準。PL01 可開工，其餘待所列依賴及前一批驗收解除。下表均未實作。
+需求編號指 [PL-AC](../requirements/plugin-pipelines.md)，批次依[實作計畫](implementation-plan.md)與[開工交接](handoff/PL00.md)。PL00 為文件基準。下表為原分工。六批已整合，PL16、PL19 及各批需要外部環境的驗收仍開放，詳見[整合結果與差異](handoff/PL-integration.md)。
 
 | 工單 | 批次／主責 | 相依 | 交付與完成條件 | PL-AC |
 | --- | --- | --- | --- | --- |

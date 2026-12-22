@@ -1,6 +1,6 @@
 # PL｜外掛 API、YAML 與資料契約
 
-狀態為待實作 v1。見[規格](../requirements/plugin-pipelines.md)與[執行語意](../architecture/plugin-pipelines.md)。沿用 [session](session.md)、[部署線](deployment-lines.md)及[部署執行](deployment-line-runtime.md)。不修改既有 runs、外部 Webhook 或產物端點的回應語意。
+v1 目標契約，介接前請先看[本機整合版契約差異](#本機整合版契約差異)。見[規格](../requirements/plugin-pipelines.md)與[執行語意](../architecture/plugin-pipelines.md)。沿用 [session](session.md)、[部署線](deployment-lines.md)及[部署執行](deployment-line-runtime.md)。不修改既有 runs、外部 Webhook 或產物端點的回應語意。
 
 ## 路徑和併發
 
@@ -135,3 +135,13 @@ trigger 可用 deployment.succeeded、deployment.failed、pipeline.succeeded、p
 | objects、leases、pins、usage、cleanup_jobs、audit | workspace、digest、owner 與類別，物件引用計數不能為負。到期及租約索引，稽核按主體和時間查詢 |
 
 實體表統一 plugin_ 前綴。外掛歷史不可因原階段刪除而級聯或反向阻擋。結構異動採增量 migration，保留原 API 相容性。大型檔案與日誌分段進物件儲存，資料庫留摘要及關聯。
+
+## 本機整合版契約差異
+
+上方為目標契約。整合版以 `internal/plugins` 和 `web/src/plugins/api.ts` 為準。部署開關見[維運說明](../../deploy/README.md)。
+
+- W、B 的 `GET /capabilities` 決定入口。`PUT W/grants` 帶 subject、role、選填 boardId，撤權帶 revoke=true。manager 由平台指派，developer 為工作區範圍，reader、operator 可限定看板。管理權與編排權分開授予。
+- 修改加 Idempotency-Key，POST 必填。修改既有文件帶 expectedRevision，新增修訂從 0 起。流程另帶 topologyRevision 和 defaultsRevision。錯誤回 code，修訂衝突為 409。試跑及派送回 202 與 testRunId 或 runId，直接查詢 W/tests/{id} 或 B/runs/{id}。清理同步完成，回傳 id。執行紀錄每頁 50 筆，稽核最新 100 筆，其他目錄回 items。
+- P/runners 註冊帶 name、fingerprint、platform、poolId、capacity。指紋與池須預先核准。排空後可重新註冊。P/usage 回各區 items。工作區綁定透過 PUT W/runner-bindings，帶 poolId、capacity、concurrency、expectedRevision。
+- 映像檔使用單一 Docker save 或 reference 固定摘要。CPU 10–4000 毫核，記憶體 16–4096 MiB，暫存 2–1024 MiB。檔案以 PostgreSQL bytea 儲存，單一步驟輸出上限 64 MiB，機器通道 JSON 上限 256 MiB。日誌只提供結構化結果摘要。
+- 機器通道獨立於瀏覽器 API，路徑以 `/internal/v1/plugin-runner` 開頭。事件採唯讀輪詢，外送代理僅送出工作區、家族、執行、步驟、版本識別及核准的別名與動作。容器無外網權限。

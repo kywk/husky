@@ -1,6 +1,6 @@
 # PL｜工作區 CI/CD 外掛與看板後續流程
 
-狀態為設計定案、待分批實作。以 ADR 0001 的唯讀與非阻斷原則為最高約束。下列 PL-AC 編號是產品驗收基準。
+本文件為設計基準，交付範圍與未驗項目見[整合交接](../tracking/handoff/PL-integration.md)。以 ADR 0001 的唯讀與非阻斷原則為最高約束。下列 PL-AC 編號是產品驗收基準。
 
 ## Problem Statement｜使用者問題
 

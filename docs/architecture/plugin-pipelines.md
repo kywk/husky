@@ -2,6 +2,8 @@
 
 [產品驗收](../requirements/plugin-pipelines.md) · [決策](../adr/0001-advisory-plugins.md) · [契約](../api/plugin-pipelines.md) · [部署線來源](../api/deployment-line-runtime.md)
 
+目前以獨立 plugin-worker 輪詢來源、PostgreSQL 保存證據與內容，plugin-runner 透過雙向 TLS 領取。目標架構和本機版差異見[整合交接](../tracking/handoff/PL-integration.md)。
+
 ## 系統邊界
 
 ```mermaid
