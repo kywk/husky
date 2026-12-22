@@ -21,12 +21,12 @@
 | RF10 | 2／前端 | RF01 | T6 Vitest、lockfile、純函式測試、看板特徵與 CI | 04、11 | [已完成](devlog/RF10.md) f973006 |
 | RF11 | 3／外掛 | RF06 | R1 拆 schema，保留驗證順序 | 06 | [已完成](devlog/RF11.md) 7874ade |
 | RF12 | 3／認證 | RF06 | R2 拆 NewLDAPClient | 07 | [已完成](devlog/RF12.md) c10461d |
-| RF13 | 4／前端 | RF02、RF10 | R3 先移卡判斷後拖曳與寫入，補抽出函式測試 | 11 | 進行中（rf-front） |
+| RF13 | 4／前端 | RF02、RF10 | R3 先移卡判斷後拖曳與寫入，補抽出函式測試 | 11 | [已完成](devlog/RF13.md) 790ca43、8917483、e9d3582、3f0ecd2 |
 | RF14 | 4／外掛 | RF08、RF11 | R4 拆 scope.compile | 09 | [已完成](devlog/RF14.md) 76e0714 |
 | RF15 | 4／外掛 | RF14 | R5 拆 api.route，重驗同鍵競爭 | 10 | [已完成](devlog/RF15.md) f5f7631 |
 | RF16 | 4／執行環境 | RF08 | R6 拆 Docker.execute，核對取消與清理 | 12 | [本機完成](devlog/RF16.md) b10b589、2166724，專用 Linux 輸出留額待驗 |
 | RF17 | 5／資料層 | RF07 | R7 重評後拆 SaveWorkspaceGitLab | 08 | [已完成](devlog/RF17.md) 868291e |
-| RF18 | 6／整合 | RF04、RF05、RF09、RF12、RF13、RF15、RF16、RF17 | 全套回歸、重新評分、交付 RF-integration.md | 01–13 | 待相依 |
+| RF18 | 6／整合 | RF04、RF05、RF09、RF12、RF13、RF15、RF16、RF17 | 全套回歸、重新評分、交付 RF-integration.md | 01–13 | [本機已交付](handoff/RF-integration.md) d825ceb，[回歸紀錄](devlog/RF18.md)，AC12 專用 Linux 待驗 |
 
 ## PL 交接入口
 
