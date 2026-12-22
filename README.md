@@ -4,6 +4,7 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 
 | 使用情境 | 文件 |
 | --- | --- |
+| 規劃工作區 CI/CD 外掛（待實作） | [產品規格](docs/requirements/plugin-pipelines.md)、[架構流程圖](docs/architecture/plugin-pipelines.md)、[API 與 YAML](docs/api/plugin-pipelines.md)、[開工交接](docs/tracking/handoff/PL00.md) |
 | 評估控制中心新版設計、開始對接 | [互動原型](lab/ui-options/index.html)、[設計規範](DESIGN.md)、[功能對接](docs/api/control-center.md)、[分工任務](docs/tracking/tasks.md) |
 | 接入 repo、移卡、測試與發版 | [操作指南](docs/guides/user-guide.md) |
 | 查閱環境繼承、UAT 與封存規則 | [產品規格與驗收條件](docs/requirements/spec.md) |

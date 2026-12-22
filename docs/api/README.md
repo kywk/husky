@@ -1,5 +1,7 @@
 # Husky v1 API 範例
 
+待實作｜[PL 外掛 API、YAML 與持久化契約](plugin-pipelines.md)。與既有組版執行及外送通知分開。
+
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
 
 [組版摘要與歷史 API](run-queries.md) · [UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md) · [上線強化與發版治理](governance.md)
