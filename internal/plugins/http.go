@@ -103,24 +103,17 @@ func (a api) route(pattern, permission string, fn action) {
 			}
 			return
 		}
-		input := object{}
-		write := r.Method != "GET"
-		if write {
-			if pattern == "POST "+ws+"images" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-				input, err = readUpload(w, r)
-			} else {
-				input, err = server.ReadJSON[object](w, r)
-			}
-			if err != nil {
-				var issue problem
-				if errors.As(err, &issue) {
-					server.WriteJSON(w, issue.status, object{"code": issue.code})
-					return
-				}
-				server.WriteError(w, err)
+		input, err := routeInput(w, r, pattern)
+		if err != nil {
+			var issue problem
+			if errors.As(err, &issue) {
+				server.WriteJSON(w, issue.status, object{"code": issue.code})
 				return
 			}
+			server.WriteError(w, err)
+			return
 		}
+		write := r.Method != "GET"
 		var result any
 		status := 200
 		err = pgx.BeginFunc(ctx, a.db.Pool(), func(tx pgx.Tx) error {
@@ -147,16 +140,13 @@ func (a api) route(pattern, permission string, fn action) {
 				return invalid("invalid_key")
 			}
 			if write && key != "" {
-				var same bool
-				e = tx.QueryRow(ctx, `SELECT digest=$5,status,response FROM plugin_requests WHERE workspace_id=$1 AND actor=$2 AND resource=$3 AND request_key=$4`, s.workspace, s.actor, path, key, digest[:]).Scan(&same, &status, &result)
-				if e == nil {
-					if !same {
-						return conflict("idempotency_conflict")
-					}
-					return nil
+				prior, err := s.replay(path, key, digest[:])
+				if err != nil {
+					return err
 				}
-				if !errors.Is(e, pgx.ErrNoRows) {
-					return e
+				if prior != nil {
+					status, result = prior.status, prior.body
+					return nil
 				}
 			}
 			result, e = fn(&s, r, input)
@@ -166,12 +156,7 @@ func (a api) route(pattern, permission string, fn action) {
 			if !write {
 				return nil
 			}
-			if r.Method == "POST" {
-				status = 201
-				if strings.HasSuffix(path, "/runs") || strings.HasSuffix(path, "/test") || strings.HasSuffix(path, "/retry") {
-					status = 202
-				}
-			}
+			status = writeStatus(r.Method, path)
 			if key != "" {
 				_, e = tx.Exec(ctx, `INSERT INTO plugin_requests(workspace_id,actor,resource,request_key,digest,status,response) VALUES($1,$2,$3,$4,$5,$6,$7)`, s.workspace, s.actor, path, key, digest[:], status, result)
 				if e != nil {
@@ -182,19 +167,65 @@ func (a api) route(pattern, permission string, fn action) {
 			return e
 		})
 		if err != nil {
-			var p problem
-			if errors.As(err, &p) {
-				server.WriteJSON(w, p.status, object{"code": p.code, "message": p.code})
-				return
-			}
-			if errors.Is(err, pgx.ErrNoRows) {
-				err = store.ErrNotFound
-			}
-			server.WriteError(w, err)
+			writeRouteError(w, err)
 			return
 		}
 		server.WriteJSON(w, status, result)
 	})
+}
+
+func routeInput(w http.ResponseWriter, r *http.Request, pattern string) (object, error) {
+	if r.Method == "GET" {
+		return object{}, nil
+	}
+	if pattern == "POST "+ws+"images" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return readUpload(w, r)
+	}
+	return server.ReadJSON[object](w, r)
+}
+
+type storedResponse struct {
+	status int
+	body   any
+}
+
+// The workspace lock and authorization must precede replay.
+func (s *scope) replay(path, key string, digest []byte) (*storedResponse, error) {
+	var same bool
+	var prior storedResponse
+	err := s.tx.QueryRow(s.ctx, `SELECT digest=$5,status,response FROM plugin_requests WHERE workspace_id=$1 AND actor=$2 AND resource=$3 AND request_key=$4`, s.workspace, s.actor, path, key, digest).Scan(&same, &prior.status, &prior.body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !same {
+		return nil, conflict("idempotency_conflict")
+	}
+	return &prior, nil
+}
+
+func writeStatus(method, path string) int {
+	if method != "POST" {
+		return 200
+	}
+	if strings.HasSuffix(path, "/runs") || strings.HasSuffix(path, "/test") || strings.HasSuffix(path, "/retry") {
+		return 202
+	}
+	return 201
+}
+
+func writeRouteError(w http.ResponseWriter, err error) {
+	var p problem
+	if errors.As(err, &p) {
+		server.WriteJSON(w, p.status, object{"code": p.code, "message": p.code})
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = store.ErrNotFound
+	}
+	server.WriteError(w, err)
 }
 
 func platformSubject(actor string) bool {
