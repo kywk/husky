@@ -138,6 +138,37 @@ func (s *scope) compile(f object, at time.Time) error {
 	if _, ok := f["enabled"].(bool); !ok || !one(f["trigger"], "manual", "deployment.succeeded", "deployment.failed", "pipeline.succeeded", "pipeline.failed", "pipeline.finished") {
 		return invalid("invalid_trigger")
 	}
+	if err := s.validateSource(f); err != nil {
+		return err
+	}
+	c := flowCompiler{scope: s, at: at, mode: text(obj(f["source"])["mode"]), seen: map[string]bool{}, before: stepOutputs{}}
+	if array(f["groups"]) == nil {
+		return invalid("invalid_groups")
+	}
+	for _, group := range array(f["groups"]) {
+		g := obj(group)
+		gid := text(g["id"])
+		if !identifier.MatchString(gid) || c.seen[gid] || len(array(g["steps"])) == 0 {
+			return invalid("invalid_group")
+		}
+		c.seen[gid] = true
+		next := stepOutputs{}
+		for _, step := range array(g["steps"]) {
+			if err := c.compileStep(obj(step), next); err != nil {
+				return err
+			}
+		}
+		for k, v := range next {
+			c.before[k] = v
+		}
+	}
+	if f["enabled"] == true && len(c.before) == 0 {
+		return invalid("empty_flow")
+	}
+	return nil
+}
+
+func (s *scope) validateSource(f object) error {
 	src := obj(f["source"])
 	if !one(src["mode"], "sha", "none", "prepared") {
 		return invalid("invalid_source")
@@ -153,80 +184,85 @@ func (s *scope) compile(f object, at time.Time) error {
 			return invalid("invalid_artifact")
 		}
 	}
-	seen := map[string]bool{}
-	before := map[string]map[string]object{}
-	active := 0
-	if array(f["groups"]) == nil {
-		return invalid("invalid_groups")
+	return nil
+}
+
+type stepOutputs map[string]map[string]object
+
+type flowCompiler struct {
+	scope  *scope
+	at     time.Time
+	mode   string
+	seen   map[string]bool
+	before stepOutputs
+}
+
+func (c *flowCompiler) compileStep(x object, next stepOutputs) error {
+	id := text(x["id"])
+	ver := text(x["versionId"])
+	on, ok := x["enabled"].(bool)
+	if !ok || c.seen[id] || !identifier.MatchString(id) || len(c.seen) > 128 || !one(x["onError"], "continue", "stop") {
+		return invalid("invalid_step")
 	}
-	for _, group := range array(f["groups"]) {
-		g := obj(group)
-		gid := text(g["id"])
-		if !identifier.MatchString(gid) || seen[gid] || len(array(g["steps"])) == 0 {
-			return invalid("invalid_group")
-		}
-		seen[gid] = true
-		next := map[string]map[string]object{}
-		for _, step := range array(g["steps"]) {
-			x := obj(step)
-			id := text(x["id"])
-			ver := text(x["versionId"])
-			on, ok := x["enabled"].(bool)
-			if !ok || seen[id] || !identifier.MatchString(id) || len(seen) > 128 || !one(x["onError"], "continue", "stop") {
-				return invalid("invalid_step")
-			}
-			seen[id] = true
-			v, err := s.get("", "version", ver)
-			if err != nil {
-				return err
-			}
-			if on && v["status"] != "published" {
-				return conflict("version_disabled")
-			}
-			spec := obj(v["schema"])
-			inputs := obj(spec["inputs"])
-			if on && inputs["source"] == "required" && src["mode"] == "none" {
-				return invalid("missing_source")
-			}
-			def, err := s.at("defaults", ver, at)
-			if errors.Is(err, pgx.ErrNoRows) {
-				def = object{"overrides": object{}}
-			} else if err != nil {
-				return err
-			}
-			values, origins, err := resolve(spec, obj(def["overrides"]), obj(x["overrides"]))
-			if err != nil {
-				return err
-			}
-			x["effectiveValue"] = values
-			x["origin"] = origins
-			x["displayName"] = v["displayName"]
-			needs := ports(inputs["upstream"])
-			for _, b := range array(x["bindings"]) {
-				m := obj(b)
-				input := text(m["input"])
-				out := before[text(m["stepId"])][text(m["output"])]
-				if out == nil || needs[input] == nil || needs[input]["mediaType"] != out["mediaType"] {
-					return invalid("invalid_binding")
-				}
-				delete(needs, input)
-			}
-			if on {
-				for _, p := range needs {
-					if p["required"] == true {
-						return invalid("missing_binding")
-					}
-				}
-				active++
-				next[id] = ports(spec["outputs"])
-			}
-		}
-		for k, v := range next {
-			before[k] = v
-		}
+	c.seen[id] = true
+	v, err := c.scope.get("", "version", ver)
+	if err != nil {
+		return err
 	}
-	if f["enabled"] == true && active == 0 {
-		return invalid("empty_flow")
+	if on && v["status"] != "published" {
+		return conflict("version_disabled")
+	}
+	spec := obj(v["schema"])
+	inputs := obj(spec["inputs"])
+	if on && inputs["source"] == "required" && c.mode == "none" {
+		return invalid("missing_source")
+	}
+	if err := c.resolveStep(x, v, ver); err != nil {
+		return err
+	}
+	if err := bindInputs(x, inputs, c.before, on); err != nil {
+		return err
+	}
+	if on {
+		next[id] = ports(spec["outputs"])
+	}
+	return nil
+}
+
+func (c *flowCompiler) resolveStep(x, v object, ver string) error {
+	def, err := c.scope.at("defaults", ver, c.at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		def = object{"overrides": object{}}
+	} else if err != nil {
+		return err
+	}
+	values, origins, err := resolve(obj(v["schema"]), obj(def["overrides"]), obj(x["overrides"]))
+	if err != nil {
+		return err
+	}
+	x["effectiveValue"] = values
+	x["origin"] = origins
+	x["displayName"] = v["displayName"]
+	return nil
+}
+
+func bindInputs(x, inputs object, before stepOutputs, on bool) error {
+	needs := ports(inputs["upstream"])
+	for _, b := range array(x["bindings"]) {
+		m := obj(b)
+		input := text(m["input"])
+		out := before[text(m["stepId"])][text(m["output"])]
+		if out == nil || needs[input] == nil || needs[input]["mediaType"] != out["mediaType"] {
+			return invalid("invalid_binding")
+		}
+		delete(needs, input)
+	}
+	if on {
+		for _, p := range needs {
+			if p["required"] == true {
+				return invalid("missing_binding")
+			}
+		}
 	}
 	return nil
 }
