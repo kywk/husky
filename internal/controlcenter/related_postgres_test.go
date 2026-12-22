@@ -1,9 +1,11 @@
 package controlcenter
 
 import (
+	"regexp"
 	"testing"
 	"time"
 
+	"husky/internal/branchref"
 	"husky/internal/domain"
 )
 
@@ -13,8 +15,9 @@ func TestPostgresRelatedServices(t *testing.T) {
 	web, staff, cms := f.boards["commerce-crm"], f.boards["commerce-staff"], f.boards["commerce-cms"]
 	list := ccID(t, f.db, `INSERT INTO board_lists (board_id, kind, release_key, position)
 		VALUES ($1, 'release', 'R-17', 90) RETURNING id::text`, web)
+	key := regexp.MustCompile(`^(HD-[0-9]+)-`)
 	addCard := func(boardID, listID, branch string) domain.CardSnapshot {
-		card := domain.CardSnapshot{BranchRef: "refs/heads/" + branch, TicketKey: "HD-17",
+		card := domain.CardSnapshot{BranchRef: "refs/heads/" + branch, TicketKey: branchref.TicketKey(key, branchref.Heads+branch),
 			SHA: fixtureSnapshot().BaseSHA, BranchPresent: true}
 		card.CardID = ccID(t, f.db, `INSERT INTO cards (board_id, list_id, branch_ref, ticket_key, sha, position)
 			SELECT $1, id, $3, $4, $5, 90 FROM board_lists
