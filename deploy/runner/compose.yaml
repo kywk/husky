@@ -1,0 +1,39 @@
+# Husky 外掛 Runner：在專用 Linux Docker 主機執行，一台主機（一個工作目錄）一個程序。
+# 安裝、更新、排空與回收見 README.md。
+name: husky-runner
+
+services:
+  runner:
+    image: ${HUSKY_RUNNER_IMAGE:?請在 .env 設定 HUSKY_RUNNER_IMAGE}
+    init: true
+    restart: unless-stopped
+    # SIGTERM 會中斷進行中的步驟；先從平台排空節點，再停止。
+    stop_grace_period: 60s
+    # tmpfs 掛載需要 SYS_ADMIN，AppArmor 預設設定檔禁止 mount。不使用 privileged。
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, DAC_OVERRIDE, FOWNER, CHOWN]
+    security_opt:
+      - apparmor:unconfined
+      - no-new-privileges:true
+    volumes:
+      # 步驟容器由主機 daemon 建立：等同主機 root 權限，主機只供 Runner 使用。
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 工作目錄須與主機同路徑（daemon 依主機路徑綁定），rshared 讓 Runner 掛的 tmpfs 傳到主機。
+      - type: bind
+        source: ${HUSKY_RUNNER_DIR:?請在 .env 設定 HUSKY_RUNNER_DIR}
+        target: ${HUSKY_RUNNER_DIR}
+        bind:
+          propagation: rshared
+      - ./certs:/etc/husky-runner:ro
+    command:
+      - -worker=${HUSKY_RUNNER_WORKER:?請在 .env 設定 HUSKY_RUNNER_WORKER}
+      - -cert=/etc/husky-runner/client.pem
+      - -key=/etc/husky-runner/client-key.pem
+      - -ca=/etc/husky-runner/worker-ca.pem
+      - -pool=${HUSKY_RUNNER_POOL:?請在 .env 設定 HUSKY_RUNNER_POOL}
+      - -capacity=${HUSKY_RUNNER_CAPACITY:-1}
+      - -base-dir=${HUSKY_RUNNER_DIR}
+      - -registries=${HUSKY_RUNNER_REGISTRIES:-}
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
