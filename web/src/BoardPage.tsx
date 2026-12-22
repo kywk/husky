@@ -10,8 +10,9 @@ import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import { AddAssignmentsDialog, MoveDialog, ReleaseDialog } from './BoardCardDialogs'
-import type { Board, MoveCard } from './contracts'
-import type { AssignmentChange, AssignmentLocation, CreateRelease, DeploymentLine, ReleaseBatch } from './deploymentLineContracts'
+import { insertionIndex, isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
+import type { Board } from './contracts'
+import type { AssignmentLocation, CreateRelease, DeploymentLine, ReleaseBatch } from './deploymentLineContracts'
 import { DeploymentLineTabs } from './DeploymentLineTabs'
 import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
@@ -25,8 +26,6 @@ interface DropTarget {
   columnId: string
   beforeId?: string
 }
-
-type PlacementChange = AssignmentChange | { cardId: string; localOrder: MoveCard }
 
 const compactBoard = '(max-width: 47rem)'
 
@@ -331,9 +330,7 @@ function BoardWorkspace() {
   }
 
   function isNoOp(selected: CardSelection, column: BoardColumn, beforeId?: string) {
-    const stillCurrent = column.id === local.id ? selected.boardRevision === board.revision && selected.revision === data.revision
-      : selected.revision === data.revision
-    return stillCurrent && selected.columnId === column.id && selected.nextId === beforeId
+    return isSamePosition(selected, column.id, beforeId, data, board.revision)
   }
 
   function moveCard(selected: CardSelection, column: BoardColumn, beforeId?: string) {
@@ -343,24 +340,9 @@ function BoardWorkspace() {
       return
     }
     setFeedback(undefined)
-    const { card, assignment } = selected.entry
-    if (action?.kind === 'move') moveFocus.current = { columnId: column.id, cardId: card.id }
-    const input = { expectedRevision: selected.revision, cardId: card.id }
-    if (column.location) {
-      const destination = { ...column.location, beforeAssignmentId: beforeId }
-      place.mutate(assignment
-        ? { ...input, operation: 'move', assignmentId: assignment.id, destinations: [destination] }
-        : { ...input, operation: 'add', destinations: [destination] })
-      return
-    }
-    if (column.id !== local.id) return
-    if (assignment) {
-      place.mutate({ ...input, operation: 'move', assignmentId: assignment.id, destinations: [] })
-    } else {
-      place.mutate({ cardId: card.id, localOrder: {
-        expectedRevision: selected.boardRevision, destinationListId: local.id, beforeCardId: beforeId,
-      } })
-    }
+    if (action?.kind === 'move') moveFocus.current = { columnId: column.id, cardId: selected.entry.card.id }
+    const change = placementChange(selected, column, local.id, beforeId)
+    if (change) place.mutate(change)
   }
 
   function addDestinations(selected: CardSelection, destinations: BoardColumn[]) {
@@ -394,15 +376,10 @@ function BoardWorkspace() {
     if (!list) return undefined
     const cards = list.children
     const count = cards.length
-    // Cards are in vertical order. Fresh midpoint reads account for scrolling.
-    let start = 0
-    let end = count
-    while (start < end) {
-      const index = Math.floor((start + end) / 2)
+    const start = insertionIndex(count, y, index => {
       const bounds = cards[index].getBoundingClientRect()
-      if (y < bounds.top + bounds.height / 2) end = index
-      else start = index + 1
-    }
+      return bounds.top + bounds.height / 2
+    })
     for (let index = start; index < count; index++) {
       const card = cards[index]
       if (card.getAttribute('data-card-id') !== selected.entry.card.id) {
