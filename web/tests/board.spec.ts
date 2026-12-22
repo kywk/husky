@@ -124,6 +124,16 @@ test('長欄位拖曳以少量幾何讀取定位間隙，捲動到欄尾仍可�
   await expect(entries.nth(gapIndex)).toHaveAttribute('data-before', 'true')
   expect(reads).toBeLessThanOrEqual(Math.ceil(Math.log2(count + 1)))
 
+  await column.dispatchEvent('dragleave')
+  await expect(column.locator('[data-before]')).toHaveCount(0)
+  await expect(column).not.toHaveAttribute('data-target')
+  await column.dispatchEvent('dragover', { dataTransfer, clientY: 9000 })
+  await expect(column).toHaveAttribute('data-target', 'end')
+  await entries.first().dispatchEvent('dragend', { dataTransfer })
+  await expect(column).not.toHaveAttribute('data-target')
+  expect(requests).toHaveLength(0)
+  await entries.first().dispatchEvent('dragstart', { dataTransfer })
+
   await column.evaluate((node) => {
     const last = node.querySelector('.cards')!.lastElementChild!
     last.scrollIntoView({ block: 'center' })
@@ -131,6 +141,7 @@ test('長欄位拖曳以少量幾何讀取定位間隙，捲動到欄尾仍可�
     node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY }))
   })
   await expect(page.getByText('已儲存卡片位置。')).toBeVisible()
+  await expect(column).not.toHaveAttribute('data-target')
   expect(requests).toEqual([{
     expectedRevision, operation: 'move', assignmentId: 'assignment-dev-0', cardId: 'dev-0',
     destinations: [{ lineId: 'default', stageId: 'dev' }],
@@ -313,6 +324,21 @@ test('長看板名稱在桌面與手機截斷並保留完整提示', async ({ pa
     await expect(page.locator('.service-links a')).toHaveAttribute('href', base)
     expect(await heading.evaluate((node) => node.getBoundingClientRect().right <= innerWidth)).toBe(true)
   }
+})
+
+test('桌機能讀完整單號，清除空結果後可直接重新搜尋', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 840 })
+  await mockApi(page)
+  await signIn(page)
+  const key = page.locator('.work-card .card-key span').first()
+  await expect(key).toHaveText('PAY-124')
+  expect(await key.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  const search = page.getByRole('searchbox', { name: '搜尋單號或分支' })
+  await search.fill('no-such-ticket')
+  await expect(page.getByText(/沒有符合的工單/)).toBeVisible()
+  await page.getByRole('button', { name: '清除篩選' }).press('Enter')
+  await expect(search).toBeFocused()
+  await expect(key).toBeVisible()
 })
 
 test('手機先顯示有工單的欄位，可跳到空欄或切回全欄', async ({ page }) => {

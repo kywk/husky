@@ -372,7 +372,7 @@ svg { flex: none; }
   border-radius: .7rem;
   background: var(--wash);
 }
-.kanban-column[data-target="true"] { border-color: var(--accent-border); background: var(--accent-light); }
+.kanban-column[data-target] { border-color: var(--accent-border); background: var(--accent-light); }
 .column-head { display: grid; align-content: start; gap: .45rem; min-block-size: 4.9rem; margin-block-end: .55rem; }
 .column-title { display: flex; align-items: center; gap: .42rem; min-block-size: 2rem; overflow-wrap: anywhere; }
 .column-title h3 { font-size: .895rem; min-inline-size: 0; }
@@ -421,12 +421,12 @@ svg { flex: none; }
 }
 .work-card[data-focused="true"] { outline: 2px solid var(--focus); outline-offset: -2px; }
 .work-card[data-dragging="true"] { opacity: .5; }
-.work-card[data-before="true"]::before, .drop-end {
+.work-card[data-before="true"]::before, .kanban-column[data-target="end"]::after {
   border-block-start: 2px solid var(--accent);
   pointer-events: none;
 }
 .work-card[data-before="true"]::before { content: ""; position: absolute; inset: -.28rem 0 auto; }
-.drop-end { margin-block-start: .25rem; }
+.kanban-column[data-target="end"]::after { content: ""; display: block; margin-block-start: .25rem; }
 .card-top, .card-key, .card-meta, .card-status { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
 .card-top { justify-content: space-between; gap: .15rem; }
 .card-actions { display: flex; margin-inline-start: auto; }
@@ -440,8 +440,8 @@ svg { flex: none; }
 
 
 @media (forced-colors: active) {
-  .line-tabs button[aria-selected="true"], .kanban-column[data-target="true"],
-  .work-card[data-before="true"]::before, .drop-end { border-color: Highlight; }
+  .line-tabs button[aria-selected="true"], .kanban-column[data-target],
+  .work-card[data-before="true"]::before, .kanban-column[data-target="end"]::after { border-color: Highlight; }
 }
 
 .facts {

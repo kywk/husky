@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ApiError, api } from './api'
 import { isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
 import type { Board } from './contracts'
@@ -66,17 +66,6 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
       setAction(undefined)
       setFeedback({ text: 'operation' in change && change.operation === 'add'
         ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。' })
-      const destination = moveFocus.current
-      moveFocus.current = null
-      if (destination) requestAnimationFrame(() => {
-        const column = `[data-column-id="${CSS.escape(destination.columnId)}"]`
-        const card = `[data-card-id="${CSS.escape(destination.cardId)}"]`
-        const trigger = laneRegion.current?.querySelector<HTMLButtonElement>(`${column} ${card} [data-move-card]`)
-        if (trigger?.getClientRects().length) {
-          trigger.closest('.work-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-          trigger.focus({ preventScroll: true })
-        } else laneRegion.current?.focus({ preventScroll: true })
-      })
     },
     onError: async (error) => {
       moveFocus.current = null
@@ -119,6 +108,21 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
   })
 
   const locked = readOnly || place.isPending || create.isPending
+
+  // A successful mutation can precede the DOM commit that closes the dialog
+  // and enables the destination. Focus only after both have happened.
+  useLayoutEffect(() => {
+    const destination = moveFocus.current
+    if (!destination || action || !place.isSuccess || locked) return
+    moveFocus.current = null
+    const column = `[data-column-id="${CSS.escape(destination.columnId)}"]`
+    const card = `[data-card-id="${CSS.escape(destination.cardId)}"]`
+    const trigger = laneRegion.current?.querySelector<HTMLButtonElement>(`${column} ${card} [data-move-card]`)
+    if (trigger?.getClientRects().length) {
+      trigger.closest('.work-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      trigger.focus({ preventScroll: true })
+    } else laneRegion.current?.focus({ preventScroll: true })
+  }, [action, laneRegion, locked, place.isSuccess])
 
   function isNoOp(selected: CardSelection, column: BoardColumn, beforeId?: string) {
     return !!data && isSamePosition(selected, column.id, beforeId, data, board.revision)

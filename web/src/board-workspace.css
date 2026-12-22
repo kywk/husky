@@ -23,7 +23,7 @@
   color: var(--accent-dark);
 }
 .board-workspace .kanban {
-  grid-auto-columns: minmax(12.2rem, 1fr);
+  grid-auto-columns: minmax(13rem, 1fr);
   gap: .65rem;
   padding: .2rem .1rem .7rem;
   scrollbar-color: var(--accent-border) var(--wash);
@@ -41,14 +41,13 @@
 .board-workspace [data-kind="dev"] { --lane-ink: #337792; }
 .board-workspace [data-kind="sit"] { --lane-ink: #8a651c; }
 .board-workspace [data-kind="release"] { --lane-ink: var(--accent-dark); }
-.board-workspace .kanban-column[data-target="true"] { background: var(--accent-light); border-color: var(--accent); }
+.board-workspace .kanban-column[data-target] { background: var(--accent-light); border-color: var(--accent); }
 .board-workspace .column-head {
   gap: .3rem;
   min-block-size: auto;
   margin-block-end: .65rem;
 }
 .board-workspace .column-title { flex-wrap: nowrap; gap: .38rem; }
-.board-workspace .card-key span,
 .board-workspace .work-card .branch span, .board-workspace .target-button span {
   min-inline-size: 0;
   overflow: hidden;
@@ -84,9 +83,11 @@
 }
 .board-workspace .work-card:focus-within, .board-workspace .work-card:hover { border-color: var(--accent-border); }
 .board-workspace .work-card[data-focused="true"] { outline-color: var(--accent); }
-.board-workspace .card-top, .board-workspace .card-key { flex-wrap: nowrap; min-inline-size: 0; }
+.board-workspace .card-key { flex-wrap: nowrap; min-inline-size: 0; max-inline-size: 100%; font-family: var(--mono); }
+.board-workspace .card-key span { min-inline-size: 0; overflow-wrap: anywhere; }
 .board-workspace .card-actions { flex: none; }
 .board-workspace .card-actions .icon-button { min-inline-size: 1.6rem; min-block-size: 1.75rem; padding: .15rem; }
+.board-workspace .card-actions .icon-button:hover { background: var(--accent-light); }
 .board-workspace .work-card .branch { display: flex; align-items: center; gap: .32rem; min-inline-size: 0; }
 .board-workspace .card-meta { column-gap: .22rem; }
 .board-workspace .card-meta time { flex-basis: 100%; }
@@ -161,7 +162,12 @@
 .lane-directory button span:first-child { overflow-wrap: anywhere; }
 .lane-directory button span:last-child { white-space: nowrap; color: var(--muted); font-size: .8rem; }
 @media (max-width: 47rem) {
-  .lane-tools { flex-wrap: wrap; }
+  .lane-tools { justify-content: start; gap: .25rem .6rem; }
+  .lane-tools input[type="search"] { inline-size: 100%; min-block-size: 44px; font-size: 1rem; }
+  .lane-tools .occupied-toggle { min-block-size: 44px; }
   .lane-directory[open] { flex-basis: 100%; }
   .lane-directory ul { position: static; inline-size: auto; }
+}
+@media (pointer: coarse) {
+  .board-workspace .card-actions .icon-button { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
 }

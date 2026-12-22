@@ -72,6 +72,7 @@ function BoardWorkspace() {
   const { board, stale, detailActions } = useBoard()
   const summary = useSummary(board.workspaceId, board.id)
   const [filter, setFilter] = useState('')
+  const filterInput = useRef<HTMLInputElement>(null)
   const [abnormal, setAbnormal] = useState(false)
   const [search, setSearch] = useSearchParams()
   const focusedCard = search.get('card')
@@ -119,7 +120,7 @@ function BoardWorkspace() {
     ?? data?.lines[0]
   const allColumns = placements && activeLine ? [placements.local, ...(placements.byLine.get(activeLine.id) ?? [])] : []
 
-  const { dragging, dropTarget, beginDrag, endDrag, dragOver, dragLeave, drop } = useBoardDrag({
+  const { dragging, beginDrag, endDrag, dragOver, dragLeave, drop } = useBoardDrag({
     laneRegion, columns: allColumns, localId: data?.localListId, locked, isNoOp, moveCard,
   })
 
@@ -252,7 +253,7 @@ function BoardWorkspace() {
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine}>
         <div className="lane-tools">
-          <input type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
+          <input ref={filterInput} type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
             onChange={event => setFilter(event.target.value)} />
           <label className="occupied-toggle">
             <input type="checkbox" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
@@ -260,7 +261,11 @@ function BoardWorkspace() {
           </label>
           {filtering ? <>
             <span role="status">符合 {countCards(columns)} / {countCards(allColumns)} 張</span>
-            <button className="button" onClick={() => { setFilter(''); setAbnormal(false) }}>清除篩選</button>
+            <button className="button" onClick={() => {
+              setFilter('')
+              setAbnormal(false)
+              filterInput.current?.focus()
+            }}>清除篩選</button>
           </> : null}
           {occupiedLanes > 0 ? <label className="occupied-toggle">
             <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
@@ -289,6 +294,7 @@ function BoardWorkspace() {
             </li>)}</ul>
           </details>
         </div>
+        {filtering && !occupiedLanes ? <p className="muted">沒有符合的工單。請調整關鍵字或清除篩選。</p> : null}
         <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban" role="region" aria-label="工單欄位" tabIndex={0}>
           {columns.map((column, index) => {
             const id = `list-title-${index}`
@@ -307,9 +313,9 @@ function BoardWorkspace() {
             const settings = localColumn ? `${base}/settings` : lineSettingsUrl(board.workspaceId, board.id,
               { line: activeLine.id, stage: column.stage?.id })
             return <section className="kanban-column" key={column.id} aria-labelledby={id} tabIndex={-1} data-empty={!column.entries.length}
-              data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'} data-target={dropTarget?.columnId === column.id}
+              data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'}
               onDragOver={(event) => dragOver(event, column)} onDrop={(event) => drop(event, column)}
-              onDragLeave={(event) => dragLeave(event, column)}>
+              onDragLeave={dragLeave}>
               <header className="column-head">
                 <div className="column-title">
                   {column.id === local.id ? <Inbox className="lane-icon" size={17} aria-hidden="true" /> : <span className="lane-mark" aria-hidden="true" />}
@@ -358,7 +364,7 @@ function BoardWorkspace() {
                   const selected = selection(original, entry, originalIndex.get(entry) ?? cardIndex)
                   return <BoardCard key={id} entry={entry}
                     focused={focusedColumn === column && isFocused(entry)} disabled={locked}
-                    dragging={dragging === id} before={dropTarget?.columnId === column.id && dropTarget.beforeId === id}
+                    dragging={dragging === id}
                     status={run && step?.inputSha === entry.card.sha ? <Link to={runHref(run.id)}>
                       <StatusBadge value={stepStatuses[step.status]} />
                     </Link> : undefined}
@@ -372,7 +378,6 @@ function BoardWorkspace() {
                 {localColumn || column.location ? '沒有卡片'
                   : canCreateDefaultBatch ? '新增 release 後可指派卡片。' : '請在發佈線設定加入正式發版階段。'}
               </p> : null}
-              {dropTarget?.columnId === column.id && !dropTarget.beforeId ? <div className="drop-end" aria-hidden="true" /> : null}
             </section>
           })}
         </div>
@@ -397,13 +402,12 @@ function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 
-function BoardCard({ entry, focused, disabled, dragging, before, status, onMove, onAdd, onDetails,
+function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, onDetails,
   onDragStart, onDragEnd }: {
   entry: BoardEntry
   focused: boolean
   disabled: boolean
   dragging: boolean
-  before: boolean
   status?: ReactNode
   onMove: () => void
   onAdd?: () => void
@@ -440,7 +444,7 @@ function BoardCard({ entry, focused, disabled, dragging, before, status, onMove,
     onDoubleClick={(event) => {
       if (event.target instanceof Element && !event.target.closest('button, a')) openDetails()
     }}
-    data-focused={focused} data-dragging={dragging} data-before={before}>
+    data-focused={focused} data-dragging={dragging}>
     <div className="card-top">
       <span className="card-key"><Ticket size={15} aria-hidden="true" /><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
