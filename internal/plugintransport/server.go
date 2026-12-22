@@ -1,0 +1,168 @@
+package plugintransport
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"time"
+
+	"husky/internal/pluginrunner"
+)
+
+const prefix = "/internal/v1/plugin-runner"
+const maxPayload = 256 << 20
+
+var segment = regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$")
+var rejected = errors.New("runner operation rejected")
+
+func (f TLSFiles) config(server bool) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(f.CertFile, f.KeyFile)
+	if err != nil {
+		return nil, err
+	}
+	pem, err := os.ReadFile(f.CAFile)
+	if err != nil {
+		return nil, err
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		return nil, errors.New("invalid CA")
+	}
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13, SessionTicketsDisabled: true}
+	if server {
+		cfg.ClientCAs = roots
+		cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	} else {
+		cfg.RootCAs = roots
+	}
+	return cfg, nil
+}
+
+// Serve exposes only the machine API, independent of the application router.
+func Serve(ctx context.Context, addr string, files TLSFiles, b Backend) error {
+	if addr == "" || b == nil {
+		return rejected
+	}
+	cfg, err := files.config(true)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: addr, TLSConfig: cfg, Handler: handler(b), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	stop := context.AfterFunc(ctx, func() { srv.Close() })
+	defer stop()
+	err = srv.ListenAndServeTLS("", "")
+	if errors.Is(err, http.ErrServerClosed) && ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+type message struct {
+	Lease
+	Report   *Report                `json:"report,omitempty"`
+	Delivery *pluginrunner.Delivery `json:"delivery,omitempty"`
+}
+type renewal struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func decode(r io.Reader, v any) error {
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	dec.DisallowUnknownFields()
+	if dec.Decode(v) != nil || dec.Decode(new(any)) != io.EOF {
+		return rejected
+	}
+	return nil
+}
+
+func handler(b Backend) http.Handler {
+	mux := http.NewServeMux()
+	call := func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.VerifiedChains[0]) == 0 {
+			w.WriteHeader(403)
+			return
+		}
+		leaf := r.TLS.VerifiedChains[0][0]
+		if time.Now().After(leaf.NotAfter) || r.Header.Get("Content-Type") != "application/json" {
+			w.WriteHeader(403)
+			return
+		}
+		id := fmt.Sprintf("sha256:%x", sha256.Sum256(leaf.Raw))
+		ctx := r.Context()
+		var result any
+		var err error
+		action := r.PathValue("action")
+		if action == "" {
+			var q ClaimRequest
+			if decode(http.MaxBytesReader(w, r.Body, 4096), &q) != nil || q.Capacity < 1 || q.Capacity > 32 || q.Platform == "" || q.PoolID == "" {
+				w.WriteHeader(400)
+				return
+			}
+			var job *Job
+			job, err = b.Claim(ctx, id, q)
+			if job != nil {
+				result = job
+			}
+		} else {
+			var m message
+			limit := int64(16384)
+			if action == "complete" {
+				limit = maxPayload
+			}
+			if decode(http.MaxBytesReader(w, r.Body, limit), &m) != nil || m.AttemptID != r.PathValue("id") || !segment.MatchString(m.AttemptID) || m.LeaseGeneration < 1 || (m.Report != nil) != (action == "complete") || (m.Delivery != nil) != (action == "deliver") {
+				w.WriteHeader(400)
+				return
+			}
+			switch action {
+			case "heartbeat":
+				var expiry time.Time
+				expiry, err = b.Heartbeat(ctx, id, m.Lease)
+				result = renewal{expiry}
+			case "started":
+				err = b.Started(ctx, id, m.Lease)
+			case "complete":
+				for _, s := range m.Report.Result.Steps {
+					for _, file := range s.Outputs {
+						if file.Digest != hash(file.Data) {
+							w.WriteHeader(400)
+							return
+						}
+					}
+				}
+				err = b.Complete(ctx, id, m.Lease, *m.Report)
+			case "deliver":
+				if m.Delivery.AttemptID != m.AttemptID {
+					w.WriteHeader(400)
+					return
+				}
+				result, err = b.Deliver(ctx, id, m.Lease, *m.Delivery)
+			default:
+				w.WriteHeader(404)
+				return
+			}
+		}
+		if err != nil {
+			w.WriteHeader(409)
+			return
+		}
+		if result == nil {
+			w.WriteHeader(204)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(result)
+	}
+	mux.HandleFunc("POST "+prefix+"/claims", call)
+	mux.HandleFunc("POST "+prefix+"/attempts/{id}/{action}", call)
+	return mux
+}

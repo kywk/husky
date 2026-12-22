@@ -147,14 +147,15 @@ export function Assets({ base, section, caps }: PanelProps) {
               <Failure error={pools.error} />
               <label>
                 核准池
-                <select required name="poolId">
+                <input required name="poolId" list="pools" />
+                <datalist id="pools">
                   {!pools.error &&
                     pools.data?.map((p) => (
                       <option key={p.id} value={p.poolId}>
                         {p.poolId} · {p.name} · {p.status}
                       </option>
                     ))}
-                </select>
+                </datalist>
               </label>
               <label>
                 容量

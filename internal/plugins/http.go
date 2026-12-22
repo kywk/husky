@@ -60,6 +60,7 @@ func RegisterRoutes(srv *server.Server, db *store.Store) {
 	a := api{srv, db}
 	a.catalog()
 	a.flows()
+	a.runs()
 	for _, root := range []string{ws, bs} {
 		a.route("GET "+root+"capabilities", "", func(s *scope, _ *http.Request, _ object) (any, error) {
 			return object{"enabled": enabled("CATALOG") && s.read, "read": s.read, "manage": s.manage, "develop": s.develop, "edit": s.edit, "operate": s.edit && enabled("MANUAL"), "platform": s.platform, "design": enabled("DESIGN")}, nil
