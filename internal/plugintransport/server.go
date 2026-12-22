@@ -23,6 +23,10 @@ const maxPayload = 256 << 20
 var segment = regexp.MustCompile("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$")
 var rejected = errors.New("runner operation rejected")
 
+// ErrUnavailable marks a backend failure the Runner may retry within its lease
+// safety window (HTTP 503). Every other backend error is a rejection (409).
+var ErrUnavailable = errors.New("runner operation temporarily unavailable")
+
 // ServerConfig returns the mTLS listener configuration used by Serve.
 func (f TLSFiles) ServerConfig() (*tls.Config, error) { return f.config(true) }
 
@@ -155,6 +159,11 @@ func handler(b Backend) http.Handler {
 				w.WriteHeader(404)
 				return
 			}
+		}
+		if errors.Is(err, ErrUnavailable) {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
 		}
 		if err != nil {
 			w.WriteHeader(409)

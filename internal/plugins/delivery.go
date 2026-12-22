@@ -60,7 +60,7 @@ func (b Backend) Deliver(ctx context.Context, runner string, l plugintransport.L
 		return pluginrunner.Receipt{}, conflict("delivery_disabled")
 	}
 	if _, err := b.endpoint(ctx, runner, l, d); err != nil {
-		return pluginrunner.Receipt{}, err
+		return pluginrunner.Receipt{}, machineError(err)
 	}
 	db := b.DB.Pool()
 	proxy := pluginrunner.Proxy{

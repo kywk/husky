@@ -20,7 +20,7 @@ func (b Backend) Complete(ctx context.Context, runner string, l plugintransport.
 		return invalid("invalid_result")
 	}
 	digest := h.Sum(nil)
-	return pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
+	return machineError(pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
 		j, err := b.lockLease(ctx, tx, runner, l, true)
 		if err != nil {
 			return err
@@ -59,7 +59,7 @@ func (b Backend) Complete(ctx context.Context, runner string, l plugintransport.
 			return conflict("stale_lease")
 		}
 		return j.publish(r.Result.Execution, steps, r.Result.Check, r.Failure)
-	})
+	}))
 }
 
 // Rebuild the public projection from the snapshot. Runner-supplied free text,

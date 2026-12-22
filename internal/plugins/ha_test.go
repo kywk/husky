@@ -424,7 +424,10 @@ func TestHATransientStatus(t *testing.T) {
 	}
 	c.b.db.Close()
 	if code := post(c.b, j.Lease); code != http.StatusServiceUnavailable {
-		hatest.Gap(t, "HA06", "HA-AC05", "database outage is reported as %d, indistinguishable from a lost lease", code)
+		t.Fatalf("database outage is reported as %d, indistinguishable from a lost lease", code)
+	}
+	if code := post(c.a, j.Lease); code != http.StatusOK {
+		t.Fatalf("healthy replica renewal got %d", code)
 	}
 }
 

@@ -73,8 +73,10 @@ WHERE j.state='queued' AND EXISTS(SELECT 1 FROM plugin_current r WHERE r.workspa
 ORDER BY usage_by_ws.last_use NULLS FIRST,j.created_at,j.id
 LIMIT 1 FOR UPDATE OF j SKIP LOCKED`
 
-func (b Backend) Claim(ctx context.Context, runner string, q plugintransport.ClaimRequest) (*plugintransport.Job, error) {
-	pool, err := leasePool(runner)
+func (b Backend) Claim(ctx context.Context, runner string, q plugintransport.ClaimRequest) (_ *plugintransport.Job, err error) {
+	defer func() { err = machineError(err) }()
+	var pool string
+	pool, err = leasePool(runner)
 	if err != nil || pool != q.PoolID || q.Capacity < 1 || q.Capacity > 32 {
 		return nil, conflict("runner_unavailable")
 	}
@@ -159,19 +161,19 @@ func (b Backend) lockLease(ctx context.Context, tx pgx.Tx, runner string, l plug
 
 func (b Backend) Heartbeat(ctx context.Context, runner string, l plugintransport.Lease) (time.Time, error) {
 	var until time.Time
-	err := pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
+	err := machineError(pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
 		j, err := b.lockLease(ctx, tx, runner, l, false)
 		if err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `UPDATE plugin_jobs SET expires_at=clock_timestamp()+interval '60 seconds',updated_at=clock_timestamp()
  WHERE id=$1 AND expires_at>clock_timestamp() RETURNING expires_at`, j.id).Scan(&until)
-	})
+	}))
 	return until, err
 }
 
 func (b Backend) Started(ctx context.Context, runner string, l plugintransport.Lease) error {
-	return pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
+	return machineError(pgx.BeginFunc(ctx, b.DB.Pool(), func(tx pgx.Tx) error {
 		j, err := b.lockLease(ctx, tx, runner, l, false)
 		if err != nil {
 			return err
@@ -187,6 +189,6 @@ func (b Backend) Started(ctx context.Context, runner string, l plugintransport.L
 			return conflict("stale_lease")
 		}
 		return j.saveState("running", nil, "", "")
-	})
+	}))
 }
 func NewBackend(db *store.Store) Backend { b := Backend{DB: db}; b.Prepare = b.prepare; return b }
