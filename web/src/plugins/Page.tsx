@@ -1,3 +1,4 @@
+import { Editor } from './Editor'
 import './style.css'
 import { Library } from './Library'
 import { Assets } from './Assets'
@@ -15,7 +16,13 @@ export default function PluginPage() {
   if (!caps.data) return <Loading />
   if (!caps.data.enabled || !caps.data.read) return <p>{caps.data.enabled ? '沒有外掛讀取權限' : '外掛未啟用'}</p>
   const View =
-    section === 'templates' ? Library : section === 'images' || section === 'credentials' ? Assets : Panel
+    section === 'flows'
+      ? Editor
+      : section === 'templates'
+        ? Library
+        : section === 'images' || section === 'credentials'
+          ? Assets
+          : Panel
   return (
     <section className="pl">
       <View

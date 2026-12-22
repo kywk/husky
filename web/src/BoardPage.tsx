@@ -1,3 +1,4 @@
+import { useSummary } from './plugins/Summary'
 import './board-workspace.css'
 import { createPortal } from 'react-dom'
 import { ExternalTicket } from './TicketTools'
@@ -82,6 +83,7 @@ function BoardSyncNotice() {
 
 function BoardWorkspace() {
   const { board, stale, detailActions } = useBoard()
+  const summary = useSummary(board.workspaceId, board.id)
   const [filter, setFilter] = useState('')
   const [abnormal, setAbnormal] = useState(false)
   const [search, setSearch] = useSearchParams()
@@ -608,6 +610,7 @@ function BoardWorkspace() {
                     </Link> : null}
                   {state?.waitingReason ? <p className="waiting-reason">{state.waitingReason}</p> : null}
                 </div> : null}
+                {!localColumn && column.stage && column.stage.kind !== 'tracking' && summary(activeLine.id, column.stage.id)}
               </header>
               {column.releaseBatches ? <ReleaseBatchLinks batches={column.releaseBatches} href={releaseHref} /> : null}
               {column.entries.length ? <ol role="list" className="cards">

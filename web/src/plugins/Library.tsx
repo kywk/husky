@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query'
+import { queries } from '../queries'
+import { useWorkspace, boardName } from '../routes'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { boardUrl } from '../routes'
@@ -127,6 +130,7 @@ export function Library({ base, workspace, caps }: PanelProps) {
                 </button>
               )}
             </div>
+            {selected.status === 'published' && <Destination workspace={workspace} version={id} />}
             <h3>引用階段</h3>
             <Failure error={refs.error} />
             {!refs.error &&
@@ -225,5 +229,47 @@ export function Library({ base, workspace, caps }: PanelProps) {
         )}
       </fieldset>
     </div>
+  )
+}
+function Destination({ workspace, version }: { workspace: string; version: string }) {
+  const { boards } = useWorkspace()
+  const [board, set] = useState('')
+  const q = useQuery({ ...queries.lines(workspace, board), enabled: !!board })
+  return (
+    <details>
+      <summary>加入指定服務的階段草稿</summary>
+      <label>
+        目的看板
+        <select value={board} onChange={(e) => set(e.target.value)}>
+          <option value="">請選擇</option>
+          {boards.map((b) => (
+            <option value={b.id} key={b.id}>
+              {boardName(b)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Failure error={q.error} />
+      {!q.error &&
+        q.data?.lines.map((l) => (
+          <div className="row" key={l.id}>
+            {l.name}
+            {l.stages
+              .filter((s) => s.kind !== 'tracking')
+              .map((s) => (
+                <Link
+                  key={s.id}
+                  to={
+                    boardUrl(workspace, board) +
+                    '/plugins/flows?' +
+                    new URLSearchParams({ line: l.id, stage: s.id, version })
+                  }
+                >
+                  {s.name}
+                </Link>
+              ))}
+          </div>
+        ))}
+    </details>
   )
 }
