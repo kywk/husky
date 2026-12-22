@@ -2,7 +2,14 @@ package server
 
 import (
 	"crypto/tls"
+	"encoding/pem"
+	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -59,5 +66,72 @@ func TestLoginIPWindow(t *testing.T) {
 	}
 	if limit.allow("192.0.2.1:50", "new", now) || !limit.allow("192.0.2.2:50", "new", now) || !limit.allow("192.0.2.1:50", "new", now.Add(time.Minute)) {
 		t.Fatal("IP rate limit or expiration failed")
+	}
+}
+
+func TestLDAPConstruction(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, value string) string {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	ca := write("ca", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
+	base := LDAPConfig{PublicBaseURL: "https://app.example", URL: "ldap://HOST.example", StartTLS: true, BaseDN: "dc=test", AllowAnyUser: true, SessionTTL: time.Microsecond, BindDN: "cn=test", BindPasswordFile: write("bind", dir+"\r\n"), CAFile: ca}
+	client, err := NewLDAPClient(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.config.Issuer != "ldap://host.example:389/dc=test" || client.addr != "host.example:389" || client.tls.ServerName != "host.example" || client.config.Timeout != 10*time.Second || client.password != dir || client.tls.RootCAs == nil {
+		t.Fatal("unexpected StartTLS defaults or file handling")
+	}
+	base.URL = "ldap://[::1]:01389"
+	base.Issuer = "custom"
+	if c, err := NewLDAPClient(base); err != nil || c.addr != "[::1]:1389" || c.config.Issuer != "custom" {
+		t.Fatalf("explicit issuer or port: %v", err)
+	}
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	base.URL = "ldap://" + listener.Addr().String()
+	base.CAFile = filepath.Join(dir, "missing")
+	for _, tc := range []struct {
+		change func(*LDAPConfig)
+		msg    string
+	}{
+		{func(c *LDAPConfig) { c.Timeout = -1; c.URL = "" }, "HUSKY_LDAP_TIMEOUT must be positive"},
+		{func(c *LDAPConfig) { c.URL = "ldap://host/path" }, "invalid HUSKY_LDAP_URL"},
+		{func(c *LDAPConfig) { c.URL = "ldaps://host:0" }, "HUSKY_LDAP_STARTTLS must be true for ldap:// and false for ldaps://"},
+		{func(c *LDAPConfig) { c.URL = "ldap://host:65536" }, "invalid HUSKY_LDAP_URL port"},
+		{func(c *LDAPConfig) { c.BaseDN = "bad"; c.GroupFilter = "bad" }, "invalid HUSKY_LDAP_BASE_DN"},
+		{func(c *LDAPConfig) { c.GroupBaseDN = "bad"; c.GroupFilter = "bad" }, "invalid HUSKY_LDAP_GROUP_BASE_DN"},
+		{func(c *LDAPConfig) { c.GroupBaseDN = "dc=test"; c.GroupFilter = "(cn=%s%s)" }, "invalid HUSKY_LDAP_GROUP_FILTER: expected one %s"},
+		{func(c *LDAPConfig) { c.RequiredGroupDN = "bad" }, "invalid HUSKY_LDAP_REQUIRED_GROUP_DN"},
+		{func(c *LDAPConfig) { c.BindPasswordFile = c.CAFile }, "cannot read HUSKY_LDAP_BIND_PASSWORD_FILE"},
+		{func(c *LDAPConfig) { c.BindPasswordFile = write("empty", "\n") }, "empty HUSKY_LDAP_BIND_PASSWORD_FILE"},
+		{func(c *LDAPConfig) { c.CAFile = c.BindPasswordFile }, "cannot load HUSKY_LDAP_CA_FILE"},
+	} {
+		c := base
+		tc.change(&c)
+		if got, err := NewLDAPClient(c); got != nil || err == nil || err.Error() != tc.msg {
+			t.Errorf("got %v, want %s", err, tc.msg)
+		}
+	}
+	if err := listener.SetDeadline(time.Now().Add(20 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := listener.Accept()
+	if conn != nil {
+		conn.Close()
+		t.Fatal("unexpected directory connection")
+	}
+	if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal(err)
 	}
 }
