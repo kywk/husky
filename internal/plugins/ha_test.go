@@ -472,3 +472,22 @@ func TestHACommandRace(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// HA-AC09: a draining replica hands out no new plans; renewals still work.
+func TestHAReplicaDrainStopsClaims(t *testing.T) {
+	c := haSetup(t)
+	c.enqueue(t, "drain")
+	ctx := context.Background()
+	draining := c.b.backend
+	draining.Draining = func() bool { return true }
+	if j, err := draining.Claim(ctx, c.runners[0].Fingerprint, claim); err != nil || j != nil {
+		t.Fatalf("draining replica claimed %v %v", j, err)
+	}
+	j, err := c.a.backend.Claim(ctx, c.runners[0].Fingerprint, claim)
+	if err != nil || j == nil {
+		t.Fatal(j, err)
+	}
+	if _, err := draining.Heartbeat(ctx, c.runners[0].Fingerprint, j.Lease); err != nil {
+		t.Fatalf("draining replica refused renewal: %v", err)
+	}
+}

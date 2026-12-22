@@ -89,6 +89,30 @@ func (s *Store) Migrate(ctx context.Context) error {
 	})
 }
 
+// SchemaCurrent reports whether every migration this binary embeds is applied.
+// Newer migrations from a later release do not make an older binary unready.
+func (s *Store) SchemaCurrent(ctx context.Context) (bool, error) {
+	files, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		return false, err
+	}
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = strings.TrimPrefix(file, "migrations/")
+	}
+	var exists bool
+	if err = s.pool.QueryRow(ctx, `SELECT to_regclass('schema_migrations') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		return false, err
+	}
+	var missing int
+	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM unnest($1::text[]) AS m(name)
+		WHERE NOT EXISTS (SELECT 1 FROM schema_migrations s WHERE s.name = m.name)`, names).Scan(&missing)
+	if err != nil {
+		return false, err
+	}
+	return missing == 0, nil
+}
+
 func applyMigration(ctx context.Context, tx pgx.Tx, file string) error {
 	name := strings.TrimPrefix(file, "migrations/")
 	var applied bool

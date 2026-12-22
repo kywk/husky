@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
+	"husky/internal/ha"
+	"husky/internal/metrics"
 	"husky/internal/plugins"
 	"husky/internal/plugintransport"
 	"husky/internal/store"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,15 +19,41 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	haConfig, err := ha.FromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	db, err := store.Open(ctx, os.Getenv("HUSKY_DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	if err = db.Migrate(ctx); err != nil {
+	if err = haConfig.PrepareSchema(ctx, db); err != nil {
 		log.Fatal(err)
 	}
+	env := func(key string) string { return os.Getenv("HUSKY_PLUGINS_" + key) }
+	files := plugintransport.TLSFiles{CertFile: env("CERT"), KeyFile: env("KEY"), CAFile: env("CA")}
+	readiness := &ha.Readiness{Role: "plugin-worker", Config: haConfig, DB: db, Checks: []ha.Check{func(context.Context) error {
+		if _, err := files.ServerConfig(); err != nil {
+			return errors.New("machine_tls_unavailable")
+		}
+		return nil
+	}}}
 	b := plugins.NewBackend(db)
+	b.Draining = readiness.IsDraining
+	// Loops and the machine listener stop after the drain delay, so Runners
+	// that already hold a lease can renew and report through this replica.
+	serve := readiness.Stop(ctx)
+	if address := os.Getenv("HUSKY_METRICS_ADDR"); address != "" {
+		mux := http.NewServeMux()
+		mux.Handle("GET /readyz", readiness)
+		mux.Handle("/", metrics.Handler(db.Pool(), nil))
+		manage, err := metrics.Listen(address, mux)
+		if err != nil {
+			log.Fatal(err)
+		}
+		go manage(serve)
+	}
 	go func() {
 		t := time.NewTicker(15 * time.Minute)
 		defer t.Stop()
@@ -43,10 +73,10 @@ func main() {
 		defer t.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-serve.Done():
 				return
 			case <-t.C:
-				if b.Reap(ctx) != nil {
+				if b.Reap(serve) != nil {
 					log.Print("plugin lease recovery failed")
 				}
 			}
@@ -66,8 +96,7 @@ func main() {
 			}
 		}
 	}()
-	env := func(key string) string { return os.Getenv("HUSKY_PLUGINS_" + key) }
-	if err = plugintransport.Serve(ctx, env("ADDR"), plugintransport.TLSFiles{CertFile: env("CERT"), KeyFile: env("KEY"), CAFile: env("CA")}, b); err != nil {
+	if err = plugintransport.Serve(serve, env("ADDR"), files, b); err != nil {
 		log.Fatal(err)
 	}
 }

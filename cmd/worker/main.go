@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -11,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"husky/internal/application"
+	"husky/internal/ha"
 	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
@@ -25,6 +27,10 @@ func main() {
 }
 
 func run(ctx context.Context) error {
+	haConfig, err := ha.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	db, err := store.Open(startup, os.Getenv("HUSKY_DATABASE_URL"))
@@ -32,7 +38,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	if err := db.Migrate(startup); err != nil {
+	if err := haConfig.PrepareSchema(startup, db); err != nil {
 		return err
 	}
 	cancel()
@@ -42,7 +48,11 @@ func run(ctx context.Context) error {
 	}
 	var manage func(context.Context) error
 	if address := os.Getenv("HUSKY_METRICS_ADDR"); address != "" {
-		manage, err = metrics.Listen(address, metrics.Handler(db.Pool(), worker.Heartbeats()))
+		readiness := &ha.Readiness{Role: "worker", Config: haConfig, DB: db}
+		mux := http.NewServeMux()
+		mux.Handle("GET /readyz", readiness)
+		mux.Handle("/", metrics.Handler(db.Pool(), worker.Heartbeats()))
+		manage, err = metrics.Listen(address, mux)
 		if err != nil {
 			return err
 		}

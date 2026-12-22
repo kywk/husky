@@ -17,6 +17,9 @@ import (
 type Backend struct {
 	DB      *store.Store
 	Prepare func(context.Context, *plugintransport.Job, pluginsource.Event) error
+	// Draining stops new claims on this replica while renewals, starts,
+	// deliveries and completions continue until the listener closes.
+	Draining func() bool
 }
 
 func leasePool(runner string) (string, error) {
@@ -74,6 +77,9 @@ func (b Backend) Claim(ctx context.Context, runner string, q plugintransport.Cla
 	pool, err := leasePool(runner)
 	if err != nil || pool != q.PoolID || q.Capacity < 1 || q.Capacity > 32 {
 		return nil, conflict("runner_unavailable")
+	}
+	if b.Draining != nil && b.Draining() {
+		return nil, nil
 	}
 	var job plugintransport.Job
 	var evidence pluginsource.Event

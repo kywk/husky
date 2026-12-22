@@ -17,6 +17,7 @@ import (
 
 	"husky/internal/application"
 	"husky/internal/gitlab"
+	"husky/internal/ha"
 	"husky/internal/metrics"
 	"husky/internal/server"
 	"husky/internal/store"
@@ -40,9 +41,20 @@ func run(ctx context.Context) error {
 			return errors.New("HUSKY_REQUIRE_SECOND_APPROVER must be a boolean")
 		}
 	}
+	haConfig, err := ha.FromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
 	embedded, deprecated, err := embeddedWorker(os.Getenv)
 	if err != nil {
 		return err
+	}
+	if haConfig.Enabled {
+		// Replicas are interchangeable; background jobs run in dedicated workers.
+		if os.Getenv("HUSKY_EMBEDDED_WORKER") == "true" {
+			return errors.New("HUSKY_HA_ENABLED requires HUSKY_EMBEDDED_WORKER=false")
+		}
+		embedded, deprecated = false, false
 	}
 	if deprecated {
 		log.Print("deprecated: HUSKY_BUNDLED_WEB_DIR enables the embedded worker; set HUSKY_EMBEDDED_WORKER=true or false explicitly")
@@ -71,13 +83,15 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := db.Migrate(startup); err != nil {
+	if err := haConfig.PrepareSchema(startup, db); err != nil {
 		return err
 	}
 	cancel()
 	if err := application.RegisterRoutes(srv, db); err != nil {
 		return err
 	}
+	readiness := &ha.Readiness{Role: "api", Config: haConfig, DB: db}
+	srv.HandlePublic("GET /readyz", readiness)
 	log.Printf("Husky API listening at %s", address)
 	var handler http.Handler = srv
 	if webDir != "" {
@@ -86,6 +100,9 @@ func run(ctx context.Context) error {
 		}
 	}
 	var heartbeats *metrics.Heartbeats
+	if haConfig.Enabled {
+		ctx = readiness.Stop(ctx)
+	}
 	group, ctx := errgroup.WithContext(ctx)
 	if embedded {
 		worker := server.NewWorker()
@@ -112,7 +129,7 @@ func bundledWeb(srv *server.Server, webDir string) (http.Handler, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	for _, prefix := range []string{"/api/", "/auth/", "/healthz"} {
+	for _, prefix := range []string{"/api/", "/auth/", "/healthz", "/readyz"} {
 		mux.Handle(prefix, srv)
 	}
 	mux.Handle("GET /assets/", server.Compress(hashedAssets(webDir)))
