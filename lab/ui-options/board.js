@@ -37,7 +37,18 @@
     refresh=()=>{if(root.querySelector('.hb-board'))window.renderBoard(root,ctx)};
     root.innerHTML='<div class="hb-board"><header class="hb-heading"><p>'+branchIcon+' ' + (window.huskyLineName?.(service)||'正式發佈線').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])) + '</p><small>雙擊工單查看詳情</small></header><div class="hb-grid">'+stages.map((s,i)=>{
       const planned=rows.filter(t=>t.stage===s);
-      return '<section class="hb-col" data-stage="'+s+'"><header><i class="hb-dot hb-dot-'+i+'"></i><b>'+s+'</b><span>'+planned.length+'</span>'+window.huskyEnvButton(s)+'</header><div class="hb-caption">'+window.huskyEnvCaption(service,s)+'</div><div class="hb-stack">'+planned.map(card).join('')+'</div></section>'}).join('')+'</div><p class="hb-hint">拖曳調整規劃位置與順序。實際部署內容以成功紀錄為準。</p><div class="hb-live" aria-live="polite"></div></div>';
+      const info=s==='LOCAL'?null:window.huskyFlowSummary(service,s);
+      const href=`plugins.html?service=${service}&stage=${s}`;
+      const flow=info?`<div class="hb-overview">
+        <div class="hb-links">
+          <a class="hb-flow" href="${href}" aria-label="編輯 ${s} 後續流程">${branchIcon} 後續流程 · ${info.count}${info.dirty?'（草稿）':''}</a>
+          ${info.status?`<a class="hb-flow" data-result="${info.runId}" href="${href}&page=runs">${info.status} ›</a>`:''}
+        </div>
+        ${info.count?`<div class="hb-steps" title="＋ 同時執行，→ 依序執行"><small>${info.event==='手動執行'?info.event:info.event+'後'}</small>
+          ${info.groups.map(group=>`<span>${group.join(' ＋ ')}</span>`).join('<b>→</b>')}
+        </div>`:`<a class="hb-flow" href="${href}">＋ 建立流程</a>`}
+      </div>`:'';
+      return '<section class="hb-col" data-stage="'+s+'"><header><i class="hb-dot hb-dot-'+i+'"></i><b>'+s+'</b><span>'+planned.length+'</span>'+window.huskyEnvButton(s)+'</header><div class="hb-caption">'+window.huskyEnvCaption(service,s)+'</div>'+flow+'<div class="hb-stack">'+planned.map(card).join('')+'</div></section>'}).join('')+'</div><p class="hb-hint">拖曳調整規劃位置與順序。實際部署內容以成功紀錄為準。</p><div class="hb-live" aria-live="polite"></div></div>';
     const board=root.querySelector('.hb-board');
     board.onclick=e=>{const btn=e.target.closest('button');if(btn?.dataset.envConfig)window.openHuskyEnvironment(service,btn.dataset.envConfig);else if(btn)showDetail(btn.dataset.open||btn.closest('article').dataset.ticket)};
     board.ondblclick=e=>{const c=e.target.closest('article');if(c)showDetail(c.dataset.ticket)};

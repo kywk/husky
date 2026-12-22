@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Husky · CI/CD 外掛工作台</title>
+<link rel="icon" href="assets/mark.svg">
+</head>
+<body>
+<a href="index.html?page=flow">開啟流程編輯器</a>
+<script>
+  const url = new URL('index.html', location.href)
+  url.search = location.search
+  if (!url.searchParams.has('page')) url.searchParams.set('page', 'flow')
+  location.replace(url)
+</script>
+</body>
+</html>

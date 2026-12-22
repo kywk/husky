@@ -8,6 +8,33 @@
         "value": "instrument sans",
         "createdAt": "2026-12-02T05:06:52.484Z",
         "reason": "Codex: 099cf5b 的部署工作台設計採用 Instrument Sans 作為字型首選，Inter 為備援。提醒命中既有字型堆疊。"
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "lab/ui-options/plugins.css"
+        ],
+        "createdAt": "2026-12-22T03:01:09.979Z",
+        "reason": "Codex review: .tabs button has border-radius 0 and a selected tab underline. The rounded count badge has no border."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "lab/ui-options/plugins.html"
+        ],
+        "createdAt": "2026-12-22T03:01:09.997Z",
+        "reason": "Codex review: rendered trigger, nodes and cards use downward 2–3px elevation shadows on light surfaces only. No halo or dark surface glow."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "lab/ui-options/index.html"
+        ],
+        "createdAt": "2026-12-22T03:39:01.390Z",
+        "reason": "Codex review: the shared entry loads offset elevation shadows on menus, dialogs, drag previews and light workflow nodes. The matrix inset is a 1px divider. No glowing accent on the dark sidebar."
       }
     ]
   }

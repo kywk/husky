@@ -1,7 +1,7 @@
 (() => {
-  const tabs = {board:'看板',releases:'環境部署',runs:'組版紀錄',archives:'發版封存',connection:'接入設定'};
+  const tabs = {board:'看板',releases:'環境部署',runs:'組版紀錄',archives:'發版封存',flow:'流程編輯器',pluginRuns:'執行紀錄',connection:'接入設定'};
   const scoped = service => window.hsWorkspace() + '/' + service;
-  const paths = {board:'M3 4h18v16H3z M9 4v16 M15 4v16',releases:'M3 4h18v7H3z M3 14h18v6H3z M7 7h2 M7 17h2',runs:'M3 11a9 9 0 1 1 2 7 M3 4v7h7 M12 7v6l4 2',archives:'M3 4h18v5H3z M5 9v11h14V9 M9 13h6',connection:'M5 7h14 M5 17h14 M9 4v6 M15 14v6'};
+  const paths = {flow:'M3 3h7v6H3z M14 15h7v6h-7z M6 9v9h8 M14 5h7 M17.5 2v6',pluginRuns:'M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h5',board:'M3 4h18v16H3z M9 4v16 M15 4v16',releases:'M3 4h18v7H3z M3 14h18v6H3z M7 7h2 M7 17h2',runs:'M3 11a9 9 0 1 1 2 7 M3 4v7h7 M12 7v6l4 2',archives:'M3 4h18v5H3z M5 9v11h14V9 M9 13h6',connection:'M5 7h14 M5 17h14 M9 4v6 M15 14v6'};
   const tabIcon = id => '<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>';
   const gitlab = new Map();
   const preferences = new Map();
@@ -89,11 +89,12 @@
     form.onsubmit=e=>{e.preventDefault();const values=Object.fromEntries(new FormData(form));gitlab.set(workspace,{...config,...values,subgroups:!fields.subgroups.disabled&&fields.subgroups.checked,tls:!fields.tls.disabled&&fields.tls.checked});form.querySelector('output').textContent='已儲存本次預覽的工作區連線'};
   };
 
-  window.renderService=(root,{service,tab='board',env='',onTab})=>{
+  window.renderService=(root,{service,tab='board',env='',onTab,onPlugin})=>{
     root.innerHTML='<nav class="sv-tabs" aria-label="服務看板功能">'+Object.entries(tabs).map(([id,label])=>'<button type="button" data-sv-tab="'+id+'" '+(tab===id?'aria-current="page"':'')+'>'+tabIcon(id)+label+'</button>').join('')+'</nav><div class="sv-surface"></div>';
     root.querySelector('.sv-tabs').onclick=e=>{const btn=e.target.closest('button');if(btn)onTab(btn.dataset.svTab)};
     const content=root.querySelector('.sv-surface');
-    if(tab==='releases')window.renderRelease(content,{service,page:tab,env});
+    if(tab==='flow'||tab==='pluginRuns')onPlugin(content);
+    else if(tab==='releases')window.renderRelease(content,{service,page:tab,env});
     else if(tab==='runs'||tab==='archives')history(content,service,tab==='archives');
     else if(tab==='connection')connection(content,service);
     else board(content,service);

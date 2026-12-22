@@ -67,3 +67,21 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,te
 .hs-workspaces small{display:block;padding:2px 10px 5px;color:var(--muted)}
 #hs-menu .hs-workspaces button{justify-content:space-between;min-height:39px}
 #hs-menu .hs-workspaces button[aria-pressed=true]{background:#e4eff6;color:#194f72;font-weight:650}
+
+.hs-side .hs-fold { position:absolute;right:14px;top:23px;background:transparent;color:#dce9f2;padding:6px;border-radius:6px }
+.hs-fold:hover { background:#294d65 }
+.hs-initial { display:none }
+@media(min-width:761px){
+  .hs-compact { grid-template-columns:68px minmax(0,1fr) }
+  .hs-compact .hs-side { padding-inline:10px }
+  .hs-compact .hs-side button,.hs-compact .hs-utility { justify-content:center }
+  .hs-compact .hs-brand { align-self:center }
+  .hs-compact .hs-fold { position:static;align-self:center;margin-top:10px;transform:rotate(180deg) }
+  .hs-compact .hs-text,.hs-compact .hs-utility svg:last-child,.hs-compact [data-view=service] svg { display:none }
+  .hs-compact .hs-side nav { margin-top:0;scrollbar-width:thin }
+  .hs-compact nav h2 { border-top:1px solid #355166;height:0;margin:10px 6px;overflow:hidden }
+  .hs-compact .hs-link { padding-inline:3px;min-height:42px }
+  .hs-compact .hs-initial { display:inline;font-size:13px;font-weight:650 }
+  .hs-compact .hs-utility-wrap { left:10px;width:48px }
+}
+@media(max-width:760px){.hs-side .hs-fold{display:none}}
