@@ -2,7 +2,7 @@
 
 GitLab CE、專案 Runner、PostgreSQL 16 與假部署服務用於 Husky 整合驗收。GitLab 自帶的資料庫保存 GitLab 資料，另有一個 PostgreSQL 容器供 Husky 使用。
 
-具名登入的 Keycloak、OIDC 環境和隔離測試見 [Husky lab 身分來源](keycloak/README.md)。
+企業 LDAP 具名登入見[部署設定](../docs/guides/user-guide.md#部署企業-ldap-具名登入)與[隔離驗收](../docs/guides/user-guide.md#lab-具名登入驗收)。
 
 ## 啟動與維運
 

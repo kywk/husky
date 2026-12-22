@@ -34,7 +34,7 @@
    curl -fsS http://127.0.0.1:8080/healthz
    ```
 
-5. 設定 TLS 反向代理，轉送到 `127.0.0.1:8080`。具名登入要求 `HUSKY_PUBLIC_BASE_URL` 為 HTTPS。
+5. 設定 TLS 反向代理，轉送到 `127.0.0.1:8080`。[LDAP 具名登入](../docs/guides/user-guide.md#部署企業-ldap-具名登入)要求 `HUSKY_PUBLIC_BASE_URL` 為 HTTPS。
 
 ### 企業 LDAP／AD
 

@@ -9,14 +9,14 @@
 | 任務 | 批／主責 | 相依 | 範圍與交付 | RF-AC | 狀態 |
 | --- | --- | --- | --- | --- | --- |
 | RF00 | 0／整合 | 無 | 規格、流程、計畫與[交接](handoff/RF00.md) | 01–13 規劃 | 已完成（文件） |
-| RF01 | 0／整合 | RF00 | 確認 Git、環境及全套基線，建立結果紀錄 | 01、04 | [已完成基線](devlog/RF01.md)（Codex，瀏覽器交 RF02） |
-| RF02 | 0／前端 QA | RF01 | 重現並定位 Playwright 收尾，獨立驗證修正或記錄無法重現條件 | 04 | 待相依 |
-| RF03 | 1／文件 | RF01 | D1、D2 更新登入、PL、API、部署與操作入口 | 02、03 | 待相依 |
+| RF01 | 0／整合 | RF00 | 確認 Git、環境及全套基線，建立結果紀錄 | 01、04 | [已完成基線](devlog/RF01.md) bfbd1f7 |
+| RF02 | 0／前端 QA | RF01 | 重現並定位 Playwright 收尾，獨立驗證修正或記錄無法重現條件 | 04 | 進行中（rf-front） |
+| RF03 | 1／文件 | RF01 | D1、D2 更新登入、PL、API、部署與操作入口 | 02、03 | [已完成](devlog/RF03.md)（Codex） |
 | RF04 | 1／文件 | RF03 | D3 文件清冊、歷史歸檔、刪除過期重複說明與斷鏈檢查 | 03 | 待相依 |
 | RF05 | 2／Go | RF01 | T1 internal/branchref 表格測試與跨服務案例 | 05 | 待相依 |
-| RF06 | 2／Go | RF01 | T2 plugins/schema 與 server/ldap_config 特徵測試 | 06、07 | 待相依 |
+| RF06 | 2／Go | RF01 | T2 plugins/schema 與 server/ldap_config 特徵測試 | 06、07 | 進行中（rf-rules） |
 | RF07 | 2／資料層 | RF01 | T3 store 工作區設定與 PostgreSQL 回滾測試 | 08 | 待相依 |
-| RF08 | 2／外掛 | RF01 | T4 flows、http、pluginsource 與 pluginrunner 失敗注入及並發測試 | 09、10、12 | 待相依 |
+| RF08 | 2／外掛 | RF01 | T4 flows、http、pluginsource 與 pluginrunner 失敗注入及並發測試 | 09、10、12 | 進行中（rf-plugins） |
 | RF09 | 2／部署 | RF01 | T5 orchestration 派送與恢復，盤點其餘 Go 套件及 Python 缺口並補測 | 11、13 | 待相依 |
 | RF10 | 2／前端 | RF01 | T6 Vitest、lockfile、純函式測試、看板特徵與 CI | 04、11 | 待相依 |
 | RF11 | 3／外掛 | RF06 | R1 拆 schema，保留驗證順序 | 06 | 待相依 |

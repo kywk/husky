@@ -4,7 +4,7 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 
 | 使用情境 | 文件 |
 | --- | --- |
-| 工作區 CI/CD 外掛（預設關閉） | [產品規格](docs/requirements/plugin-pipelines.md)、[架構流程圖](docs/architecture/plugin-pipelines.md)、[API 與 YAML](docs/api/plugin-pipelines.md)、[整合交接](docs/tracking/handoff/PL-integration.md) |
+| 工作區 CI/CD 外掛（已整合，預設關閉，PL16／19 待實機驗收） | [產品規格](docs/requirements/plugin-pipelines.md)、[架構流程圖](docs/architecture/plugin-pipelines.md)、[API 與 YAML](docs/api/plugin-pipelines.md)、[整合交接](docs/tracking/handoff/PL-integration.md) |
 | 評估控制中心新版設計、開始對接 | [互動原型](lab/ui-options/index.html)、[設計規範](DESIGN.md)、[功能對接](docs/api/control-center.md)、[分工任務](docs/tracking/tasks.md) |
 | 接入 repo、移卡、測試與發版 | [操作指南](docs/guides/user-guide.md) |
 | 查閱環境繼承、UAT 與封存規則 | [產品規格與驗收條件](docs/requirements/spec.md) |
@@ -18,7 +18,7 @@ Husky 是自架 GitLab 的微服務部署控制台。每個 workspace 可管理�
 
 ## 具名登入
 
-Husky 以 OIDC 接受具名登入。Keycloak 可配置本機帳密、LDAP／AD 與企業 SSO；每位獲准成員均可管理全部工作區及看板。使用者登入、操作與維運設定見[操作指南](docs/guides/user-guide.md#具名登入)，身分來源與准入設定見[Keycloak 佈建手冊](lab/keycloak/README.md)。
+企業部署使用 `HUSKY_AUTH_MODE=ldap`，由 Go API 直接驗證 LDAP／AD 帳密。開發管理員 Token 僅供 `development` 使用。參閱[登入與登出](docs/guides/user-guide.md#具名登入)、[設定與准入](docs/api/session.md)、[驗收步驟](docs/guides/user-guide.md#lab-具名登入驗收)。
 
 ## 本機開發
 

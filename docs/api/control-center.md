@@ -6,7 +6,7 @@
 
 | 畫面與操作 | 目前可沿用的入口 | 本波工作 |
 | --- | --- | --- |
-| 登入、選區及帳號選單 | OIDC login/callback、session、logout；`api.workspaces`、`api.boards`。見[具名工作階段](session.md)。 | **沿用** IdP/Keycloak 接企業 LDAP。品牌登入入口啟動 OIDC；密碼只送至身分服務。還原上次選區前比對伺服器可見清單，切區取消舊查詢，登出清除快取。具名版現行為部署級全域管理，分區取資料仍逐筆核對資源歸屬。 |
+| 登入、選區及帳號選單 | `POST /auth/login`、session、logout、`api.workspaces`、`api.boards`。見[具名工作階段](session.md)。 | Go API 直接驗證 LDAP。還原上次選區前比對伺服器可見清單，切區取消舊查詢，登出清除快取。具名版現行為部署級全域管理，分區取資料仍逐筆核對資源歸屬。 |
 | 首頁矩陣、需要協作 | `api.targetRuntime`、`api.run`、配置與部署快照；傳統環境的 current/lastSuccessful；正式版的發版與封存證據。見[部署執行](deployment-line-runtime.md)、[發版](releases.md)。 | **新增** 工作區聚合讀取，批次產生版本、主單總數、前五筆與警示定位資訊，支援按格查看完整清單。 |
 | 跨服務矩陣、工單下鑽 | `api.ticket(workspaceId, key)` 已能取指定單號的各 repo 分支、指派、部署、封存；見[讀取與復原](recovery-and-reads.md)。 | **新增** 可分頁的工作區主單索引及進度不同篩選；選取一筆後沿用單號摘要解開多分支或多線。 |
 | 服務看板與部署分頁 | `board`、`boardSync`、`deploymentLines`、`moveCard`、`changeAssignments`、`createRelease`、`targetRuntime`、`runHistory`、`archivePage`／`archive`。見[部署線與指派](deployment-lines.md)、[組版紀錄](run-queries.md)。 | **沿用** board／lines 各自的修訂及命令邊界，依回應更新看板和矩陣。既有工單、run、release 與 archive 深層連結可到達等價內容。 |

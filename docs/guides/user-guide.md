@@ -1,6 +1,6 @@
 # Husky 初版操作指南
 
-本指南適用於自架 GitLab 的開發與驗收環境。具名登入由部署指定的身分提供者驗證，獲准成員以自己的身分管理工作區與部署。開發管理員 Token 供明確啟用的本機開發環境使用。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.md)。
+本指南適用於自架 GitLab 的開發與驗收環境。具名登入由Go API 連接企業目錄驗證，獲准成員以自己的身分管理工作區與部署。開發管理員 Token 供明確啟用的本機開發環境使用。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.md)。
 
 部署在子路徑時，請從該路徑登入。以 `/husky/` 為例，健康檢查為 `GET /husky/healthz`，下文所有 `/api/v1/` 路徑均須加上 `/husky` 前綴。看板設定頁會顯示含前綴的 webhook 路徑。
 
@@ -223,10 +223,10 @@ A/B 分別配置可獨立部署的目標，例如「部署槽 A」與「部署�
 
 ### 具名登入
 
-1. 從部署入口或同事提供的深連結開啟 Husky。點選「使用 SSO 登入」，在 Keycloak 使用維運人員核發的 Husky 帳號登入。若部署已啟用企業身分來源，可在身分提供者的登入畫面選用。
+1. 從部署入口或看板深層連結開啟 Husky，在登入頁輸入企業帳號與密碼。
 2. 登入後回到原頁，可從左下「功能選單」核對自己的顯示名稱。從部署入口進入時，Husky 會先確認最近開啟的工作區仍可存取。若工作階段失效，從「登入工作區」重新登入即可繼續。
 3. 每位獲准成員都有全域管理權，可直接切換現有工作區或新增工作區，並管理服務看板、部署樣板、卡片、UAT 與正式發版。操作仍須遵守工作區資源歸屬、修訂版與候選驗證條件。操作紀錄使用個人的 Husky 使用者 ID，可在樣板版本歷史等畫面核對。
-4. 使用完畢後從「功能選單」點選「登出」。若 Keycloak 顯示登出確認頁，完成確認以結束身分提供者的工作階段。
+4. 從「功能選單」點選「登出」。重新開啟原網址時須再次登入。
 
 ### 本機開發 Token 登入
 
@@ -278,42 +278,9 @@ API 回應與內建網頁（`HUSKY_BUNDLED_WEB_DIR`）帶 CSP（含 `frame-ances
 
 ## lab 具名登入驗收
 
-### 維運準備
-
-1. 記錄部署版本，備份路由、部署設定與資料庫，由維運人員安排切換與回切。使用 ID2 的 `lab/keycloak/provision.py apply` 佈建 專用 realm、`husky` client 與兩名具備 `husky.login` 角色的本機驗收帳號。回呼登記為 `https://deploy.example/husky/auth/callback`，登出返回入口 `/husky/`。[Keycloak 佈建手冊](../../lab/keycloak/README.md)
-2. API 設定 `HUSKY_AUTH_MODE=oidc`、`HUSKY_PUBLIC_BASE_URL=https://deploy.example/husky/`、`HUSKY_OIDC_ISSUER=https://id.example/realms/husky`、`HUSKY_OIDC_CLIENT_ID=husky`、`HUSKY_OIDC_REQUIRED_ROLE=login` 與 `HUSKY_SESSION_TTL=15m`。以 `HUSKY_OIDC_CLIENT_SECRET_FILE` 指向私有 client secret，以 `HUSKY_OIDC_CA_FILE` 指向信任 Keycloak HTTPS 的 PEM 憑證。具名模式移除 `HUSKY_DEV_ADMIN_ENABLED` 與 `HUSKY_DEV_ADMIN_TOKEN`，在私有檔保留切換前的有效開發 Token 以驗證拒絕行為。
-3. 確認 `/husky/healthz` 回 200，Keycloak issuer 和回呼經同一套 lab 路由可達。若切換失敗，保留本次資料與操作紀錄，再由維運人員回切已驗證的部署版本及設定。[切換契約](../tracking/implementation-plan.md#具名登入與全域管理)
-
-### 執行瀏覽器驗收
-
-在可連線至 lab 的工作站，準備現有的 edge 公開憑證 `edge.crt`，以及兩份放在工作樹外的私有檔案，權限可設為 `0600`。
-
-- `HUSKY_ID5_ACCOUNTS_FILE` 指向 ID2 的帳號 JSON 檔。內容是兩筆物件的陣列，每筆含 `username`、`password`、`firstName`、`lastName`、`email`。使用已佈建、可直接登入且帳號與 Email 各異的測試帳號。
-- `HUSKY_ID5_OLD_TOKEN_FILE` 指向存放切換前有效開發管理員 Token 的純文字檔。
-
-將三個檔案變數設為工作站上的絕對路徑，再從整合版的專案根目錄執行。範例使用已安裝的 Chrome。若使用 `npm --prefix web exec -- playwright install chromium` 安裝的 Playwright Chromium，請省略 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome`。
-
-```sh
-npm --prefix web ci
-PLAYWRIGHT_CHROMIUM_CHANNEL=chrome npm --prefix web run test:lab:login -- \
-  --base-url https://deploy.example/husky/ \
-  --issuer https://id.example/realms/husky \
-  --edge-cert "$HUSKY_ID5_EDGE_CERT" \
-  --accounts-file "$HUSKY_ID5_ACCOUNTS_FILE" \
-  --old-token-file "$HUSKY_ID5_OLD_TOKEN_FILE"
-```
-
-`HUSKY_ID5_EDGE_CERT` 指向 lab edge 目前對外使用的憑證。腳本計算其 SHA-256 SPKI，僅在該次 Playwright Chromium 程序套用對應的憑證例外。[Chromium SPKI 憑證例外](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/services/network/ignore_errors_cert_verifier.cc)
-
-每次驗收建立兩個 `id5-qa-` 開頭的新工作區及其樣板，保留當次資料供核對。所有工作區資料寫入限於這兩個工作區和樣板。
-
-| 驗收 | 瀏覽器操作與預期 |
-| --- | --- |
-| AUTH-01、AUTH-02 | A 從入口登入，B 從 A 的部署樣板深連結登入。B 回到原路徑、查詢參數和片段。重新整理維持 B 的顯示名稱與 Husky 使用者 ID。 |
-| AUTH-03、AUTH-04 | 兩人各建立工作區與樣板，互相從畫面儲存對方樣板的新版本。版本歷史保留兩個不同的操作者 ID。跨區錯配與過期版本分別回 404、409。 |
-| AUTH-02、AUTH-05 | 具名工作階段的寫入若缺少 CSRF Token，回 403。匿名、登出後及重送登出前的 Cookie 存取 session 與管理 API 均回 401。切換前的開發 Token 呼叫管理 API 回 401。 |
-
-全部通過時，入口以狀態碼 `0` 結束，終端會顯示驗收批次、工作區識別碼及各步結果。維運交接可保存這些結果與部署提交。repo、卡片、部署及發版操作由 ID4 的隔離整合測試驗證。停權與工作階段最長失效時間、Webhook 和 Runner 驗證由維運人員在切換驗收時另行核對。[驗收規格](../requirements/spec.md#7-驗收情境)
+1. 依上節設定隔離目錄與 HTTPS 子路徑，準備兩名獲准帳號和一名未獲准帳號。確認健康檢查成功。切換前備份設定與資料庫，失敗時回切原版本與相符設定。
+2. 用兩個瀏覽器工作階段分別從入口和看板深層連結登入。確認回原頁、重整後仍可用、切區後資料不混用，操作署名各自正確。驗證未獲准帳號與開發 Token 無法進入。
+3. 在其中一個視窗登出，確認 POST /auth/logout 回 204，原工作階段查詢回 401。讓另一個工作階段到期，確認須重新登入。另於 development 確認工作階段端點回 404 且可使用明確啟用的開發 Token。詳見[工作階段契約](../api/session.md)。
 
 ## 管理工作區部署樣板
 

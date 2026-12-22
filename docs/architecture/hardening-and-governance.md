@@ -24,8 +24,8 @@ flowchart LR
 
 ## 2. 登入與瀏覽器防護
 
-- 登入嘗試改存於加密並驗章的短效 cookie（state、nonce、PKCE verifier、返回路徑、到期時間），伺服器不再保存待完成清單。金鑰由 OIDC client secret 衍生。授權碼的單次使用由身分提供者保證，回呼後立即清除 cookie。
-- OIDC 模式須指定准入角色，或明確宣告開放所有通過驗證的帳號。
+- API 驗證登入請求的 Origin，依 IP 與帳號限流，透過加密連線驗證企業目錄帳密。
+- LDAP 須指定准入群組或明確開放所有驗證成功的帳號。詳見[工作階段契約](../api/session.md)。
 - 安全標頭由 API 共用 middleware 設定，涵蓋 API 回應與內建靜態網頁。
 - 過期與已撤銷超過保留期的工作階段由 worker 分批刪除。署名資料在 `users`，不受影響。
 
