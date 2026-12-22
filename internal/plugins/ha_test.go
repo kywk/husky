@@ -555,3 +555,96 @@ func TestHAConcurrentObservers(t *testing.T) {
 		t.Fatalf("shadow backfilled: outcome=%s jobs=%d", outcome, jobs)
 	}
 }
+
+// HA-AC06: deliveries keep one receipt per family step and action. A failed
+// (never dispatched) delivery may be sent again only by a later attempt in the
+// family; pending or unknown receipts are never resent. Unknown runs cannot be
+// retried, only confirmed with evidence or abandoned by a named reason, and the
+// old generation's late report is refused.
+func TestHADeliveryReceiptsAndUnknown(t *testing.T) {
+	c := haSetup(t)
+	ctx := context.Background()
+	const url = "https://notify.example.com/approved"
+	t.Setenv("HUSKY_PLUGINS_OUTBOUND", "true")
+	t.Setenv("HUSKY_PLUGINS_DESTINATIONS", url)
+	t.Setenv("HUSKY_PLUGINS_OUTBOUND_REFS", "env:PL_TEST")
+	t.Setenv("PL_TEST", uid())
+	id := c.enqueue(t, "deliver")
+	node := c.runners[0].Fingerprint
+	job, err := c.a.backend.Claim(ctx, node, claim)
+	if err != nil || job == nil {
+		t.Fatal(job, err)
+	}
+	ver := job.Plan.Groups[0][0].VersionID
+	c.call("POST", c.w+"credentials", object{"alias": "mail", "versionIds": []string{ver}, "actions": []string{"notify"}, "destinations": []string{url}, "secretRef": "env:PL_TEST", "expectedRevision": 0}, 201)
+	if err := c.a.backend.Started(ctx, node, job.Lease); err != nil {
+		t.Fatal(err)
+	}
+	delivery := func(attempt string) pluginrunner.Delivery {
+		return pluginrunner.Delivery{WorkspaceID: job.Plan.WorkspaceID, FamilyID: job.Plan.FamilyID, AttemptID: attempt, StepID: "scan", VersionID: ver, Connection: pluginrunner.Connection{Alias: "mail", Action: "notify"}}
+	}
+	history := func() string {
+		var h string
+		c.db.Pool().QueryRow(ctx, `SELECT string_agg(status, ',' ORDER BY id) FROM plugin_receipt_events`).Scan(&h)
+		return h
+	}
+	// The approved IP list is empty, so the send is refused before dispatch.
+	for range 2 {
+		r, err := c.b.backend.Deliver(ctx, node, job.Lease, delivery(id))
+		if err != nil || r.Status != "failed" {
+			t.Fatalf("delivery %+v %v", r, err)
+		}
+	}
+	if h := history(); h != "pending,failed,reused" {
+		t.Fatalf("history %s", h)
+	}
+	zero := 0
+	steps := []pluginrunner.StepResult{{ID: "scan", Execution: "failed", Reason: "delivery_failed", ExitCode: &zero}, {ID: "lint", Execution: "succeeded", ExitCode: &zero}, {ID: "report", Execution: "succeeded", ExitCode: &zero}}
+	if err := c.a.backend.Complete(ctx, node, job.Lease, plugintransport.Report{Result: pluginrunner.Result{Execution: "failed", Steps: steps}}); err != nil {
+		t.Fatal(err)
+	}
+	run := c.call("GET", c.fixture.b+"runs/"+id, nil, 200)
+	retry := c.call("POST", c.fixture.b+"runs/"+id+"/retry", object{"reason": "notify again", "expectedRevision": run["revision"]}, 202)
+	second := text(retry["id"])
+	if text(retry["parentRunId"]) != id {
+		t.Fatalf("retry lost its source: %v", retry)
+	}
+	job2, err := c.b.backend.Claim(ctx, node, claim)
+	if err != nil || job2 == nil || job2.AttemptID != second || job2.Plan.FamilyID != job.Plan.FamilyID {
+		t.Fatalf("retry claim %v %v", job2, err)
+	}
+	if err := c.b.backend.Started(ctx, node, job2.Lease); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.a.backend.Deliver(ctx, node, job2.Lease, delivery(second)); r.Status != "failed" {
+		t.Fatalf("retry could not reclaim a failed receipt: %+v", r)
+	}
+	// The response of a dispatched send was lost: unknown stays final.
+	c.db.Pool().Exec(ctx, `UPDATE plugin_receipts SET status='unknown'`)
+	if r, _ := c.a.backend.Deliver(ctx, node, job2.Lease, delivery(second)); r.Status != "unknown" {
+		t.Fatalf("unknown receipt resent: %+v", r)
+	}
+	if h := history(); h != "pending,failed,reused,pending,failed,reused" {
+		t.Fatalf("history %s", h)
+	}
+
+	// Cancel the running retry: unknown, not retryable, reconciled by a person.
+	run = c.call("GET", c.fixture.b+"runs/"+second, nil, 200)
+	run = c.call("POST", c.fixture.b+"runs/"+second+"/cancel", object{"reason": "host lost", "expectedRevision": run["revision"]}, 201)
+	if run["execution"] != "unknown" {
+		t.Fatalf("cancel running: %v", run["execution"])
+	}
+	c.call("POST", c.fixture.b+"runs/"+second+"/retry", object{"reason": "again", "expectedRevision": run["revision"]}, 409)
+	c.call("POST", c.fixture.b+"runs/"+second+"/reconcile", object{"reason": "checked", "decision": "confirm", "expectedRevision": run["revision"]}, 422)
+	run = c.call("POST", c.fixture.b+"runs/"+second+"/reconcile", object{"reason": "receiver has no record", "decision": "abandon", "expectedRevision": run["revision"]}, 201)
+	if run["execution"] != "canceled" || text(run["resolvedBy"]) == "" || text(run["reason"]) != "receiver has no record" {
+		t.Fatalf("abandon not auditable: %v", run)
+	}
+	late := plugintransport.Report{Result: pluginrunner.Result{Execution: "succeeded", Steps: []pluginrunner.StepResult{{ID: "scan", Execution: "succeeded", ExitCode: &zero}, {ID: "lint", Execution: "succeeded", ExitCode: &zero}, {ID: "report", Execution: "succeeded", ExitCode: &zero}}}}
+	if err := c.b.backend.Complete(ctx, node, job2.Lease, late); err == nil {
+		t.Fatal("late report from the old generation accepted")
+	}
+	if s, _ := c.state(t, second); s != "canceled" {
+		t.Fatalf("late report changed state to %s", s)
+	}
+}

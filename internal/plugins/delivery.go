@@ -64,21 +64,44 @@ func (b Backend) Deliver(ctx context.Context, runner string, l plugintransport.L
 	}
 	db := b.DB.Pool()
 	proxy := pluginrunner.Proxy{
-		Claim: func(ctx context.Context, key string, d pluginrunner.Delivery) (string, error) {
-			tag, err := db.Exec(ctx, `INSERT INTO plugin_receipts(id,run_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, key, d.AttemptID)
-			if err != nil || tag.RowsAffected() == 1 {
-				return "", err
-			}
-			var prior string
-			err = db.QueryRow(ctx, `SELECT status FROM plugin_receipts WHERE id=$1`, key).Scan(&prior)
+		// A new key, or a failed one from an earlier attempt (never dispatched),
+		// is claimed for this attempt. Pending, unknown and succeeded are final:
+		// an uncertain delivery is never resent automatically.
+		Claim: func(ctx context.Context, key string, d pluginrunner.Delivery) (prior string, err error) {
+			err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				tag, err := tx.Exec(ctx, `INSERT INTO plugin_receipts(id,run_id) VALUES($1,$2)
+ ON CONFLICT (id) DO UPDATE SET status='pending',run_id=excluded.run_id
+ WHERE plugin_receipts.status='failed' AND plugin_receipts.run_id<>excluded.run_id`, key, d.AttemptID)
+				if err != nil {
+					return err
+				}
+				event := "pending"
+				if tag.RowsAffected() == 0 {
+					if err = tx.QueryRow(ctx, `SELECT status FROM plugin_receipts WHERE id=$1`, key).Scan(&prior); err != nil {
+						return err
+					}
+					event = "reused"
+				}
+				_, err = tx.Exec(ctx, `INSERT INTO plugin_receipt_events(receipt_id,run_id,status) VALUES($1,$2,$3)`, key, d.AttemptID, event)
+				return err
+			})
 			return prior, err
 		},
 		Authorize: func(ctx context.Context, d pluginrunner.Delivery) (pluginrunner.Endpoint, error) {
 			return b.endpoint(ctx, runner, l, d)
 		},
 		Finish: func(ctx context.Context, r pluginrunner.Receipt) error {
-			_, err := db.Exec(ctx, `UPDATE plugin_receipts SET status=$2 WHERE id=$1 AND status='pending'`, r.Key, r.Status)
-			return err
+			return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				tag, err := tx.Exec(ctx, `UPDATE plugin_receipts SET status=$2 WHERE id=$1 AND status='pending' AND run_id=$3`, r.Key, r.Status, d.AttemptID)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 0 {
+					return conflict("receipt_not_pending") // the caller reports unknown
+				}
+				_, err = tx.Exec(ctx, `INSERT INTO plugin_receipt_events(receipt_id,run_id,status) VALUES($1,$2,$3)`, r.Key, d.AttemptID, r.Status)
+				return err
+			})
 		},
 	}
 	return proxy.Send(ctx, d), nil
