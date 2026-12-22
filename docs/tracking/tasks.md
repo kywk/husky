@@ -1,5 +1,11 @@
 # Husky 分工計畫
 
+## 操作體驗與效能
+
+| 任務 | 相依 | 範圍與驗收 | 狀態 |
+| --- | --- | --- | --- |
+| UX01 | CC03～05、RF13、HD09、TW07、TW09 | 工作區導覽、總覽與跨服務矩陣、看板移卡、環境部署頁、歷史部署查詢。CC-AC01～04、10，TW-AC06、08，HD-AC12 | Codex 實作與本機驗證，[量測與未驗項目](devlog/UX01.md) |
+
 ## HA 分工
 
 [開工交接](handoff/HA00.md) · [規格與 HA-AC](../requirements/service-ha.md) · [分批計畫](implementation-plan.md#ha-實作計畫) · [流程圖](../architecture/service-ha.md) · [機器契約](../api/service-ha.md)
