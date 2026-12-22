@@ -214,6 +214,58 @@ def scenario_database_outage(report: Report, a: Replica, b: Replica, seed: dict,
     report.add(Result("database-pause-resume", "HA-AC09", "PASS" if ok else "FAIL", "process", f"during={during} write={write} after={after} resend={resend} rows={before}->{rows}"))
 
 
+def build_revision(revision: str, out: Path, env: dict[str, str]) -> Path:
+    """Build cmd/api from a fixed revision via git archive, outside the source tree."""
+    src = out / f"src-{revision[:12]}"
+    shutil.rmtree(src, ignore_errors=True)
+    src.mkdir(parents=True)
+    archive = subprocess.run(["git", "archive", revision], cwd=ROOT, capture_output=True, check=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(src)], input=archive, check=True)
+    binary = out / f"api-{revision[:12]}"
+    proc = subprocess.run(["go", "build", "-o", str(binary), "./cmd/api"], cwd=src, env=env, capture_output=True, text=True)
+    shutil.rmtree(src, ignore_errors=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"build {revision[:12]} failed: {proc.stderr[-500:]}")
+    return binary
+
+
+def scenario_upgrade_rollback(report: Report, old_bin: Path, new_bin: Path, evidence: Path, base: dict, run_hadb, timeline) -> None:
+    """Single-node old release -> HA release -> old release again on one schema."""
+    schema = "ha_up_" + secrets.token_hex(4)
+    url = base["HUSKY_DATABASE_URL"].split("search_path=")[0].rstrip("?&")
+    sep = "&" if "?" in url else "?"
+    run_hadb("create-empty", schema)
+    try:
+        single = {k: v for k, v in base.items() if k not in ("HUSKY_HA_ENABLED", "HUSKY_HA_MIGRATION_OWNER", "HUSKY_HA_DRAIN_DELAY")}
+        single.update(HUSKY_DATABASE_URL=f"{url}{sep}search_path={schema}", HUSKY_DEV_ADMIN_ENABLED="true", HUSKY_DEV_ADMIN_TOKEN=secrets.token_hex(16))
+        old = Replica("api-old", old_bin, evidence, single, timeline)
+        old.start()
+        seed = json.loads(run_hadb("seed", schema))
+        body = json.dumps({"object_kind": "push", "project_id": int(seed["project"]), "ref": "refs/heads/ticket/HA-3-api", "after": "c" * 40}).encode()
+        headers = {"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": single["HUSKY_HA_WEBHOOK_SECRET"], "Idempotency-Key": "ha-upgrade-1", "Content-Type": "application/json"}
+        path = f"/api/v1/hooks/gitlab/{seed['connection']}"
+        first = http("POST", old.url + path, body, headers)
+        old.stop()
+        ha_env = dict(single, HUSKY_HA_ENABLED="true", HUSKY_HA_MIGRATION_OWNER="true", HUSKY_HA_DRAIN_DELAY="0s")
+        new = Replica("api-new", new_bin, evidence, ha_env, timeline)
+        new.start()
+        ready = http("GET", new.url + "/readyz")
+        replay = http("POST", new.url + path, body, headers)
+        new.stop()
+        back = Replica("api-rollback", old_bin, evidence, single, timeline)
+        back.start()
+        sync = http("GET", back.url + f"/api/v1/boards/{seed['board']}/sync", headers={"Authorization": "Bearer " + single["HUSKY_DEV_ADMIN_TOKEN"]})
+        again = http("POST", back.url + path, body, headers)
+        back.stop()
+        rows = int(run_hadb("count", schema, "gitlab_event_inbox").strip())
+        jobs = int(run_hadb("count", schema, "plugin_jobs").strip())
+        ok = first == 204 and ready == 200 and replay == 204 and sync == 200 and again == 204 and rows == 1 and jobs == 0
+        report.add(Result("upgrade-ha-rollback", "HA-AC10", "PASS" if ok else "FAIL", "process",
+                          f"old={first} new readyz={ready} replay={replay} rollback sync={sync} resend={again} inbox={rows} plugin_jobs={jobs}"))
+    finally:
+        run_hadb("drop", schema)
+
+
 def scenario_login_limit(report: Report, a: Replica, b: Replica) -> None:
     codes = []
     for i in range(6):
@@ -244,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--strict", action="store_true", help="GAP 也視為失敗（HA10）")
     parser.add_argument("--skip-go", action="store_true", help="只跑程序層情境")
     parser.add_argument("--keep", action="store_true", help="保留 schema 供追查")
+    parser.add_argument("--old-revision", help="單機舊版提交；提供時驗證升級、HA 啟動與回退")
     parser.add_argument("--db-container", help="拋棄式 PostgreSQL 容器名稱；提供時以 docker pause 模擬資料庫中斷")
     args = parser.parse_args(argv)
     evidence = args.evidence.resolve()
@@ -301,6 +354,12 @@ def main(argv: list[str] | None = None) -> int:
         c.start()
         d.start()
         scenario_login_limit(report, c, d)
+        if args.old_revision:
+            old_bin = build_revision(args.old_revision, bin_dir, env)
+            scenario_upgrade_rollback(report, old_bin, bin_dir / "api", evidence, base,
+                                      lambda *cmd: run([str(bin_dir / "hadb"), *cmd], env), timeline)
+        else:
+            report.add(Result("upgrade-ha-rollback", "HA-AC10", "NOT_RUN", "process", "需要 --old-revision"))
     except Exception as err:  # noqa: BLE001 - record and continue to cleanup
         report.add(Result("process-harness", "", "FAIL", "process", str(err)))
     finally:

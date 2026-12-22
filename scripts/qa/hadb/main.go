@@ -2,6 +2,7 @@
 // scripts/qa/ha.py. It never prints connection strings or secrets.
 //
 //	hadb create <schema>        create an empty schema and migrate it
+//	hadb create-empty <schema>  create an empty schema for a binary to migrate
 //	hadb drop <schema>          drop the schema
 //	hadb seed <schema>          add a workspace and GitLab board, print JSON
 //	hadb count <schema> <table> print the row count of an allowed table
@@ -45,7 +46,7 @@ func scoped(raw, schema string) (string, error) {
 
 func run(args []string) error {
 	if len(args) < 2 || !schemaName.MatchString(args[1]) {
-		return errors.New("usage: hadb create|drop|seed|count ha_<name> [table]")
+		return errors.New("usage: hadb create|create-empty|drop|seed|count ha_<name> [table]")
 	}
 	raw := os.Getenv("HUSKY_TEST_DATABASE_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -61,6 +62,9 @@ func run(args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "create-empty":
+		_, err := root.Pool().Exec(ctx, "CREATE SCHEMA "+schema)
+		return err
 	case "create":
 		if _, err := root.Pool().Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 			return err
