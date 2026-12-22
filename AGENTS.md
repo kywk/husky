@@ -1,5 +1,7 @@
 # Husky 專案規範
 
+本地實驗環境的測試與部署腳本、設定及相關資訊一律放在 `local/` 資料夾內，不得提交至 Git。
+
 使用繁體中文與台灣用語。一張主工單是一個業務專案。跨服務工單沿用相同主單號，工作區界定團隊的資料範圍。撰寫需求、規格與交接時沿用 [PRODUCT.md](PRODUCT.md) 的用語。
 
 開工時從[分工任務](docs/tracking/tasks.md)選取相依已解除的項目，依[實作計畫](docs/tracking/implementation-plan.md)確認責任邊界，再按任務載入文件。
