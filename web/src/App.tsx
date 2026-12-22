@@ -18,6 +18,7 @@ import { CrossServiceProgressPage } from './CrossServiceProgressPage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
+const PluginPage = lazy(() => import('./plugins/Page'))
 const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const GovernanceEventsPage = lazy(() => import('./GovernanceEventsPage').then((module) => ({ default: module.GovernanceEventsPage })))
 const loadBoardPage = () => import('./BoardPage').then((module) => ({ default: module.BoardPage }))
@@ -44,6 +45,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
         <Route path="tickets" element={<CrossServiceProgressPage />} />
         <Route path="tickets/:ticketKey" element={<TicketPage />} />
         <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />
+        <Route path="plugins/:section" element={<PluginPage />} />
         <Route path="gitlab" element={<WorkspaceGitLabPage />} />
         <Route path="boards/new" element={<ConnectBoardPage />} />
         <Route path="boards/:boardId" element={<BoardLayout />}>
@@ -56,6 +58,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
           <Route path="environments" element={<BoardEnvironmentsPage />} />
           <Route path="runs" element={<RunHistoryPage />} />
           <Route path="runs/:runId" element={<RunDetailPage />} />
+          <Route path="plugins/:section/:runId?" element={<PluginPage />} />
           <Route path="archives" element={<ArchivePage />} />
           <Route path="archives/rollback" element={<RollbackPage />} />
           <Route path="governance" element={<GovernanceEventsPage />} />

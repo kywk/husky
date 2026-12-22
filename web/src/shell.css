@@ -111,3 +111,10 @@
   .workspace-heading h1, .workspace-page-title { font-size: 1.125rem; }
   .shell .content { padding-block-end: calc(4rem + var(--utility-bottom)); }
 }
+
+.workspace-rail button.side-link { background: transparent; border: none; cursor: pointer; }
+.shell.workspace-shell.compact { grid-template-columns: 68px minmax(0, 1fr); --rail-inset: 8px; }
+.compact .workspace-rail .rail-label { display: none; }
+.compact .workspace-rail :is(.side-link,.brand,.utility-trigger) { justify-content:center; padding-inline:0; }
+.compact .workspace-rail .utility-trigger { font-size:0; gap:0; }
+.compact .utility-trigger svg:last-child { display:none; }

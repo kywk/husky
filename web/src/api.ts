@@ -84,7 +84,9 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
   }
   if (development) headers.set('Authorization', `Bearer ${development.token}`)
   if (path === 'auth/login') headers.set('Cache-Control', 'no-store')
-  if (options.body) headers.set('Content-Type', 'application/json')
+  const key = new Headers(options.headers).get('Idempotency-Key')
+  if (key) headers.set('Idempotency-Key', key)
+  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const knownVersion = new Headers(options.headers).get('If-None-Match')
   if (knownVersion) headers.set('If-None-Match', knownVersion)
 
@@ -112,12 +114,12 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
       : response.status === 401 ? '登入已失效，請重新登入。'
       : response.status === 403 ? '你的身分無法執行這項操作。'
       : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
-    throw new ApiError(response.status, message, code, error?.details)
+    throw new ApiError(response.status, message, code, error?.details ?? (error?.field || error?.reason ? error : undefined))
   }
   return { response, ensureActive }
 }
 
-function fetchApi(path: string, options?: RequestInit) {
+export function fetchApi(path: string, options?: RequestInit) {
   return fetchFromHusky('api/v1' + path, options)
 }
 
@@ -128,7 +130,7 @@ async function readJSON<T>(response: Response): Promise<T> {
   return response.json()
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const { response, ensureActive } = await fetchApi(path, options)
   const data = await readJSON<T>(response)
   ensureActive()

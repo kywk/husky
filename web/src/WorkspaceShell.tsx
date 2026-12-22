@@ -1,7 +1,7 @@
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { Box, ChevronRight, FolderKanban } from 'lucide-react'
+import { Library, Container, HardDrive, KeyRound, PanelLeft, Box, ChevronRight, FolderKanban } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
@@ -35,6 +35,10 @@ export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
 
 const pageTitles: Record<string, string> = {
   '': '環境總覽',
+  'plugins/templates': '外掛元件庫',
+  'plugins/images': 'Docker 映像檔',
+  'plugins/usage': '儲存與清理',
+  'plugins/credentials': '憑證管理',
   tickets: '跨服務開發進度',
   gitlab: '工作區 GitLab',
   'deployment-templates': '部署樣板',
@@ -78,24 +82,34 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
     }
   }, [hash, navigationType, pathname])
 
-  return <div className="shell workspace-shell">
+  const [compact, setCompact] = useState(false)
+  return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
     <a className="skip-link" href="#main">跳至主要內容</a>
     <aside className="sidebar workspace-rail">
       <Link className="brand" to={base} aria-label="Husky 首頁">
-        <img src={mark} width={36} height={36} alt="" />Husky
+        <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
       </Link>
+      <button className="side-link" aria-expanded={!compact} title={compact ? '展開側欄' : '收合側欄'}
+        aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCompact(!compact)}><PanelLeft size={17} /></button>
       <nav aria-label="工作區導覽" className="side-nav">
         <h2 className="rail-label">團隊工作區</h2>
-        <NavLink className="side-link" to={ticketUrl(workspace.id)}>
-          <FolderKanban size={17} aria-hidden="true" />跨服務開發進度
+        <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
+          <FolderKanban size={17} aria-hidden="true" />{!compact && "跨服務開發進度"}
         </NavLink>
         <h2 className="rail-label">服務看板</h2>
         <div className="service-links">
-          {visible.map((board) => <NavLink className="side-link" to={boardUrl(workspace.id, board.id)} key={board.id}>
-            <Box size={17} aria-hidden="true" /><span title={boardName(board)}>{boardName(board)}</span>
+          {visible.map((board) => <NavLink className="side-link" to={boardUrl(workspace.id, board.id)} key={board.id} title={boardName(board)} aria-label={boardName(board)}>
+            {!compact && <Box size={17} aria-hidden="true" />}<span title={boardName(board)}>{compact ? boardName(board).slice(0,3) : boardName(board)}</span>
           </NavLink>)}
         </div>
         {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+        <h2 className="rail-label">工作區外掛管理</h2>
+        {Object.entries({ templates: Library, images: Container, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
+          const label = pageTitles['plugins/' + key]
+          return <NavLink key={key} className="side-link" title={label} aria-label={label} to={base + '/plugins/' + key}>
+            <Icon size={17} />{!compact && label}
+          </NavLink>
+        })}
       </nav>
       <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
         account={account} onCreate={onCreate} />
@@ -111,7 +125,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         </div>
         {settings ? <label className="settings-service">服務
           <select aria-label="服務" value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>
-            {visible.map((board) => <option value={board.id} key={board.id}>{boardName(board)}</option>)}
+            {visible.map((board) => <option value={board.id} key={board.id} title={boardName(board)} aria-label={boardName(board)}>{boardName(board)}</option>)}
           </select>
         </label> : null}
       </header>
