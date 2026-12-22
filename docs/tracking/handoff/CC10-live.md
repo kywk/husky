@@ -56,7 +56,7 @@ npm --prefix web test
 python3 -B scripts/qa/t11.py --instance cc10-control --revision "$FINAL_SHA" --with-ui
 ```
 
-保留測試輸出並確認資料庫測試實際執行。具名登入使用同版 Husky HTTPS 部署和隔離 Keycloak，在準備兩位帳號及專用短效開發憑證試件後執行以下命令。桌機與窄螢幕操作、跨服務摘要、核准、發布及封存依 CC-AC01～10 保留瀏覽器與 API 證據。 [具名登入 lab](../../../lab/keycloak/README.md) · [T11 整合](T11.md) · [控制中心驗收條件](../../requirements/spec.md)
+保留測試輸出並確認資料庫測試實際執行。具名登入使用同版 Husky HTTPS 部署和隔離 Keycloak，在準備兩位帳號及專用短效開發憑證試件後執行以下命令。桌機與窄螢幕操作、跨服務摘要、核准、發布及封存依 CC-AC01～10 保留瀏覽器與 API 證據。 [具名登入 lab](../../history/oidc-keycloak/README.md) · [T11 整合](T11.md) · [控制中心驗收條件](../../requirements/spec.md)
 
 ```sh
 npm --prefix web run test:lab:login -- \
@@ -77,7 +77,7 @@ TMPDIR=/private/tmp PLAYWRIGHT_BROWSERS_PATH=/private/tmp/husky-cc10-named-brows
 bash lab/keycloak/verify-local.sh --cc10-named
 ```
 
-已安裝 Chrome 時可省略 Playwright 瀏覽器安裝，改以 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome bash lab/keycloak/verify-local.sh --cc10-named` 執行。入口沿用 ID2 佈建，在每次執行的 `/private/tmp` 私有目錄生成兩位本機測試成員、TLS 憑證及當次機密。Docker 獨立網路、Keycloak、PostgreSQL 均屬當次驗收，所有宿主機入口使用各自動態配置的 IPv4 回環埠。 [具名登入 lab](../../../lab/keycloak/README.md)
+已安裝 Chrome 時可省略 Playwright 瀏覽器安裝，改以 `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome bash lab/keycloak/verify-local.sh --cc10-named` 執行。入口沿用 ID2 佈建，在每次執行的 `/private/tmp` 私有目錄生成兩位本機測試成員、TLS 憑證及當次機密。Docker 獨立網路、Keycloak、PostgreSQL 均屬當次驗收，所有宿主機入口使用各自動態配置的 IPv4 回環埠。 [具名登入 lab](../../history/oidc-keycloak/README.md)
 
 入口建置並以 HTTPS 提供 `/husky/` 正式前端和 API，先確認當次測試 Token 在開發模式可用，再切換至 OIDC。`named-login.mjs` 走查 CC-AC01 的品牌登入及選單入口，以及 AUTH-01～05 的兩人登入、深連結、樣板版本操作者、CSRF、舊 Token 拒絕與登出撤銷。保留終端的版本、驗收批次及各步結果。程序結束會移除本次容器、網路和私有測試檔，返還回環埠。實機結果見本頁整合實測。
 

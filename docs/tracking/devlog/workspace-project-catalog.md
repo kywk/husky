@@ -11,7 +11,7 @@
 
 `internal/gitlab`、`internal/server` 的非 PostgreSQL 測試及 `cmd/api` 測試已通過。HTTP 契約案例見 [TestWorkspaceProjectCatalogContract](../../../internal/server/workspace_project_catalog_test.go)。
 
-PM 初跑在 `POST /projects` 等待回應標頭時觸發 6 秒 client 逾時。重跑將 QA 佈建單次請求上限設為 45 秒，整案 context 設為 4 分鐘，移轉與輪詢合計最多 90 秒。實機案例使用 `husky-fr8-1796171201990859000` 及其 `-outside` 群組，測試專案 ID 為 4、5。 [初跑紀錄](/private/tmp/husky-fr9-live-catalog.log) · [實機重跑紀錄](/private/tmp/husky-fr8-live-catalog.6gQYap)
+PM 初跑在 `POST /projects` 等待回應標頭時觸發 6 秒 client 逾時。重跑將 QA 佈建單次請求上限設為 45 秒，整案 context 設為 4 分鐘，移轉與輪詢合計最多 90 秒。實機案例使用 `husky-fr8-1796171201990859000` 及其 `-outside` 群組，測試專案 ID 為 4、5。 初跑紀錄（當時的本機暫存，未納入版控） · 實機重跑紀錄（當時的本機暫存，未納入版控）
 
 ## GitLab TLS 驗收
 

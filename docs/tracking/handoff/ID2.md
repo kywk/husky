@@ -1,6 +1,6 @@
 # ID2 身分來源與環境交接
 
-`husky` realm、`husky` confidential client、兩名受邀本機帳號與 `husky.login` 准入已在本機隔離的 Keycloak 26.0.8 驗證。平台用 `provision.py apply` 建立設定，重跑或使用 `check` 核對既有設定。[佈建與 CA 手冊](../../../lab/keycloak/README.md) · [API 環境範本](../../../lab/keycloak/oidc.env.example)
+`husky` realm、`husky` confidential client、兩名受邀本機帳號與 `husky.login` 准入已在本機隔離的 Keycloak 26.0.8 驗證。平台用 `provision.py apply` 建立設定，重跑或使用 `check` 核對既有設定。[佈建與 CA 手冊](../../history/oidc-keycloak/README.md) · [API 環境範本](../../../lab/keycloak/oidc.env.example)
 
 | 驗收 | 操作與預期 | 本機結果 |
 | --- | --- | --- |
@@ -13,4 +13,4 @@
 
 ID5 將實際 HTTPS origin、Keycloak issuer、機密掛載路徑及 edge 信任 PEM 填入部署，完成 `/husky/` 瀏覽器走查、Husky session 主動撤銷與效期、舊開發 Token 拒絕、機器驗證及回切。ID2 的環境範本採 15 分鐘 Husky 絕對效期。實際 lab 路由、公開 CA 與應用程式 AUTH 驗收待切換階段執行。
 
-ID6 使用企業測試 LDAP／OIDC／SAML 與各自的准入清單、CA／簽章信任、測試身分和停權操作窗口，逐一驗證來源啟停、未准入、既有 SSO session、停權傳播時限及隔離來源故障。[LDAP 與 SSO 設定範本](../../../lab/keycloak/sources.md)
+ID6 使用企業測試 LDAP／OIDC／SAML 與各自的准入清單、CA／簽章信任、測試身分和停權操作窗口，逐一驗證來源啟停、未准入、既有 SSO session、停權傳播時限及隔離來源故障。[LDAP 與 SSO 設定範本](../../history/oidc-keycloak/sources.md)

@@ -1,5 +1,7 @@
 # Husky lab 身分來源
 
+> 2026-12-22 歸檔。僅供重現 ID 期 Keycloak 佈建與來源准入。現行部署請用 [LDAP 指南](../../guides/user-guide.md#部署企業-ldap-具名登入)與[工作階段契約](../../api/session.md)。下列腳本以原專案根目錄為基準。
+
 預設以 `husky` 為 Keycloak realm 名稱。佈建及驗證自訂名稱時設定 `HUSKY_KEYCLOAK_REALM`。`husky` 是 confidential OIDC client，使用授權碼、PKCE S256 與 `client_secret_basic`。管理員逐人授予 client role `husky.login`，Keycloak 才會發出授權碼。帳密、Keycloak 既有 SSO cookie 和 broker 回來的身分均須通過准入檢查。Husky API 另在已驗證的 ID token 檢查 `husky_roles`，其值為包含 `login` 的字串陣列。獲准者具有 Husky 全域管理權。[Keycloak 26.0.8 管理指南](https://www.keycloak.org/docs/26.0.8/server_admin/index.html)
 
 ## 佈建與重跑
@@ -28,7 +30,7 @@ Realm 關閉公開註冊及自行寄送重設密碼信。管理員可使用 **Us
 
 ## OIDC 與 `/husky/` 路由
 
-用 [oidc.env.example](oidc.env.example) 建立 API 服務的私有環境設定。`HUSKY_OIDC_ISSUER` 與 discovery 的 `issuer` 必須完全一致，包含 HTTPS 主機、連接埠和 Keycloak 子路徑。Keycloak 對外經反向代理時，`KC_HOSTNAME` 使用固定的公開 HTTPS base URL。配置代理轉送可信的原始 scheme 與 host，在公開路由提供 realm OIDC 端點與登入頁資源。管理入口留在平台管理網路。[Keycloak hostname 設定](https://www.keycloak.org/server/hostname) · [反向代理路徑](https://www.keycloak.org/server/reverseproxy)
+用 [oidc.env.example](../../../lab/keycloak/oidc.env.example) 建立 API 服務的私有環境設定。`HUSKY_OIDC_ISSUER` 與 discovery 的 `issuer` 必須完全一致，包含 HTTPS 主機、連接埠和 Keycloak 子路徑。Keycloak 對外經反向代理時，`KC_HOSTNAME` 使用固定的公開 HTTPS base URL。配置代理轉送可信的原始 scheme 與 host，在公開路由提供 realm OIDC 端點與登入頁資源。管理入口留在平台管理網路。[Keycloak hostname 設定](https://www.keycloak.org/server/hostname) · [反向代理路徑](https://www.keycloak.org/server/reverseproxy)
 
 | 用途 | 對外值 |
 | --- | --- |
@@ -63,6 +65,6 @@ location ^~ /husky/auth/ {
 bash lab/keycloak/verify-local.sh
 ```
 
-驗證會執行 `apply`、重跑 `apply`、`check` 與 `smoke.py`，使用兩組真實授權碼向 Keycloak 換 token。Smoke 僅接受 loopback，檢查角色、不同 subject、S256、精確回呼與登出、SSO cookie 重用、未准入與停權。它在 Keycloak 端點驗證登入與 token 契約。Husky UI、資料庫工作階段與機器入口由 ID5 驗證。[ID2 驗收紀錄](../../docs/tracking/handoff/ID2.md)
+驗證會執行 `apply`、重跑 `apply`、`check` 與 `smoke.py`，使用兩組真實授權碼向 Keycloak 換 token。Smoke 僅接受 loopback，檢查角色、不同 subject、S256、精確回呼與登出、SSO cookie 重用、未准入與停權。它在 Keycloak 端點驗證登入與 token 契約。Husky UI、資料庫工作階段與機器入口由 ID5 驗證。[ID2 驗收紀錄](../../tracking/handoff/ID2.md)
 
 企業來源的欄位、啟停與停權程序見 [LDAP 與 SSO 範本](sources.md)。

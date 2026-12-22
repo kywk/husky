@@ -5,7 +5,7 @@ OIDC 模式以 go-oidc 驗證身分，由 Go API 交換授權碼及建立 Postgr
 ## 整合契約
 
 - ID1 的 `provider.SessionStore` 由 `*store.Store` 實作。`server.New` 將 `Options.BrowserAuth` 用作 `Identity`。API 啟動時在 OIDC 模式啟用 ID4 的 `NamedUsersAreGlobalAdmins`。
-- `HUSKY_AUTH_MODE=oidc` 搭配公開 HTTPS 入口、issuer、client ID 與機密檔。lab 設定 `HUSKY_OIDC_REQUIRED_ROLE=login`，由 API 檢查已驗證 ID token 的 `husky_roles`。 [部署設定](../../guides/user-guide.md#部署-oidc-具名登入)
+- `HUSKY_AUTH_MODE=oidc` 搭配公開 HTTPS 入口、issuer、client ID 與機密檔。lab 設定 `HUSKY_OIDC_REQUIRED_ROLE=login`，由 API 檢查已驗證 ID token 的 `husky_roles`。 [當時部署設定](../../history/oidc-keycloak/README.md)
 - lab 代理 `/husky/auth/callback` 到 `/auth/callback`，並代理 `/husky/api/v1/session` 到 `/api/v1/session`。登出先撤銷本地工作階段，支援時再由瀏覽器前往 IdP 的登出端點。 [工作階段 API](../../api/session.md)
 - 登入與回呼須抵達同一 API 行程。重新啟動 API 後，未完成的登入須重新開始。已簽發的工作階段由 PostgreSQL 查驗。
 

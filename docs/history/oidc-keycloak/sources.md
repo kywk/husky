@@ -1,5 +1,7 @@
 # LDAP／企業 SSO 設定範本
 
+> 2026-12-22 歸檔。僅供重現 ID 期 Keycloak 佈建與來源准入。現行部署請用 [LDAP 指南](../../guides/user-guide.md#部署企業-ldap-具名登入)與[工作階段契約](../../api/session.md)。下列腳本以原專案根目錄為基準。
+
 首次佈建只開放兩名本機測試帳號。接入企業來源前，請取得測試服務端點、簽發 CA、獲准與未獲准測試身分，以及停權與中斷測試窗口。准入以 `husky.login` 逐人授予，預設角色與群組不授予此角色。以目錄的穩定 ID、OIDC `sub` 或 SAML 的穩定 NameID／屬性核對本人。各來源使用各自的 Keycloak 使用者，同名或同 Email 需先排除衝突。
 
 ## LDAP／AD 唯讀 federation
