@@ -1,5 +1,9 @@
 # Husky v1 產品規格
 
+## RF｜全專案測試與重構
+
+[RF-AC01～13](refactoring.md) · [模組責任與流程](../architecture/refactoring.md) · [分工](../tracking/tasks.md#rf-分工)。本期維持既有產品行為與公開契約。
+
 ## PL｜工作區 CI/CD 外掛與看板後續流程
 
 [完整規格與 PL-AC01～20](plugin-pipelines.md) · [架構](../architecture/plugin-pipelines.md) · [契約](../api/plugin-pipelines.md) · [分工](../tracking/tasks.md#pl-分工)

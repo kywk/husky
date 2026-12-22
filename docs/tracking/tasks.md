@@ -1,5 +1,35 @@
 # Husky 分工計畫
 
+## RF 分工
+
+[開工交接](handoff/RF00.md) · [分批計畫](implementation-plan.md#rf-實作計畫) · [RF 驗收條件](../requirements/refactoring.md)
+
+本表是 RF 唯一進度來源。2026-12-22 建立。首個可認領項目為 RF01。認領時將狀態改為進行中並填執行者，完成時附驗收紀錄連結與提交。相依已完成才可開始，受阻寫明重試條件。相同檔案由整合負責人依序合併。
+
+| 任務 | 批／主責 | 相依 | 範圍與交付 | RF-AC | 狀態 |
+| --- | --- | --- | --- | --- | --- |
+| RF00 | 0／整合 | 無 | 規格、流程、計畫與[交接](handoff/RF00.md) | 01–13 規劃 | 已完成（文件） |
+| RF01 | 0／整合 | RF00 | 確認 Git、環境及全套基線，建立結果紀錄 | 01、04 | 可開工 |
+| RF02 | 0／前端 QA | RF01 | 重現並定位 Playwright 收尾，獨立驗證修正或記錄無法重現條件 | 04 | 待相依 |
+| RF03 | 1／文件 | RF01 | D1、D2 更新登入、PL、API、部署與操作入口 | 02、03 | 待相依 |
+| RF04 | 1／文件 | RF03 | D3 文件清冊、歷史歸檔、刪除過期重複說明與斷鏈檢查 | 03 | 待相依 |
+| RF05 | 2／Go | RF01 | T1 internal/branchref 表格測試與跨服務案例 | 05 | 待相依 |
+| RF06 | 2／Go | RF01 | T2 plugins/schema 與 server/ldap_config 特徵測試 | 06、07 | 待相依 |
+| RF07 | 2／資料層 | RF01 | T3 store 工作區設定與 PostgreSQL 回滾測試 | 08 | 待相依 |
+| RF08 | 2／外掛 | RF01 | T4 flows、http、pluginsource 與 pluginrunner 失敗注入及並發測試 | 09、10、12 | 待相依 |
+| RF09 | 2／部署 | RF01 | T5 orchestration 派送與恢復，盤點其餘 Go 套件及 Python 缺口並補測 | 11、13 | 待相依 |
+| RF10 | 2／前端 | RF01 | T6 Vitest、lockfile、純函式測試、看板特徵與 CI | 04、11 | 待相依 |
+| RF11 | 3／外掛 | RF06 | R1 拆 schema，保留驗證順序 | 06 | 待相依 |
+| RF12 | 3／認證 | RF06 | R2 拆 NewLDAPClient | 07 | 待相依 |
+| RF13 | 4／前端 | RF02、RF10 | R3 先移卡判斷後拖曳與寫入，補抽出函式測試 | 11 | 待相依 |
+| RF14 | 4／外掛 | RF08、RF11 | R4 拆 scope.compile | 09 | 待相依 |
+| RF15 | 4／外掛 | RF14 | R5 拆 api.route，重驗同鍵競爭 | 10 | 待相依 |
+| RF16 | 4／執行環境 | RF08 | R6 拆 Docker.execute，核對取消與清理 | 12 | 待相依 |
+| RF17 | 5／資料層 | RF07 | R7 重評後拆 SaveWorkspaceGitLab | 08 | 待相依 |
+| RF18 | 6／整合 | RF04、RF05、RF09、RF12、RF13、RF15、RF16、RF17 | 全套回歸、重新評分、交付 RF-integration.md | 01–13 | 待相依 |
+
+## PL 交接入口
+
 本機整合｜[PL 分工](#pl-分工) · [開工交接 PL00](handoff/PL00.md)。
 
 ## 工單增強、介面精進與企業 LDAP 分工

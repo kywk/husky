@@ -1,5 +1,7 @@
 # Husky 架構
 
+[RF 模組責任與重構流程](refactoring.md)涵蓋看板、外掛寫入交易、Runner 清理與驗證順序。
+
 新增設計｜[PL 外掛架構、事件核對與復原](plugin-pipelines.md)。外掛獨立派送，原流程無須等待。
 
 每個 repo 對應一個看板。PostgreSQL 保存看板意圖、組版快照及部署紀錄；確認環境版本時，以指定 pipeline 的部署結果與產物識別碼為依據。行為與介面分別定義於 [產品規格](../requirements/spec.md) 與 [實作計畫](../tracking/implementation-plan.md)。
