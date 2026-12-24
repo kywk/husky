@@ -1,156 +1,244 @@
-import { useState, useRef, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import {
+  ClipboardList, CodeXml, FileText, Link2, Mail, Package, Search, ShieldCheck, X, Zap, type LucideIcon,
+} from 'lucide-react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, isUnavailable } from '../api'
-import { key, write, useRead, enc, type Values, type Schema } from './api'
+import { Dialog } from '../ui'
+import { enc, key, useList, useRead, write, type Run, type Schema, type Values, type Version } from './api'
+import { categoryOf, effectiveValue, type Tone } from './flowModel'
+import { explain, explainCode } from './messages'
+import { states } from './Summary'
 
-export function Details({
-  data,
-  title = '詳細資料',
-  open = false,
-}: {
-  data: unknown
-  title?: string
-  open?: boolean
-}) {
-  return (
-    <details open={open}>
-      <summary>{title}</summary>
-      <pre>{JSON.stringify(data, null, 2)}</pre>
-    </details>
-  )
+const icons: Record<Tone | 'bolt', LucideIcon> = {
+  scan: ShieldCheck, doc: FileText, mail: Mail, images: Package, library: ClipboardList, link: Link2, code: CodeXml, bolt: Zap,
 }
+
+export function Tile({ category, bolt }: { category?: string; bolt?: boolean }) {
+  const tone = bolt ? 'bolt' : categoryOf(category).tone
+  const Icon = icons[tone]
+  return <span className={'tile ' + tone} aria-hidden="true"><Icon size={20} strokeWidth={1.8} /></span>
+}
+
+export type PillTone = 'ok' | 'warn' | 'bad'
+export function Pill({ tone, children }: { tone?: PillTone; children: ReactNode }) {
+  return <span className={'pill' + (tone ? ' ' + tone : '')}>{children}</span>
+}
+
+export function runTone(execution?: string, check?: string): PillTone | undefined {
+  if (execution === 'succeeded') return check === 'advisory' ? 'warn' : 'ok'
+  if (['failed', 'timed_out'].includes(execution ?? '')) return 'bad'
+  return execution === 'unknown' ? 'warn' : undefined
+}
+
+export function Heading({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+  return <div className="row heading">
+    <div><h2>{title}</h2>{note ? <p>{note}</p> : null}</div>
+    {children ? <div className="actions">{children}</div> : null}
+  </div>
+}
+
+export function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <div className="search">
+    <Search size={17} aria-hidden="true" />
+    <input type="search" aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />
+  </div>
+}
+
+export function Table({ label, columns, children }: { label: string; columns: string[]; children: ReactNode }) {
+  return <div className="table" role="region" aria-label={label} tabIndex={0}>
+    <table>
+      <thead><tr>{columns.map((name, i) => <th scope="col" key={i}>{name || <span className="sr">操作</span>}</th>)}</tr></thead>
+      <tbody>{children}</tbody>
+    </table>
+  </div>
+}
+
+export const shortId = (id = '') => id.slice(0, 8)
+export function bytes(n?: number) {
+  if (n === undefined || !Number.isFinite(n)) return '—'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let unit = 0
+  while (n >= 1024 && unit < units.length - 1) {
+    n /= 1024
+    unit++
+  }
+  return `${unit && n < 100 ? Number(n.toFixed(1)) : Math.round(n)} ${units[unit]}`
+}
+
+export function Details({ data, title = '詳細資料', open = false }: { data: unknown; title?: string; open?: boolean }) {
+  return <details className="raw" open={open}>
+    <summary>{title}</summary>
+    <pre>{JSON.stringify(data, null, 2)}</pre>
+  </details>
+}
+
 export function useAction(base: string) {
   const client = useQueryClient()
   const [pending, set] = useState(false)
   const [error, fail] = useState<unknown>()
   const [note, notify] = useState<ReactNode>()
   const busy = useRef(false)
+  /** 回傳 null 代表使用者取消，不顯示結果。 */
   async function act(task: () => Promise<ReactNode>) {
-    if (busy.current) return
+    if (busy.current) return false
     busy.current = true
     set(true)
     fail(undefined)
     notify(null)
     try {
       const result = await task()
-      notify(result ?? '已完成')
-      await client.invalidateQueries({ queryKey: key(base) })
+      notify(result === undefined ? '已完成' : result)
+      if (result !== null) await client.invalidateQueries({ queryKey: key(base) })
+      return result !== null
     } catch (e) {
       fail(e)
       if (isUnavailable(e)) void client.invalidateQueries({ queryKey: key(base) })
+      return false
     } finally {
       busy.current = false
       set(false)
     }
   }
-  const status = (
-    <>
-      {pending ? <p role="status">處理中…</p> : null}
-      {error instanceof Error ? (
-        <div role="alert">
-          {error.message}
-          {error instanceof ApiError && (
-            <>
-              {error.code}
-              {error.details != null && <Details open title="錯誤位置" data={error.details} />}
-            </>
-          )}
-        </div>
-      ) : note ? (
-        <div role="status">{note}</div>
-      ) : null}
-    </>
-  )
-  return { pending, error, status, act }
+  function clear() {
+    fail(undefined)
+    notify(null)
+  }
+  const dismiss = <button type="button" className="plain dismiss" aria-label="關閉訊息" onClick={clear}><X size={16} aria-hidden="true" /></button>
+  const status = error ? <div className="message bad" role="alert">
+    <div>
+      {explain(error)}
+      {error instanceof ApiError && error.details != null ? <Details title="錯誤位置" data={error.details} /> : null}
+    </div>
+    {dismiss}
+  </div> : note ? <div className="message ok" role="status"><div>{note}</div>{dismiss}</div>
+    : pending ? <div className="message" role="status">處理中…</div> : null
+  return { pending, error, status, act, clear }
 }
-export function Fields({
-  schema,
-  values,
-  change,
-  defaults = {},
-  preview = false,
-}: {
+
+interface Question {
+  title: string
+  text?: ReactNode
+  ok?: string
+  fields?: { name: string; label: string }[]
+}
+/** 以對話框詢問原因或確認。取消時得到 undefined。 */
+export function useAsk() {
+  const [question, set] = useState<Question & { resolve: (v?: Record<string, string>) => void }>()
+  const ask = (q: Question) => new Promise<Record<string, string> | undefined>((resolve) => set({ ...q, resolve }))
+  const dialog = question ? <Dialog title={question.title} onClose={() => {
+    question.resolve(undefined)
+    set(undefined)
+  }}>
+    <form onSubmit={(e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      question.resolve(Object.fromEntries([...new FormData(e.currentTarget)].map(([k, v]) => [k, String(v).trim()])))
+      closeDialog(e)
+    }}>
+      {question.text ? <p>{question.text}</p> : null}
+      {question.fields?.map(({ name, label }) => <label key={name}>{label}
+        <input name={name} required pattern=".*\S.*" autoComplete="off" />
+      </label>)}
+      <footer>
+        <button type="button" onClick={closeDialog}>取消</button>
+        <button className="primary">{question.ok ?? '確認'}</button>
+      </footer>
+    </form>
+  </Dialog> : null
+  return { ask, dialog }
+}
+export function closeDialog(e: { currentTarget: Element } | FormEvent<HTMLFormElement>) {
+  e.currentTarget.closest('dialog')?.close()
+}
+
+/** 需要具名原因的狀態變更。 */
+export async function changeState(
+  ask: ReturnType<typeof useAsk>['ask'], title: string, path: string, revision: number, extra = {},
+) {
+  const answer = await ask({ title, fields: [{ name: 'reason', label: '操作原因' }] })
+  if (!answer) return null
+  await write(path, { expectedRevision: revision, reason: answer.reason, ...extra }, path.endsWith('/lock') ? 'PUT' : 'POST')
+  return '已完成'
+}
+
+export function ParameterInput({ name, parameter: p, value, disabled, optional, onChange }: {
+  name: string
+  parameter: Schema['parameters'][string]
+  value: Values[string] | undefined
+  disabled?: boolean
+  optional?: boolean
+  onChange: (v: Values[string]) => void
+}) {
+  const label = p.label || name
+  if (p.type === 'select' || p.type === 'boolean') {
+    const options = p.type === 'boolean' ? ['true', 'false'] : (p.choices ?? [])
+    return <select aria-label={label} disabled={disabled} value={String(value ?? '')}
+      onChange={(e) => onChange(p.type === 'boolean' ? e.target.value === 'true' : e.target.value)}>
+      {value === undefined ? <option value="" disabled>請選擇</option> : null}
+      {options.map((x) => <option key={x} value={x}>{p.type === 'boolean' ? (x === 'true' ? '是' : '否') : x}</option>)}
+    </select>
+  }
+  const number = p.type === 'integer'
+  return <input aria-label={label} disabled={disabled} type={number ? 'number' : 'text'} step={number ? 1 : undefined}
+    min={p.min} max={p.max} required={number && !optional} value={String(value ?? '')}
+    onChange={(e) => onChange(number && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />
+}
+
+export const shown = (value: Values[string] | undefined) =>
+  value === undefined || value === '' ? '未設定' : value === true ? '是' : value === false ? '否' : String(value)
+
+export function Fields({ schema, values, change, defaults = {}, preview = false }: {
   schema?: Schema
   values: Values
   change: (v: Values) => void
   defaults?: Values
   preview?: boolean
 }) {
-  return (
-    <>
-      {Object.entries(schema?.parameters ?? {}).map(([k, p]) => {
-        const own = Object.hasOwn(values, k)
-        const current = own ? values[k] : (defaults[k] ?? p.default)
-        const set = (v: Values[string]) => change({ ...values, [k]: v })
-        const locked = !preview && !p.overridable
-        return (
-          <div key={k}>
-            <label>
-              {p.label || k}{' '}
-              <small>
-                {locked ? '鎖定' : own ? '本次覆寫' : Object.hasOwn(defaults, k) ? '看板預設' : '範本'}
-              </small>
-              {p.type === 'select' || p.type === 'boolean' ? (
-                <select
-                  disabled={locked}
-                  value={String(current ?? '')}
-                  onChange={(e) => set(p.type === 'boolean' ? e.target.value === 'true' : e.target.value)}
-                >
-                  <option disabled value="">
-                    請選擇
-                  </option>
-                  {(p.type === 'boolean' ? ['true', 'false'] : (p.choices ?? [])).map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  disabled={locked}
-                  type={p.type === 'integer' ? 'number' : 'text'}
-                  min={p.min}
-                  max={p.max}
-                  value={String(current ?? '')}
-                  onChange={(e) =>
-                    set(p.type === 'integer' && e.target.value !== '' ? Number(e.target.value) : e.target.value)
-                  }
-                />
-              )}
-            </label>
-            {own && !locked && (
-              <button
-                onClick={() => {
-                  const next = { ...values }
-                  delete next[k]
-                  change(next)
-                }}
-              >
-                還原
-              </button>
-            )}
-          </div>
-        )
-      })}
-    </>
-  )
+  return <>{Object.entries(schema?.parameters ?? {}).map(([k, p]) => {
+    const own = Object.hasOwn(values, k)
+    const locked = !preview && !p.overridable
+    const fallback = Object.hasOwn(defaults, k) ? '看板預設 ' + shown(defaults[k]) : '範本預設 ' + shown(p.default)
+    return <div className="field" key={k}>
+      <label>{p.label || k}
+        <ParameterInput name={k} parameter={p} disabled={locked} value={effectiveValue(schema, k, values, defaults)}
+          onChange={(v) => change({ ...values, [k]: v })} />
+      </label>
+      {preview ? null : <div className="row">
+        <small>{locked ? '範本鎖定' : fallback}</small>
+        {own && !locked ? <button type="button" className="plain" aria-label={'還原' + (p.label || k)} onClick={() => {
+          const next = { ...values }
+          delete next[k]
+          change(next)
+        }}>還原</button> : <small>{locked ? '' : '繼承'}</small>}
+      </div>}
+    </div>
+  })}</>
 }
+
+export function checkText(r: { check?: string; score?: number | null; threshold?: number | null }) {
+  const verdict = r.check && (states[r.check] || r.check)
+  if (r.score == null) return verdict || '—'
+  return `${r.score} 分${verdict ? ' · ' + verdict : ''}${r.threshold == null ? '' : `（門檻 ${r.threshold}）`}`
+}
+
 export function TestResult({ base, id }: { base: string; id: string }) {
-  const q = useRead<unknown>(base, '/tests/' + enc(id), true, 5000)
-  return (
-    <>
-      {q.error?.message}
-      <Details open title={'隔離試跑 · ' + id} data={q.data} />
-    </>
-  )
+  const q = useRead<Run>(base, '/tests/' + enc(id), true, 5000)
+  const versions = useList<Version>(base, '/templates')
+  const run = q.data
+  return <div className="test-result">
+    <strong>隔離試跑 #{shortId(id)}</strong>{' '}
+    {run ? <Pill tone={runTone(run.execution, run.check)}>{states[run.execution] || run.execution}</Pill> : null}
+    {q.error ? <p>{explain(q.error)}</p> : null}
+    <ul>{run?.steps?.map((s) => <li key={s.id}>
+      <span>{versions.data?.find((v) => v.versionId === s.versionId)?.displayName ?? '草稿元件'}</span>
+      <Pill tone={runTone(s.execution, s.check)}>{states[s.execution] || s.execution}</Pill>
+      <small>{checkText(s)}{s.reason ? ' · ' + (explainCode(s.reason) ?? s.reason) : ''}</small>
+    </li>)}</ul>
+    {run ? <Details title="原始試跑資料" data={run} /> : null}
+  </div>
 }
-export function changeState(path: string, revision: number, extra = {}) {
-  const reason = prompt('請輸入操作原因')
-  if (!reason?.trim()) return Promise.resolve('已取消')
-  return write(
-    path,
-    { expectedRevision: revision, reason, ...extra },
-    path.endsWith('/lock') ? 'PUT' : 'POST',
-  ).then(() => '已完成')
-}
+
 export function Failure({ error }: { error: Error | null }) {
-  return error ? <p role="alert">{error.message}</p> : null
+  return error ? <p className="message bad" role="alert">{explain(error)}</p> : null
 }

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { GitBranch } from 'lucide-react'
 import { Link } from 'react-router'
 import { boardUrl } from '../routes'
 import { scope, enc, useRead, useList, key, type Capabilities, type Flow, type Result } from './api'
@@ -39,25 +40,27 @@ export function useSummary(workspace: string, board: string) {
     if (!allowed || flows.error || !flows.data) return null
     const flow = flows.data.find((f) => f.lineId === line && f.stageId === stage)
     const groups = (flow?.groups ?? []).map((g) =>
-      g.steps.filter((s) => s.enabled).map((s) => ('displayName' in s && String(s.displayName)) || s.versionId),
-    )
+      g.steps.filter((s) => s.enabled).map((s) => ('displayName' in s && String(s.displayName)) || '未知元件'),
+    ).filter((names) => names.length)
+    const count = groups.flat().length
     const dirty = caps.data?.edit && client.getQueryData(draftKey(base, flowPath(line, stage)))
+    const label = `後續流程 · ${flow?.enabled ? count : flow ? '已停用' : '尚未設定'}${dirty ? '（草稿）' : ''}`
+    const flowLink = caps.data?.design === false ? <span className="lane-flow"><GitBranch size={14} aria-hidden="true" />{label}</span>
+      : <Link className="lane-flow" to={url + '/flows?' + new URLSearchParams({ line, stage })}><GitBranch size={14} aria-hidden="true" />{label}</Link>
     return (
-      <div style={{ fontSize: 13, padding: '6px 0', overflowWrap: 'anywhere' }}>
-        <Link to={url + '/flows?' + new URLSearchParams({ line, stage })}>
-          後續流程 · {flow?.enabled ? groups.flat().length + ' 個啟用' : flow ? '已停用' : '尚未設定'}
-        </Link>
-        {dirty ? ' · 草稿' : ''}
-        {flow && (
-          <div>
-            {triggers[flow.trigger]} ·{' '}
-            {groups
-              .map((g) => g.join(' ＋ '))
-              .filter(Boolean)
-              .join(' → ')}
-          </div>
-        )}
-        {flow?.latest && <Link to={url + '/runs/' + enc(flow.latest.id)}>{result(flow.latest)}</Link>}
+      <div className="lane-plugins">
+        <div className="lane-links">
+          {flowLink}
+          {flow?.latest ? <Link className="lane-result" data-check={flow.latest.check || flow.latest.execution}
+            to={url + '/runs/' + enc(flow.latest.id)} title={result(flow.latest)}>
+            {flow.latest.execution === 'succeeded' && flow.latest.check ? states[flow.latest.check] ?? flow.latest.check
+              : states[flow.latest.execution] || flow.latest.execution} ›
+          </Link> : null}
+        </div>
+        {count ? <div className="lane-steps" title="＋ 同時執行，→ 依序執行">
+          <small>{triggers[flow!.trigger]}{flow!.trigger === 'manual' ? '' : '後'}</small>
+          {groups.map((names, i) => <span key={i}>{i ? <b aria-hidden="true">→ </b> : null}{names.join(' ＋ ')}</span>)}
+        </div> : null}
       </div>
     )
   }

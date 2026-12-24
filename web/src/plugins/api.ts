@@ -27,6 +27,8 @@ export interface Schema {
   inputs: { source: string; artifacts: string; upstream: Port[] }
   outputs: Port[]
   runtime: { imageId: string }
+  connections?: unknown[]
+  completion?: { check?: { operator?: string; parameter: string } }
 }
 export interface Version {
   id: string
@@ -81,7 +83,8 @@ export interface Run extends Result {
   flowRevision: number
   kind: string
   revision: number
-  steps: Result[]
+  steps: (Result & { versionId?: string })[]
+  createdAt?: string
 }
 export const enc = encodeURIComponent
 export const scope = (workspace: string, board?: string) =>

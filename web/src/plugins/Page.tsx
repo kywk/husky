@@ -6,19 +6,19 @@ import { Library } from './Library'
 import { Assets } from './Assets'
 import { useParams } from 'react-router'
 import { scope, useRead, type Capabilities } from './api'
-import { LoadError, Loading } from '../ui'
+import { Empty, LoadError, Loading } from '../ui'
 
 export default function PluginPage() {
   const { workspaceId: workspace = '', boardId: board, section = '' } = useParams()
   const base = scope(workspace, board)
   const caps = useRead<Capabilities>(base, '/capabilities', true, 30000)
   if (!(board ? ['flows', 'runs'] : ['templates', 'images', 'usage', 'credentials']).includes(section))
-    return <p>找不到此功能。</p>
+    return <Empty title="找不到此功能" />
   if (caps.error) return <LoadError error={caps.error} retry={() => void caps.refetch()} />
   if (!caps.data) return <Loading />
-  if (caps.data.read === false) return <p>沒有外掛讀取權限</p>
-  if (!caps.data.enabled || !caps.data.read) return <p>{caps.data.enabled ? '沒有外掛讀取權限' : '外掛未啟用'}</p>
-  if (section === 'flows' && caps.data.design === false) return <p>尚未開放流程編輯</p>
+  if (!caps.data.enabled) return <Empty title="外掛未啟用" />
+  if (!caps.data.read) return <Empty title="沒有外掛讀取權限" />
+  if (section === 'flows' && caps.data.design === false) return <Empty title="尚未開放流程編輯" />
   const View =
     section === 'runs'
       ? Runs
@@ -30,7 +30,7 @@ export default function PluginPage() {
             ? Assets
             : Operations
   return (
-    <section className="pl">
+    <section className={'pl' + (section === 'flows' ? ' flow-page' : '')}>
       <View
         key={base + section + JSON.stringify(caps.data)}
         {...{ base, workspace, board, section, caps: caps.data }}

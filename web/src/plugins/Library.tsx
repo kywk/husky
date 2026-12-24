@@ -1,11 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
-import { queries } from '../queries'
-import { useWorkspace, boardName } from '../routes'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { boardUrl } from '../routes'
-import { enc, useList, write, type Version, type PanelProps, type Schema, type Values } from './api'
-import { Details, Fields, Failure, TestResult, useAction, changeState } from './Shared'
+import { request } from '../api'
+import { shortName } from '../displayText'
+import { queries } from '../queries'
+import { boardName, boardUrl, useWorkspace, workspaceUrl } from '../routes'
+import { Dialog, Loading } from '../ui'
+import { enc, key, useList, write, type PanelProps, type Schema, type Values, type Version } from './api'
+import { categoryOf, compareVersions, latestVersions } from './flowModel'
+import {
+  changeState, closeDialog, Details, Failure, Fields, Heading, Pill, SearchBox, Table, TestResult, Tile, useAction, useAsk,
+} from './Shared'
 
 interface Draft {
   id: string
@@ -14,203 +20,208 @@ interface Draft {
   yaml: string
   revision: number
 }
-const empty = { id: '', templateId: '', name: '', yaml: '', revision: 0 }
+interface Reference {
+  boardId: string
+  lineId: string
+  stageId: string
+}
+interface Image {
+  id: string
+  name: string
+  status: string
+}
+const empty: Draft = { id: '', templateId: '', name: '', yaml: '', revision: 0 }
+const yamlValue = (yaml: string, name: string) =>
+  yaml.match(new RegExp(`^ +${name}: *(.+)$`, 'm'))?.[1].trim().replace(/^(["'])(.*)\1$/, '$2')
+export const imageName = (name = '') => name.replace(/@sha256:[0-9a-f]+$/, '')
+
+type View = { kind: 'version'; id: string } | { kind: 'draft' } | { kind: 'join'; version: Version }
+  | { kind: 'references'; version: Version; rows: Reference[] }
+
 export function Library({ base, workspace, caps }: PanelProps) {
   const versions = useList<Version>(base, '/templates')
   const edit = caps.develop || caps.manage
   const drafts = useList<Draft>(base, '/drafts', edit)
-  const images = useList<{ id: string; name: string; status: string }>(base, '/images', edit)
-  const [choice, select] = useState<Version>()
-  const selected = versions.data?.find((v) => v.versionId === choice?.versionId)
-  const [draft, set] = useState<Draft>(empty)
-  const [schema, preview] = useState<Schema>()
-  const [values, change] = useState<Values>({})
   const [search, filter] = useState('')
-  const [compare, diff] = useState('')
-  const { act, pending, status } = useAction(base)
-  const id = selected?.versionId || ''
-  const refs = useList<{ boardId: string; lineId: string; stageId: string }>(
-    base,
-    '/versions/' + enc(id) + '/references',
-    !!id,
-  )
-  function load(d: Draft, v?: Version) {
-    select(v)
-    set(d)
-    preview(v?.schema)
-    change({})
-    diff('')
-  }
-  function submit(action: string) {
-    void act(async () => {
-      const body = { yaml: draft.yaml, expectedRevision: draft.revision }
-      if (!draft.id) {
-        const created = await write<{ draftId: string; templateId: string; revision: number }>(
-          base + '/templates',
-          { name: draft.name, yaml: draft.yaml, templateId: draft.templateId || undefined },
-        )
-        set({ ...draft, ...created, id: created.draftId })
-        return '已建立草稿'
-      }
-      const path = base + '/drafts/' + enc(draft.id)
-      if (!action) {
-        const saved = await write<Draft>(path, body, 'PUT')
-        set({ ...draft, revision: saved.revision })
-        return '已儲存草稿'
-      }
-      const res = await write<{ schema?: Schema; errors?: unknown[]; testRunId?: string; versionId?: string }>(
-        path + '/' + action,
-        body,
-      )
-      if (res.errors?.length) return <Details open title="請修正欄位" data={res.errors} />
-      if (res.testRunId) return <TestResult base={base} id={res.testRunId} />
-      if (action === 'publish') {
-        load(empty)
-        return '已發布 ' + res.versionId
-      }
-      preview(res.schema)
-      change({})
-      return '驗證通過'
+  const [view, open] = useState<View>()
+  // 關閉對話框後保留尚未儲存的內容，可從草稿區繼續編輯。
+  const [work, setWork] = useState<Draft>(empty)
+  const [saved, setSaved] = useState<Draft>(empty)
+  const all = versions.data ?? []
+  const rows = latestVersions(all)
+  const referenced = useQueries({
+    queries: all.map((v) => ({
+      queryKey: [...key(base), '/versions/' + enc(v.versionId) + '/references', 'items'],
+      queryFn: async ({ signal }: { signal: AbortSignal }) =>
+        (await request<{ items: Reference[] }>(base + '/versions/' + enc(v.versionId) + '/references', { signal })).items,
+      retry: false,
+    })),
+  })
+  const referencesOf = (templateId: string) => {
+    const found = new Map<string, Reference>()
+    let pending = false
+    all.forEach((v, i) => {
+      if (v.templateId !== templateId) return
+      if (!referenced[i].data) pending = true
+      referenced[i].data?.forEach((r) => found.set(JSON.stringify([r.boardId, r.lineId, r.stageId]), r))
     })
+    return { rows: [...found.values()], pending }
+  }
+  const unsaved = work.yaml !== saved.yaml || work.name !== saved.name
+  function start(draft: Draft) {
+    setWork(draft)
+    setSaved(draft)
+    open({ kind: 'draft' })
   }
   if (versions.error || drafts.error) return <Failure error={versions.error || drafts.error} />
-  const options = versions.data ?? []
-  const old = options.find((v) => v.versionId === compare)
-  return (
-    <div className="split">
-      <article>
-        <h2>外掛元件庫</h2>
-        <input placeholder="搜尋分類、名稱、版本或狀態" value={search} onChange={(e) => filter(e.target.value)} />
-        <Failure error={versions.error} />
-        {!versions.error && options.length === 0 && <p>{versions.isPending ? '載入中…' : '尚無已發布版本'}</p>}
-        {!versions.error &&
-          options
-            .filter((v) => [v.category, v.displayName, v.name, v.status, v.version].join(' ').includes(search))
-            .map((v) => (
-              <button
-                key={v.versionId}
-                aria-pressed={id === v.versionId}
-                onClick={() => load({ ...empty, templateId: v.templateId, name: v.name, yaml: v.yaml }, v)}
-              >
-                {v.displayName} · {v.version} · {v.status}
-              </button>
-            ))}
-        {edit && (
-          <>
-            <h3>草稿</h3>
-            <button onClick={() => load(empty)}>＋ 建立元件</button>
-            <Failure error={drafts.error} />
-            {!drafts.error &&
-              drafts.data?.map((d) => (
-                <button key={d.id} onClick={() => load(d)}>
-                  {d.name || d.id} · r{d.revision}
-                </button>
-              ))}
-          </>
-        )}
-      </article>
-      <fieldset disabled={pending}>
-        {status}
-        {selected ? (
-          <>
-            <h2>
-              {selected.displayName} · {selected.version}
-            </h2>
-            <div className="row">
-              {edit && <button onClick={() => load(draft)}>複製為新版本</button>}
-              {caps.manage && selected.status === 'published' && (
-                <button
-                  onClick={() =>
-                    act(() => changeState(base + '/versions/' + enc(id) + '/disable', selected.revision ?? 0))
-                  }
-                >
-                  停用版本
-                </button>
-              )}
-            </div>
-            {selected.status === 'published' && <Destination workspace={workspace} version={id} />}
-            <h3>引用階段</h3>
-            <Failure error={refs.error} />
-            {!refs.error &&
-              refs.data?.map((r, i) => (
-                <Link
-                  key={i}
-                  to={
-                    boardUrl(workspace, r.boardId) +
-                    '/plugins/flows?' +
-                    new URLSearchParams({ line: r.lineId, stage: r.stageId })
-                  }
-                >
-                  {r.boardId} / {r.lineId} / {r.stageId}
-                </Link>
-              ))}
-            {refs.data?.length === 0 && '沒有可見引用'}
-            <label>
-              版本差異
-              <select value={compare} onChange={(e) => diff(e.target.value)}>
-                <option value="">選擇比較版本</option>
-                {options
-                  .filter((v) => v.templateId === selected.templateId && v.versionId !== id)
-                  .map((v) => (
-                    <option value={v.versionId} key={v.versionId}>
-                      {v.version}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {old && (
-              <pre>
-                {old.yaml.split('\n').map((line, i) =>
-                  line === draft.yaml.split('\n')[i] ? null : (
-                    <div key={i}>
-                      <del>− {line}</del>
-                    </div>
-                  ),
-                )}
-                {draft.yaml.split('\n').map((line, i) =>
-                  line === old.yaml.split('\n')[i] ? null : (
-                    <div key={i}>
-                      <ins>＋ {line}</ins>
-                    </div>
-                  ),
-                )}
-              </pre>
-            )}
-          </>
-        ) : edit ? (
-          <label>
-            元件名稱
-            <input
-              value={draft.name}
-              disabled={!!draft.templateId}
-              onChange={(e) => set({ ...draft, name: e.target.value })}
-            />
-          </label>
-        ) : (
-          <p>請選擇版本</p>
-        )}
-        {!selected && edit && (
-          <label>
-            選用已核准映像檔
-            <select
-              value=""
-              disabled={!draft.name}
-              onChange={(e) => {
-                const image = JSON.stringify(e.target.value)
-                const yaml = draft.yaml
-                if (yaml && !/^ +imageId:.*$/m.test(yaml)) {
-                  alert('請在 runtime 中填入 imageId ' + image)
-                  return
-                }
-                set({
-                  ...draft,
-                  yaml: yaml
-                    ? yaml.replace(/^ +imageId:.*$/m, (line) => line.split(':')[0] + ': ' + image)
-                    : `apiVersion: husky/v1
+  if (versions.isPending) return <Loading label="讀取元件庫…" />
+  // 已發布的內容會留下原草稿，這裡只列還有未發布內容的草稿。
+  const pendingDrafts = drafts.data?.filter((d) => !all.some((v) => v.templateId === d.templateId && v.yaml === d.yaml)) ?? []
+  const shown = rows.filter((v) => [v.displayName, v.name, v.category, categoryOf(v.category).label, v.version].join(' ')
+    .toLowerCase().includes(search.toLowerCase()))
+  const selected = view?.kind === 'version' ? all.find((v) => v.versionId === view.id) : undefined
+  return <>
+    <Heading title="外掛元件庫" note="發布的範本可供工作區內各服務使用。">
+      {edit ? <Link className="button" to={workspaceUrl(workspace) + '/plugins/images'}>管理映像檔</Link> : null}
+      {edit ? <button type="button" className="primary" onClick={() => start(empty)}><Plus size={16} aria-hidden="true" />建立元件</button> : null}
+    </Heading>
+    <SearchBox label="搜尋名稱或分類" value={search} onChange={filter} />
+    <Table label="外掛元件" columns={['元件', '分類', '版本', '已儲存引用', '操作']}>
+      {shown.map((v) => {
+        const refs = referencesOf(v.templateId)
+        const others = all.filter((x) => x.templateId === v.templateId).length - 1
+        return <tr key={v.templateId}>
+          <td><span className="cell-name"><Tile category={v.category} /><strong>{v.displayName}</strong></span></td>
+          <td>{categoryOf(v.category).label}</td>
+          <td>{v.version}{v.status !== 'published' ? <> <Pill tone="warn">已停用</Pill></> : null}{others ? <small>另有 {others} 個版本</small> : null}</td>
+          <td>{refs.rows.length ? <button type="button" className="plain" aria-haspopup="dialog"
+            onClick={() => open({ kind: 'references', version: v, rows: refs.rows })}>{refs.rows.length} 個流程</button>
+            : refs.pending ? '—' : '尚未使用'}</td>
+          <td><span className="actions">
+            <button type="button" aria-haspopup="dialog" onClick={() => open({ kind: 'version', id: v.versionId })}>查看範本</button>
+            {v.status === 'published' && caps.design !== false ? <button type="button" className="plain" aria-haspopup="dialog" onClick={() => open({ kind: 'join', version: v })}>加入流程</button> : null}
+          </span></td>
+        </tr>
+      })}
+      {shown.length ? null : <tr><td colSpan={5}>{all.length ? '沒有符合的元件。' : '尚無已發布的元件。'}</td></tr>}
+    </Table>
+    {edit && (pendingDrafts.length || unsaved) ? <>
+      <h3>草稿</h3>
+      <div className="actions">
+        {unsaved ? <button type="button" onClick={() => open({ kind: 'draft' })}>
+          {yamlValue(work.yaml, 'displayName') || work.name || '未命名元件'} <Pill tone="warn">未儲存</Pill>
+        </button> : null}
+        {pendingDrafts.filter((d) => !unsaved || d.id !== work.id).map((d) => <button type="button" key={d.id} onClick={() => start(d)}>
+          {yamlValue(d.yaml, 'displayName') || d.name} {yamlValue(d.yaml, 'version')}
+        </button>)}
+      </div>
+    </> : null}
+    {selected ? <VersionDialog key={selected.templateId} base={base} workspace={workspace} caps={caps} version={selected} versions={all}
+      references={referenced[all.indexOf(selected)].data} edit={edit} onSelect={(id) => open({ kind: 'version', id })}
+      onCopy={() => start({ ...empty, templateId: selected.templateId, name: selected.name, yaml: selected.yaml })}
+      onClose={() => open((now) => (now?.kind === 'version' ? undefined : now))} /> : null}
+    {view?.kind === 'draft' ? <DraftDialog base={base} manage={caps.manage} work={work} saved={saved} onChange={setWork} onSaved={setSaved}
+      onClose={() => open(undefined)} /> : null}
+    {view?.kind === 'join' ? <Dialog title={`加入流程 · ${view.version.displayName} ${view.version.version}`} onClose={() => open(undefined)}>
+      <Destination workspace={workspace} version={view.version.versionId} />
+    </Dialog> : null}
+    {view?.kind === 'references' ? <Dialog title={`${view.version.displayName} · 使用中的流程`} onClose={() => open(undefined)}>
+      <References workspace={workspace} rows={view.rows} />
+    </Dialog> : null}
+  </>
+}
+
+function References({ workspace, rows }: { workspace: string; rows: Reference[] }) {
+  const { boards } = useWorkspace()
+  const ids = [...new Set(rows.map((r) => r.boardId))].filter((id) => boards.some((b) => b.id === id))
+  const lines = useQueries({ queries: ids.map((id) => queries.lines(workspace, id)) })
+  return <>{rows.map((r) => {
+    const board = boards.find((b) => b.id === r.boardId)
+    const line = lines[ids.indexOf(r.boardId)]?.data?.lines.find((l) => l.id === r.lineId)
+    const stage = line?.stages.find((s) => s.id === r.stageId)
+    return <Link className="item" key={[r.boardId, r.lineId, r.stageId].join()} to={boardUrl(workspace, r.boardId) + '/plugins/flows?'
+      + new URLSearchParams({ line: r.lineId, stage: r.stageId })}>
+      <span>{board ? boardName(board) : '其他服務'}<small>{line?.name ?? shortName(r.lineId)} / {stage?.name ?? shortName(r.stageId)}</small></span>
+    </Link>
+  })}{rows.length ? null : <p>沒有可見的引用流程。</p>}</>
+}
+
+function VersionDialog({ base, workspace, caps, version, versions, references, edit, onSelect, onCopy, onClose }: {
+  base: string
+  workspace: string
+  caps: PanelProps['caps']
+  version: Version
+  versions: Version[]
+  references?: Reference[]
+  edit: boolean
+  onSelect: (id: string) => void
+  onCopy: () => void
+  onClose: () => void
+}) {
+  const siblings = versions.filter((v) => v.templateId === version.templateId).sort((a, b) => compareVersions(b.version, a.version))
+  const [compare, diff] = useState('')
+  const old = siblings.find((v) => v.versionId === compare && v.versionId !== version.versionId)
+  const { act, status, pending } = useAction(base)
+  const { ask, dialog } = useAsk()
+  return <Dialog title={`外掛範本 · ${version.displayName}`} busy={pending} onClose={onClose}>
+    <div className="wide">
+      {status}
+      <div className="field-pair">
+        <label>版本<select value={version.versionId} onChange={(e) => onSelect(e.target.value)}>
+          {siblings.map((v) => <option key={v.versionId} value={v.versionId}>{v.version}{v.status === 'published' ? '' : '（已停用）'}</option>)}
+        </select></label>
+        {siblings.length > 1 ? <label>與其他版本比較<select value={old ? compare : ''} onChange={(e) => diff(e.target.value)}>
+          <option value="">不比較</option>
+          {siblings.filter((v) => v !== version).map((v) => <option key={v.versionId} value={v.versionId}>{v.version}</option>)}
+        </select></label> : null}
+      </div>
+      {old ? <pre aria-label="版本差異">{lineDiff(old.yaml, version.yaml).map((line, i) => line.type === 'same' ? null
+        : <div key={i}>{line.type === 'del' ? <del>− {line.text}</del> : <ins>＋ {line.text}</ins>}</div>)}</pre>
+        : <pre aria-label="YAML" tabIndex={0}>{version.yaml}</pre>}
+      <h3>表單預覽</h3>
+      <Preview schema={version.schema} />
+      <h3>引用流程</h3>
+      {references ? <References workspace={workspace} rows={references} /> : <p>讀取中…</p>}
+      <footer>
+        {caps.manage && version.status === 'published' ? <button type="button" className="danger" onClick={() =>
+          act(() => changeState(ask, `停用 ${version.displayName} ${version.version}`, base + '/versions/' + enc(version.versionId) + '/disable', version.revision ?? 0))}>停用版本</button> : null}
+        {edit ? <button type="button" onClick={onCopy}>複製為新版本</button> : null}
+        <button type="button" onClick={closeDialog}>關閉</button>
+      </footer>
+      {dialog}
+    </div>
+  </Dialog>
+}
+
+/** 以最長共同子序列比對，避免插入一行後全文都被視為變更。 */
+function lineDiff(before: string, after: string) {
+  const a = before.split('\n'), b = after.split('\n')
+  const size = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      size[i][j] = a[i] === b[j] ? size[i + 1][j + 1] + 1 : Math.max(size[i + 1][j], size[i][j + 1])
+  const out: { type: 'same' | 'del' | 'ins'; text: string }[] = []
+  let i = 0, j = 0
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) out.push({ type: 'same', text: a[i++] }), j++
+    else if (j >= b.length || (i < a.length && size[i + 1][j] >= size[i][j + 1])) out.push({ type: 'del', text: a[i++] })
+    else out.push({ type: 'ins', text: b[j++] })
+  }
+  return out
+}
+
+function Preview({ schema }: { schema: Schema }) {
+  const [values, change] = useState<Values>({})
+  return <div className="preview">
+    {Object.keys(schema.parameters ?? {}).length ? <Fields schema={schema} values={values} change={change} preview /> : <p>此元件沒有可調整的參數。</p>}
+  </div>
+}
+
+const starter = (name: string, image: string) => `apiVersion: husky/v1
 kind: Plugin
 metadata:
-  name: ${JSON.stringify(draft.name)}
-  displayName: ${JSON.stringify(draft.name)}
+  name: ${JSON.stringify(name)}
+  displayName: ${JSON.stringify(name)}
   category: custom
   version: "1.0.0"
 runtime:
@@ -230,104 +241,115 @@ completion:
   successExitCodes: [0]
 outputs: []
 connections: []
-`,
-                })
-                preview(undefined)
-              }}
-            >
-              <option value="" disabled>
-                選擇映像檔後，請確認 command
-              </option>
-              {!images.error &&
-                images.data
-                  ?.filter((i) => i.status === 'approved')
-                  .map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.name} · {i.id}
-                    </option>
-                  ))}
-            </select>
-          </label>
-        )}
-        {(selected || edit) && (
-          <label>
-            YAML
-            <textarea
-              rows={17}
-              spellCheck={false}
-              readOnly={!!selected}
-              value={draft.yaml}
-              onChange={(e) => {
-                set({ ...draft, yaml: e.target.value })
-                preview(undefined)
-              }}
-            />
-          </label>
-        )}
-        {edit && !selected && (
-          <div className="row">
-            <button className="primary" disabled={!draft.name || !draft.yaml} onClick={() => submit('')}>
-              儲存草稿
-            </button>
-            {draft.id && (
-              <>
-                <button onClick={() => submit('validate')}>驗證與預覽</button>
-                <button onClick={() => submit('test')}>隔離試跑（無外送）</button>
-                {caps.manage && <button onClick={() => submit('publish')}>發布版本</button>}
-              </>
-            )}
-          </div>
-        )}
-        {schema && (
-          <>
-            <h3>表單預覽</h3>
-            <Fields schema={schema} values={values} change={change} preview />
-            <Details title="輸入與執行需求" data={schema} />
-          </>
-        )}
+`
+
+function DraftDialog({ base, manage, work, saved, onChange, onSaved, onClose }: {
+  base: string
+  manage: boolean
+  work: Draft
+  saved: Draft
+  onChange: (d: Draft) => void
+  onSaved: (d: Draft) => void
+  onClose: () => void
+}) {
+  const images = useList<Image>(base, '/images')
+  const [schema, preview] = useState<Schema>()
+  const [problem, setProblem] = useState('')
+  const { act, pending, status, clear } = useAction(base)
+  const dirty = !work.id || work.yaml !== saved.yaml || work.name !== saved.name
+  const change = (next: Partial<Draft>) => {
+    preview(undefined)
+    setProblem('')
+    onChange({ ...work, ...next })
+  }
+  async function save() {
+    const next = work.id
+      ? { ...work, revision: (await write<Draft>(base + '/drafts/' + enc(work.id), { yaml: work.yaml, expectedRevision: work.revision }, 'PUT')).revision }
+      : await write<{ draftId: string; templateId: string; revision: number }>(base + '/templates',
+        { name: work.name, yaml: work.yaml, templateId: work.templateId || undefined })
+        .then((d) => ({ ...work, id: d.draftId, templateId: d.templateId, revision: d.revision }))
+    onChange(next)
+    onSaved(next)
+    return next
+  }
+  function submit(action: 'save' | 'validate' | 'test' | 'publish', form: HTMLElement | null) {
+    setProblem('')
+    void act(async () => {
+      // 驗證與試跑使用已儲存的草稿，有變更時先儲存。
+      const draft = dirty ? await save() : work
+      if (action === 'save') return '已儲存草稿'
+      const res = await write<{ schema?: Schema; errors?: unknown[]; testRunId?: string; versionId?: string }>(
+        base + '/drafts/' + enc(draft.id) + '/' + action, { yaml: draft.yaml, expectedRevision: draft.revision })
+      if (res.errors?.length) return <Details open title="請修正欄位" data={res.errors} />
+      if (res.testRunId) return <TestResult base={base} id={res.testRunId} />
+      if (action === 'publish') {
+        onChange(empty)
+        onSaved(empty)
+        form?.closest('dialog')?.close()
+        return '已發布'
+      }
+      preview(res.schema)
+      return '檢查通過'
+    })
+  }
+  const image = yamlValue(work.yaml, 'imageId') ?? ''
+  const approved = images.data?.filter((i) => i.status === 'approved') ?? []
+  return <Dialog title={`外掛範本 · ${yamlValue(work.yaml, 'displayName') || work.name || '建立元件'}`} busy={pending} onClose={onClose}>
+    <form className="wide" onSubmit={(e) => {
+      e.preventDefault()
+      submit(manage ? 'publish' : 'save', e.currentTarget)
+    }}>
+      <p>發布後成為新的元件版本，既有流程保留原版本。</p>
+      <Failure error={images.error} />
+      <fieldset disabled={pending}>
+        <div className="field-pair">
+          <label>元件名稱<input required autoComplete="off" value={work.name} disabled={!!work.templateId}
+            placeholder="例如 vulnerability-scan" onChange={(e) => change({ name: e.target.value })} /></label>
+          <label>可用映像檔<select value={approved.some((i) => i.id === image) ? image : ''} disabled={!work.name} onChange={(e) => {
+            const id = JSON.stringify(e.target.value)
+            if (work.yaml && !/^ +imageId:.*$/m.test(work.yaml)) return setProblem(`請在 runtime 中填入 imageId: ${id}`)
+            change({ yaml: work.yaml ? work.yaml.replace(/^( +imageId:).*$/m, (_, head: string) => `${head} ${id}`) : starter(work.name, id) })
+          }}>
+            <option value="" disabled>{work.name ? '選擇已核准的映像檔' : '請先填寫元件名稱'}</option>
+            {approved.map((i) => <option key={i.id} value={i.id}>{imageName(i.name)}</option>)}
+          </select></label>
+        </div>
+        {problem ? <p className="message warn" role="alert">{problem}</p> : null}
+        <label>YAML<textarea required className="code" rows={16} spellCheck={false} value={work.yaml}
+          onChange={(e) => change({ yaml: e.target.value })} /></label>
+        {status}
+        {schema ? <><h3>表單預覽</h3><Preview schema={schema} /></> : null}
+        <footer>
+          <button type="button" className="danger" disabled={!dirty} onClick={() => {
+            onChange(saved)
+            preview(undefined)
+            clear()
+          }}>還原</button>
+          <button type="button" disabled={!work.name || !work.yaml} onClick={(e) => submit('validate', e.currentTarget)}>檢查與預覽</button>
+          <button type="button" disabled={!work.name || !work.yaml} onClick={(e) => submit('test', e.currentTarget)}>隔離試跑</button>
+          <button type="button" className={manage ? '' : 'primary'} disabled={!dirty || !work.name || !work.yaml} onClick={(e) => submit('save', e.currentTarget)}>儲存草稿</button>
+          {manage ? <button className="primary" disabled={!work.name || !work.yaml}>發布版本</button> : null}
+        </footer>
       </fieldset>
-    </div>
-  )
+    </form>
+  </Dialog>
 }
+
 function Destination({ workspace, version }: { workspace: string; version: string }) {
   const { boards } = useWorkspace()
-  const [board, set] = useState('')
+  const [board, set] = useState(boards.length === 1 ? boards[0].id : '')
   const q = useQuery({ ...queries.lines(workspace, board), enabled: !!board })
-  return (
-    <details>
-      <summary>加入指定服務的階段草稿</summary>
-      <label>
-        目的看板
-        <select value={board} onChange={(e) => set(e.target.value)}>
-          <option value="">請選擇</option>
-          {boards.map((b) => (
-            <option value={b.id} key={b.id}>
-              {boardName(b)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Failure error={q.error} />
-      {!q.error &&
-        q.data?.lines.map((l) => (
-          <div className="row" key={l.id}>
-            {l.name}
-            {l.stages
-              .filter((s) => s.kind !== 'tracking')
-              .map((s) => (
-                <Link
-                  key={s.id}
-                  to={
-                    boardUrl(workspace, board) +
-                    '/plugins/flows?' +
-                    new URLSearchParams({ line: l.id, stage: s.id, version })
-                  }
-                >
-                  {s.name}
-                </Link>
-              ))}
-          </div>
-        ))}
-    </details>
-  )
+  return <>
+    <label>目的服務<select value={board} onChange={(e) => set(e.target.value)}>
+      <option value="" disabled>請選擇</option>
+      {boards.map((b) => <option value={b.id} key={b.id}>{boardName(b)}</option>)}
+    </select></label>
+    <Failure error={q.error} />
+    {q.data?.lines.map((l) => <div key={l.id}>
+      <h3>{l.name}</h3>
+      <div className="actions">{l.stages.filter((s) => s.kind !== 'tracking').map((s) => <Link className="button" key={s.id}
+        to={boardUrl(workspace, board) + '/plugins/flows?' + new URLSearchParams({ line: l.id, stage: s.id, version })}>{s.name}</Link>)}</div>
+    </div>)}
+    <p>選擇階段後會開啟流程編輯器，確認後才加入草稿。</p>
+  </>
 }
