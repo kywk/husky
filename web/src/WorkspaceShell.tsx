@@ -2,7 +2,7 @@ import { scope, useRead, type Capabilities } from './plugins/api'
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { ArrowUp, Library, Container, HardDrive, KeyRound, PanelLeft, Box, ChevronRight, FolderKanban } from 'lucide-react'
+import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, PanelLeftClose, PanelLeftOpen, Box, Folder, House } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
@@ -36,7 +36,7 @@ export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
 }
 
 const pageTitles: Record<string, string> = {
-  '': '環境總覽',
+  '': '工作區首頁',
   'plugins/templates': '外掛元件庫',
   'plugins/images': 'Docker 映像檔',
   'plugins/usage': '儲存與清理',
@@ -105,15 +105,22 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
     <a className="skip-link" href="#main">跳至主要內容</a>
     <aside className="sidebar workspace-rail">
-      <Link className="brand" to={base} aria-label="Husky 首頁">
-        <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
-      </Link>
-      <button className="side-link" aria-expanded={!compact} title={compact ? '展開側欄' : '收合側欄'}
-        aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCollapsed(!compact)}><PanelLeft size={17} /></button>
+      <div className="rail-brand">
+        <Link className="brand" to={base} aria-label="Husky 首頁">
+          <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
+        </Link>
+        <button type="button" className="rail-fold" aria-expanded={!compact} title={compact ? '展開側欄' : '收合側欄'}
+          aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCollapsed(!compact)}>
+          {compact ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
+        </button>
+      </div>
       <nav ref={navigation} aria-label="工作區導覽" className="side-nav">
         <h2 className="rail-label">團隊工作區</h2>
+        <NavLink className="side-link" title="工作區首頁" aria-label="工作區首頁" to={base} end>
+          <House size={17} aria-hidden="true" />{!compact && "工作區首頁"}
+        </NavLink>
         <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
-          <FolderKanban size={17} aria-hidden="true" />{!compact && "跨服務開發進度"}
+          <Folder size={17} aria-hidden="true" />{!compact && "跨服務開發進度"}
         </NavLink>
         <h2 className="rail-label">服務看板</h2>
         <div className="service-links">
@@ -123,8 +130,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         </div>
         {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
         {permissions?.enabled && permissions.read && <>
-        <h2 className="rail-label">工作區外掛管理</h2>
-        {Object.entries({ templates: Library, images: Container, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
+        <h2 className="rail-label">工作區外掛</h2>
+        {Object.entries({ templates: LayoutGrid, images: Package, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
           if (key === 'images' && !permissions.develop) return null
           if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
           const label = pageTitles['plugins/' + key]
@@ -146,7 +153,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
       <header className="workspace-bar">
         <div className="workspace-heading">
           <span className="workspace-name" title={workspace.name}>{workspace.name}</span>
-          <ChevronRight size={15} aria-hidden="true" />
+          <span className="workspace-divider" aria-hidden="true">/</span>
           {activeBoard && !settings ? <div className="board-title">
             <h1 title={pageTitle} aria-label={pageTitle}>{shortName(pageTitle)}</h1><code title={repo}>{repo}</code>
           </div> : <span className="workspace-page-title">{pageTitle}</span>}

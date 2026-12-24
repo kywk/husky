@@ -1,6 +1,6 @@
 import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { memo, useEffect, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
@@ -10,11 +10,15 @@ import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
 
 export function CrossServiceProgressPage() {
-  const { workspace } = useWorkspace()
-  return <WorkspaceProgress key={workspace.id} workspaceId={workspace.id} />
+  const { workspace, boards } = useWorkspace()
+  const services = useMemo(() => boards.map(({ id }) => id), [boards])
+  return <ServiceOrder value={services}><WorkspaceProgress key={workspace.id} workspaceId={workspace.id} services={services.length} /></ServiceOrder>
 }
 
-function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
+// 同一服務在每一列使用相同底色，依工作區的服務順序輪替。
+const ServiceOrder = createContext<string[]>([])
+
+function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; services: number }) {
   const [differentOnly, setDifferentOnly] = useState(false)
   const client = useQueryClient()
   const options = ticketIndexQuery(workspaceId, differentOnly)
@@ -35,14 +39,19 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
     <header className="cc-intro cc-progress-intro">
       <div>
         <h1 id="cc-progress-title">跨服務開發進度</h1>
-        <p>點選服務可查看該工單的分支與部署進度。</p>
+        <p>每個服務標在目前已部署的最高環境，點選服務可查看工單細節。</p>
       </div>
       <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
     </header>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">
-        {first ? <span role="status"><b>{first.totalTickets}</b> 張主單</span> : null}
+        {first ? <>
+          <span><b>{services}</b> 個服務</span>
+          <span role="status"><b>{first.totalTickets}</b> 張主單</span>
+          <span><b>{first.columns.filter(({ kind }) => kind !== 'local').length}</b> 個環境</span>
+        </> : null}
         <div className="cc-progress-controls">
+          {first ? <SnapshotTime asOf={first.asOf} reloadLabel="重新載入主單" /> : null}
           <label className="cc-filter">
             <input type="checkbox" checked={differentOnly} onChange={(event) => setDifferentOnly(event.target.checked)} />
             只看進度不同
@@ -50,7 +59,6 @@ function WorkspaceProgress({ workspaceId }: { workspaceId: string }) {
           <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>重新載入主單</MatrixRefresh>
         </div>
       </div>
-      {first ? <SnapshotTime asOf={first.asOf} reloadLabel="重新載入主單" /> : null}
       {query.isPending ? <Loading label="讀取跨服務開發進度…" /> : null}
       {issue ? <Notice tone="warning">{issue}</Notice>
         : query.isError ? <LoadError error={query.error} retry={first ? next : undefined} /> : null}
@@ -131,15 +139,16 @@ const ProgressRow = memo(function ProgressRow({ row, columns, workspaceId }: { r
 
 function ProgressService({ slot, scope }: { slot: Placement; scope: TicketScope }) {
   const { service, targetId, branches } = slot
+  const tone = Math.max(0, useContext(ServiceOrder).indexOf(service.boardId)) % 3
   const label = serviceName(service)
   const repo = service.repository.path || service.repository.projectId
   const target = slot.parallel && targetId ? <small>{targetId}</small> : null
   if (branches.length === 1) {
-    return <Link className="cc-service-chip" to={branchUrl(scope, service, branches[0])}
+    return <Link className="cc-service-chip" data-tone={tone} to={branchUrl(scope, service, branches[0])}
       title={`${repo} · ${branchName(branches[0])}`}>{label}{target ? <> {target}</> : null}</Link>
   }
   return <details className="cc-service-branches">
-    <summary className="cc-service-chip" title={repo}>{label}{target ? <> {target}</> : null}{' '}
+    <summary className="cc-service-chip" data-tone={tone} title={repo}>{label}{target ? <> {target}</> : null}{' '}
       <small>{branches.length} 個分支</small>
     </summary>
     <ul className="cc-branch-links">

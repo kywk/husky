@@ -149,7 +149,6 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await page.getByRole('button', { name: '提前', exact: true }).click()
   await expect(track.getByRole('button').nth(1)).toHaveAccessibleName('編輯階段 UAT')
   await page.getByRole('button', { name: '延後', exact: true }).click()
-  await page.getByText('部署線名稱與排序', { exact: true }).click()
   await expect(page.getByRole('button', { name: '刪除階段' })).toBeDisabled()
   await page.getByLabel('部署線名稱').fill('我的草稿')
   const save = page.getByRole('button', { name: '儲存部署線設定' })

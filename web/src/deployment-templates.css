@@ -1,4 +1,4 @@
-.templates-page { inline-size: min(100%, 56rem); }
+.templates-page { inline-size: 100%; }
 .template-selector { inline-size: min(100%, 25rem); gap: .32rem; }
 .template-heading { margin-block-end: 0; }
 .template-heading h2 { overflow-wrap: anywhere; }

@@ -26,10 +26,7 @@ export function WorkspaceGitLabPage() {
   const query = useQuery({ ...gitLabQuery(workspace.id), enabled: workspace.canManageGitLab === true })
   if (!workspace.canManageGitLab) return <Empty title="你的身分無法管理工作區 GitLab 設定" />
   return <section className="page-stack" aria-labelledby="workspace-gitlab-title">
-    <header className="standalone-heading">
-      <h1 id="workspace-gitlab-title">GitLab 設定</h1>
-      <p>設定 {workspace.name} 的 GitLab 實例、專案範圍與共用憑證。</p>
-    </header>
+    <h1 className="visually-hidden" id="workspace-gitlab-title">GitLab 設定</h1>
     {query.isPending ? <Loading label="讀取 GitLab 設定…" /> : null}
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
     {query.data && !query.isError ? <GitLabSettingsForm key={query.data.revision} config={query.data} /> : null}
@@ -93,8 +90,6 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
           required placeholder="https://gitlab.example.com" spellCheck={false} /></label>
         <label>GitLab 群組（選填）<input name="groupIdentifier" value={group} onChange={(event) => setGroup(event.target.value)}
           maxLength={1024} placeholder="team/platform" spellCheck={false} aria-describedby="gitlab-group-hint" /></label>
-      </div>
-      <p className="muted" id="gitlab-group-hint">填入群組 ID 或完整路徑。留空會搜尋整個實例可存取的專案。</p>
       <label className="gitlab-checkbox"><input type="checkbox" name="includeSubgroups" disabled={!group.trim()}
         defaultChecked={config.includeSubgroups} />包含子群組的專案</label>
       <label className="gitlab-checkbox">
@@ -102,6 +97,8 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
           disabled={!/^https:\/\//i.test(baseUrl.trim())} aria-describedby="gitlab-tls-hint" />
         忽略 TLS 憑證驗證
       </label>
+      </div>
+      <p className="muted" id="gitlab-group-hint">填入群組 ID 或完整路徑。留空會搜尋整個實例可存取的專案。</p>
       <p className="muted" id="gitlab-tls-hint">啟用後會跳過伺服器憑證與名稱驗證。請用於受信任的內網 GitLab。</p>
     </fieldset>
     <fieldset disabled={saving}>
@@ -264,10 +261,11 @@ function TicketTemplate({ workspaceId }: { workspaceId: string }) {
     event.preventDefault()
     if (valid) save.mutate()
   }}>
+    <fieldset disabled={save.isPending}><legend>外部議題連結</legend>
     <label>外部議題連結範本<input name="ticketUrlTemplate" maxLength={512} value={value} disabled={save.isPending}
       placeholder="https://jira.example.com/browse/{ticketKey}" aria-invalid={!valid}
       onChange={event => { setDraft(event.target.value); save.reset() }} /></label>
-    <p className="muted">請使用含有 <code>{'{ticketKey}'}</code> 的 HTTP 或 HTTPS 網址，留空可清除範本。</p>
+    <p className="muted">請使用含有 <code>{'{ticketKey}'}</code> 的 HTTP 或 HTTPS 網址，留空可清除範本。</p></fieldset>
     {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
     {save.isSuccess ? <p role="status">已儲存外部議題連結範本。</p> : null}
     <div className="form-actions"><button className="button primary" disabled={save.isPending || !valid}>儲存連結範本</button></div>

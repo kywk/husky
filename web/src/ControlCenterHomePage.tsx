@@ -54,13 +54,13 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
       <div>
         <h1 id="cc-overview-title">環境部署總覽</h1>
         <p>依部署證據核對各服務的現行版本與工單。</p>
-        <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
       </div>
       <img src={logoSrc} width={1014} height={872} alt="" />
     </header>
 
     <div className="cc-section-heading">
       <h2>各環境現行版本</h2>
+      <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
       <MatrixRefresh ref={refresh} busy={overview.isFetching} onClick={() => void overview.refetch()}>
         <span aria-live="polite">{overview.isFetching && data ? '總覽更新中…' : '重新載入總覽'}</span>
       </MatrixRefresh>
@@ -177,9 +177,8 @@ function OverviewCell({ workspaceId, row, column, cell, onOpen }: {
     <div className="cc-ticket-preview">
       {cell.preview.slice(0, 5).map(({ ticketKey, title, externalUrl }) =>
         <span key={ticketKey}>
-          <Link to={ticketUrl(workspaceId, ticketKey)}>{ticketKey}</Link>
+          <Link to={ticketUrl(workspaceId, ticketKey)} title={title}>{ticketKey}</Link>
           <ExternalTicket url={externalUrl} ticketKey={ticketKey} />
-          {title ? <span className="cc-ticket-title" title={title}>{title}</span> : null}
         </span>)}
       {totalTickets !== null && totalTickets > 5 ? <button className="cc-more" type="button" aria-label={moreLabel}
         aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget, targets, targets.length === 1 ? targets[0].targetId : undefined)}>

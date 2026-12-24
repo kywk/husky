@@ -16,7 +16,7 @@ export function LoginPage({ description, children }: { description: string; chil
       <div className="brand-login-visual">
         <div className="brand-login-name"><img src={mark} width={38} height={38} alt="" />Husky</div>
         <img className="brand-login-art" src={illustration} width={1216} height={790} alt="" />
-        <p className="brand-login-caption">專案部署工作台</p>
+        <p className="brand-login-caption">專案部署工作台<span aria-hidden="true">CI / CD</span></p>
       </div>
       <div className="brand-login-panel">
         <section className="brand-login-actions" aria-labelledby="login-heading">

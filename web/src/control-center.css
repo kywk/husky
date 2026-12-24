@@ -6,7 +6,7 @@
 }
 
 .cc-intro { margin-block-end: .375rem; }
-.cc-intro h1 { font-size: 2rem; }
+.cc-intro h1 { font-size: clamp(1.5rem, 2.4vw, 2.125rem); letter-spacing: -.035em; }
 .cc-intro p { color: var(--muted); font-size: .9375rem; margin-block-start: .4rem; }
 .cc-intro .search-form { grid-template-columns: minmax(0, 22rem) auto; gap: .5rem; }
 .cc-intro .search-form :is(label, input) { min-inline-size: 0; }
@@ -18,12 +18,16 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem;
-  padding: 1.125rem clamp(1rem, 2.2vw, 2.25rem);
+  min-block-size: clamp(8.625rem, 14vw, 12.1875rem);
+  padding: .875rem clamp(1.125rem, 3vw, 2.875rem);
   border: 1px solid var(--border);
   border-radius: 1rem;
   background: var(--surface);
 }
-.cc-home-intro search { display: block; margin-block-start: 1rem; }
+.cc-section-heading search { margin-inline-start: auto; }
+:is(.cc-section-heading, .cc-progress-intro) .search-form label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; white-space: nowrap; }
+.cc-section-heading .search-form { grid-template-columns: minmax(0, 17rem) auto; gap: .5rem; }
+.cc-section-heading .search-form .button.primary { border-color: var(--border); background: var(--surface); color: var(--ink); }
 .cc-home-intro h1 { font-size: clamp(1.8125rem, 3.15vw, 2.75rem); line-height: 1.18; }
 .cc-home-intro img {
   display: block;
@@ -80,6 +84,7 @@
 .cc-filter input { margin: 0; inline-size: 1rem; block-size: 1rem; accent-color: var(--accent); }
 .cc-sheet > .notice { margin: .5rem 1rem .75rem; }
 .cc-sheet > .empty { border: 0; border-block-start: 1px solid var(--border); border-radius: 0; }
+.cc-progress-controls .cc-asof { padding: 0; }
 .cc-asof { padding: .5rem 1rem .625rem; color: var(--muted); font-size: .8125rem; }
 .cc-asof > .notice { margin-block-start: .5rem; font-size: .875rem; }
 
@@ -150,6 +155,7 @@
 .cc-column-label[data-role='SIT']::before { background: #a87524; }
 .cc-column-label[data-role='UAT']::before { background: #388471; }
 .cc-column-label[data-role='PROD']::before { background: #435d9a; }
+.cc-table-progress tbody :is(th, td) { vertical-align: middle; }
 .cc-repo { display: block; color: var(--ink); font-size: 1.0625rem; font-weight: 700; }
 .cc-repo small { margin-block-start: .2rem; }
 .cc-table a:not(:hover, :focus-visible) { text-decoration: none; }
@@ -207,7 +213,8 @@
 .cc-warning small { color: #655b50; overflow-wrap: anywhere; }
 .cc-warning-links { display: flex; flex-wrap: wrap; gap: .4rem .8rem; font-size: .875rem; font-weight: 650; }
 
-.cc-ticket-title { display: block; margin-block-start: .2rem; font-size: .875rem; }
+.cc-ticket-title { display: block; margin-block-start: .15rem; font-size: .9375rem; line-height: 1.5; }
+.cc-table-progress tbody th code { color: var(--muted); font-weight: 600; }
 .cc-slot-list { display: flex; align-items: flex-start; flex-wrap: wrap; gap: .35rem; }
 .cc-service-chip {
   display: inline-block;
@@ -219,6 +226,8 @@
   font-size: .8125rem;
   font-weight: 700;
 }
+.cc-service-chip[data-tone='1'] { background: #e5f2eb; color: #305d4b; }
+.cc-service-chip[data-tone='2'] { background: #eeeafa; color: #5b497c; }
 .cc-service-chip:is(:hover, :focus-visible) { background: #dbeaf3; color: var(--accent-dark); }
 .cc-service-chip small { display: block; font-weight: 500; font-size: .75rem; }
 .cc-service-branches, .cc-other-branches { min-inline-size: 0; max-inline-size: 100%; }
@@ -262,9 +271,10 @@
   .cc-home-intro h1 { font-size: 1.8125rem; }
   .cc-home-intro img { position: absolute; inset: .65rem .75rem auto auto; inline-size: 4rem; block-size: 4rem; }
   .cc-home-intro :is(h1,p) { margin-inline-end: 4.25rem; }
-  .cc-home-intro search { margin-block-start: .75rem; }
-  .cc-intro .search-form input { font-size: 1rem; }
-  .cc-intro .search-form :is(input, button) { min-block-size: 2.75rem; }
+  .cc-section-heading search { flex-basis: 100%; }
+  .cc-home-intro { min-block-size: 7rem; }
+  .cc-page .search-form input { font-size: 1rem; }
+  .cc-page .search-form :is(input, button) { min-block-size: 2.75rem; }
   .cc-section-heading h2 { font-size: 1.125rem; }
   .cc-section-heading { gap: .35rem; }
   .cc-conflicts { margin-inline-start: auto; font-size: .8125rem; }

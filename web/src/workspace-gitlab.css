@@ -2,8 +2,8 @@
   display: flex;
   align-items: center;
   gap: .55rem;
-  min-block-size: 2.75rem;
-  margin-block-start: .35rem;
+  align-self: end;
+  min-block-size: 2.4rem;
 }
 
 .gitlab-checkbox input {

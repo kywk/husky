@@ -19,14 +19,17 @@ export function ArchivePage() {
   const listPath = `${boardUrl(board.workspaceId, board.id)}/archives`
 
   return <section className="page-stack" aria-labelledby="archives-heading">
-    <div className="section-heading">
-      <h2 id="archives-heading">發版封存</h2>
-      <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
+    <div className="sheet">
+      <div className="sheet-bar">
+        <h2 id="archives-heading"><Tag size={18} aria-hidden="true" />發版封存</h2>
+        <div className="button-row">
+          <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
+          {archiveId ? <Link className="button" to={listPath}>回到封存清單</Link> : null}
+        </div>
+      </div>
+      {archiveId ? <ArchiveDetail key={archiveId} archiveId={archiveId} standalone />
+        : <ArchiveList key={cursor} cursor={cursor} listPath={listPath} />}
     </div>
-    {archiveId ? <>
-      <div className="button-row"><Link className="button" to={listPath}>回到封存清單</Link></div>
-      <ArchiveDetail key={archiveId} archiveId={archiveId} standalone />
-    </> : <ArchiveList key={cursor} cursor={cursor} listPath={listPath} />}
   </section>
 }
 
@@ -56,12 +59,12 @@ function ArchiveRecord({ archive, initiallyOpen = false, children }: {
   children: ReactNode
 }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
-  return <details className="surface archive" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+  return <details className="sheet-row archive" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
     <summary>
-      <Tag className="archive-tag" size={17} aria-hidden="true" />
       <strong>release/{archive.releaseKey} #{compactId(archive.runId)}</strong>
+      <span className="state-dot" data-tone="success">已封存</span>
       <span className="muted"><Time value={archive.publishedAt} /></span>
-      <ChevronRight className="archive-toggle" size={17} aria-hidden="true" />
+      <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
     </summary>
     {expanded ? children : null}
   </details>

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { ExternalTicket } from './TicketTools'
 import { compactId, shortName } from './displayText'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, GitCommitHorizontal, Inbox, Layers, List, Plus, RadioTower, RefreshCw, Settings2, Ticket } from 'lucide-react'
+import { ArrowRightLeft, ChevronRight, GitBranch, Layers, MoreHorizontal, Plus, RadioTower, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useSyncExternalStore, useId, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -216,34 +216,7 @@ function BoardWorkspace() {
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
     {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
-      <div className="section-heading board-toolbar">
-        <div>
-          <h2 id="kanban-heading">工單看板</h2>
-          <p>{columns.length} 個欄位 · {occupiedLanes} 欄有工單</p>
-        </div>
-        <div className="button-row">
-          {uatTarget ? <button className="button" type="button" aria-label="UAT 部署資訊" aria-describedby={uatState ? 'board-uat-state' : undefined} aria-haspopup="dialog"
-            onClick={() => setTargetDialog({ id: uatTarget.id, title: 'UAT 部署資訊' })}>
-            <RadioTower size={16} aria-hidden="true" />UAT
-            {uatState ? <span className="board-uat-state" id="board-uat-state" data-state={uatState}>
-              {{ empty: '尚無部署', confirmed: '部署已確認', deploying: '部署中', unknown: '待核對' }[uatState]}
-            </span> : '部署資訊'}
-          </button> : null}
-          <button className="button" type="button" aria-label="重新整理" title="重新整理" disabled={place.isPending || create.isPending} onClick={() => {
-            void refresh()
-            void runSummary.refetch()
-            void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
-          }}><RefreshCw size={16} aria-hidden="true" /><span className="refresh-label">重新整理</span></button>
-          {canCreateDefaultBatch || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
-            onClick={() => {
-              setFeedback(undefined)
-              create.reset()
-              setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
-            }}>
-            <Plus size={17} aria-hidden="true" />新增 release
-          </button> : null}
-        </div>
-      </div>
+      <h2 className="visually-hidden" id="kanban-heading">工單看板</h2>
       <div role="status">
         {feedback && !feedback.error ? <Notice tone="info">{feedback.text}</Notice> : null}
         {place.isPending ? <p className="muted">正在儲存位置或重新載入…</p> : null}
@@ -251,13 +224,13 @@ function BoardWorkspace() {
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
       {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
-      <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine}>
+      <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine} tools={
         <div className="lane-tools">
           <input ref={filterInput} type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
             onChange={event => setFilter(event.target.value)} />
-          <label className="occupied-toggle">
-            <input type="checkbox" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
-            僅看異常（衝突／分支已刪除）
+          <label className="occupied-toggle" title="合併衝突或分支已刪除">
+            <input type="checkbox" aria-label="僅看異常（衝突／分支已刪除）" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
+            僅看異常
           </label>
           {filtering ? <>
             <span role="status">符合 {countCards(columns)} / {countCards(allColumns)} 張</span>
@@ -293,7 +266,30 @@ function BoardWorkspace() {
                 ? `${column.releaseBatches.length} 批` : `${column.entries.length} 張`}</span></button>
             </li>)}</ul>
           </details>
+        <div className="button-row">
+          {uatTarget ? <button className="button" type="button" aria-label="UAT 部署資訊" aria-describedby={uatState ? 'board-uat-state' : undefined} aria-haspopup="dialog"
+            onClick={() => setTargetDialog({ id: uatTarget.id, title: 'UAT 部署資訊' })}>
+            <RadioTower size={16} aria-hidden="true" />UAT
+            {uatState ? <span className="board-uat-state" id="board-uat-state" data-state={uatState}>
+              {{ empty: '尚無部署', confirmed: '部署已確認', deploying: '部署中', unknown: '待核對' }[uatState]}
+            </span> : '部署資訊'}
+          </button> : null}
+          <button className="button" type="button" aria-label="重新整理" title="重新整理" disabled={place.isPending || create.isPending} onClick={() => {
+            void refresh()
+            void runSummary.refetch()
+            void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
+          }}><RefreshCw size={16} aria-hidden="true" /></button>
+          {canCreateDefaultBatch || canCreateScopedBatch ? <button className="button primary" type="button" disabled={locked} aria-haspopup="dialog"
+            onClick={() => {
+              setFeedback(undefined)
+              create.reset()
+              setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
+            }}>
+            <Plus size={17} aria-hidden="true" />新增 release
+          </button> : null}
         </div>
+        </div>
+      }>
         {filtering && !occupiedLanes ? <p className="muted">沒有符合的工單。請調整關鍵字或清除篩選。</p> : null}
         <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban" role="region" aria-label="工單欄位" tabIndex={0}>
           {columns.map((column, index) => {
@@ -318,16 +314,16 @@ function BoardWorkspace() {
               onDragLeave={dragLeave}>
               <header className="column-head">
                 <div className="column-title">
-                  {column.id === local.id ? <Inbox className="lane-icon" size={17} aria-hidden="true" /> : <span className="lane-mark" aria-hidden="true" />}
+                  <span className="lane-mark" aria-hidden="true" />
                   <h3 id={id} title={column.name} aria-label={column.name}>
                     {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : shortName(column.name)}
                   </h3>
                   <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
                   {target ? <button className="icon-button column-settings" type="button" aria-haspopup="dialog"
                     aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={(event) => { event.currentTarget.focus(); setSettingsTargetId(target.id) }}>
-                    <Settings2 size={16} aria-hidden="true" />
+                    <SlidersHorizontal size={16} aria-hidden="true" />
                   </button> : <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
-                    <Settings2 size={16} aria-hidden="true" />
+                    <SlidersHorizontal size={16} aria-hidden="true" />
                   </Link>}
                   {batch ? <Link className="icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
                     <ChevronRight size={17} aria-hidden="true" />
@@ -338,7 +334,7 @@ function BoardWorkspace() {
                 {target ? <button className="target-button" type="button" aria-haspopup="dialog"
                   aria-label={`查看 ${column.name} 的部署目標 ${target.name}`} onClick={() => setTargetDialog({
                     id: target.id, title: `${target.name} 部署資訊`,
-                  })}><RadioTower size={14} aria-hidden="true" /><span title={target.name}>{shortName(target.name)}</span>{batch ? ' 驗收批次' : ''}</button> : null}
+                  })}><span title={target.name}>{shortName(target.name)}</span>{batch ? ' · 驗收批次' : ''}</button> : null}
                 {column.legacyEnvironment ? <div className="column-status">
                   {current ? <Link to={runHref(current.runId)}><Badge tone="success">
                     {batch ? 'UAT 現行' : '環境現行'} #{compactId(current.runId)}
@@ -446,12 +442,8 @@ function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, 
     }}
     data-focused={focused} data-dragging={dragging}>
     <div className="card-top">
-      <span className="card-key"><Ticket size={15} aria-hidden="true" /><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
+      <span className="card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
-        <button ref={detailButton} className="icon-button" type="button" onClick={openDetails}
-          aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title={`開啟 ${name} 詳情`}>
-          <List size={17} aria-hidden="true" />
-        </button>
         <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={onMove}
           aria-label={`移動 ${name}`} aria-haspopup="dialog" aria-describedby={branchId} title={`移動卡片 ${name}`}>
           <ArrowRightLeft size={16} aria-hidden="true" />
@@ -460,17 +452,22 @@ function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, 
           aria-label={`同時發佈 ${name} 到多個欄位`} aria-haspopup="dialog" aria-describedby={branchId} title={`同時發佈 ${name} 到多個欄位`}>
           <Plus size={17} aria-hidden="true" />
         </button> : null}
+        <button ref={detailButton} className="icon-button" type="button" onClick={openDetails}
+          aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title={`開啟 ${name} 詳情`}>
+          <MoreHorizontal size={18} aria-hidden="true" />
+        </button>
       </div>
     </div>
     {card.ticketTitle || card.externalUrl ? <div className="card-ticket-title">
       {card.ticketTitle}<ExternalTicket url={card.externalUrl} ticketKey={card.ticketKey} />
     </div> : null}
     <p id={branchId} className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
-    <div className="card-meta"><GitCommitHorizontal size={14} aria-hidden="true" /><Sha value={card.sha} /><Time value={card.updatedAt} />
-    </div>
-    {!card.branchPresent || status ? <div className="card-status">
-      {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}
-      {status}
-    </div> : null}
+    <footer className="card-meta">
+      {!card.branchPresent || status ? <div className="card-status">
+        {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}
+        {status}
+      </div> : null}
+      <span className="card-version"><Sha value={card.sha} /><Time value={card.updatedAt} short /></span>
+    </footer>
   </li>
 }

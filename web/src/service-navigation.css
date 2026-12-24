@@ -1,25 +1,33 @@
-.service-surface {
-  min-inline-size: 0;
-}
+.service-surface { min-inline-size: 0; }
 .service-navigation {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
   gap: .75rem;
-  margin-block-end: 1.15rem;
+  margin-block-end: 1.0625rem;
+  border-block-end: 1px solid var(--border);
 }
-.shell .service-tabs { min-inline-size: 0; margin: 0; }
-.shell .service-tabs a { min-block-size: 40px; }
-.service-line-settings { min-block-size: 40px; }
-.service-line-settings[aria-current="page"] { border-color: var(--accent); color: var(--accent-dark); }
+.shell .service-tabs { min-inline-size: 0; margin: 0 0 -1px; gap: 0 clamp(.75rem, 1.7vw, 1.75rem); border: 0; }
+.shell .service-tabs a { min-block-size: 2.75rem; }
+.service-line-settings {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: .45rem;
+  min-block-size: 2.75rem;
+  color: var(--accent);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.service-line-settings:hover { text-decoration: underline; }
+.rollback-hold { margin-block-end: 1.15rem; }
 
 @media (max-width: 48rem) {
   .service-navigation { gap: .5rem; margin-block-end: .875rem; }
-  .shell .service-tabs { padding-inline-end: .25rem; }
-  .shell .service-line-settings { min-inline-size: 44px; min-block-size: 44px; padding: .5rem; }
+  .service-line-settings { justify-content: center; min-inline-size: 2.75rem; }
   .service-line-settings span { display: none; }
 }
-.rollback-hold { margin-block-end: 1.15rem; }
 @media (min-width: 48.01rem) {
   .shell .service-tabs { flex-wrap: wrap; }
 }

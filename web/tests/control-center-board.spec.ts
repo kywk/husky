@@ -102,6 +102,7 @@ test('CC-AC04 服務分頁、取消拖卡和鍵盤移卡，依固定版本展開
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(tabs.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
   }
+  await page.getByText('GitLab 連線與入站 Webhook').click()
   await expect(page.getByText('/api/v1/hooks/gitlab/cc04', { exact: false })).toBeVisible()
   await tabs.getByRole('link', { name: '看板', exact: true }).click()
   const local = page.getByRole('region', { name: 'local', exact: true })

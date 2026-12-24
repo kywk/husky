@@ -7,10 +7,11 @@ interface LineTab {
   name: string
 }
 
-export function DeploymentLineTabs({ lines, active, onSelect, children }: {
+export function DeploymentLineTabs({ lines, active, onSelect, tools, children }: {
   lines: LineTab[]
   active: string
   onSelect: (id: string) => void
+  tools?: ReactNode
   children: ReactNode
 }) {
   const id = useId()
@@ -31,7 +32,7 @@ export function DeploymentLineTabs({ lines, active, onSelect, children }: {
   }
 
   return <>
-    <div className="line-tabs" role="tablist" aria-label="部署線">
+    <div className="line-bar"><div className="line-tabs" role="tablist" aria-label="部署線">
       {lines.map((line, index) => <button
         key={line.id}
         ref={(node) => {
@@ -49,7 +50,7 @@ export function DeploymentLineTabs({ lines, active, onSelect, children }: {
         title={line.name}
         aria-label={line.name}
       >{shortName(line.name)}</button>)}
-    </div>
+    </div>{tools}</div>
     {lines.map((line) => <div
       key={line.id}
       role="tabpanel"

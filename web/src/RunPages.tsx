@@ -5,7 +5,7 @@ import { RunArtifactSection } from './RunArtifacts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import './operations.css'
 import { CursorPagination } from './CursorPagination'
-import { ArrowLeft, RotateCw } from 'lucide-react'
+import { ArrowLeft, History, RotateCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { api } from './api'
 import type { BoardSummary, DeploymentAttempt, DeploymentStatus, MergeStep, RunStatus } from './contracts'
@@ -33,10 +33,14 @@ export function RunHistoryPage() {
   const historyPath = (next?: string) => runHistoryUrl(board.workspaceId, board.id, targetId, next)
 
   return <section className="page-stack" aria-labelledby="history-heading">
-    <div className="section-heading">
-      <h2 id="history-heading">組版紀錄</h2>
-      {targetId ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, targetId)}>返回環境部署</Link> : null}
-    </div>
+    <div className="sheet">
+      <div className="sheet-bar">
+        <h2 id="history-heading"><History size={18} aria-hidden="true" />組版紀錄</h2>
+        <div className="button-row">
+          {runs.length ? <small className="muted">本頁 {runs.length} 筆</small> : null}
+          {targetId ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, targetId)}>返回環境部署</Link> : null}
+        </div>
+      </div>
     {query.isPending ? <Loading label="讀取組版紀錄…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : runs.length === 0 ? <Empty title={cursor ? '這一頁沒有組版紀錄' : '尚無組版紀錄'}>
@@ -57,11 +61,12 @@ export function RunHistoryPage() {
               {run.releaseKey ? <div className="muted">release/{run.releaseKey}</div> : null}
             </td>
             <td><Sha value={run.candidateSha} /></td>
-            <td><Time value={run.createdAt} /></td>
+            <td><Time value={run.createdAt} short /></td>
             <td><PipelineLink pipeline={run.pipeline} /></td>
           </tr>)}</tbody>
         </table>
       </div>}
+    </div>
     <CursorPagination label="組版紀錄分頁" cursor={cursor} nextCursor={nextCursor}
       pagePath={historyPath} />
   </section>

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { ScrollText } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { compactId } from './displayText'
 import type { GovernanceEvent } from './governanceContracts'
@@ -41,7 +42,8 @@ export function GovernanceEventsPage() {
   const listPath = `${boardUrl(board.workspaceId, board.id)}/governance`
 
   return <section className="page-stack" aria-labelledby="governance-heading">
-    <div className="section-heading"><h2 id="governance-heading">操作紀錄</h2></div>
+    <div className="sheet">
+      <div className="sheet-bar"><h2 id="governance-heading"><ScrollText size={18} aria-hidden="true" />操作紀錄</h2></div>
     {query.isPending ? <Loading label="讀取操作紀錄…" />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : query.data.items.length === 0 ? <Empty title={cursor ? '這一頁沒有操作紀錄' : '尚無操作紀錄'}>
@@ -63,6 +65,7 @@ export function GovernanceEventsPage() {
           </tr>)}</tbody>
         </table>
       </div>}
+    </div>
     <CursorPagination label="操作紀錄分頁" cursor={cursor} nextCursor={nextCursor}
       pagePath={value => value ? `${listPath}?cursor=${encodeURIComponent(value)}` : listPath} />
   </section>

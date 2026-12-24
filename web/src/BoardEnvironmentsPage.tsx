@@ -3,6 +3,9 @@ import { ChevronRight, Server } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { overviewQuery } from './controlCenterQueries'
+import type { Target } from './controlCenterContracts'
+import { compactId } from './displayText'
 import type { BoardSummary } from './contracts'
 import { DeploymentVersionTickets } from './DeploymentVersionTickets'
 import { batchesByTarget } from './lineBoard'
@@ -31,6 +34,10 @@ export function BoardEnvironmentsPage() {
   const isLocal = targetId === localTracking
   const missingTarget = Boolean(targetId && !target && targetId !== legacyProduction && !isLocal)
   const editingTarget = !targetId || targetId === editingId ? data?.targets.find(({ id }) => id === editingId) : undefined
+  // 總覽一次回傳所有目標的現行版本。讀取失敗時仍可展開各目標取得明細。
+  const overview = useQuery({ ...overviewQuery(board.workspaceId), enabled: !targetId })
+  const current = useMemo(() => new Map(overview.data?.rows.find(({ boardId }) => boardId === board.id)?.cells
+    .flatMap((cell) => cell.targets.map((item) => [item.targetId, { item, tickets: cell.targets.length === 1 ? cell.totalTickets : null }] as const))), [overview.data, board.id])
   const batches = useMemo(() => data && batchesByTarget(data), [data])
 
   function selectTarget(value: string) {
@@ -42,17 +49,13 @@ export function BoardEnvironmentsPage() {
   }
 
   return <section className="page-stack board-environments" aria-labelledby="environments-heading">
-    <div className="section-heading">
-      <h2 id="environments-heading">環境部署</h2>
-      <div className="button-row">
-        <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
-        <Link className="button" to={`${base}/archives`}>查看發版封存</Link>
-      </div>
-    </div>
-    {lines.isPending ? <Loading label="讀取部署目標…" /> : null}
-    {lines.isError ? <LoadError error={lines.error} retry={() => void lines.refetch()} /> : null}
-    {data && !lines.isError ? <>
-      <label className="environment-filter">部署目標
+    <div className="sheet">
+      <div className="sheet-bar">
+        <h2 id="environments-heading"><Server size={18} aria-hidden="true" />環境部署</h2>
+        <div className="button-row">
+          <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
+          <Link className="button" to={`${base}/archives`}>查看發版封存</Link>
+          {data && !lines.isError ? <label className="environment-filter"><span className="visually-hidden">部署目標</span>
         <select value={targetId} onChange={(event) => selectTarget(event.target.value)}>
           <option value="">所有目標</option>
           <option value={localTracking}>LOCAL</option>
@@ -62,7 +65,12 @@ export function BoardEnvironmentsPage() {
           </option>)}
           {showProduction ? <option value={legacyProduction}>正式發版紀錄</option> : null}
         </select>
-      </label>
+      </label> : null}
+        </div>
+      </div>
+    {lines.isPending ? <Loading label="讀取部署目標…" /> : null}
+    {lines.isError ? <LoadError error={lines.error} retry={() => void lines.refetch()} /> : null}
+    {data && !lines.isError ? <>
       {missingTarget ? <Notice tone="warning">找不到指定的部署目標。請選取目前可用的目標。</Notice> : null}
       {!data.targets.length && !showProduction && !targetId ? <Empty title="尚無實體部署目標">
         從發佈線設定新增目標，或查看既有的發版封存。
@@ -77,7 +85,8 @@ export function BoardEnvironmentsPage() {
           { title: '驗收批次', items: group?.verification ?? [] },
           { title: '正式發版批次', items: group?.release ?? [] },
         ]
-        return <TargetRecord key={item.id + (targetId ? '/selected' : '')} title={item.name} environment={item.environment} initiallyOpen={Boolean(targetId)}>
+        return <TargetRecord key={item.id + (targetId ? '/selected' : '')} title={item.name} environment={item.environment} initiallyOpen={Boolean(targetId)}
+          state={current.get(item.id)}>
           <TargetDetails board={board} target={item} data={data} onSettings={() => setEditingId(item.id)}
             renderVersion={(runId, sha) => <DeploymentVersionTickets key={`${runId}/${sha}`} board={board} runId={runId} sha={sha} />} />
           {releaseGroups.map(({ title, items }) => items.length ? <section className="section-stack" key={title}>
@@ -94,23 +103,34 @@ export function BoardEnvironmentsPage() {
         <ProductionArchive board={board} />
       </TargetRecord> : null}
     </> : null}
+    </div>
     {data && editingTarget ? <TargetSettingsDialog key={editingTarget.id} board={board} data={data}
       target={editingTarget} onClose={() => setEditingId(undefined)} /> : null}
   </section>
 }
 
-function TargetRecord({ title, environment, initiallyOpen, children }: {
+const targetStates: Record<Target['state'], [string, string]> = {
+  empty: ['尚無部署', ''], confirmed: ['部署成功', 'success'], deploying: ['部署中', 'info'], unknown: ['待核對', 'warning'],
+}
+
+function TargetRecord({ title, environment, state, initiallyOpen, children }: {
   title: string
+  state?: { item: Target; tickets: number | null }
   environment?: string
   initiallyOpen: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(initiallyOpen)
-  return <details className="surface environment-record" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+  const version = state?.item.current
+  const status = state && targetStates[state.item.state]
+  return <details className="sheet-row environment-record" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>
-      <Server size={18} aria-hidden="true" /><strong>{title}</strong>
-      {environment && environment !== title ? <code>{environment}</code> : null}
-      <ChevronRight className="environment-chevron" size={18} aria-hidden="true" />
+      <span><strong>{title}</strong>{environment && environment !== title ? <small>{environment}</small> : null}</span>
+      <span>{version ? <><code title={version.sha}>{version.label || version.sha.slice(0, 12)}</code>
+        <small>組版 #{compactId(version.runId)}</small></> : null}</span>
+      <span>{status ? <span className="state-dot" data-tone={status[1]}>{status[0]}</span> : null}</span>
+      <span className="muted">{state?.tickets != null ? `${state.tickets} 張工單` : null}</span>
+      <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
     </summary>
     {open ? <div className="environment-record-body section-stack">{children}</div> : null}
   </details>

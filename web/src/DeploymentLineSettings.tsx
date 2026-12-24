@@ -286,11 +286,12 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   }
 
   return <section className="page-stack" aria-labelledby="line-settings-title">
-    <div className="section-heading">
-      <div><h2 id="line-settings-title">發佈線設定</h2><p>設定版本 {data.configRevision}</p></div>
-    </div>
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
+      <div className="sheet-bar">
+        <h2 id="line-settings-title"><GitBranch size={18} aria-hidden="true" />發佈線設定</h2>
+        <small className="muted">設定版本 {data.configRevision}</small>
+      </div>
       <div id={errorId} ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
         {outdated ? <Notice tone="warning">
           看板上的部署線或指派已有更新。草稿仍在，請載入最新設定後重新編輯。
@@ -328,6 +329,21 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
           const name = line.name || line.id || '新部署線'
           return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
             <legend className="flow-sr">{name}</legend>
+            <div className="flow-line-options">
+            <div className="field-grid">
+              <Identifier label="部署線識別碼" row={line} onChange={(id) => changeLine({ id })} />
+              <label>部署線名稱<input required name="line-name" value={line.name}
+                onChange={(event) => changeLine({ name: event.target.value })} /></label>
+            </div>
+            <div className="settings-row-actions">
+              {usesLine ? <span className="muted">有活動指派</span> : null}
+              {hasBatch ? <span className="muted">有發版批次</span> : null}
+              <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
+                edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
+              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || hasBatch || current.lines.length === 1}
+                onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
+            </div>
+            </div>
             <div className="pipeline-canvas">
               <div className="pipeline-caption"><GitBranch size={16} aria-hidden="true" />晉級順序</div>
               <ol className="pipeline-track" ref={pipeline} aria-label="階段晉級順序">
@@ -357,22 +373,6 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
               </ol>
 
             </div>
-            <details className="flow-line-options" key={line.key} open={line.isNew || undefined}>
-              <summary>部署線名稱與排序</summary>
-            <div className="field-grid">
-              <Identifier label="部署線識別碼" row={line} onChange={(id) => changeLine({ id })} />
-              <label>部署線名稱<input required name="line-name" value={line.name}
-                onChange={(event) => changeLine({ name: event.target.value })} /></label>
-            </div>
-            <div className="settings-row-actions">
-              {usesLine ? <span className="muted">有活動指派</span> : null}
-              {hasBatch ? <span className="muted">有發版批次</span> : null}
-              <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
-                edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
-              <RemoveButton label={`移除部署線 ${name}`} disabled={usesLine || hasBatch || current.lines.length === 1}
-                onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
-            </div>
-            </details>
             <div className="stage-settings-list">
               {line.stages.map((stage, stageIndex) => stage.key === activeStage?.key && <div key={stage.key}>
                 <StageFields stage={stage} count={usage.get(`${line.id}/${stage.id}`) ?? 0}

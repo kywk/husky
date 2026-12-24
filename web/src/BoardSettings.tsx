@@ -2,7 +2,7 @@ import './operations.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Clock3, Layers, RotateCw, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, isUnavailable } from './api'
 import { BoardGovernanceSettings } from './BoardGovernanceSettings'
@@ -46,9 +46,9 @@ function settingsFrom(data: FormData) {
   }
 }
 
-function SettingsFields({ settings = defaults, disabled }: { settings?: BranchSettings; disabled?: boolean }) {
+function SettingsFields({ settings = defaults, disabled, aside }: { settings?: BranchSettings; disabled?: boolean; aside?: ReactNode }) {
   return <fieldset disabled={disabled}>
-      <legend><span className="settings-field-heading"><Clock3 size={16} aria-hidden="true" focusable="false" />工單分支與排程</span></legend>
+      <legend><span className="settings-field-heading"><Clock3 size={16} aria-hidden="true" focusable="false" />工單分支與排程</span>{aside}</legend>
       <div className="field-grid">
         <label>基底分支<input name="baseBranch" required defaultValue={settings.baseBranch} /></label>
         <label>工單編號擷取規則<input name="ticketKeyPattern" required
@@ -207,24 +207,27 @@ export function BoardSettingsPage() {
   }
 
   return <section className="page-stack" aria-labelledby="settings-title">
-    <div className="section-heading"><h2 id="settings-title">接入設定</h2></div>
+    <h2 className="visually-hidden" id="settings-title">接入設定</h2>
     {config.isPending ? <Loading label="讀取接入設定…" /> : null}
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     {settings && !config.isError ? <form className="surface form settings-form" onSubmit={submit}>
-      <dl className="facts">
-        <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
-        <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
-        <div><dt>Webhook 路徑</dt><dd><WebhookPath path={`${import.meta.env.BASE_URL}api/v1/hooks/gitlab/${settings.connection.id}`} /></dd></div>
-      </dl>
-      <SettingsFields settings={settings} disabled={busy} />
+      <SettingsFields settings={settings} disabled={busy} aside={<code>{board.repository.path || board.repository.projectId}</code>} />
       {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
       {save.isSuccess ? <div role="status"><Notice tone="success">已儲存接入設定。</Notice></div> : null}
       <div className="form-actions"><button className="button primary" disabled={busy}>
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
-    {settings && !config.isError ? <section className="surface settings-form section-stack">
-      <h3>回溯重算既有卡片單號</h3>
+    {settings && !config.isError ? <details className="fold">
+      <summary><h3>GitLab 連線與入站 Webhook</h3></summary>
+      <dl className="facts">
+        <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
+        <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
+        <div><dt>Webhook 路徑</dt><dd><WebhookPath path={`${import.meta.env.BASE_URL}api/v1/hooks/gitlab/${settings.connection.id}`} /></dd></div>
+      </dl>
+    </details> : null}
+    {settings && !config.isError ? <details className="fold">
+      <summary><h3>回溯重算既有卡片單號</h3></summary>
       <p>依已儲存的規則 <code>{settings.ticketKeyPattern}</code> 重新擷取活動卡片單號，不影響封存快照。</p>
       <div><button className="button" disabled={busy} onClick={() => reextract.mutate(true)}>預覽重算結果</button></div>
       {reextract.error ? <Notice tone="danger">{reextract.error.message}</Notice> : null}
@@ -240,7 +243,7 @@ export function BoardSettingsPage() {
           </div>
         </> : null}
       </> : reextract.data ? <p role="status">已重算並變更 {reextract.data.changedCount} 張卡片。</p> : null}
-    </section> : null}
+    </details> : null}
     <BoardGovernanceSettings />
     <section className="surface settings-form section-stack" aria-labelledby="environment-heading">
       <div className="section-heading">
@@ -255,8 +258,8 @@ export function BoardSettingsPage() {
         {targets.map((target) => <div key={target.id}><dt>{target.name}</dt><dd><code>{target.environment}</code></dd></div>)}
       </dl> : topology.isSuccess ? <p className="muted">尚未設定 GitLab 環境。</p> : null}
     </section>
-    {reconcileEnvironments.length ? <section className="surface settings-form section-stack" aria-labelledby="reconcile-heading">
-      <h3 id="reconcile-heading">核對環境部署</h3>
+    {reconcileEnvironments.length ? <details className="fold">
+      <summary><h3>核對環境部署</h3></summary>
       <p className="muted">請求 Husky 以 GitLab 部署紀錄和產物證據核對目標環境。</p>
       <div className="button-row">
         {reconcileEnvironments.map((env) => <button className="button" type="button" disabled={reconcileDisabled}
@@ -269,7 +272,7 @@ export function BoardSettingsPage() {
       {reconcile.isSuccess ? <div role="status"><Notice tone="success">
         已送出 {reconcile.variables} 核對要求。可在看板追蹤環境狀態。
       </Notice></div> : null}
-    </section> : null}
+    </details> : null}
   </section>
 }
 

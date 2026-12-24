@@ -55,9 +55,13 @@ export function listName(list: Pick<BoardList, 'kind' | 'releaseKey'>) {
 
 const dateTime = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })
 
-export function Time({ value }: { value?: string }) {
+const shortTime = new Intl.DateTimeFormat('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+export function Time({ value, short = false }: { value?: string; short?: boolean }) {
   if (!value || !Number.isFinite(Date.parse(value)) || value.startsWith('0001-')) return <>—</>
-  return <time dateTime={value}>{dateTime.format(new Date(value))}</time>
+  const date = new Date(value)
+  return short ? <time dateTime={value} title={dateTime.format(date)}>{shortTime.format(date)}</time>
+    : <time dateTime={value}>{dateTime.format(date)}</time>
 }
 
 export function Sha({ value, full = false }: { value?: string; full?: boolean }) {
