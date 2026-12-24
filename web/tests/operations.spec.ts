@@ -118,6 +118,34 @@ const legacyCandidates = {
 }
 const publishPath = `${base}/releases/release-a`
 
+test('批次封存後看板尚未更新時，候選 404 不顯示為錯誤', async ({ page }) => {
+  let archived = false
+  let work: PublishJob = { ...candidate, id: 'job-3', releaseListId: 'release-a', boardId: 'payments', status: 'publishing' }
+  await page.clock.install()
+  await mockApi(page, {
+    'GET /boards/payments': (route) => route.fulfill({ json: readyBoard }),
+    'GET /releases/release-a/legacy-candidates': (route) => route.fulfill(archived
+      ? { status: 404, json: { code: 'not_found' } } : { json: legacyCandidates }),
+    'GET /publishes/job-3': (route) => route.fulfill({ json: work }),
+  })
+  await signIn(page, `${publishPath}?publish=job-3`)
+  await expect(page.getByText('發版處理中')).toBeVisible()
+  await expect(page.getByRole('button', { name: '申請正式發版' })).toBeVisible()
+
+  const missing = page.getByText('找不到此資料，或你的身分無法存取。')
+  archived = true
+  await page.clock.runFor(5_000)
+  await expect(page.getByText('確認發版結果…')).toBeVisible()
+  await expect(missing).toHaveCount(0)
+
+  work = { ...work, status: 'succeeded', archiveId: 'archive-3' }
+  await page.clock.runFor(5_000)
+  await expect(page.getByText('發版完成')).toBeVisible()
+  await expect(page.getByRole('link', { name: '查看封存快照' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '正式發版', exact: true })).toHaveCount(0)
+  await expect(missing).toHaveCount(0)
+})
+
 test('GitLab 明確拒絕後可續作同批發版，待核對時顯示 pipeline 並等待封存', async ({ page }) => {
   test.setTimeout(60_000)
   const payloads: PublishInput[] = []

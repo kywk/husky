@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Send, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { ApiError, api, apiSessionScope } from './api'
+import { ApiError, api, apiSessionScope, isUnavailable } from './api'
 import type { Board, Candidate, PublishInput, PublishStatus, ReleasePriority } from './contracts'
 import { queries } from './queries'
 import { RelatedServices } from './RelatedServices'
@@ -46,12 +46,14 @@ export function ReleasePage() {
 function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; board: Board; stale: boolean }) {
   const [search, setSearch] = useSearchParams()
   const id = search.get('publish') ?? ''
-  const release = board.lists.find((list) => list.kind === 'release' && list.id === releaseId)
+  const job = useQuery(queries.publish(board.workspaceId, board.id, id))
+  // 發版成功即封存批次，看板快取稍後才更新。先依發版工作收起批次，避免繼續查詢已封存的候選。
+  const archived = job.data?.status === 'succeeded' && job.data.boardId === board.id && job.data.releaseListId === releaseId
+  const release = archived ? undefined : board.lists.find((list) => list.kind === 'release' && list.id === releaseId)
   const releaseScope = release?.releaseScope
   const client = useQueryClient()
   const legacy = useQuery(queries.legacyReleaseCandidates(board.workspaceId, board.id, releaseId, releaseScope ? undefined : release?.revision))
   const configured = useQuery(queries.releaseCandidates(board.workspaceId, board.id, releaseId, Boolean(releaseScope)))
-  const job = useQuery(queries.publish(board.workspaceId, board.id, id))
   const policy = useQuery(queries.governancePolicy(board.workspaceId, board.id))
   const secondApprover = Boolean(policy.data?.secondApproverForced || policy.data?.requireSecondApprover)
   const freeze = policy.data?.activeFreeze
@@ -149,6 +151,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   const candidateQuery = releaseScope ? configured : legacy
   const candidate = candidates.find((item) => item.runId === selection) ?? candidates[0]
   const jobBusy = work?.status === 'queued' || work?.status === 'publishing'
+  // 候選可能比發版工作先反映封存，此時等工作的下一次更新。
+  const finishing = jobBusy && isUnavailable(candidateQuery.error)
   const mayStart = !id || work?.status === 'revalidation_required' || work?.status === 'succeeded'
     || work?.status === 'abandoned'
   const pending = approval.isPending || publish.isPending || abandon.isPending
@@ -251,6 +255,7 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
           發版凍結期中，{hotfix ? 'Hotfix 批次須填理由覆寫，且由核准者以外的成員發版' : '無法建立新的發版工作'}，預計 <Time value={freeze.endsAt} /> 解除。原因：{freeze.reason}。已建立的發版工作仍可續作。
         </Notice> : null}
         {candidateQuery.isPending ? <Loading label="讀取候選版本…" />
+          : finishing ? <Loading label="確認發版結果…" />
           : candidateQuery.isError ? <LoadError error={candidateQuery.error} retry={() => void candidateQuery.refetch()} />
           : candidate ? <>
             <label className="candidate-select">符合目前 release 修訂版的候選
