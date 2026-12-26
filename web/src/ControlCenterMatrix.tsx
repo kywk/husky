@@ -98,7 +98,7 @@ export function MatrixRefresh({ children, busy, onClick, ref }: {
   onClick: () => void
   ref?: Ref<HTMLButtonElement>
 }) {
-  return <button ref={ref} className="button cc-control" type="button" aria-disabled={busy}
+  return <button ref={ref} className="button cc-control" type="button" aria-disabled={busy} data-busy={busy || undefined}
     onClick={() => { if (!busy) onClick() }}>
     <RotateCw size={15} aria-hidden="true" />{children}
   </button>
