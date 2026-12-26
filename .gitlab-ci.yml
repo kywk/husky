@@ -33,6 +33,14 @@ variables:
 default:
   interruptible: true
 
+deploy-check:
+  stage: check
+  image: $HUSKY_CI_DOCKER_IMAGE
+  before_script:
+    - apk add --no-cache python3
+  script:
+    - python3 -B scripts/ci/test_release.py -v
+
 go:
   stage: check
   image: $HUSKY_CI_GO_IMAGE
