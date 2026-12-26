@@ -145,13 +145,16 @@ function BoardLayout() {
   const [search, setSearch] = useSearchParams()
   const { key: locationKey } = useLocation()
   const [detailActions, setDetailActions] = useState<HTMLDivElement | null>(null)
-  const cardId = search.get('detail') === '1' ? search.get('card') : null
+  // 換頁以低優先序套用，網址更新前先記下已關閉的那次開啟，立即重開時才會是新的對話框。
+  const [closedAt, setClosedAt] = useState<string>()
+  const cardId = search.get('detail') === '1' && closedAt !== locationKey ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
     return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
   }
 
   const closeCard = () => {
+    setClosedAt(locationKey)
     const next = new URLSearchParams(search)
     next.delete('detail')
     setSearch(next, { replace: true })

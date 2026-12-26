@@ -176,7 +176,6 @@ function BoardWorkspace() {
   }
 
   const openCardDetail = (entry: BoardEntry) => {
-    if (focusedCard === entry.card.id && detailOpen) return
     const next = new URLSearchParams(search)
     setFeedback(undefined)
     next.set('line', activeLine.id)
