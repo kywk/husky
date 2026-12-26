@@ -137,26 +137,26 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   return data
 }
 
-// 看板資料的版本標籤只跟著記憶體中的物件，工作階段或快取清除時一併消失。
-const boardTags = new WeakMap<Board, string>()
+// 輪詢資料的版本標籤只跟著記憶體中的物件，工作階段或快取清除時一併消失。
+const versionTags = new WeakMap<object, string>()
 
 /** 沿用舊物件的標籤到 React Query 結構共享後實際保存的物件。 */
-export function shareBoard(previous: unknown, next: unknown) {
-  const shared = replaceEqualDeep(previous, next) as Board
-  const tag = boardTags.get(next as Board)
-  if (tag) boardTags.set(shared, tag)
-  else if (shared !== previous) boardTags.delete(shared)
+export function shareTagged<T extends object>(previous: unknown, next: unknown) {
+  const shared = replaceEqualDeep(previous, next) as T
+  const tag = versionTags.get(next as T)
+  if (tag) versionTags.set(shared, tag)
+  else if (shared !== previous) versionTags.delete(shared)
   return shared
 }
 
-async function readBoard(path: string, signal: AbortSignal, previous?: Board) {
-  const tag = previous && boardTags.get(previous)
+async function readTagged<T extends object>(path: string, signal: AbortSignal, previous?: T) {
+  const tag = previous && versionTags.get(previous)
   const { response, ensureActive } = await fetchApi(path, { signal, headers: tag ? { 'If-None-Match': tag } : undefined })
   if (previous && response.status === 304) return previous
-  const data = await readJSON<Board>(response)
+  const data = await readJSON<T>(response)
   ensureActive()
   const next = response.headers.get('etag')
-  if (next) boardTags.set(data, next)
+  if (next) versionTags.set(data, next)
   return data
 }
 
@@ -282,7 +282,7 @@ export const api = {
     request<DeploymentTemplateVersion[]>(`${templatesPath(workspaceId)}/${segment(templateId)}/versions`, { signal }),
   boardTemplate: (boardId: string, signal: AbortSignal) =>
     request<BoardTemplateState>(`${boardPath(boardId)}/deployment-template`, { signal }),
-  board: (id: string, signal: AbortSignal, previous?: Board) => readBoard(boardPath(id), signal, previous),
+  board: (id: string, signal: AbortSignal, previous?: Board) => readTagged(boardPath(id), signal, previous),
   cardDetail: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
     request<CardDetail>(cardPath(boardId, cardId) + pageCursor(cursor), { signal }),
   cardComments: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
@@ -292,15 +292,14 @@ export const api = {
   cardMergeRequests: (boardId: string, cardId: string, cursor: string, signal: AbortSignal) =>
     request<CardMergeRequestPage>(`${cardPath(boardId, cardId)}/incoming-merge-requests${pageCursor(cursor)}`, { signal }),
   boardSync: (id: string, signal: AbortSignal) => request<BoardSyncStatus>(`${boardPath(id)}/sync`, { signal }),
-  deploymentLines: (id: string, signal: AbortSignal) => request<DeploymentLines>(linesPath(id), { signal }),
+  deploymentLines: (id: string, signal: AbortSignal, previous?: DeploymentLines) => readTagged(linesPath(id), signal, previous),
   targetRuntime: (boardId: string, targetId: string, signal: AbortSignal) => request<TargetRuntime>(
     `${targetPath(boardId, targetId)}/runtime`, { signal },
   ),
   boardSettings: (id: string, signal: AbortSignal) =>
     request<BoardConfiguration>(`${boardPath(id)}/settings`, { signal }),
-  runSummary: (boardId: string, signal: AbortSignal) => request<BoardRunSummary>(
-    `${boardPath(boardId)}/runs/summary`, { signal },
-  ),
+  runSummary: (boardId: string, signal: AbortSignal, previous?: BoardRunSummary) =>
+    readTagged(`${boardPath(boardId)}/runs/summary`, signal, previous),
   runHistory: (boardId: string, { cursor, targetId }: { cursor: string; targetId: string }, signal: AbortSignal) => {
     const query = new URLSearchParams()
     if (cursor) query.set('cursor', cursor)

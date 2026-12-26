@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions, skipToken } from '@tanstack/react-query'
 import { ApiError, api } from './api'
+import { viewCacheMs } from './queries'
 
 export interface OverviewCellScope {
   boardId: string
@@ -17,11 +18,15 @@ const snapshotOptions = {
   refetchOnReconnect: false,
 }
 
+// 返回矩陣時先顯示上次的快照，同時取得新的快照。
+const revisitOptions = { gcTime: viewCacheMs, refetchOnMount: 'always' } as const
+
 export const controlCenterQueryKey = (workspaceId: string) => ['workspace', workspaceId, 'control-center'] as const
 
 export function overviewQuery(workspaceId: string) {
   return queryOptions({
     ...snapshotOptions,
+    ...revisitOptions,
     queryKey: [...controlCenterQueryKey(workspaceId), 'overview'],
     queryFn: async ({ signal }) => {
       const data = await api.overview(workspaceId, signal)
@@ -54,6 +59,7 @@ type IndexCursor = { snapshotId: string; cursor: string }
 export function ticketIndexQuery(workspaceId: string, differentOnly: boolean) {
   return infiniteQueryOptions({
     ...snapshotOptions,
+    ...revisitOptions,
     queryKey: [...controlCenterQueryKey(workspaceId), 'ticket-index', differentOnly, indexLimit],
     queryFn: async ({ signal, pageParam }) => {
       const data = await api.ticketIndex(workspaceId, { ...pageParam, differentOnly, limit: indexLimit }, signal)

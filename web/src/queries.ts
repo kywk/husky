@@ -1,10 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { api, isUnavailable, shareBoard } from './api'
-import type { Board, Environment, Rollback } from './contracts'
+import { api, isUnavailable, shareTagged } from './api'
+import type { Board, BoardRunSummary, Environment, Rollback } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 
 const pollMs = 5_000
+// 唯讀畫面離開後暫留，返回時先顯示上次內容並立即重讀。設定表單維持不暫留，避免以舊修訂版建立草稿。
+export const viewCacheMs = 5 * 60_000
 export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
   [...queries.board(workspaceId, boardId).queryKey, 'runs']
 
@@ -52,11 +54,13 @@ export const queries = {
   board: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'board', boardId],
     queryFn: ({ signal, client, queryKey }) => api.board(boardId, signal, client.getQueryData<Board>(queryKey)),
-    structuralSharing: shareBoard,
+    structuralSharing: shareTagged<Board>,
+    gcTime: viewCacheMs,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
   boardSync: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'sync'],
+    gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.boardSync(boardId, signal),
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
   }),
@@ -76,8 +80,10 @@ export const queries = {
   lines: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'lines'],
     staleTime: pollMs,
-    queryFn: async ({ signal }) => {
-      const data = await api.deploymentLines(boardId, signal)
+    gcTime: viewCacheMs,
+    structuralSharing: shareTagged<DeploymentLines>,
+    queryFn: async ({ signal, client, queryKey }) => {
+      const data = await api.deploymentLines(boardId, signal, client.getQueryData<DeploymentLines>(queryKey))
       if (data.boardId !== boardId) throw new Error('API 回應的部署線與目前看板不符。')
       return data
     },
@@ -94,8 +100,10 @@ export const queries = {
   }),
   runSummary: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'summary'],
-    queryFn: async ({ signal }) => {
-      const data = await api.runSummary(boardId, signal)
+    gcTime: viewCacheMs,
+    structuralSharing: shareTagged<BoardRunSummary>,
+    queryFn: async ({ signal, client, queryKey }) => {
+      const data = await api.runSummary(boardId, signal, client.getQueryData<BoardRunSummary>(queryKey))
       if (data.boardId !== boardId) throw new Error('API 回應的組版摘要與目前看板不符。')
       return data
     },
@@ -103,6 +111,7 @@ export const queries = {
   }),
   runHistory: (workspaceId: string, boardId: string, cursor: string, targetId = '') => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor, targetId],
+    gcTime: viewCacheMs,
     queryFn: async ({ signal }) => {
       const data = await api.runHistory(boardId, { cursor, targetId }, signal)
       if (data.boardId !== boardId) throw new Error('API 回應的組版紀錄與目前看板不符。')
@@ -123,6 +132,7 @@ export const queries = {
   }),
   run: (workspaceId: string, boardId: string, runId: string) => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'detail', runId],
+    gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.run(boardId, runId, signal),
     refetchInterval: (query) => {
       if (isUnavailable(query.state.error)) return false
@@ -132,6 +142,7 @@ export const queries = {
   }),
   ticket: (workspaceId: string, key: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'ticket', key],
+    gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.ticket(workspaceId, key, signal),
     enabled: key.length > 0,
     refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
@@ -162,16 +173,19 @@ export const queries = {
   }),
   governanceEvents: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'events', cursor],
+    gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.governanceEvents(boardId, cursor, signal),
     refetchOnWindowFocus: false,
   }),
   archivePage: (workspaceId: string, boardId: string, cursor: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'page', cursor],
+    gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.archivePage(boardId, cursor, signal),
     refetchOnWindowFocus: false,
   }),
   archive: (workspaceId: string, boardId: string, archiveId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'archives', 'detail', archiveId],
+    gcTime: viewCacheMs,
     queryFn: async ({ signal }) => {
       const data = await api.archive(boardId, archiveId, signal)
       if (data.id.toLowerCase() !== archiveId.toLowerCase()) throw new Error('API 回應的快照與指定的封存紀錄不符。')
