@@ -73,7 +73,14 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
         </select>
       </label>
     </div> : null}
-    <div className="cc-scroll" role="region" aria-label={label} tabIndex={0} ref={viewport}>
+    <div className="cc-scroll" role="region" aria-label={label} tabIndex={0} ref={viewport}
+      onKeyDown={event => {
+        // 原生方向鍵的捲動動畫可能在「前往環境」之後才完成，覆蓋新的位置。
+        if (!overflow || event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        event.currentTarget.scrollBy({ left: event.key === 'ArrowLeft' ? -40 : 40, behavior: 'instant' })
+      }}>
       <table className={`cc-table cc-table-${variant}`}
         ref={table}
         style={{ '--cc-column-count': columns.length } as CSSProperties}>

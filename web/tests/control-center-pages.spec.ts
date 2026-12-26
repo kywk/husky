@@ -188,6 +188,10 @@ test('跨服務每張主單一列，服務與分支連結精確，計數由伺�
   const matrix = page.getByRole('region', { name: progressRegion })
   const row = matrix.getByRole('row').filter({ has: page.getByRole('rowheader', { name: key248 }) })
   await expect(row).toHaveCount(1)
+  await expect(row.locator('.cc-service-chip')).toHaveCount(3)
+  for (const [index, board] of commerce.boards.entries()) {
+    await expect(row.locator('.cc-service-chip').filter({ hasText: board.name })).toHaveAttribute('data-tone', String(index % 3))
+  }
   const cells = row.getByRole('cell')
   await expect(cells.nth(2).getByRole('link', { name: 'CMS' })).toHaveAttribute('href',
     appPath('/workspaces/commerce/boards/commerce-cms?card=cms-248&detail=1'))
@@ -381,18 +385,17 @@ test('390px 與減少動態偏好下，兩張矩陣局部捲動並保留列標',
       await page.getByRole('link', { name: progressPage }).click()
     }
     const region = page.getByRole('region', { name: label })
-    await expect(region).toBeVisible()
     const layout = await region.evaluate((node) => {
       const heading = node.querySelector('tbody th')!
       const left = heading.getBoundingClientRect().left
       node.scrollLeft = node.scrollWidth
       const result = { scrollsLocally: node.scrollLeft > 0, sticky: Math.abs(heading.getBoundingClientRect().left - left) < 1,
-        viewport: document.documentElement.clientWidth, pageWidth: document.documentElement.scrollWidth,
+        pageWidth: document.documentElement.scrollWidth,
         instantScroll: getComputedStyle(node).scrollBehavior === 'auto' }
       node.scrollLeft = 0
       return result
     })
-    expect(layout).toEqual({ scrollsLocally: true, sticky: true, viewport: 390, pageWidth: 390, instantScroll: true })
+    expect(layout).toEqual({ scrollsLocally: true, sticky: true, pageWidth: 390, instantScroll: true })
     await region.press('ArrowRight')
     await expect(region).toBeFocused()
     await expect.poll(() => region.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0)
@@ -401,6 +404,7 @@ test('390px 與減少動態偏好下，兩張矩陣局部捲動並保留列標',
     await expect(canary).toBeFocused()
     await expect(canary).toBeInViewport({ ratio: .95 })
     await page.getByRole('combobox', { name: '前往環境' }).selectOption('local')
+    await expect(region.getByRole('columnheader', { name: /LOCAL/i })).toBeFocused()
     await expect.poll(() => region.evaluate(node => node.scrollLeft)).toBe(0)
   }
   const height = await page.getByRole('button', { name: '重新載入主單' }).evaluate((node) => node.getBoundingClientRect().height)
