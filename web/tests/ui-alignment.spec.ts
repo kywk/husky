@@ -70,11 +70,6 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 76
       await expect(sidebar).toHaveCSS('width', '68px')
       await page.mouse.move(0, 0)
       await verify(page, 'rail')
-      const services = page.getByRole('button', { name: '服務看板' })
-      await services.press('Enter')
-      await expect(page.locator('.service-links a')).toHaveCount(commerce.boards.length)
-      await page.keyboard.press('Escape')
-      await expect(services).toBeFocused()
       await page.getByRole('button', { name: '展開側欄' }).click()
       await page.reload()
       await expect(sidebar).toHaveCSS('width', '248px')
@@ -90,7 +85,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 76
   })
 }
 
-test('側欄斷點、焦點提示與偏好不受抽屜影響', async ({ page }) => {
+test('側欄斷點、焦點提示與偏好，收合選單顯示深連結的目前看板', async ({ page }) => {
   await page.route('**/api/v1/**', route => route.fulfill(fixtureResponse(new URL(route.request().url()))))
   await page.goto(base)
   const sidebar = page.locator('.workspace-rail')
@@ -101,14 +96,30 @@ test('側欄斷點、焦點提示與偏好不受抽屜影響', async ({ page }) 
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole('button', { name: '收合側欄' }).click()
-  await page.reload()
+  const [cms] = commerce.boards
+  const boards = Array.from({ length: 30 }, (_, i) => ({
+    id: 'service-' + i, name: '服務 ' + i, workspaceId: commerce.id, repository: staff.repository,
+  }))
+  await page.route('**/api/v1/workspaces/' + commerce.id + '/boards', route => route.fulfill({
+    json: [cms, ...boards, staff],
+  }))
+  await page.goto(base + 'workspaces/' + commerce.id + '/boards/' + staff.id)
   await expect(sidebar).toHaveCSS('width', '68px')
   const link = page.getByRole('link', { name: '跨服務開發進度' })
   await page.keyboard.press('Tab')
   await link.focus()
   expect(await link.evaluate(node => getComputedStyle(node, '::after').content)).toContain('跨服務開發進度')
-  await page.getByRole('button', { name: '服務看板' }).click()
-  await page.getByRole('navigation', { name: '服務看板' }).getByRole('link', { name: 'Staff' }).click()
-  await expect(page).toHaveURL(base + 'workspaces/' + commerce.id + '/boards/' + staff.id)
-  await expect(page.getByRole('navigation', { name: '服務看板' })).toBeHidden()
+  const services = page.getByRole('button', { name: '服務看板' })
+  const menu = page.getByRole('navigation', { name: '服務看板', exact: true })
+  await services.press('Enter')
+  await expect(menu.getByRole('link')).toHaveCount(boards.length + 2)
+  const current = menu.getByRole('link', { name: 'Staff' })
+  await expect(current).toHaveAttribute('aria-current', 'page')
+  await expect(current).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(services).toBeFocused()
+  await services.click()
+  await menu.getByRole('link', { name: 'CMS', exact: true }).click()
+  await expect(page).toHaveURL(base + 'workspaces/' + commerce.id + '/boards/' + cms.id)
+  await expect(menu).toBeHidden()
 })

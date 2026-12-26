@@ -298,14 +298,17 @@ svg { flex: none; }
 .notice-info { background: var(--tint); border-color: var(--accent-border); color: var(--accent-dark); }
 .notice-warning { background: #fff4e1; border-color: #edd3a6; color: #6d461a; }
 .notice-danger { background: #fff1f4; border-color: #ebc3cd; color: #85283b; }
-.success-toast {
+/* 固定整個狀態區，讓提示留在排版流內，撐開播報容器。 */
+[role="status"]:has(> .success-toast) {
   position: fixed;
   z-index: 4;
   inset-block-start: max(1rem, env(safe-area-inset-top));
   inset-inline-end: 1rem;
   max-inline-size: calc(100vw - 2rem);
-  box-shadow: 0 8px 24px #08253a20;
   pointer-events: none;
+}
+.success-toast {
+  box-shadow: 0 8px 24px #08253a20;
 }
 .notice-success { background: #eaf7f0; border-color: #c1e6d3; color: #1c5e43; }
 .empty, .loading {

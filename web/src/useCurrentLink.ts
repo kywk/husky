@@ -9,9 +9,10 @@ export function useCurrentLink(permissions?: Capabilities, boards?: BoardSummary
   const { pathname } = useLocation()
   const navigation = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    const nav = navigation.current
-    const link = nav?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!nav || !link) return
+    const link = navigation.current?.querySelector<HTMLElement>('[aria-current="page"]')
+    // The compact service menu scrolls independently and gains size when opened.
+    const nav = link?.closest('nav')
+    if (!link || !nav) return
     const reveal = () => {
       const item = link.getBoundingClientRect()
       const bounds = nav.getBoundingClientRect()
