@@ -1,6 +1,6 @@
 # HA｜服務高可用與單機執行後續流程
 
-2026-12-22 開工規格，尚未通過 HA 驗收。[架構與流程圖](../architecture/service-ha.md) · [契約](../api/service-ha.md) · [任務](../tracking/tasks.md#ha-分工) · [交接](../tracking/handoff/HA00.md)
+[架構與流程圖](../architecture/service-ha.md) · [契約](../api/service-ha.md) · [設計決策](../adr/0002-service-ha.md) · [整合交接與實機未驗項目](../tracking/handoff/HA-integration.md)
 
 ## Problem Statement
 

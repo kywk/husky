@@ -1,8 +1,6 @@
 # Husky v1 API 範例
 
-[HA 服務與機器通道契約](service-ha.md)列出既有行為及待實作的續租、重送與共享狀態要求。
-
-[本機已整合，預設關閉，PL16／19 待實機驗收](../tracking/handoff/PL-integration.md)｜[PL 外掛 API、YAML 與持久化契約](plugin-pipelines.md)。與既有組版執行及外送通知分開。
+[控制中心畫面與資料來源](control-center.md) · [工單與 LDAP](ticket-ux-ldap.md) · [外掛 API 與 YAML](plugin-pipelines.md) · [高可用與機器通道](service-ha.md)
 
 初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
 
@@ -20,8 +18,6 @@
 | `PATCH /api/v1/boards/payments/cards/card-pay-124` | 409 | [移卡請求](move-card.json) · [修訂版衝突回應](revision-conflict.json) |
 | `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | 工單摘要列陣列 |
 | `GET /api/v1/boards/payments/archives` | 200 | 封存快照陣列，最近發版者優先 |
-
-新版控制中心的畫面對應、沿用能力及待實作契約見[控制中心對接](control-center.md)。
 
 ## 工作區 GitLab
 

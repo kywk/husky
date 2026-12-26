@@ -38,9 +38,9 @@ web
 4. 儲存發佈線配置時才套用草稿。刪除階段保留實體目標；使用中的階段依活動指派、發版批次及至少保留一個階段的規則顯示原因。
 5. 身分驗證沿用 Husky 的具名工作階段並直接接入企業 LDAP／AD（強制 LDAPS 或 StartTLS），由 Go API 驗證並管理工作階段。[工作階段契約](docs/api/session.md)
 
-## 本輪交付範圍
+## 產品範圍
 
-[互動原型](lab/ui-options/index.html) 定義操作入口、資訊順序與視覺。開發要保留既有部署、核准、復原與封存流程，逐項對接環境矩陣、卡片協作、產物上傳下載及對外通知。GitLab 為本輪來源，GitHub 合併請求留作後續擴充。上線狀態、驗收與分工以[產品規格](docs/requirements/spec.md)、[實作計畫](docs/tracking/implementation-plan.md)與[分工任務](docs/tracking/tasks.md)為準。
+支援自架 GitLab，GitHub 留作後續擴充。[產品規格](docs/requirements/spec.md)定義行為與驗收，[設計規範](DESIGN.md)定義版面與互動，[分工表](docs/tracking/tasks.md)記錄交付狀態。
 
 ## PL｜工作區外掛（預設關閉）
 

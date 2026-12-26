@@ -1,12 +1,10 @@
 # Husky 架構
 
-[HA 目標架構與故障流程](service-ha.md)說明服務切換、共用狀態及單一 Runner 的執行邊界，待實作驗收。
+每個 repo 對應一個看板。PostgreSQL 保存看板意圖、組版快照及部署紀錄；確認環境版本時，以指定 pipeline 的部署結果與產物識別碼為依據。行為見[產品規格](../requirements/spec.md)，介面見 [API 契約](../api/README.md)。
 
-[RF 模組責任與重構流程](refactoring.md)涵蓋看板、外掛寫入交易、Runner 清理與驗證順序。
-
-[本機已整合，預設關閉，PL16／19 待實機驗收](../tracking/handoff/PL-integration.md)｜[PL 外掛架構、事件核對與復原](plugin-pipelines.md)。外掛獨立派送，原流程無須等待。
-
-每個 repo 對應一個看板。PostgreSQL 保存看板意圖、組版快照及部署紀錄；確認環境版本時，以指定 pipeline 的部署結果與產物識別碼為依據。行為與介面分別定義於 [產品規格](../requirements/spec.md) 與 [實作計畫](../tracking/implementation-plan.md)。
+- 核心流程見[部署線](deployment-lines.md)、[發版治理](hardening-and-governance.md)與[工單及登入](ticket-ux-ldap.md)。
+- 選配功能見[外掛執行](plugin-pipelines.md)與[高可用及故障復原](service-ha.md)。
+- 修改模組前參考[模組責任](refactoring.md)、[技術堆疊](../../.agent-rules/tech-stack.md)與[目錄結構](../../.agent-rules/project-structure.md)。
 
 ## 元件與資料流
 
