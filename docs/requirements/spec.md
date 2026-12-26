@@ -2,7 +2,7 @@
 
 ## HA｜服務高可用與單機執行後續流程
 
-[HA-AC01～10](service-ha.md) · [架構流程](../architecture/service-ha.md) · [分工](../tracking/tasks.md#ha-分工)。規劃中。服務可切換，每次後續流程由一台 Runner 執行。
+[HA-AC01～10](service-ha.md) · [架構流程](../architecture/service-ha.md) · [分工](../tracking/tasks.md#ha-分工)。已整合，預設關閉，實機待驗收。服務可切換，每次後續流程由一台 Runner 執行。
 
 ## RF｜全專案測試與重構
 

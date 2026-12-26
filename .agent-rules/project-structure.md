@@ -20,11 +20,12 @@
 ├── scripts/ci/         # GitLab CI 與 GitHub Actions 共用的檢查與映像腳本
 ├── scripts/qa/         # 固定 commit 的整合驗收與畫面走查
 ├── docs/
+│   ├── adr/           # 架構決策紀錄
 │   ├── api/           # REST 與 JSON 範例
 │   ├── architecture/  # 系統邊界與流程圖
 │   ├── guides/  # 操作與異常處理指南
+│   ├── history/       # 已結案的歷史文件
 │   ├── requirements/  # 需求與驗收條件
-│   ├── research/  # 待查證的整合問題
 │   └── tracking/  # 計畫、工作與交接
 │       ├── devlog/  # 開發與驗證紀錄
 │       └── handoff/  # 交接與接續事項

@@ -22,7 +22,7 @@ python3 lab/lab.py status
 | PostgreSQL | `127.0.0.1:19882` | `postgres:5432` |
 | 假部署 | `http://127.0.0.1:19883` | `http://fake-deploy:8090` |
 
-預設實例為 `husky-t11-qa`。執行中的 Compose 設定、掛載來源、操作紀錄及憑證都在 `~/.local/state/husky/t11/qa/`。GitLab、Runner 及 PostgreSQL 的資料庫與設定則保存在專屬 Docker volumes。合入 `develop` 後，可從任一含 `lab/` 的 checkout 執行相同指令維運。`logs` 顯示近期紀錄。停止前先停止另外接入的 Husky API 與 QA 專案 Runner，再執行 `down`。`down` 移除本實例的容器與網路並保留資料。
+預設實例為 `husky-t11-qa`。執行中的 Compose 設定、掛載來源、操作紀錄及憑證都在 `~/.local/state/husky/t11/qa/`。GitLab、Runner 及 PostgreSQL 的資料庫與設定則保存在專屬 Docker volumes。合入 `main` 後，可從任一含 `lab/` 的 checkout 執行相同指令維運。`logs` 顯示近期紀錄。停止前先停止另外接入的 Husky API 與 QA 專案 Runner，再執行 `down`。`down` 移除本實例的容器與網路並保留資料。
 
 | 路徑（相對實例目錄） | 用途 |
 | --- | --- |
