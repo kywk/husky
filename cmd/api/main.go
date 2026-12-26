@@ -46,19 +46,15 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	embedded, deprecated, err := embeddedWorker(os.Getenv)
+	embedded, err := embeddedWorker(os.Getenv("HUSKY_EMBEDDED_WORKER"))
 	if err != nil {
 		return err
 	}
 	if haConfig.Enabled {
 		// Replicas are interchangeable; background jobs run in dedicated workers.
-		if os.Getenv("HUSKY_EMBEDDED_WORKER") == "true" {
+		if embedded {
 			return errors.New("HUSKY_HA_ENABLED requires HUSKY_EMBEDDED_WORKER=false")
 		}
-		embedded, deprecated = false, false
-	}
-	if deprecated {
-		log.Print("deprecated: HUSKY_BUNDLED_WEB_DIR enables the embedded worker; set HUSKY_EMBEDDED_WORKER=true or false explicitly")
 	}
 	webDir := os.Getenv("HUSKY_BUNDLED_WEB_DIR")
 	address := os.Getenv("HUSKY_API_ADDR")
@@ -169,16 +165,14 @@ func hashedAssets(webDir string) http.Handler {
 	})
 }
 
-// embeddedWorker 決定 API 行程是否同時執行背景工作。未設定時沿用舊行為：
-// 提供內建網頁即啟用，第二個回傳值表示依賴了這項即將淘汰的推定。
-func embeddedWorker(getenv func(string) string) (enabled, deprecated bool, err error) {
-	value := getenv("HUSKY_EMBEDDED_WORKER")
+// embeddedWorker 決定 API 行程是否同時執行背景工作，未設定時不執行。
+func embeddedWorker(value string) (bool, error) {
 	if value == "" {
-		inferred := getenv("HUSKY_BUNDLED_WEB_DIR") != ""
-		return inferred, inferred, nil
+		return false, nil
 	}
-	if enabled, err = strconv.ParseBool(value); err != nil {
-		return false, false, errors.New("HUSKY_EMBEDDED_WORKER must be a boolean")
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, errors.New("HUSKY_EMBEDDED_WORKER must be a boolean")
 	}
-	return enabled, false, nil
+	return enabled, nil
 }

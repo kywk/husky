@@ -68,8 +68,9 @@
 | `HUSKY_EMBEDDED_WORKER` | 行為 |
 | --- | --- |
 | `true` | API 行程同時執行背景工作。 |
-| `false` | 只提供 API 與網頁，須另外啟動 `worker`。 |
-| 未設定 | 有 `HUSKY_BUNDLED_WEB_DIR` 時沿用內嵌並記錄淘汰警告，否則不內嵌。請改為明確設定。 |
+| `false` 或未設定 | 只提供 API 與網頁，須另外啟動 `worker`。 |
+
+提供內建網頁（`HUSKY_BUNDLED_WEB_DIR`）不再自動內嵌背景工作。只啟動 API 的既有安裝，升級前請設定 `HUSKY_EMBEDDED_WORKER=true` 或另外啟動 `worker`，否則同步、組版與部署不會執行。
 
 設定 `HUSKY_METRICS_ADDR` 後，該行程另開管理埠提供 `/healthz` 與 `/metrics`。管理埠不驗證身分，請勿對外公開。分開部署時 api 與 worker 都要設定：worker 的健康檢查反映背景迴圈是否停滯；worker 停止時其管理埠無法連線，api 端的最舊到期工作年齡會持續增加。GitLab 錯誤與投遞堆積不會讓健康檢查失敗，請以指標告警。指標清單見[治理契約](../api/governance.md#管理埠)。
 
