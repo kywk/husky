@@ -1,12 +1,11 @@
 import './login.css'
-import { LockKeyhole } from 'lucide-react'
+import { LockKeyhole, UserRound, ArrowRight } from 'lucide-react'
 import { ApiError, loginBrowserSession } from './api'
 import type { NamedSession } from './api'
 import { Notice } from './ui'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import illustration from './assets/login-art.webp'
-import mark from './assets/mark.svg'
+import illustration from './brand/login-art.webp'
 
 export function LoginPage({ description, children }: { description: string; children: ReactNode }) {
   useEffect(() => { document.title = '登入工作區 · Husky' }, [])
@@ -14,9 +13,9 @@ export function LoginPage({ description, children }: { description: string; chil
   return <main className="brand-login">
     <div className="brand-login-layout">
       <div className="brand-login-visual">
-        <div className="brand-login-name"><img src={mark} width={38} height={38} alt="" />Husky</div>
         <img className="brand-login-art" src={illustration} width={1216} height={790} alt="" />
-        <p className="brand-login-caption">專案部署工作台<span aria-hidden="true">CI / CD</span></p>
+        <div className="brand-login-name">Husky</div>
+        <p className="brand-login-caption">部署與發佈管理</p>
       </div>
       <div className="brand-login-panel">
         <section className="brand-login-actions" aria-labelledby="login-heading">
@@ -74,11 +73,11 @@ export function LdapLoginForm({ onLogin }: { onLogin: (session: NamedSession) =>
   }
 
   return <form className="form" method="post" onSubmit={submit}>
-    <label>企業帳號<input name="username" autoComplete="username" required readOnly={pending} /></label>
-    <label>密碼<input ref={passwordInput} type="password" name="password" autoComplete="current-password" required readOnly={pending} /></label>
+    <label>企業帳號<span><UserRound aria-hidden="true" /><input name="username" autoComplete="username" required readOnly={pending} /></span></label>
+    <label>密碼<span><LockKeyhole aria-hidden="true" /><input ref={passwordInput} type="password" name="password" autoComplete="current-password" required readOnly={pending} /></span></label>
     {error ? <Notice tone="danger">{error}</Notice> : null}
     <button className="button primary" type="submit" disabled={pending}>
-      <LockKeyhole size={16} aria-hidden="true" />{pending ? '驗證中…' : '登入'}
+      {pending ? '驗證中…' : '登入'}<ArrowRight size={20} aria-hidden="true" />
     </button>
   </form>
 }

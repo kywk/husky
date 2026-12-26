@@ -83,9 +83,8 @@ a.lane-flow:hover, .lane-result:hover { text-decoration: underline; }
 .board-toast {
   position: fixed;
   z-index: 4;
-  inset-block-end: 1.5rem;
-  inset-inline-start: 50%;
-  translate: -50%;
+  inset-block-start: max(1rem, env(safe-area-inset-top));
+  inset-inline-end: 1rem;
   display: flex;
   align-items: center;
   gap: .5rem;
@@ -101,7 +100,6 @@ a.lane-flow:hover, .lane-result:hover { text-decoration: underline; }
   animation: appear .16s;
 }
 .board-toast[data-tone="success"] svg { color: #7fd6ad; }
-@media (max-width: 760px) { .board-toast { inset-block-end: calc(4rem + env(safe-area-inset-bottom)); } }
 
 /* 移卡與同時發佈在游標或鍵盤進入卡片時顯示。觸控裝置沒有懸停，因此固定顯示。 */
 @media (hover: hover) and (pointer: fine) {

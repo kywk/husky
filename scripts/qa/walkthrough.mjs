@@ -80,8 +80,8 @@ try {
   await expect.poll(() => archiveReads).toEqual([snapshotEndpoint, `${archiveEndpoint}/page`, snapshotEndpoint])
 
   stage = '切換到另一個工作區'
-  await page.getByRole('button', { name: '功能選單', exact: true }).click()
-  await page.getByRole('navigation', { name: '功能選單', exact: true })
+  await page.getByRole('button', { name: '更多功能', exact: true }).click()
+  await page.getByRole('navigation', { name: '更多功能', exact: true })
     .locator(`a[href="/workspaces/${encodeURIComponent(input.otherWorkspaceId)}"]`).click()
   await expect(page.getByRole('heading', { name: '此工作區尚無可見的服務', exact: true })).toBeVisible()
   writeFileSync(report, JSON.stringify({ status: 'passed', stage }))

@@ -197,8 +197,9 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
     },
   })
   await signIn(page, prefix + base)
-  await page.getByRole('button', { name: '功能選單', exact: true }).click()
-  await page.getByRole('navigation', { name: '功能選單', exact: true })
+  await page.getByRole('button', { name: '開啟導覽' }).click()
+  await page.getByRole('button', { name: '更多功能', exact: true }).click()
+  await page.getByRole('navigation', { name: '更多功能', exact: true })
     .getByRole('link', { name: '發佈線設定', exact: true }).click()
   await expect(page).toHaveURL(`${prefix}${base}/lines/settings`)
   await expect(page.getByRole('link', { name: '工作區樣板' })).toHaveAttribute('href', `${prefix}/workspaces/commerce/deployment-templates`)

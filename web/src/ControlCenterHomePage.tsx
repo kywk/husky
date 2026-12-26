@@ -1,3 +1,4 @@
+import { BookMarked } from 'lucide-react'
 import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { memo, useRef, useState } from 'react'
@@ -134,8 +135,9 @@ const OverviewTable = memo(function OverviewTable({ data, workspaceId, select }:
       const cells = new Map(row.cells.map((cell) => [cell.columnId, cell]))
       return <tr key={row.boardId}>
         <th scope="row">
-          <Link className="cc-repo" to={boardUrl(workspaceId, row.boardId)}>{serviceName(row)}
-            <small>{row.repository.path || row.repository.projectId}</small>
+          <Link className="cc-repo" to={boardUrl(workspaceId, row.boardId)}>
+            <BookMarked size={20} aria-hidden="true" />
+            <span>{serviceName(row)}<small>{row.repository.path || row.repository.projectId}</small></span>
           </Link>
         </th>
         {data.columns.map((column) => <OverviewCell key={column.id} workspaceId={workspaceId} row={row}

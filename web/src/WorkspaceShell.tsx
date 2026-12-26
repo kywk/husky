@@ -2,12 +2,12 @@ import { scope, useRead, type Capabilities } from './plugins/api'
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, PanelLeftClose, PanelLeftOpen, Box, Folder, House } from 'lucide-react'
+import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, PanelLeftClose, PanelLeftOpen, Kanban, Folder, House, Menu, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
 import { activateWorkspaceRequests, ApiError, isUnavailable } from './api'
-import mark from './assets/mark.svg'
+import mark from './brand/mark.svg'
 import type { Workspace } from './contracts'
 import { shortName } from './displayText'
 import { PageErrorBoundary } from './PageErrorBoundary'
@@ -17,7 +17,7 @@ import { preload } from './routeModules'
 import { lineSettingsUrl, boardName, boardUrl, ticketUrl, workspaceUrl } from './routes'
 import type { WorkspaceScope } from './routes'
 import { LoadError, Loading } from './ui'
-import { WorkspaceMenu } from './WorkspaceMenu'
+import { RailMenu, WorkspaceMenu } from './WorkspaceMenu'
 import { useCurrentLink } from './useCurrentLink'
 
 export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
@@ -48,10 +48,20 @@ const pageTitles: Record<string, string> = {
   'boards/new': '接入服務',
 }
 
-const mobileRail = window.matchMedia('(max-width: 760px)')
+const preferenceKey = 'husky.sidebar'
+const mobileRail = window.matchMedia('(max-width: 960px)')
+const wideRail = window.matchMedia('(min-width: 1280px)')
+function preference() {
+  try { return localStorage.getItem(preferenceKey) } catch { return null }
+}
+
 function watchRail(notify: () => void) {
   mobileRail.addEventListener('change', notify)
-  return () => mobileRail.removeEventListener('change', notify)
+  wideRail.addEventListener('change', notify)
+  return () => {
+    mobileRail.removeEventListener('change', notify)
+    wideRail.removeEventListener('change', notify)
+  }
 }
 
 export function WorkspaceShell({ workspace, workspaces, account, onCreate, refreshWorkspaces }: {
@@ -66,9 +76,30 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const navigate = useNavigate()
   const body = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
-  const mobile = useSyncExternalStore(watchRail, () => mobileRail.matches)
-  const [collapsed, setCollapsed] = useState(false)
-  const compact = collapsed && !mobile
+  const viewport = useSyncExternalStore(watchRail, () => mobileRail.matches ? 'mobile' : wideRail.matches ? 'wide' : 'medium')
+  const mobile = viewport === 'mobile'
+  const [mode, setMode] = useState(preference)
+  const compact = !mobile && (mode === 'compact' || (!mode && viewport === 'medium'))
+  const drawer = useRef<HTMLDialogElement>(null)
+  const [opened, setOpened] = useState(false)
+  const foldLabel = mobile ? '開啟導覽' : compact ? '展開側欄' : '收合側欄'
+
+  function toggleRail() {
+    if (mobile) {
+      drawer.current?.showModal()
+      setOpened(true)
+      return
+    }
+    const next = compact ? 'expanded' : 'compact'
+    setMode(next)
+    try { localStorage.setItem(preferenceKey, next) } catch { /* 僅保留本次偏好 */ }
+  }
+
+  useLayoutEffect(() => {
+    drawer.current?.close()
+    setOpened(false)
+  }, [locationKey, mobile])
+
   const previousPath = useRef<string>(null)
   const boardMatch = useMatch('/workspaces/:workspaceId/boards/:boardId/*')
   const page = useMatch('/workspaces/:workspaceId/*')?.params['*']?.replace(/\/+$/, '') ?? ''
@@ -102,56 +133,70 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
 
   const caps = useRead<Capabilities>(scope(workspace.id), '/capabilities', true, 30000)
   const permissions = caps.error ? undefined : caps.data
-  const navigation = useCurrentLink(permissions, boards.data)
+  const navigation = useCurrentLink(permissions, boards.data, compact ? 'compact' : viewport)
+  const services = (close?: () => void) => <div className="service-links">
+    {visible.map((board) => <NavLink className="side-link" {...preload('board')} to={boardUrl(workspace.id, board.id)}
+      key={board.id} title={boardName(board)} aria-label={boardName(board)} onClick={close}>
+      <Kanban size={20} aria-hidden="true" /><span>{boardName(board)}</span>
+    </NavLink>)}
+  </div>
+  const rail = <aside className="sidebar workspace-rail" id="workspace-nav" onClick={(event) => {
+    if (event.target instanceof Element && event.target.closest('a')) drawer.current?.close()
+  }}>
+    <div className="rail-brand">
+      <Link className="brand" to={base} aria-label="Husky 首頁">
+        <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
+      </Link>
+      {mobile && <button className="rail-close" aria-label="關閉導覽" onClick={() => drawer.current?.close()}>
+        <X size={22} aria-hidden="true" />
+      </button>}
+    </div>
+    <nav ref={navigation} aria-label="工作區導覽" className="side-nav">
+      <h2 className="rail-label">主要功能</h2>
+      <NavLink className="side-link" title="工作區首頁" aria-label="工作區首頁" to={base} end>
+        <House size={20} aria-hidden="true" />{!compact && "工作區首頁"}
+      </NavLink>
+      <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
+        <Folder size={20} aria-hidden="true" />{!compact && "跨服務開發進度"}
+      </NavLink>
+      <h2 className="rail-label">服務看板</h2>
+      {compact ? <RailMenu label="服務看板" active={!!activeBoard} icon={<Kanban size={22} aria-hidden="true" />}>
+        {(close) => visible.length ? services(close) : <p>{boards.isPending ? '讀取服務…' : '目前沒有可見的服務'}</p>}
+      </RailMenu> : services()}
+      {!compact && boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+      {permissions?.enabled && permissions.read && <>
+      <h2 className="rail-label">工作區外掛</h2>
+      {Object.entries({ templates: LayoutGrid, images: Package, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
+        if (key === 'images' && !permissions.develop) return null
+        if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
+        const label = pageTitles['plugins/' + key]
+        return <NavLink key={key} className="side-link" title={label} aria-label={label} {...preload('plugins')} to={base + '/plugins/' + key}>
+          <Icon size={20} />{!compact && label}
+        </NavLink>
+      })}
+      </>}
+    </nav>
+    <div className="workspace-tools">
+      <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
+        account={account} onCreate={() => { drawer.current?.close(); onCreate() }} />
+      {mobile ? <button type="button" className="utility-trigger" onClick={() => { drawer.current?.close(); toTop() }}>
+        <ArrowUp size={16} aria-hidden="true" />回到頂端
+      </button> : null}
+    </div>
+  </aside>
+
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
     <a className="skip-link" href="#main">跳至主要內容</a>
-    <aside className="sidebar workspace-rail">
-      <div className="rail-brand">
-        <Link className="brand" to={base} aria-label="Husky 首頁">
-          <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
-        </Link>
-        <button type="button" className="rail-fold" aria-expanded={!compact} title={compact ? '展開側欄' : '收合側欄'}
-          aria-label={compact ? '展開側欄' : '收合側欄'} onClick={() => setCollapsed(!compact)}>
-          {compact ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
-        </button>
-      </div>
-      <nav ref={navigation} aria-label="工作區導覽" className="side-nav">
-        <h2 className="rail-label">團隊工作區</h2>
-        <NavLink className="side-link" title="工作區首頁" aria-label="工作區首頁" to={base} end>
-          <House size={17} aria-hidden="true" />{!compact && "工作區首頁"}
-        </NavLink>
-        <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
-          <Folder size={17} aria-hidden="true" />{!compact && "跨服務開發進度"}
-        </NavLink>
-        <h2 className="rail-label">服務看板</h2>
-        <div className="service-links">
-          {visible.map((board) => <NavLink className="side-link" {...preload('board')} to={boardUrl(workspace.id, board.id)} key={board.id} title={boardName(board)} aria-label={boardName(board)}>
-            {!compact && <Box size={17} aria-hidden="true" />}<span title={boardName(board)}>{compact ? boardName(board).slice(0,3) : boardName(board)}</span>
-          </NavLink>)}
-        </div>
-        {boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
-        {permissions?.enabled && permissions.read && <>
-        <h2 className="rail-label">工作區外掛</h2>
-        {Object.entries({ templates: LayoutGrid, images: Package, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
-          if (key === 'images' && !permissions.develop) return null
-          if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
-          const label = pageTitles['plugins/' + key]
-          return <NavLink key={key} className="side-link" title={label} aria-label={label} {...preload('plugins')} to={base + '/plugins/' + key}>
-            <Icon size={17} />{!compact && label}
-          </NavLink>
-        })}
-        </>}
-      </nav>
-      <div className="workspace-tools">
-        <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
-          account={account} onCreate={onCreate} />
-        {mobile ? <button type="button" className="utility-trigger" onClick={toTop}>
-          <ArrowUp size={16} aria-hidden="true" />回到頂端
-        </button> : null}
-      </div>
-    </aside>
+    {mobile ? <dialog className="rail-drawer" ref={drawer} aria-label="工作區選單"
+      onClose={() => setOpened(false)} onClick={(event) => {
+        if (event.target === event.currentTarget) drawer.current?.close()
+      }}>{rail}</dialog> : rail}
     <div className="workspace-body" ref={body}>
       <header className="workspace-bar">
+        <button type="button" className="rail-fold" aria-controls="workspace-nav"
+          aria-expanded={mobile ? opened : !compact} title={foldLabel} aria-label={foldLabel} onClick={toggleRail}>
+          {mobile ? <Menu size={22} /> : compact ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+        </button>
         <div className="workspace-heading">
           <span className="workspace-name" title={workspace.name}>{workspace.name}</span>
           <span className="workspace-divider" aria-hidden="true">/</span>

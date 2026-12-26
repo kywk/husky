@@ -13,8 +13,9 @@ const boardPath = (workspaceId: string, boardId: string) => `${workspacePath(wor
 const cmsPath = boardPath(commerce.id, cms.id)
 const foreignPath = boardPath(identity.id, foreignCms.id)
 const login = (page: Page) => page.getByLabel('企業帳號')
-const toggle = (page: Page) => page.getByRole('button', { name: '功能選單', exact: true })
-const menu = (page: Page) => page.getByRole('navigation', { name: '功能選單', exact: true })
+const drawer = (page: Page) => page.getByRole('button', { name: '開啟導覽' })
+const toggle = (page: Page) => page.getByRole('button', { name: '更多功能', exact: true })
+const menu = (page: Page) => page.getByRole('navigation', { name: '更多功能', exact: true })
 const rail = (page: Page) => page.getByRole('navigation', { name: '工作區導覽' })
 const logo = (page: Page) => page.getByRole('link', { name: 'Husky 首頁' })
 
@@ -228,12 +229,14 @@ test('已開啟的選單遇到工作區權限變更時重新確認可見範圍',
 })
 
 for (const native of [true, false]) {
-  test(`手機可鍵盤操作功能選單及返回焦點（${native ? '原生' : '相容模式'}）`, async ({ page }) => {
+  test(`手機可鍵盤操作更多功能及返回焦點（${native ? '原生' : '相容模式'}）`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (!native) await page.addInitScript(() => Reflect.deleteProperty(HTMLElement.prototype, 'popover'))
     await mockControlCenter(page)
     await page.goto(prefix + workspacePath(commerce.id))
+    await expect(rail(page)).toBeHidden()
+    await drawer(page).click()
     await expect(rail(page)).toBeVisible()
     await toggle(page).focus()
     await page.keyboard.press('Enter')
@@ -248,6 +251,7 @@ for (const native of [true, false]) {
     await menu(page).getByRole('link', { name: identity.name }).click()
     await expect(menu(page)).toBeHidden()
     await expect(page.getByRole('main')).toBeFocused()
+    await drawer(page).click()
     await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
   })
 }
@@ -264,10 +268,11 @@ test.describe('手機觸控', () => {
     await expect(current).toBeInViewport({ ratio: 1 })
     await page.setViewportSize({ width: 340, height: 740 })
     await expect(current).toBeInViewport({ ratio: 1 })
+    await drawer(page).tap()
     await expect(toggle(page)).toBeInViewport()
   })
 
-  test('導覽在自身區域捲動，點選其他工作區時整頁維持在視窗內', async ({ page }) => {
+  test('抽屜可點外或按 Esc 關閉，點選其他工作區時整頁維持在視窗內', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await mockControlCenter(page, 'a', {
       [`GET ${workspacePath(commerce.id)}/boards`]: (route) => route.fulfill({
@@ -275,24 +280,24 @@ test.describe('手機觸控', () => {
       }),
     })
     await page.goto(prefix + workspacePath(commerce.id))
+    await drawer(page).tap()
     await expect(rail(page).getByRole('link', { name: '跨區客服與後台維運服務' })).toBeVisible()
-    const railScroll = await rail(page).evaluate((element) => {
-      element.scrollLeft = element.scrollWidth
-      return element.scrollLeft
-    })
-    expect(railScroll).toBeGreaterThan(0)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-    const sidebar = await page.getByRole('complementary').boundingBox()
-    const header = await page.getByRole('banner').boundingBox()
-    expect(header?.y).toBeCloseTo(sidebar!.y + sidebar!.height, 0)
-
+    await expect(page.getByRole('dialog')).toHaveCSS('width', '248px')
+    await page.keyboard.press('Escape')
+    await expect(drawer(page)).toBeFocused()
+    await drawer(page).tap()
+    await page.touchscreen.tap(360, 100)
+    await expect(drawer(page)).toBeFocused()
+    await drawer(page).tap()
     await toggle(page).tap()
     await expect(toggle(page)).toHaveCSS('transition-duration', '0s')
     await expect(menu(page)).toBeVisible()
-    await page.getByRole('heading', { name: '環境部署總覽' }).tap()
+    await logo(page).focus()
+    await page.touchscreen.tap(30, 68)
     await expect(menu(page)).toBeHidden()
     await toggle(page).tap()
     await menu(page).getByRole('link', { name: identity.name }).tap()
+    await drawer(page).click()
     await expect(rail(page).getByRole('link', { name: 'CMS' })).toHaveAttribute('href', prefix + foreignPath)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
   })
@@ -302,17 +307,17 @@ test('TW-AC05、08 殼層外的工作區對話框與 404 使用深藍主題，�
   await mockControlCenter(page, 'a', { 'GET /workspaces': (route) => route.fulfill({ json: [] }) })
   await page.goto(prefix + '/')
   const open = page.getByRole('button', { name: '新增工作區' })
-  await expect(open).toHaveCSS('background-color', 'rgb(39, 108, 148)')
+  await expect(open).toHaveCSS('background-color', 'rgb(50, 104, 148)')
   await open.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveCSS('color', 'rgb(25, 52, 72)')
-  expect(await dialog.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor)).toMatch(/^rgba\(17, 44, 66, 0\.5/)
+  await expect(dialog).toHaveCSS('color', 'rgb(28, 41, 59)')
+  expect(await dialog.evaluate((el) => getComputedStyle(el, '::backdrop').backgroundColor)).toMatch(/^rgba\(23, 38, 77, 0\.5/)
   await dialog.click({ position: { x: 12, y: 12 } })
   await expect(dialog).toBeVisible()
   await page.mouse.click(4, 4)
   await expect(dialog).toHaveCount(0)
   await expect(open).toBeFocused()
   await page.goto(prefix + '/missing-tw06')
-  await expect(page.getByRole('heading', { name: '找不到這個頁面' })).toHaveCSS('color', 'rgb(25, 52, 72)')
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 247, 249)')
+  await expect(page.getByRole('heading', { name: '找不到這個頁面' })).toHaveCSS('color', 'rgb(28, 41, 59)')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(245, 247, 250)')
 })

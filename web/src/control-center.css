@@ -6,7 +6,7 @@
 }
 
 .cc-intro { margin-block-end: .375rem; }
-.cc-intro h1 { font-size: clamp(1.5rem, 2.4vw, 2.125rem); letter-spacing: -.035em; }
+.cc-intro h1 { font-size: 1.5rem; letter-spacing: -.035em; }
 .cc-intro p { color: var(--muted); font-size: .9375rem; margin-block-start: .4rem; }
 .cc-intro .search-form { grid-template-columns: minmax(0, 22rem) auto; gap: .5rem; }
 .cc-intro .search-form :is(label, input) { min-inline-size: 0; }
@@ -18,21 +18,21 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem;
-  min-block-size: clamp(8.625rem, 14vw, 12.1875rem);
-  padding: .875rem clamp(1.125rem, 3vw, 2.875rem);
+  min-block-size: 6rem;
+  padding: .75rem 1.5rem;
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .cc-section-heading search { margin-inline-start: auto; }
 :is(.cc-section-heading, .cc-progress-intro) .search-form label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .5rem; white-space: nowrap; }
 .cc-section-heading .search-form { grid-template-columns: minmax(0, 17rem) auto; gap: .5rem; }
-.cc-section-heading .search-form .button.primary { border-color: var(--border); background: var(--surface); color: var(--ink); }
-.cc-home-intro h1 { font-size: clamp(1.8125rem, 3.15vw, 2.75rem); line-height: 1.18; }
+.cc-section-heading .search-form .button.primary { min-block-size: 40px; }
+.cc-home-intro h1 { font-size: 1.5rem; line-height: 1.18; }
 .cc-home-intro img {
   display: block;
-  inline-size: clamp(7rem, 18vw, 15.3125rem);
-  block-size: clamp(6.25rem, 12vw, 10rem);
+  inline-size: 6rem;
+  block-size: 5rem;
   object-fit: contain;
 }
 .cc-section-heading {
@@ -43,7 +43,7 @@
   gap: .5rem .75rem;
   margin-block-start: .375rem;
 }
-.cc-section-heading h2, .cc-warnings h2 { font-size: 1.3125rem; }
+.cc-section-heading h2, .cc-warnings h2 { font-size: 1.125rem; }
 .cc-conflicts {
   border: 1px solid #e6d5c1;
   border-radius: .4rem;
@@ -61,7 +61,7 @@
 .cc-sheet {
   min-inline-size: 0;
   border: 1px solid var(--border);
-  border-radius: .875rem;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 .cc-sheet-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
@@ -123,8 +123,8 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
-  background: #edf3f7;
-  color: #28475d;
+  background: var(--panel-bar);
+  color: var(--ink);
   font-size: .875rem;
   vertical-align: middle;
 }
@@ -139,6 +139,7 @@
 }
 .cc-table tbody th { background: #fbfcfd; }
 .cc-table td + td { border-inline-start: 1px solid #edf2f5; }
+.cc-repo svg { color: var(--accent); }
 .cc-table thead small, .cc-repo small { display: block; color: var(--muted); font-size: .75rem; font-weight: 450; }
 .cc-column-label { font: 700 .9375rem/1.35 var(--mono); }
 .cc-column-label::before, .cc-current::before {
@@ -156,11 +157,11 @@
 .cc-column-label[data-role='UAT']::before { background: #388471; }
 .cc-column-label[data-role='PROD']::before { background: #435d9a; }
 .cc-table-progress tbody :is(th, td) { vertical-align: middle; }
-.cc-repo { display: block; color: var(--ink); font-size: 1.0625rem; font-weight: 700; }
+.cc-repo { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; align-items: center; color: var(--ink); font-size: .9375rem; font-weight: 700; }
 .cc-repo small { margin-block-start: .2rem; }
 .cc-table a:not(:hover, :focus-visible) { text-decoration: none; }
 .cc-table td :focus-visible { outline-offset: 1px; }
-.cc-table tbody tr:is(:hover, :focus-within) > :is(th, td) { background: #f1f7fb; }
+.cc-table tbody tr:is(:hover, :focus-within) > :is(th, td) { background: var(--accent-light); }
 
 .cc-cell-heading { display: flex; align-items: start; justify-content: space-between; gap: .35rem; font-size: .875rem; }
 .cc-target-list, .cc-target { display: grid; gap: .15rem; min-inline-size: 0; }
@@ -266,16 +267,15 @@
 .cc-version-evidence dd { overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
-  .cc-intro h1 { font-size: 1.625rem; }
+  .cc-repo { display: block; }
+  .cc-repo svg { display: none; }
   .cc-home-intro { position: relative; display: block; padding: .875rem; }
-  .cc-home-intro h1 { font-size: 1.8125rem; }
   .cc-home-intro img { position: absolute; inset: .65rem .75rem auto auto; inline-size: 4rem; block-size: 4rem; }
   .cc-home-intro :is(h1,p) { margin-inline-end: 4.25rem; }
   .cc-section-heading search { flex-basis: 100%; }
   .cc-home-intro { min-block-size: 7rem; }
   .cc-page .search-form input { font-size: 1rem; }
   .cc-page .search-form :is(input, button) { min-block-size: 2.75rem; }
-  .cc-section-heading h2 { font-size: 1.125rem; }
   .cc-section-heading { gap: .35rem; }
   .cc-conflicts { margin-inline-start: auto; font-size: .8125rem; }
   .cc-asof { padding-inline: .75rem; }

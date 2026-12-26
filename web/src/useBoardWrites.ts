@@ -25,10 +25,10 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
   const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean; transient?: boolean }>()
 
-  // 成功訊息浮在畫面下方，不推動版面，數秒後收起。衝突與錯誤留在原處等使用者處理。
+  // 成功訊息浮在畫面右上，不推動版面，數秒後收起。衝突與錯誤留在原處等使用者處理。
   useEffect(() => {
     if (!feedback?.transient) return
-    const timer = window.setTimeout(() => setFeedback((current) => current === feedback ? undefined : current), 5_000)
+    const timer = window.setTimeout(() => setFeedback((current) => current === feedback ? undefined : current), 3_000)
     return () => window.clearTimeout(timer)
   }, [feedback])
 

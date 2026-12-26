@@ -1,53 +1,39 @@
-.brand-login {
-  display: grid;
-  align-items: center;
-  min-block-size: 100svh;
-  padding: clamp(.75rem, 3vw, 2.5rem);
-  color: var(--ink);
-  background: var(--canvas);
-}
 .brand-login-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
-  inline-size: min(100%, 93.75rem);
-  min-block-size: min(84svh, 53.125rem);
-  margin-inline: auto;
-  border: 1px solid var(--border);
-  border-radius: 1rem;
+  grid-template-columns: 55% 45%;
+  min-block-size: 100svh;
   background: var(--surface);
-  overflow: hidden;
 }
 .brand-login-visual {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 1.5rem;
-  padding: clamp(1.25rem, 4vw, 3.75rem);
-  background: var(--wash);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: .875rem;
+  padding: 2rem;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-light), white), var(--accent-light));
 }
-.brand-login-name {
-  display: flex;
-  align-items: center;
-  gap: .625rem;
-  font-size: 1.625rem;
-  font-weight: 750;
-  letter-spacing: -.04em;
-}
-.brand-login-art { display: block; inline-size: 100%; block-size: auto; mix-blend-mode: multiply; }
-.brand-login-caption { border-block-start: 1px solid var(--accent-border); padding-block-start: 1rem; font-weight: 700; display: flex; align-items: baseline; justify-content: space-between; }
-.brand-login-caption span { color: var(--muted); font: 400 .8125rem var(--mono); }
-.brand-login-panel { display: grid; place-items: center; padding: clamp(1.5rem, 4vw, 4rem); }
-.brand-login-actions { display: grid; gap: 1rem; inline-size: min(100%, 22rem); }
-.brand-login-actions h1 { font-size: clamp(1.7rem, 3vw, 2.45rem); }
+.brand-login-name { font-size: clamp(2rem, 4vw, 3.375rem); line-height: 1.1; font-weight: 700; letter-spacing: -.04em; color: var(--sidebar); }
+.brand-login-art { inline-size: min(100%, 42rem); block-size: min(48svh, 27rem); object-fit: contain; mix-blend-mode: multiply; }
+.brand-login-caption { color: var(--accent); font-size: 1.25rem; letter-spacing: .1em; font-weight: 600; }
+.brand-login-panel { display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); padding: clamp(1rem, 4vw, 4rem); }
+.brand-login-actions { display: grid; gap: 1rem; inline-size: min(100%, 25rem); }
+.brand-login-actions h1 { font-size: 1.75rem; }
 .brand-login-actions > p { color: var(--muted); font-size: .9375rem; }
-.brand-login-actions .button { min-block-size: 3rem; }
-.brand-login-actions .form { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.brand-login-actions input { min-inline-size: 0; block-size: 3rem; border-color: #b4c3cd; background: #f7f9fa; }
+.brand-login-actions .button { min-block-size: 3rem; font-size: 1rem; }
+.brand-login-actions .form { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.brand-login-actions label span { display: grid; align-items: center; position: relative; }
+.brand-login-actions label svg { position: absolute; inset-inline-start: .875rem; color: var(--muted); width: 20px; pointer-events: none; }
+.brand-login-actions input { block-size: 3rem; padding-inline-start: 2.75rem; font-size: 1rem; border-color: #8394a5; }
 @media (max-width: 800px) {
-  .brand-login-layout { grid-template-columns: minmax(0, 1fr); min-block-size: 0; }
-  .brand-login-visual { display: grid; grid-template-columns: 1fr minmax(0, 44%); align-items: center; gap: .65rem; }
-  .brand-login-art { grid-column: 2; grid-row: 1 / 3; }
-  .brand-login-caption { border: 0; padding: 0; font-size: .8125rem; }
-  .brand-login-caption span { display: none; }
-  .brand-login-panel { padding-block: 2rem; }
+  .brand-login-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .brand-login-visual { gap: .5rem; padding: 1.25rem; }
+  .brand-login-art { block-size: min(21svh, 12rem); }
+  .brand-login-caption { font-size: 1rem; }
+  .brand-login-panel { align-items: start; padding: 2rem 1.5rem; }
+}
+@media (max-height: 680px) and (max-width: 800px) {
+  .brand-login-art { display: none; }
+  .brand-login-visual { display: flex; align-items: center; flex-wrap: wrap; padding: .75rem; }
+  .brand-login-name { font-size: 1.5rem; }
+  .brand-login-panel { padding-block: 1rem; }
 }

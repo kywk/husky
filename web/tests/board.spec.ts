@@ -296,7 +296,7 @@ test('工作區切換、摘要直達卡片及異區直接網址', async ({ page 
   await page.getByRole('dialog').getByRole('button', { name: '關閉' }).click()
   await expect(page.locator('[data-focused="true"]')).toContainText('PAY-124')
 
-  await page.getByRole('button', { name: '功能選單' }).click()
+  await page.getByRole('button', { name: '更多功能' }).click()
   await page.getByRole('link', { name: '維運平台' }).click()
   await expect(page).toHaveURL('/workspaces/ops')
   await expect(page.getByRole('heading', { name: '此工作區尚無可見的服務' })).toBeVisible()

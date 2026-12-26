@@ -101,7 +101,7 @@ async function runAcceptance(config) {
   const runID = `id5-qa-${randomUUID()}`
 
   async function revealInMenu(page, control) {
-    const menu = button(page, '功能選單')
+    const menu = button(page, '更多功能')
     await expect(menu.or(control).filter({ visible: true }).first()).toBeVisible()
     if (!await control.isVisible()) await menu.click()
     return control
@@ -148,7 +148,7 @@ async function runAcceptance(config) {
     const accountLabel = page.getByRole('group', { name: '登入身分', exact: true })
     await revealInMenu(page, accountLabel)
     await expect(accountLabel).toHaveText(displayName)
-    if (await button(page, '功能選單').isVisible()) await page.keyboard.press('Escape')
+    if (await button(page, '更多功能').isVisible()) await page.keyboard.press('Escape')
     return body
   }
 

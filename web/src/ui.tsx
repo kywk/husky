@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowUpRight, CircleCheck, RotateCw, X } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isUnavailable } from './api'
 import type { BoardList, DeploymentStatus, MergeStepStatus, Pipeline, RunStatus } from './contracts'
@@ -83,7 +83,20 @@ export function PipelineLink({ pipeline }: { pipeline?: Pipeline }) {
     : <>Pipeline #{pipeline.id}</>
 }
 
+// 只有純文字成功回饋會自動收起，核准證據與可操作連結留在原處。
+function SuccessToast({ message }: { message: string }) {
+  const [visible, setVisible] = useState(true)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(false), 3000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return visible ? <div className="notice notice-success success-toast">
+    <CircleCheck size={20} aria-hidden="true" />{message}
+  </div> : null
+}
+
 export function Notice({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
+  if (tone === 'success' && typeof children === 'string') return <SuccessToast key={children} message={children} />
   return <div className={`notice notice-${tone}`} role={tone === 'danger' ? 'alert' : undefined}>
     {tone === 'danger' || tone === 'warning' ? <AlertCircle size={18} aria-hidden="true" /> : null}
     {tone === 'success' ? <CircleCheck size={18} aria-hidden="true" /> : null}
@@ -120,6 +133,21 @@ export function Dialog({ title, children, busy, onClose }: {
   const titleId = useId()
   const opener = useRef<HTMLElement | null>(null)
   const pressedOutside = useRef(false)
+  const notified = useRef(false)
+
+  function finishClose() {
+    if (notified.current) return
+    notified.current = true
+    opener.current?.focus({ preventScroll: true })
+    onClose()
+  }
+
+  // 原生 close 事件排在下一輪，可能晚於使用者按 Enter 重開同一張卡片。
+  function dismiss() {
+    if (busy) return
+    ref.current?.close()
+    finishClose()
+  }
 
   function onBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
     if (event.target !== event.currentTarget) return false
@@ -140,19 +168,16 @@ export function Dialog({ title, children, busy, onClose }: {
     aria-labelledby={titleId}
     onPointerDown={(event) => { pressedOutside.current = !busy && onBackdrop(event) }}
     onClick={(event) => {
-      if (!busy && pressedOutside.current && onBackdrop(event)) event.currentTarget.close()
+      if (pressedOutside.current && onBackdrop(event)) dismiss()
       pressedOutside.current = false
     }}
-    onClose={() => {
-      opener.current?.focus({ preventScroll: true })
-      onClose()
-    }}
-    onCancel={(event) => { if (busy) event.preventDefault() }}
+    onClose={finishClose}
+    onCancel={(event) => { event.preventDefault(); dismiss() }}
   >
     <div className="dialog-header">
       <h1 id={titleId}>{title}</h1>
       <button className="icon-button" type="button" aria-label="關閉" disabled={busy}
-        onClick={() => ref.current?.close()}><X size={19} aria-hidden="true" /></button>
+        onClick={dismiss}><X size={19} aria-hidden="true" /></button>
     </div>
     {children}
   </dialog>

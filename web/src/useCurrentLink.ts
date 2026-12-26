@@ -5,7 +5,7 @@ import type { Capabilities } from './plugins/api'
 
 // Keep deep links visible without scrolling the page away from its content.
 // The links can arrive after the route when boards or permissions load.
-export function useCurrentLink(permissions?: Capabilities, boards?: BoardSummary[]) {
+export function useCurrentLink(permissions?: Capabilities, boards?: BoardSummary[], layout?: string) {
   const { pathname } = useLocation()
   const navigation = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -22,6 +22,6 @@ export function useCurrentLink(permissions?: Capabilities, boards?: BoardSummary
     observer.observe(nav)
     reveal()
     return () => observer.disconnect()
-  }, [pathname, boards, permissions])
+  }, [pathname, boards, permissions, layout])
   return navigation
 }
