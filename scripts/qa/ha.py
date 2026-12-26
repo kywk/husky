@@ -5,7 +5,7 @@
 共用同一資料庫），執行程序層情境，再執行 Go 的同程序雙副本故障案例。所有結果寫入
 --evidence 目錄的 report.json 與 timeline.jsonl。
 
-預設模式下，尚未修正的缺口列為 GAP 並保持退出碼 0；--strict 時任何 GAP 或 FAIL 都失敗。
+預設模式下，程序層未達預期的情境列為 GAP 並保持退出碼 0；--strict 時任何 GAP 或 FAIL 都失敗。
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ import argparse
 import contextlib
 import json
 import os
-import re
 import secrets
 import shutil
 import signal
@@ -28,7 +27,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-GAP = re.compile(r"known gap \[(HA\d\d) (HA-AC\d\d)\] (.*?)(?: \(set HUSKY_HA_STRICT=1 to fail\))?$")
 GO_PACKAGES = ["./internal/gitlabsync", "./internal/plugins", "./internal/server", "./internal/artifacts", "./internal/store"]
 
 
@@ -68,20 +66,9 @@ def parse_go_events(lines: list[str]) -> list[Result]:
         test = event.get("Test", "")
         if not test.startswith("TestHA") or "/" in test:
             continue
-        action = event.get("Action")
-        if action == "output":
-            match = GAP.search(event.get("Output", ""))
-            if match:
-                out[test] = Result(test, match.group(2), "GAP", "in-process", match.group(3).strip(), match.group(1))
-        elif action in ("pass", "fail", "skip"):
-            prior = out.get(test)
-            if action == "pass":
-                out[test] = Result(test, "", "PASS", "in-process")
-            elif action == "fail":
-                detail = prior.detail if prior else ""
-                out[test] = Result(test, prior.ac if prior else "", "FAIL", "in-process", detail, prior.owner if prior else "")
-            elif prior is None:
-                out[test] = Result(test, "", "NOT_RUN", "in-process", "skipped without HA gap (database missing?)")
+        status = {"pass": "PASS", "fail": "FAIL", "skip": "NOT_RUN"}.get(event.get("Action"))
+        if status:
+            out[test] = Result(test, "", status, "in-process", "skipped (database missing?)" if status == "NOT_RUN" else "")
     return list(out.values())
 
 
@@ -368,8 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.keep:
             hadb("drop")
     if not args.skip_go:
-        go_env = dict(env, HUSKY_HA_STRICT="1" if args.strict else "0")
-        proc = subprocess.run(["go", "test", "-p", "1", "-count=1", "-json", "-run", "TestHA", *GO_PACKAGES], env=go_env, cwd=ROOT, capture_output=True, text=True)
+        proc = subprocess.run(["go", "test", "-p", "1", "-count=1", "-json", "-run", "TestHA", *GO_PACKAGES], env=env, cwd=ROOT, capture_output=True, text=True)
         (evidence / "go-test.jsonl").write_text(proc.stdout)
         for r in parse_go_events(proc.stdout.splitlines()):
             report.add(r)

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"husky/internal/domain"
-	"husky/internal/hatest"
 	"husky/internal/server"
 )
 
@@ -87,7 +86,6 @@ func TestHABrowserSessionAcrossReplicas(t *testing.T) {
 	if code := httptestRecorder(a, loginRequest("dave", "wrong")); code != http.StatusServiceUnavailable {
 		t.Fatalf("limiter without database answered %d", code)
 	}
-	_ = hatest.Strict
 }
 
 func httptestRecorder(h http.Handler, req *http.Request) int {

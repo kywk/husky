@@ -34,8 +34,6 @@ type directory struct {
 	rootID string // empty keeps the single-node behaviour without a marker
 }
 
-func openDirectory(path string) (*directory, error) { return openRoot(path, "") }
-
 // openRoot opens the artifact root. With a root ID the directory must already
 // exist with a matching marker: it is never created, so an unmounted share
 // fails closed.

@@ -83,7 +83,7 @@ func testTLS(t *testing.T) (TLSFiles, string) {
 func TestMachineAPI(t *testing.T) {
 	files, id := testTLS(t)
 	b := &stub{id: id, reports: make(chan Report, 1)}
-	server := httptest.NewUnstartedServer(handler(b))
+	server := httptest.NewUnstartedServer(Handler(b))
 	var err error
 	server.TLS, err = files.config(true)
 	if err != nil {

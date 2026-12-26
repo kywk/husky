@@ -18,7 +18,7 @@ func TestApprovalRequiresConfirmedUAT(t *testing.T) {
 	current := domain.DeploymentVersion{RunID: run.ID, ListID: run.ListID, ReleaseKey: run.ReleaseKey, DeploymentEvidence: proof}
 	confirmed := domain.EnvironmentStatus{State: domain.EnvironmentConfirmed, Current: &current}
 
-	if got, err := uatEvidence(run, proof.ArtifactID, confirmed); err != nil || !sameEvidence(got, proof) {
+	if got, err := currentEvidence(run, proof.ArtifactID, domain.EnvUAT, confirmed); err != nil || !sameEvidence(got, proof) {
 		t.Fatalf("expected immutable deployment evidence, got %+v, %v", got, err)
 	}
 
@@ -36,7 +36,7 @@ func TestApprovalRequiresConfirmedUAT(t *testing.T) {
 			env, version := confirmed, current
 			env.Current = &version
 			test.change(&env)
-			if _, err := uatEvidence(run, proof.ArtifactID, env); !errors.Is(err, errUATNotCurrent) {
+			if _, err := currentEvidence(run, proof.ArtifactID, domain.EnvUAT, env); !errors.Is(err, errUATNotCurrent) {
 				t.Fatalf("expected uat_not_current, got %v", err)
 			}
 		})

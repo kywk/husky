@@ -74,4 +74,4 @@ python3 -B scripts/qa/ha.py --evidence ~/workspace/tests/husky/HA01/evidence
 python3 -B scripts/qa/ha.py --evidence ~/workspace/tests/husky/HA10/evidence --strict
 ```
 
-`report.json` 逐案列 PASS、GAP、FAIL 或 NOT_RUN 及負責批次，`timeline.jsonl` 記錄程序啟停，`go-test.jsonl` 保存 Go 原始事件。預設模式只有 FAIL 會使退出碼非 0；`--strict` 連 GAP 也失敗，Go 案例同時設定 `HUSKY_HA_STRICT=1`。結束時停止本次程序並刪除 schema，`--keep` 保留 schema 供追查。案例與缺口對照見 [HA01 紀錄](../../docs/tracking/devlog/HA01.md)。
+`report.json` 逐案列 PASS、GAP、FAIL 或 NOT_RUN 及負責批次，`timeline.jsonl` 記錄程序啟停，`go-test.jsonl` 保存 Go 原始事件。預設模式只有 FAIL 會使退出碼非 0；`--strict` 連 GAP 也失敗。結束時停止本次程序並刪除 schema，`--keep` 保留 schema 供追查。案例與缺口對照見 [HA01 紀錄](../../docs/tracking/devlog/HA01.md)。

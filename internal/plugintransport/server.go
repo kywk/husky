@@ -63,7 +63,7 @@ func Serve(ctx context.Context, addr string, files TLSFiles, b Backend) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: addr, TLSConfig: cfg, Handler: handler(b), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	srv := &http.Server{Addr: addr, TLSConfig: cfg, Handler: Handler(b), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	stop := context.AfterFunc(ctx, func() { srv.Close() })
 	defer stop()
 	err = srv.ListenAndServeTLS("", "")
@@ -92,9 +92,6 @@ func decode(r io.Reader, v any) error {
 	return nil
 }
 
-// Handler exposes the machine routes so HA tests can run several replicas.
-func Handler(b Backend) http.Handler { return handler(b) }
-
 // statusWriter remembers the status for the structured access record.
 type statusWriter struct {
 	http.ResponseWriter
@@ -114,7 +111,8 @@ func replicaID() string {
 	return host
 }
 
-func handler(b Backend) http.Handler {
+// Handler serves the machine routes.
+func Handler(b Backend) http.Handler {
 	mux := http.NewServeMux()
 	replica := replicaID()
 	call := func(rw http.ResponseWriter, r *http.Request) {

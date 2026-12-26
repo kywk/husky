@@ -73,10 +73,6 @@ func matchesFrozenList(j job, list domain.List) bool {
 	})
 }
 
-func uatEvidence(run domain.Run, artifactID string, env domain.EnvironmentStatus) (domain.DeploymentEvidence, error) {
-	return currentEvidence(run, artifactID, domain.EnvUAT, env)
-}
-
 func currentEvidence(run domain.Run, artifactID string, verification domain.Environment, env domain.EnvironmentStatus) (domain.DeploymentEvidence, error) {
 	current := env.Current
 	if env.State != domain.EnvironmentConfirmed || current == nil || env.Active != nil ||

@@ -2,8 +2,7 @@ package plugins
 
 // HA01 baseline: two service replicas share one PostgreSQL schema, each with
 // its own pool and machine listener behind one logical front door. Two Runner
-// identities claim through it. Cases that the current code fails call
-// hatest.Gap with the batch that owns the fix; HUSKY_HA_STRICT=1 fails them.
+// identities claim through it.
 
 import (
 	"context"

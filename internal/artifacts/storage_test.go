@@ -14,7 +14,7 @@ import (
 func newTestDirectory(t *testing.T) (*directory, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "objects")
-	objects, err := openDirectory(dir)
+	objects, err := openRoot(dir, "")
 	if err != nil {
 		t.Fatal(err)
 	}

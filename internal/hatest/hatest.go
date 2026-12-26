@@ -1,6 +1,6 @@
 // Package hatest provides fault injection for HA regression tests: an HTTP
 // middleware that drops requests before or after the handler commits, request
-// counters and barriers, and a switchable TCP front door that preserves mTLS.
+// counters, and a switchable TCP front door that preserves mTLS.
 package hatest
 
 import (
@@ -9,25 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path"
 	"sync"
 	"testing"
 )
-
-// Strict reports whether known HA gaps must fail instead of being skipped.
-// HA10 runs the whole suite with HUSKY_HA_STRICT=1.
-func Strict() bool { return os.Getenv("HUSKY_HA_STRICT") == "1" }
-
-// Gap records an unmet HA-AC expectation that a later batch owns. Default
-// regression stays green; strict mode turns every open gap into a failure.
-func Gap(t testing.TB, batch, ac, format string, args ...any) {
-	t.Helper()
-	if Strict() {
-		t.Fatalf("[%s %s] "+format, append([]any{batch, ac}, args...)...)
-	}
-	t.Skipf("known gap [%s %s] "+format+" (set HUSKY_HA_STRICT=1 to fail)", append([]any{batch, ac}, args...)...)
-}
 
 // Mode selects what a rule does with a matching request.
 type Mode int
@@ -48,23 +33,16 @@ type rule struct {
 	left   int
 }
 
-type hold struct {
-	reached chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
 // Faults wraps one replica. Action is the last path segment, for example
 // "claims", "started", "heartbeat", "complete" or "deliver".
 type Faults struct {
 	mu     sync.Mutex
 	counts map[string]int
 	rules  []*rule
-	holds  map[string]*hold
 }
 
 func NewFaults() *Faults {
-	return &Faults{counts: map[string]int{}, holds: map[string]*hold{}}
+	return &Faults{counts: map[string]int{}}
 }
 
 // Inject applies mode to the next n requests for action.
@@ -74,16 +52,6 @@ func (f *Faults) Inject(action string, mode Mode, n int) {
 	f.rules = append(f.rules, &rule{action, mode, n})
 }
 
-// Hold blocks the next request for action before the handler runs. reached
-// closes when it arrives; calling release lets it through.
-func (f *Faults) Hold(action string) (reached <-chan struct{}, release func()) {
-	h := &hold{reached: make(chan struct{}), release: make(chan struct{})}
-	f.mu.Lock()
-	f.holds[action] = h
-	f.mu.Unlock()
-	return h.reached, func() { h.once.Do(func() { close(h.release) }) }
-}
-
 // Count returns how many requests for action reached this replica.
 func (f *Faults) Count(action string) int {
 	f.mu.Lock()
@@ -91,32 +59,22 @@ func (f *Faults) Count(action string) int {
 	return f.counts[action]
 }
 
-func (f *Faults) take(action string) (Mode, *hold) {
+func (f *Faults) take(action string) Mode {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.counts[action]++
-	h := f.holds[action]
-	delete(f.holds, action)
 	for _, r := range f.rules {
 		if r.action == action && r.left > 0 {
 			r.left--
-			return r.mode, h
+			return r.mode
 		}
 	}
-	return 0, h
+	return 0
 }
 
 func (f *Faults) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mode, h := f.take(path.Base(r.URL.Path))
-		if h != nil {
-			close(h.reached)
-			select {
-			case <-h.release:
-			case <-r.Context().Done():
-				return
-			}
-		}
+		mode := f.take(path.Base(r.URL.Path))
 		switch mode {
 		case DropBefore:
 			io.Copy(io.Discard, r.Body)
