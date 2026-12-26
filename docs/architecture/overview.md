@@ -4,7 +4,7 @@
 
 - 核心流程見[部署線](deployment-lines.md)、[發版治理](hardening-and-governance.md)與[工單及登入](ticket-ux-ldap.md)。
 - 選配功能見[外掛執行](plugin-pipelines.md)與[高可用及故障復原](service-ha.md)。
-- 修改模組前參考[模組責任](refactoring.md)、[技術堆疊](../../.agent-rules/tech-stack.md)與[目錄結構](../../.agent-rules/project-structure.md)。
+- 修改模組前參考[模組責任](refactoring.md)、[開發環境](../guides/development.md)與[目錄結構](../../.agent-rules/project-structure.md)。
 
 ## 元件與資料流
 

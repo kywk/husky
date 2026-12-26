@@ -1,6 +1,6 @@
 # 驗收原則
 
-依[產品規格](../docs/requirements/spec.md)及相關專題選取受影響的 AC，記錄操作、預期與實際結果。交接依[追蹤規則](tracking.md)列出任務狀態與未驗項目。
+依[產品規格](../docs/requirements/spec.md)及相關專題選取受影響的 AC，記錄操作、預期與實際結果。交接更新[分工表](../docs/tracking/tasks.md)，未驗項目附重驗條件。
 
 ## 控制中心對接
 

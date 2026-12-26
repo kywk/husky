@@ -7,8 +7,8 @@
 | 畫面與操作 | 資料來源 | 操作與限制 |
 | --- | --- | --- |
 | 登入、選區及帳號選單 | `POST /auth/login`、session、logout、`api.workspaces`、`api.boards`。見[具名工作階段](session.md)。 | Go API 直接驗證 LDAP。還原上次選區前比對伺服器可見清單，切區取消舊查詢，登出清除快取。具名版現行為部署級全域管理，分區取資料仍逐筆核對資源歸屬。 |
-| 首頁矩陣、需要協作 | `api.targetRuntime`、`api.run`、配置與部署快照；傳統環境的 current/lastSuccessful；正式版的發版與封存證據。見[部署執行](deployment-line-runtime.md)、[發版](releases.md)。 | 工作區聚合讀取，批次產生版本、主單總數、前五筆與警示定位資訊，支援按格查看完整清單。 |
-| 跨服務矩陣、工單下鑽 | `api.ticket(workspaceId, key)` 已能取指定單號的各 repo 分支、指派、部署、封存；見[讀取與復原](recovery-and-reads.md)。 | 可分頁的工作區主單索引及進度不同篩選；選取一筆後沿用單號摘要解開多分支或多線。 |
+| 首頁矩陣、需要協作 | `api.overview` 讀取整區快照，展開單格以 `api.overviewCellTickets` 續讀。部署證據包含 current、lastSuccessful 與正式發版封存。見[部署執行](deployment-line-runtime.md)、[發版](releases.md)。 | 工作區聚合讀取，批次產生版本、主單總數、前五筆與警示定位資訊，支援按格查看完整清單。 |
+| 跨服務矩陣、工單下鑽 | `api.ticketIndex` 讀取跨服務矩陣，`api.ticket(workspaceId, key)` 讀取指定單號的各 repo 分支、指派、部署與封存。見[讀取與復原](recovery-and-reads.md)。 | 可分頁的工作區主單索引及進度不同篩選；選取一筆後沿用單號摘要解開多分支或多線。 |
 | 服務看板與部署分頁 | `board`、`boardSync`、`deploymentLines`、`moveCard`、`changeAssignments`、`createRelease`、`targetRuntime`、`runHistory`、`archivePage`／`archive`。見[部署線與指派](deployment-lines.md)、[組版紀錄](run-queries.md)。 | board／lines 各自的修訂及命令邊界，依回應更新看板和矩陣。既有工單、run、release 與 archive 深層連結可到達等價內容。 |
 | 卡片詳情 | `api.runSummary`、run 明細與 `conflictFiles` 可定位合併步驟。 | 單卡讀取或組合既有查詢，以 boardId、cardId、branchRef 篩到該卡。討論讀寫與 GitLab incoming MR 查詢。 |
 | 接入、發佈線與樣板 | workspace GitLab 設定及專案目錄、`boardSettings`、`updateBoardSettings`、`reconcile`、`updateDeploymentLines` 及版本化[部署樣板](deployment-templates.md)。 | 基底分支、多組工單分支 glob、單號擷取、巡檢與收集間隔、credential 參照、入站 webhook、樣板版本與接入預設。前端送出整份拓撲草稿，後端再驗證階段引用、相依循環、活動資料及成功分支碰撞。 |

@@ -2,7 +2,7 @@
 
 ## 本機開發
 
-後端需要 Go 1.25 以上、Git 與 PostgreSQL。前端使用 Node.js 22.12 以上及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](../../lab/README.md) 啟動服務。Husky API 與 worker 使用同一份資料庫，各自啟動時會套用 migration。
+後端需要 Go 1.25 以上、Git 與 PostgreSQL。前端使用 Node.js 22.12 以上及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](../../lab/README.md) 啟動服務。Husky API 與 worker 使用同一份資料庫。單機模式下兩者啟動時各自套用 migration。啟用[高可用](../architecture/service-ha.md)時只指定一個副本設為 `HUSKY_HA_MIGRATION_OWNER=true`。
 
 1. 在開發用終端設定 `HUSKY_AUTH_MODE=development`、`HUSKY_DATABASE_URL`、`HUSKY_DEV_ADMIN_ENABLED=true` 與 `HUSKY_DEV_ADMIN_TOKEN`。管理員 token 使用自行產生的隨機值。將各看板指定的 GitLab API／Git 寫入憑證、webhook 驗證值設為環境變數，建立看板時填入對應的 `env:NAME`。另在 API 與 worker 設定白名單，未設定時一律拒絕：`HUSKY_ALLOWED_SECRET_REFS` 列出可引用的變數名稱，`HUSKY_GITLAB_ALLOWED_HOSTS` 列出可連線的 GitLab `host[:port]`，兩者皆以逗號分隔。例如 `HUSKY_ALLOWED_SECRET_REFS=PAYMENTS_GITLAB_TOKEN,PAYMENTS_GITLAB_HOOK_SECRET` 與 `HUSKY_GITLAB_ALLOWED_HOSTS=gitlab.example`。升級既有安裝前，先以相同設定執行 `go run ./cmd/husky-config check`。
 2. 使用相同設定，分別執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。API 預設監聽 `127.0.0.1:8080`，可由 `GET /healthz` 確認資料庫連線。
