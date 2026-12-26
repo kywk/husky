@@ -79,6 +79,30 @@ a.lane-flow:hover, .lane-result:hover { text-decoration: underline; }
 .board-workspace :is(.card-status, .column-status) .badge { padding: .125rem .45rem; border-radius: .3125rem; font-weight: 600; }
 .board-workspace :is(.card-status, .column-status) .badge-dot { display: none; }
 
+.board-workspace .work-card[data-saving] { border-style: dashed; border-color: var(--accent); }
+.board-toast {
+  position: fixed;
+  z-index: 4;
+  inset-block-end: 1.5rem;
+  inset-inline-start: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 2rem);
+  padding: .6rem .9rem;
+  border-radius: .6rem;
+  background: var(--sidebar);
+  color: var(--surface);
+  font-size: .875rem;
+  box-shadow: 0 8px 24px #08253a38;
+  pointer-events: none;
+  animation: appear .16s;
+}
+.board-toast[data-tone="success"] svg { color: #7fd6ad; }
+@media (max-width: 760px) { .board-toast { inset-block-end: calc(4rem + env(safe-area-inset-bottom)); } }
+
 /* 移卡與同時發佈在游標或鍵盤進入卡片時顯示。觸控裝置沒有懸停，因此固定顯示。 */
 @media (hover: hover) and (pointer: fine) {
   .work-card .card-actions .icon-button:not(:last-child) { opacity: 0; }

@@ -4,12 +4,14 @@ import { createPortal } from 'react-dom'
 import { ExternalTicket } from './TicketTools'
 import { compactId, shortName } from './displayText'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ChevronRight, GitBranch, Layers, MoreHorizontal, Plus, RadioTower, RefreshCw, SlidersHorizontal } from 'lucide-react'
-import { useEffect, useSyncExternalStore, useId, useMemo, useRef, useState } from 'react'
+import { ArrowRightLeft, ChevronRight, CircleCheck, GitBranch, Layers, MoreHorizontal, Plus, RadioTower, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { isUnavailable } from './api'
 import { AddAssignmentsDialog, MoveDialog, ReleaseDialog } from './BoardCardDialogs'
+import { previewPlacement } from './cardPlacement'
+import type { Card, MergeStepStatus } from './contracts'
 import type { ReleaseBatch } from './deploymentLineContracts'
 import { useBoardWrites } from './useBoardWrites'
 import { useBoardDrag } from './useBoardDrag'
@@ -85,7 +87,6 @@ function BoardWorkspace() {
 
   const latest = useMemo(() => new Map(runSummary.isError ? []
     : runSummary.data?.lists.map((run) => [run.listId, run] as const)), [runSummary.data, runSummary.isError])
-  const placements = useMemo(() => lines.data && buildBoardColumns(board, lines.data), [board, lines.data])
   const client = useQueryClient()
   const layout = useSyncExternalStore(watchBoardWidth, isCompactBoard) ? 'compact' : 'wide'
   const [occupiedByLayout, setOccupiedByLayout] = useState({ compact: true, wide: false })
@@ -113,6 +114,12 @@ function BoardWorkspace() {
   } = useBoardWrites({
     board, data, readOnly: stale || lines.isError, focusedCard: detailOpen ? focusedCard : null, laneRegion,
   })
+  const pendingChange = place.isPending ? place.variables : undefined
+  const placements = useMemo(() => {
+    if (!data) return
+    const preview = previewPlacement(board, data, pendingChange)
+    return buildBoardColumns(preview.board, preview.lines)
+  }, [board, data, pendingChange])
   const requestedLine = search.get('line')
   const activeLine = data?.lines.find(({ id }) => id === requestedLine)
     ?? data?.lines.find(({ id }) => focusedCard && data.assignments.some((a) =>
@@ -124,6 +131,15 @@ function BoardWorkspace() {
     laneRegion, columns: allColumns, localId: data?.localListId, locked, isNoOp, moveCard,
   })
 
+  // 卡片只收到固定的處理函式，看板更新時不必重繪內容未變的卡片。
+  let handleCard: CardHandler = () => {}
+  const cardHandler = useRef(handleCard)
+  useLayoutEffect(() => { cardHandler.current = handleCard })
+  const onCard = useCallback<CardHandler>((...args) => cardHandler.current(...args), [])
+
+  // 輸入框立即更新，篩選結果以較低優先序重繪，大型看板打字時不會卡住。
+  const term = useDeferredValue(filter).trim().toLowerCase()
+
   if (lines.isPending) return <Loading label="讀取部署線…" />
   if (lines.isError && (!lines.data || isUnavailable(lines.error))) {
     return <LoadError error={lines.error} retry={() => void lines.refetch()} />
@@ -132,17 +148,14 @@ function BoardWorkspace() {
   const { local, byLine } = placements
   if (!activeLine) return <Notice tone="warning">此看板尚未設定部署線。</Notice>
 
-  const term = filter.trim().toLowerCase()
   const filtering = Boolean(term || abnormal)
-  const originalIndex = new Map<BoardEntry, number>()
   const columns = filtering ? allColumns.map(column => {
     const run = column.legacyList && latest.get(column.legacyList.id)
     const conflicts = new Map(run?.steps.filter(step => step.status === 'conflict').map(step => [step.cardId, step.inputSha]))
-    const entries = column.entries.filter((entry, index) => {
+    const entries = column.entries.filter((entry) => {
       const { card } = entry
       if (abnormal && card.branchPresent && conflicts.get(card.id) !== card.sha) return false
       if (term && !card.ticketKey?.toLowerCase().includes(term) && !card.branchRef.toLowerCase().includes(term)) return false
-      originalIndex.set(entry, index)
       return true
     })
     return { ...column, entries }
@@ -181,7 +194,8 @@ function BoardWorkspace() {
     next.set('line', activeLine.id)
     next.set('card', entry.card.id)
     next.set('detail', '1')
-    if (entry.assignment) next.set('assignment', entry.assignment.id)
+    // 尚未儲存的指派只有預覽用的識別碼，不寫入網址。
+    if (entry.assignment && data.assignments.some(({ id }) => id === entry.assignment?.id)) next.set('assignment', entry.assignment.id)
     else next.delete('assignment')
     setSearch(next, { replace: true })
   }
@@ -189,6 +203,17 @@ function BoardWorkspace() {
   const selection = (column: BoardColumn, entry: BoardEntry, index: number): CardSelection => {
     const next = column.entries[index + 1]
     return { entry, columnId: column.id, nextId: next && entryId(next), revision: data.revision, boardRevision: board.revision }
+  }
+
+  handleCard = (kind, columnId, id, event) => {
+    if (kind === 'dragend') return endDrag()
+    const column = allColumns.find((column) => column.id === columnId)
+    const index = column?.entries.findIndex((entry) => entryId(entry) === id) ?? -1
+    if (!column || index < 0) return
+    const entry = column.entries[index]
+    if (kind === 'details') openCardDetail(entry)
+    else if (kind === 'dragstart') beginDrag(event as DragEvent, selection(column, entry, index))
+    else openCardAction(kind, selection(column, entry, index))
   }
 
   // 詳情與看板共用移卡命令。以完整欄位定位，避免篩選或多重指派改變操作對象。
@@ -217,8 +242,9 @@ function BoardWorkspace() {
     <section aria-labelledby="kanban-heading">
       <h2 className="visually-hidden" id="kanban-heading">工單看板</h2>
       <div role="status">
-        {feedback && !feedback.error ? <Notice tone="info">{feedback.text}</Notice> : null}
-        {place.isPending ? <p className="muted">正在儲存位置或重新載入…</p> : null}
+        {feedback && !feedback.error && !feedback.transient ? <Notice tone="info">{feedback.text}</Notice> : null}
+        {place.isPending ? <p className="board-toast">正在儲存位置或重新載入…</p>
+          : feedback?.transient ? <p className="board-toast" data-tone="success"><CircleCheck size={17} aria-hidden="true" />{feedback.text}</p> : null}
       </div>
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
       {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
@@ -352,21 +378,15 @@ function BoardWorkspace() {
               </header>
               {column.releaseBatches ? <ReleaseBatchLinks batches={column.releaseBatches} href={releaseHref} /> : null}
               {column.entries.length ? <ol role="list" className="cards">
-                {column.entries.map((entry, cardIndex) => {
+                {column.entries.map((entry) => {
                   const id = entryId(entry)
                   const step = steps.get(entry.card.id)
-                  const original = allColumns[index]
-                  const selected = selection(original, entry, originalIndex.get(entry) ?? cardIndex)
-                  return <BoardCard key={id} entry={entry}
+                  return <BoardCard key={id} id={id} card={entry.card} columnId={column.id} onCard={onCard}
                     focused={focusedColumn === column && isFocused(entry)} disabled={locked}
                     dragging={dragging === id}
-                    status={run && step?.inputSha === entry.card.sha ? <Link to={runHref(run.id)}>
-                      <StatusBadge value={stepStatuses[step.status]} />
-                    </Link> : undefined}
-                    onMove={() => openCardAction('move', selected)}
-                    onDetails={() => openCardDetail(entry)}
-                    onAdd={hasDestinations ? () => openCardAction('add', selected) : undefined}
-                    onDragStart={(event) => beginDrag(event, selected)} onDragEnd={endDrag}
+                    saving={pendingChange?.cardId === entry.card.id} canAdd={hasDestinations}
+                    status={run && step?.inputSha === entry.card.sha ? step.status : undefined}
+                    runHref={run && step?.inputSha === entry.card.sha ? runHref(run.id) : undefined}
                   />
                 })}
               </ol> : !releaseStage ? <p className="column-empty">
@@ -397,20 +417,21 @@ function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (
   </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
 }
 
-function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, onDetails,
-  onDragStart, onDragEnd }: {
-  entry: BoardEntry
+type CardHandler = (kind: 'move' | 'add' | 'details' | 'dragstart' | 'dragend', columnId: string, id: string, event?: DragEvent) => void
+
+const BoardCard = memo(function BoardCard({ id, card, columnId, focused, disabled, dragging, saving, canAdd, status, runHref, onCard }: {
+  id: string
+  card: Card
+  columnId: string
   focused: boolean
   disabled: boolean
   dragging: boolean
-  status?: ReactNode
-  onMove: () => void
-  onAdd?: () => void
-  onDetails: () => void
-  onDragStart: (event: DragEvent) => void
-  onDragEnd: () => void
+  saving: boolean
+  canAdd: boolean
+  status?: MergeStepStatus
+  runHref?: string
+  onCard: CardHandler
 }) {
-  const { card } = entry
   const ref = useRef<HTMLLIElement>(null)
   const detailButton = useRef<HTMLButtonElement>(null)
   const branchId = useId()
@@ -421,10 +442,10 @@ function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, 
   }, [focused])
   function openDetails() {
     detailButton.current?.focus({ preventScroll: true })
-    onDetails()
+    onCard('details', columnId, id)
   }
   return <li ref={ref} className="work-card" draggable={!disabled}
-    data-entry-id={entryId(entry)} data-card-id={card.id}
+    data-entry-id={id} data-card-id={card.id}
     onPointerDownCapture={event => {
       pressedControl.current = event.target instanceof Element && Boolean(event.target.closest('button, a'))
     }}
@@ -433,21 +454,21 @@ function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, 
         event.preventDefault()
         return
       }
-      onDragStart(event)
+      onCard('dragstart', columnId, id, event)
     }}
-    onDragEnd={onDragEnd}
+    onDragEnd={() => onCard('dragend', columnId, id)}
     onDoubleClick={(event) => {
       if (event.target instanceof Element && !event.target.closest('button, a')) openDetails()
     }}
-    data-focused={focused} data-dragging={dragging}>
+    data-focused={focused} data-dragging={dragging} data-saving={saving || undefined}>
     <div className="card-top">
       <span className="card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
       <div className="card-actions">
-        <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={onMove}
+        <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={() => onCard('move', columnId, id)}
           aria-label={`移動 ${name}`} aria-haspopup="dialog" aria-describedby={branchId} title={`移動卡片 ${name}`}>
           <ArrowRightLeft size={16} aria-hidden="true" />
         </button>
-        {onAdd ? <button className="icon-button" type="button" disabled={disabled} onClick={onAdd}
+        {canAdd ? <button className="icon-button" type="button" disabled={disabled} onClick={() => onCard('add', columnId, id)}
           aria-label={`同時發佈 ${name} 到多個欄位`} aria-haspopup="dialog" aria-describedby={branchId} title={`同時發佈 ${name} 到多個欄位`}>
           <Plus size={17} aria-hidden="true" />
         </button> : null}
@@ -464,9 +485,9 @@ function BoardCard({ entry, focused, disabled, dragging, status, onMove, onAdd, 
     <footer className="card-meta">
       {!card.branchPresent || status ? <div className="card-status">
         {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}
-        {status}
+        {status && runHref ? <Link to={runHref}><StatusBadge value={stepStatuses[status]} /></Link> : null}
       </div> : null}
       <span className="card-version"><Sha value={card.sha} /><Time value={card.updatedAt} short /></span>
     </footer>
   </li>
-}
+})

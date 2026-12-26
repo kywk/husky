@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ApiError, api } from './api'
 import { isSamePosition, placementChange, type PlacementChange } from './cardPlacement'
 import type { Board } from './contracts'
@@ -23,7 +23,14 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
   const moveFocus = useRef<{ columnId: string; cardId: string } | null>(null)
   const [action, setAction] = useState<{ kind: 'move' | 'add'; selection: CardSelection }>()
   const [creating, setCreating] = useState<{ scope?: { line: DeploymentLine; revision: number } }>()
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>()
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; transient?: boolean }>()
+
+  // 成功訊息浮在畫面下方，不推動版面，數秒後收起。衝突與錯誤留在原處等使用者處理。
+  useEffect(() => {
+    if (!feedback?.transient) return
+    const timer = window.setTimeout(() => setFeedback((current) => current === feedback ? undefined : current), 5_000)
+    return () => window.clearTimeout(timer)
+  }, [feedback])
 
   async function acceptBoard(updated: Board) {
     if (updated.id !== board.id || updated.workspaceId !== board.workspaceId) {
@@ -65,7 +72,7 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     onSuccess: (_, change) => {
       setAction(undefined)
       setFeedback({ text: 'operation' in change && change.operation === 'add'
-        ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。' })
+        ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。', transient: true })
     },
     onError: async (error) => {
       moveFocus.current = null
@@ -96,7 +103,7 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     },
     onSuccess: () => {
       setCreating(undefined)
-      setFeedback({ text: '已新增 release。' })
+      setFeedback({ text: '已新增 release。', transient: true })
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.code === 'revision_conflict') {
