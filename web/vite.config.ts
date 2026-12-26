@@ -6,6 +6,16 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // 框架版本少變動，獨立成檔後每次發版只需重新下載應用程式碼。
+          codeSplitting: {
+            groups: [{ name: 'vendor', test: /node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack)[\\/]/ }],
+          },
+        },
+      },
+    },
     server: {
       host: '127.0.0.1',
       proxy: HUSKY_API_PROXY_TARGET

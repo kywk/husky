@@ -7,6 +7,7 @@ import { api, isUnavailable } from './api'
 import type { Workspace } from './contracts'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { queries } from './queries'
+import { pages } from './routeModules'
 import { useBoardSummary, useWorkspace, workspaceUrl } from './routes'
 import type { BoardRouteScope, BoardScope } from './routes'
 import { RollbackHoldNotice } from './RollbackNotices'
@@ -18,23 +19,22 @@ import { CrossServiceProgressPage } from './CrossServiceProgressPage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
 
-const PluginPage = lazy(() => import('./plugins/Page'))
-const ArchivePage = lazy(() => import('./ArchivePage').then((module) => ({ default: module.ArchivePage })))
-const GovernanceEventsPage = lazy(() => import('./GovernanceEventsPage').then((module) => ({ default: module.GovernanceEventsPage })))
-const loadBoardPage = () => import('./BoardPage').then((module) => ({ default: module.BoardPage }))
-const BoardPage = lazy(loadBoardPage)
+const PluginPage = lazy(pages.plugins)
+const ArchivePage = lazy(() => pages.archives().then((module) => ({ default: module.ArchivePage })))
+const GovernanceEventsPage = lazy(() => pages.governance().then((module) => ({ default: module.GovernanceEventsPage })))
+const BoardPage = lazy(() => pages.board().then((module) => ({ default: module.BoardPage })))
 const CardDetailPanel = lazy(() => import('./CardDetailPanel'))
-const BoardEnvironmentsPage = lazy(() => import('./BoardEnvironmentsPage').then((module) => ({ default: module.BoardEnvironmentsPage })))
-const BoardSettingsPage = lazy(() => import('./BoardSettings').then((module) => ({ default: module.BoardSettingsPage })))
-const ConnectBoardPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.ConnectBoardPage })))
-const WorkspaceGitLabPage = lazy(() => import('./WorkspaceGitLab').then((module) => ({ default: module.WorkspaceGitLabPage })))
-const DeploymentLineSettingsPage = lazy(() => import('./DeploymentLineSettings').then((module) => ({ default: module.DeploymentLineSettingsPage })))
-const DeploymentTemplatesPage = lazy(() => import('./DeploymentTemplatesPage').then((module) => ({ default: module.DeploymentTemplatesPage })))
-const ReleasePage = lazy(() => import('./ReleasePage').then((module) => ({ default: module.ReleasePage })))
-const RollbackPage = lazy(() => import('./RollbackPage').then((module) => ({ default: module.RollbackPage })))
-const RunDetailPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunDetailPage })))
-const RunHistoryPage = lazy(() => import('./RunPages').then((module) => ({ default: module.RunHistoryPage })))
-const TicketPage = lazy(() => import('./TicketPage').then((module) => ({ default: module.TicketPage })))
+const BoardEnvironmentsPage = lazy(() => pages.environments().then((module) => ({ default: module.BoardEnvironmentsPage })))
+const BoardSettingsPage = lazy(() => pages.boardSettings().then((module) => ({ default: module.BoardSettingsPage })))
+const ConnectBoardPage = lazy(() => pages.workspaceGitLab().then((module) => ({ default: module.ConnectBoardPage })))
+const WorkspaceGitLabPage = lazy(() => pages.workspaceGitLab().then((module) => ({ default: module.WorkspaceGitLabPage })))
+const DeploymentLineSettingsPage = lazy(() => pages.lineSettings().then((module) => ({ default: module.DeploymentLineSettingsPage })))
+const DeploymentTemplatesPage = lazy(() => pages.templates().then((module) => ({ default: module.DeploymentTemplatesPage })))
+const ReleasePage = lazy(() => pages.release().then((module) => ({ default: module.ReleasePage })))
+const RollbackPage = lazy(() => pages.rollback().then((module) => ({ default: module.RollbackPage })))
+const RunDetailPage = lazy(() => pages.runs().then((module) => ({ default: module.RunDetailPage })))
+const RunHistoryPage = lazy(() => pages.runs().then((module) => ({ default: module.RunHistoryPage })))
+const TicketPage = lazy(() => pages.ticket().then((module) => ({ default: module.TicketPage })))
 
 export function App({ account, userId }: { account: ReactNode; userId?: string }) {
   return <Routes>
@@ -179,7 +179,7 @@ function BoardDataBoundary({ preloadBoard = false }: { preloadBoard?: boolean })
   const client = useQueryClient()
   useEffect(() => {
     if (preloadBoard) {
-      void loadBoardPage().catch(() => {}) // React.lazy retries the import when rendering.
+      void pages.board().catch(() => {}) // React.lazy retries the import when rendering.
       void client.prefetchQuery(queries.lines(workspaceId, boardId))
     }
   }, [client, preloadBoard, workspaceId, boardId])

@@ -13,6 +13,7 @@ import { shortName } from './displayText'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { queries } from './queries'
 import { createQueryClient } from './queryClient'
+import { preload } from './routeModules'
 import { lineSettingsUrl, boardName, boardUrl, ticketUrl, workspaceUrl } from './routes'
 import type { WorkspaceScope } from './routes'
 import { LoadError, Loading } from './ui'
@@ -124,7 +125,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         </NavLink>
         <h2 className="rail-label">服務看板</h2>
         <div className="service-links">
-          {visible.map((board) => <NavLink className="side-link" to={boardUrl(workspace.id, board.id)} key={board.id} title={boardName(board)} aria-label={boardName(board)}>
+          {visible.map((board) => <NavLink className="side-link" {...preload('board')} to={boardUrl(workspace.id, board.id)} key={board.id} title={boardName(board)} aria-label={boardName(board)}>
             {!compact && <Box size={17} aria-hidden="true" />}<span title={boardName(board)}>{compact ? boardName(board).slice(0,3) : boardName(board)}</span>
           </NavLink>)}
         </div>
@@ -135,7 +136,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           if (key === 'images' && !permissions.develop) return null
           if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
           const label = pageTitles['plugins/' + key]
-          return <NavLink key={key} className="side-link" title={label} aria-label={label} to={base + '/plugins/' + key}>
+          return <NavLink key={key} className="side-link" title={label} aria-label={label} {...preload('plugins')} to={base + '/plugins/' + key}>
             <Icon size={17} />{!compact && label}
           </NavLink>
         })}
