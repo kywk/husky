@@ -11,12 +11,12 @@ import { Empty, LoadError, Loading, Notice } from './ui'
 
 export function CrossServiceProgressPage() {
   const { workspace, boards } = useWorkspace()
-  const services = useMemo(() => boards.map(({ id }) => id), [boards])
-  return <ServiceOrder value={services}><WorkspaceProgress key={workspace.id} workspaceId={workspace.id} services={services.length} /></ServiceOrder>
+  const tones = useMemo(() => new Map(boards.map(({ id }, index) => [id, index % 3])), [boards])
+  return <ServiceTones value={tones}><WorkspaceProgress key={workspace.id} workspaceId={workspace.id} services={boards.length} /></ServiceTones>
 }
 
 // 同一服務在每一列使用相同底色，依工作區的服務順序輪替。
-const ServiceOrder = createContext<string[]>([])
+const ServiceTones = createContext<ReadonlyMap<string, number>>(new Map())
 
 function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; services: number }) {
   const [differentOnly, setDifferentOnly] = useState(false)
@@ -27,7 +27,7 @@ function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; ser
   const refresh = useRef<HTMLButtonElement>(null)
   const pages = issue || isUnavailable(query.error) ? undefined : query.data?.pages
   const first = pages?.[0]
-  const rows = pages?.flatMap(({ items }) => items) ?? []
+  const rows = useMemo(() => pages?.flatMap(({ items }) => items) ?? [], [pages])
   const next = () => void query.fetchNextPage({ cancelRefetch: false })
   const reload = () => void client.resetQueries({ queryKey: options.queryKey, exact: true })
 
@@ -139,7 +139,7 @@ const ProgressRow = memo(function ProgressRow({ row, columns, workspaceId }: { r
 
 function ProgressService({ slot, scope }: { slot: Placement; scope: TicketScope }) {
   const { service, targetId, branches } = slot
-  const tone = Math.max(0, useContext(ServiceOrder).indexOf(service.boardId)) % 3
+  const tone = useContext(ServiceTones).get(service.boardId) ?? 0
   const label = serviceName(service)
   const repo = service.repository.path || service.repository.projectId
   const target = slot.parallel && targetId ? <small>{targetId}</small> : null

@@ -3,7 +3,7 @@ import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, PanelLeftClose, PanelLeftOpen, Kanban, Folder, House, Menu, X } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
 import { activateWorkspaceRequests, ApiError, isUnavailable } from './api'
@@ -104,7 +104,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const boardMatch = useMatch('/workspaces/:workspaceId/boards/:boardId/*')
   const page = useMatch('/workspaces/:workspaceId/*')?.params['*']?.replace(/\/+$/, '') ?? ''
   const boards = useQuery(queries.boards(workspace.id))
-  const visible = isUnavailable(boards.error) ? [] : (boards.data ?? []).filter((board) => board.workspaceId === workspace.id)
+  const visible = useMemo(() => isUnavailable(boards.error) ? []
+    : (boards.data ?? []).filter(board => board.workspaceId === workspace.id), [boards.data, boards.error, workspace.id])
   const activeBoard = visible.find((board) => board.id === boardMatch?.params.boardId)
   const settings = activeBoard && boardMatch?.params['*']?.replace(/\/+$/, '') === 'lines/settings'
   const pageTitle = settings ? '發佈線設定' : activeBoard ? boardName(activeBoard)

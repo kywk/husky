@@ -82,6 +82,26 @@ export function legacyEnvironment(targetId?: string): Environment | undefined {
   }
 }
 
+export function selectBoardLine(
+  data: DeploymentLines, requestedLine: string | null, focusedCard: string | null, focusedAssignment: string | null,
+) {
+  const first = data.lines[0]
+  if (data.lines.length < 2) return first
+  const requested = data.lines.find(line => line.id === requestedLine)
+  if (requested) return requested
+  if (!focusedCard) return first
+
+  // 指派順序不代表發佈線優先序。同一卡片可能同時出現在多條線。
+  const assigned = new Set<string>()
+  for (const assignment of data.assignments) {
+    if (assignment.cardId === focusedCard && (!focusedAssignment || assignment.id === focusedAssignment)) {
+      if (assignment.lineId === first.id) return first
+      assigned.add(assignment.lineId)
+    }
+  }
+  return data.lines.find(line => assigned.has(line.id)) ?? first
+}
+
 export function buildBoardColumns(board: Board, data: DeploymentLines) {
   const sourceCards = new Map(board.lists.flatMap((list) => list.cards.map((card) => [card.id, card] as const)))
   const assigned = new Set(data.assignments.map(({ cardId }) => cardId))

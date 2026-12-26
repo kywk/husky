@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { deploying, lineView } from '../tests/fixtures'
-import { batchesByTarget, buildBoardColumns, entryId, verificationStages } from '../src/lineBoard'
+import { batchesByTarget, buildBoardColumns, entryId, selectBoardLine, verificationStages } from '../src/lineBoard'
 
 test('批次依發佈線及階段對應實體目標，共用目標保留原順序', () => {
   const data = lineView()
@@ -41,4 +41,26 @@ test('只取最後發版前的部署階段，無發版時回傳空陣列', () =>
   const [dev, sit, uat, release] = line.stages
   expect(verificationStages({ ...line, stages: [dev, release, sit, release, uat] })).toEqual([dev, sit])
   expect(verificationStages({ ...line, stages: [dev] })).toEqual([])
+})
+
+test('深連結優先採指定線，再按發佈線順序選擇卡片指派', () => {
+  const data = lineView()
+  const primary = data.lines[0]
+  const patch = { ...primary, id: 'patch' }
+  const next = { ...primary, id: 'next' }
+  data.lines = [primary, patch, next]
+  const source = data.assignments[0]
+  data.assignments = [
+    { ...source, id: 'a', lineId: next.id },
+    { ...source, id: 'b', lineId: patch.id },
+  ]
+  expect(selectBoardLine(data, primary.id, source.cardId, 'a')).toBe(primary)
+  expect(selectBoardLine(data, null, source.cardId, null)).toBe(patch)
+  expect(selectBoardLine(data, 'gone', source.cardId, 'a')).toBe(next)
+  expect(selectBoardLine(data, null, 'other', 'b')).toBe(primary)
+  expect(selectBoardLine(data, null, source.cardId, 'gone')).toBe(primary)
+  data.assignments.push({ ...source, id: 'c', lineId: primary.id })
+  expect(selectBoardLine(data, null, source.cardId, null)).toBe(primary)
+  expect(selectBoardLine(data, null, source.cardId, 'b')).toBe(patch)
+  expect(selectBoardLine({ ...data, lines: [] }, null, null, null)).toBeUndefined()
 })

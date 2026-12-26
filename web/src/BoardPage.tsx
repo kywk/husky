@@ -17,7 +17,7 @@ import { useBoardWrites } from './useBoardWrites'
 import { useBoardDrag } from './useBoardDrag'
 
 import { DeploymentLineTabs } from './DeploymentLineTabs'
-import { buildBoardColumns, entryId, isReleaseBatchStage, verificationStages } from './lineBoard'
+import { buildBoardColumns, entryId, isReleaseBatchStage, selectBoardLine, verificationStages } from './lineBoard'
 import type { BoardColumn, BoardEntry, CardSelection } from './lineBoard'
 import { queries } from './queries'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl, useBoard } from './routes'
@@ -121,10 +121,8 @@ function BoardWorkspace() {
     return buildBoardColumns(preview.board, preview.lines)
   }, [board, data, pendingChange])
   const requestedLine = search.get('line')
-  const activeLine = data?.lines.find(({ id }) => id === requestedLine)
-    ?? data?.lines.find(({ id }) => focusedCard && data.assignments.some((a) =>
-      a.cardId === focusedCard && a.lineId === id && (!focusedAssignment || a.id === focusedAssignment)))
-    ?? data?.lines[0]
+  const activeLine = useMemo(() => data && selectBoardLine(data, requestedLine, focusedCard, focusedAssignment),
+    [data, requestedLine, focusedCard, focusedAssignment])
   const allColumns = placements && activeLine ? [placements.local, ...(placements.byLine.get(activeLine.id) ?? [])] : []
 
   const { dragging, beginDrag, endDrag, dragOver, dragLeave, drop } = useBoardDrag({
