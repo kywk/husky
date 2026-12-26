@@ -70,7 +70,16 @@ type branchEvidence struct {
 }
 
 func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map[branchIdentity]*branchEvidence {
-	branches := make(map[branchIdentity]*branchEvidence, len(records))
+	return ticketEvidence(records, targets, nil)
+}
+
+// nil 表示全部主單。只篩分支，仍須核對所有目標是否有無法歸屬的部署。
+func ticketEvidence(records []branchRecord, targets []*deploymentTarget, selected map[string]bool) map[branchIdentity]*branchEvidence {
+	size := len(records)
+	if selected != nil {
+		size = min(size, len(selected))
+	}
+	branches := make(map[branchIdentity]*branchEvidence, size)
 	byEnvironment := make(map[string]*deploymentTarget, len(targets))
 	for _, target := range targets {
 		byEnvironment[target.Target.Environment] = target
@@ -85,6 +94,9 @@ func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map
 	}
 	var legacy []branchIdentity
 	for _, record := range records {
+		if selected != nil && !selected[record.ticketKey] {
+			continue
+		}
 		if record.cardID == "" {
 			legacy = append(legacy, record.branchIdentity)
 			continue
@@ -101,12 +113,18 @@ func branchesByEvidence(records []branchRecord, targets []*deploymentTarget) map
 				(target.Current != nil && !target.members.complete) ||
 				(target.Current == nil && target.LastSuccessful != nil && !target.last.complete)
 			for _, identity := range target.last.branches {
+				if selected != nil && !selected[identity.ticketKey] {
+					continue
+				}
 				branch := getBranch(branches, identity)
 				branch.unknown = true
 				branch.deployed = append(branch.deployed, target.Target.Environment)
 			}
 		}
 		for _, identity := range target.members.branches {
+			if selected != nil && !selected[identity.ticketKey] {
+				continue
+			}
 			branch := getBranch(branches, identity)
 			branch.current = append(branch.current, target)
 			branch.unknown = branch.unknown || !target.exact()

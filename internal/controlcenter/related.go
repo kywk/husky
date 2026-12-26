@@ -146,10 +146,17 @@ func readReleased(ctx context.Context, db orchestration.Queryer, ids, keys []str
 
 func (m matrix) relatedServices(keys []string, released map[releasedBranch]bool) []RelatedService {
 	items := []RelatedService{}
+	if len(keys) == 0 {
+		return items
+	}
+	selected := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		selected[key] = true
+	}
 	for _, board := range m.boards {
 		byKey := make(map[string][]*branchEvidence)
-		for _, branch := range branchesByEvidence(m.branches[board.BoardID], m.targets[board.BoardID]) {
-			if branch.visible() && slices.Contains(keys, branch.ticketKey) {
+		for _, branch := range ticketEvidence(m.branches[board.BoardID], m.targets[board.BoardID], selected) {
+			if branch.visible() {
 				byKey[branch.ticketKey] = append(byKey[branch.ticketKey], branch)
 			}
 		}
