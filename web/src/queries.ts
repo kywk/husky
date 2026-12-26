@@ -1,12 +1,19 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, isUnavailable, shareTagged } from './api'
-import type { Board, BoardRunSummary, Environment, Rollback } from './contracts'
+import type { Board, BoardRunSummary, Environment, PublishJob, Rollback, RollbackPage, Run } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
+import type { GovernancePolicy } from './governanceContracts'
 
 const pollMs = 5_000
 // 唯讀畫面離開後暫留，返回時先顯示上次內容並立即重讀。設定表單維持不暫留，避免以舊修訂版建立草稿。
 export const viewCacheMs = 5 * 60_000
+
+/** 資料符合條件時持續輪詢。資料已無法存取時停止，避免反覆查詢必定失敗的內容。 */
+const pollWhile = <T>(active: (data?: T) => boolean) => ({ state }: { state: { data?: T; error: Error | null } }) =>
+  !isUnavailable(state.error) && active(state.data) ? pollMs : false
+const poll = pollWhile<unknown>(() => true)
+
 export const runQueryKey = (workspaceId: string, boardId: string): string[] =>
   [...queries.board(workspaceId, boardId).queryKey, 'runs']
 
@@ -56,13 +63,13 @@ export const queries = {
     queryFn: ({ signal, client, queryKey }) => api.board(boardId, signal, client.getQueryData<Board>(queryKey)),
     structuralSharing: shareTagged<Board>,
     gcTime: viewCacheMs,
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   boardSync: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'sync'],
     gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.boardSync(boardId, signal),
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   settings: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'settings'],
@@ -87,7 +94,7 @@ export const queries = {
       if (data.boardId !== boardId) throw new Error('API 回應的部署線與目前看板不符。')
       return data
     },
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   target: (workspaceId: string, boardId: string, targetId: string) => queryOptions({
     queryKey: [...queries.lines(workspaceId, boardId).queryKey, 'targets', targetId],
@@ -96,7 +103,7 @@ export const queries = {
       if (data.targetId !== targetId) throw new Error('API 回應的部署狀態與目前目標不符。')
       return data
     },
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   runSummary: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'summary'],
@@ -107,7 +114,7 @@ export const queries = {
       if (data.boardId !== boardId) throw new Error('API 回應的組版摘要與目前看板不符。')
       return data
     },
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   runHistory: (workspaceId: string, boardId: string, cursor: string, targetId = '') => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'history', cursor, targetId],
@@ -128,24 +135,20 @@ export const queries = {
       }
       return data
     },
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   run: (workspaceId: string, boardId: string, runId: string) => queryOptions({
     queryKey: [...runQueryKey(workspaceId, boardId), 'detail', runId],
     gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.run(boardId, runId, signal),
-    refetchInterval: (query) => {
-      if (isUnavailable(query.state.error)) return false
-      const status = query.state.data?.status
-      return status && ['succeeded', 'superseded', 'blocked', 'failed'].includes(status) ? false : pollMs
-    },
+    refetchInterval: pollWhile<Run>((run) => !run || !['succeeded', 'superseded', 'blocked', 'failed'].includes(run.status)),
   }),
   ticket: (workspaceId: string, key: string) => queryOptions({
     queryKey: ['workspace', workspaceId, 'ticket', key],
     gcTime: viewCacheMs,
     queryFn: ({ signal }) => api.ticket(workspaceId, key, signal),
     enabled: key.length > 0,
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   governancePolicy: (workspaceId: string, boardId: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'policy'],
@@ -155,7 +158,7 @@ export const queries = {
       return data
     },
     // 退版保留由下一次正式部署成功解除，持續核對到提示消失。
-    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.rollbackHold ? pollMs : false,
+    refetchInterval: pollWhile<GovernancePolicy>((policy) => Boolean(policy?.rollbackHold)),
   }),
   rollbackVersions: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'versions', cursor],
@@ -164,8 +167,7 @@ export const queries = {
   rollbacks: (workspaceId: string, boardId: string, cursor = '') => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'rollback', 'history', cursor],
     queryFn: ({ signal }) => api.rollbacks(boardId, cursor, signal),
-    refetchInterval: (query) => !isUnavailable(query.state.error) && query.state.data?.items.some(rollbackActive)
-      ? pollMs : false,
+    refetchInterval: pollWhile<RollbackPage>((page) => Boolean(page?.items.some(rollbackActive))),
   }),
   freezes: (workspaceId: string) => queryOptions({
     queryKey: ['workspaces', workspaceId, 'freezes'],
@@ -205,7 +207,7 @@ export const queries = {
       return data
     },
     enabled,
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   legacyReleaseCandidates: (workspaceId: string, boardId: string, releaseId: string, revision?: number) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'legacy-candidates', revision],
@@ -215,17 +217,13 @@ export const queries = {
       return data
     },
     enabled: revision !== undefined,
-    refetchInterval: (query) => isUnavailable(query.state.error) ? false : pollMs,
+    refetchInterval: poll,
   }),
   publish: (workspaceId: string, boardId: string, id: string) => queryOptions({
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'publishes', id],
     queryFn: ({ signal }) => api.publishJob(id, signal),
     enabled: id.length > 0,
-    refetchInterval: (query) => {
-      if (isUnavailable(query.state.error)) return false
-      const status = query.state.data?.status
-      return status === 'queued' || status === 'publishing' ? pollMs : false
-    },
+    refetchInterval: pollWhile<PublishJob>((job) => job?.status === 'queued' || job?.status === 'publishing'),
   }),
 }
 
