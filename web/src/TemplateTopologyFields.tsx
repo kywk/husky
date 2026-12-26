@@ -14,7 +14,7 @@ type StageRow = Omit<DeploymentStage, 'targetId' | 'upstreamTargetId'> & {
 }
 type LineRow = { key: string; id: string; name: string; stages: StageRow[] }
 
-export interface TopologyDraft {
+interface TopologyDraft {
   targets: TargetRow[]
   lines: LineRow[]
 }

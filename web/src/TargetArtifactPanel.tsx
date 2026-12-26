@@ -4,7 +4,7 @@ import { compactId } from './displayText'
 import { RunArtifactPanel } from './RunArtifacts'
 import { Sha } from './ui'
 
-export type ArtifactRunChoice = { runId: string; label: string; sha?: string; releaseKey?: string }
+type ArtifactRunChoice = { runId: string; label: string; sha?: string; releaseKey?: string }
 
 export function TargetArtifactDownloads({ board, targetId, environment, runs }: {
   board: Pick<BoardSummary, 'id' | 'workspaceId'>

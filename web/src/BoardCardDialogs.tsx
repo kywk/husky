@@ -12,7 +12,7 @@ interface DialogState {
   onClose: () => void
 }
 
-export interface LineDestinations {
+interface LineDestinations {
   line: DeploymentLine
   columns: BoardColumn[]
 }

@@ -21,7 +21,7 @@ const snapshotOptions = {
 // 返回矩陣時先顯示上次的快照，同時取得新的快照。
 const revisitOptions = { gcTime: viewCacheMs, refetchOnMount: 'always' } as const
 
-export const controlCenterQueryKey = (workspaceId: string) => ['workspace', workspaceId, 'control-center'] as const
+const controlCenterQueryKey = (workspaceId: string) => ['workspace', workspaceId, 'control-center'] as const
 
 export function overviewQuery(workspaceId: string) {
   return queryOptions({

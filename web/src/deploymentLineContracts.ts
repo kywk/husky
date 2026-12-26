@@ -1,4 +1,4 @@
-import type { Candidate, Pipeline, ReleasePriority, RoutingObservation, RunStatus } from './contracts'
+import type { Pipeline, ReleasePriority, RoutingObservation, RunStatus } from './contracts'
 
 export type StageKind = 'tracking' | 'deploy' | 'release'
 export type TriggerMode = 'after_merge' | 'manual' | 'approval_only'
@@ -61,20 +61,6 @@ export interface ReleaseBatchScope {
 }
 
 export type CreateRelease = { releaseKey: string } | (ReleaseBatchScope & { releaseKey: string; expectedRevision: number })
-
-export interface ConfiguredReleaseCandidates {
-  boardId: string
-  releaseListId: string
-  batch: (ReleaseBatchScope & {
-    configRevision: number
-    targetId: string
-    verificationEnvironment: string
-    productionTargetId?: string
-    productionEnvironment?: string
-  }) | null
-  current?: Candidate & { sha: string }
-  candidates: (Candidate & { sha: string })[]
-}
 
 export interface AssignmentLocation {
   lineId: string

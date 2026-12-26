@@ -24,7 +24,7 @@ export const states: Record<string, string> = {
   canceled: '取消',
   preparing: '準備中',
 }
-export function result(r: Result) {
+function result(r: Result) {
   return [states[r.execution] || r.execution, r.check && (states[r.check] || r.check)].filter(Boolean).join(' · ')
 }
 export const flowPath = (line: string, stage: string) => '/flows/' + enc(line) + '/' + enc(stage)

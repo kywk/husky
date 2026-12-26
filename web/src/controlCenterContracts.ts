@@ -81,7 +81,7 @@ export interface Warning {
   stageId?: string
 }
 
-export interface MatrixSnapshot {
+interface MatrixSnapshot {
   workspaceId: string
   snapshotId: string
   asOf: string

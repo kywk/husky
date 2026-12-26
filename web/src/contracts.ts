@@ -378,7 +378,7 @@ interface ReleaseBatchBinding extends ReleaseScope {
   productionEnvironment?: string
 }
 
-export interface ReleaseCandidates {
+interface ReleaseCandidates {
   boardId: string
   releaseListId: string
   candidates: (Candidate & { sha: string })[]

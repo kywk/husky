@@ -20,7 +20,7 @@ export function Tile({ category, bolt }: { category?: string; bolt?: boolean }) 
   return <span className={'tile ' + tone} aria-hidden="true"><Icon size={20} strokeWidth={1.8} /></span>
 }
 
-export type PillTone = 'ok' | 'warn' | 'bad'
+type PillTone = 'ok' | 'warn' | 'bad'
 export function Pill({ tone, children }: { tone?: PillTone; children: ReactNode }) {
   return <span className={'pill' + (tone ? ' ' + tone : '')}>{children}</span>
 }
