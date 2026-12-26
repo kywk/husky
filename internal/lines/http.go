@@ -30,7 +30,11 @@ func (h handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.lines.get(ctx, board)
-	respond(w, view, err)
+	if err != nil {
+		respond(w, view, err)
+		return
+	}
+	server.WriteJSONWithETag(w, r, view)
 }
 
 func (h handler) put(w http.ResponseWriter, r *http.Request) {

@@ -52,9 +52,27 @@ func TestDeploymentLinesPostgres(t *testing.T) {
 		initial.Lines[0].Stages[0].UpstreamTargetID != "sit" {
 		t.Fatalf("new board lacks default topology: %+v", initial)
 	}
+	conditional := func(tag, bearer string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		req.Header.Set("If-None-Match", tag)
+		result := httptest.NewRecorder()
+		api.ServeHTTP(result, req)
+		return result
+	}
+	tag := conditional("", admin).Header().Get("ETag")
+	if same := conditional(tag, admin); tag == "" || same.Code != http.StatusNotModified || same.Body.Len() != 0 {
+		t.Fatalf("unchanged lines with tag %q: status %d, %d body bytes", tag, same.Code, same.Body.Len())
+	}
+	if denied := conditional(tag, "wrong-token"); denied.Code != http.StatusUnauthorized {
+		t.Fatalf("a matching tag must not bypass authentication: status %d", denied.Code)
+	}
 	legacyBoard := call[domain.Board](t, api, http.MethodPost, boardPath+"/releases", admin,
 		map[string]string{"releaseKey": "20261219"}, http.StatusCreated)
 	legacyBatch := legacyBoard.Lists[3].ID
+	if changed := conditional(tag, admin); changed.Code != http.StatusOK || changed.Header().Get("ETag") == tag {
+		t.Fatalf("changed lines kept tag %q: status %d", tag, changed.Code)
+	}
 	withBatch := read()
 	if !slices.ContainsFunc(withBatch.ReleaseBatches, func(batch lines.ReleaseBatch) bool {
 		return batch.ID == legacyBatch && batch.LineID == "default" && batch.StageID == "uat" && batch.ReleaseStageID == "release"

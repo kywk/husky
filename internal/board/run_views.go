@@ -29,7 +29,11 @@ func (h handler) runSummaries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lists, err := orchestration.NewQueries(h.db.Pool()).ListRunSummaries(ctx, board.ID)
-	respond(w, http.StatusOK, runSummaryResponse{board.ID, lists}, err)
+	if err != nil {
+		respond(w, http.StatusOK, nil, err)
+		return
+	}
+	server.WriteJSONWithETag(w, r, runSummaryResponse{board.ID, lists})
 }
 
 func (h handler) runHistory(w http.ResponseWriter, r *http.Request) {

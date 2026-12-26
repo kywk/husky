@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -87,6 +88,15 @@ func TestPostgresRunReadModels(t *testing.T) {
 	}
 	beforeSummary := request(api, "GET", summaryPath, "alice", nil)
 	beforeHistory := request(api, "GET", historyPath, "alice", nil)
+	tag := beforeSummary.Header().Get("ETag")
+	conditional := httptest.NewRequest(http.MethodGet, summaryPath, nil)
+	conditional.Header.Set("X-Test-Actor", "alice")
+	conditional.Header.Set("If-None-Match", tag)
+	unchanged := httptest.NewRecorder()
+	api.ServeHTTP(unchanged, conditional)
+	if tag == "" || unchanged.Code != http.StatusNotModified || unchanged.Body.Len() != 0 {
+		t.Fatalf("unchanged summary with tag %q: status %d, %d body bytes", tag, unchanged.Code, unchanged.Body.Len())
+	}
 	summary := requireJSON[struct {
 		BoardID string
 		Lists   []orchestration.ListRunSummary
