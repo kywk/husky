@@ -172,3 +172,27 @@ func TestControlCenterOverviewCoverage(t *testing.T) {
 		t.Fatalf("exact union: %+v", cell)
 	}
 }
+
+// 版本內容無法完整證實時，活動分支可能已在該環境，不能顯示成 LOCAL。
+func TestControlCenterUnresolvedMembership(t *testing.T) {
+	active := branchRecord{branchIdentity: branchIdentity{"101", "COM-101", "refs/heads/ticket/COM-101"}, active: true}
+	version := &Version{OperationID: "op"}
+	for name, test := range map[string]struct {
+		target deploymentTarget
+		want   string
+	}{
+		"empty target":                {deploymentTarget{Target: Target{State: domain.EnvironmentEmpty}}, "local"},
+		"complete current":            {deploymentTarget{Target: Target{Current: version}, members: versionMembers{complete: true}}, "local"},
+		"incomplete current":          {deploymentTarget{Target: Target{Current: version}}, "unknown"},
+		"complete last successful":    {deploymentTarget{Target: Target{State: domain.EnvironmentUnknown, LastSuccessful: version}, last: versionMembers{complete: true}}, "local"},
+		"incomplete last successful":  {deploymentTarget{Target: Target{State: domain.EnvironmentUnknown, LastSuccessful: version}}, "unknown"},
+		"unattributed external state": {deploymentTarget{Target: Target{State: domain.EnvironmentUnknown}, unattributed: true}, "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			branches := branchesByEvidence([]branchRecord{active}, []*deploymentTarget{&test.target})
+			if got := branches[active.branchIdentity].state(); got != test.want {
+				t.Fatalf("got %s, want %s", got, test.want)
+			}
+		})
+	}
+}

@@ -109,9 +109,7 @@ func ticketEvidence(records []branchRecord, targets []*deploymentTarget, selecte
 	unresolvedMembership := false
 	for _, target := range targets {
 		if !target.exact() {
-			unresolvedMembership = unresolvedMembership || target.unattributed ||
-				(target.Current != nil && !target.members.complete) ||
-				(target.Current == nil && target.LastSuccessful != nil && !target.last.complete)
+			unresolvedMembership = unresolvedMembership || target.unresolvedMembership()
 			for _, identity := range target.last.branches {
 				if selected != nil && !selected[identity.ticketKey] {
 					continue
@@ -137,9 +135,14 @@ func ticketEvidence(records []branchRecord, targets []*deploymentTarget, selecte
 		}
 	}
 	// Build the secondary index only for boards with old archives missing card IDs.
-	if len(legacy) == 0 {
-		return branches
+	if len(legacy) > 0 {
+		attachLegacyArchives(branches, legacy)
 	}
+	return branches
+}
+
+// 舊封存沒有卡片 ID，只能以單號與分支對到已知分支；都對不到時自成一筆。
+func attachLegacyArchives(branches map[branchIdentity]*branchEvidence, legacy []branchIdentity) {
 	type branchRef struct{ ticketKey, ref string }
 	identified := make(map[branchRef][]*branchEvidence)
 	for _, branch := range branches {
@@ -157,7 +160,6 @@ func ticketEvidence(records []branchRecord, targets []*deploymentTarget, selecte
 			getBranch(branches, record).archived = true
 		}
 	}
-	return branches
 }
 
 func getBranch(branches map[branchIdentity]*branchEvidence, identity branchIdentity) *branchEvidence {
@@ -173,6 +175,14 @@ func (b branchEvidence) visible() bool {
 
 func (t deploymentTarget) exact() bool {
 	return t.State == domain.EnvironmentEmpty || (t.Current != nil && t.members.complete)
+}
+
+// 有部署但成員不完整時，無法排除看板上任何活動分支已在該目標上。
+func (t deploymentTarget) unresolvedMembership() bool {
+	if t.Current != nil {
+		return t.unattributed || !t.members.complete
+	}
+	return t.unattributed || (t.LastSuccessful != nil && !t.last.complete)
 }
 
 func (b branchEvidence) state() string {

@@ -70,60 +70,31 @@ func readMembers(ctx context.Context, db orchestration.Queryer, targets map[targ
 
 type mergeInput struct{ cardID, sha string }
 
+type candidateSnapshot struct {
+	BaseSHA  string                   `json:"baseSha"`
+	Cards    json.RawMessage          `json:"cards"`
+	Upstream *domain.UpstreamSnapshot `json:"upstream"`
+}
+
+// 由候選沿上游往回收集分支。任一層無法核對時停止，並標記成員不完整。
 func collectMembers(lineage []candidateContents) versionMembers {
 	var members versionMembers
 	var groups [][]branchIdentity
 	complete := true
 	for i, candidate := range lineage {
-		var snapshot struct {
-			BaseSHA  string                   `json:"baseSha"`
-			Cards    json.RawMessage          `json:"cards"`
-			Upstream *domain.UpstreamSnapshot `json:"upstream"`
-		}
+		var snapshot candidateSnapshot
 		if !candidate.verified || json.Unmarshal(candidate.snapshot, &snapshot) != nil || snapshot.BaseSHA == "" {
 			break
 		}
-		var cards []domain.CardSnapshot
-		cardsValid := json.Unmarshal(snapshot.Cards, &cards) == nil
-		cardSteps := make(map[mergeInput]int)
-		upstreamCount := 0
-		upstreamMerged := false
-		stepCount := 0
-		for _, step := range candidate.steps {
-			switch step.Kind {
-			case domain.StepCard:
-				stepCount++
-				if step.Status == domain.StepMerged {
-					cardSteps[mergeInput{step.CardID, step.InputSHA}]++
-				}
-			case domain.StepUpstream:
-				upstreamCount++
-				upstreamMerged = step.Status == domain.StepMerged && snapshot.Upstream != nil && step.InputSHA == snapshot.Upstream.SHA
-			}
-		}
-		complete = complete && cardsValid && stepCount == len(cards)
-		var direct []branchIdentity
-		for _, card := range cards {
-			key := mergeInput{card.CardID, card.SHA}
-			if card.CardID == "" || card.SHA == "" || !strings.HasPrefix(card.BranchRef, "refs/heads/") || cardSteps[key] != 1 {
-				complete = false
-				continue
-			}
-			delete(cardSteps, key)
-			// 活動卡的單號可以回溯重算，部署證據仍取自原始快照與合併步驟。
-			if current, ok := candidate.activeKeys[card.CardID]; ok {
-				card.TicketKey = current
-			}
-			if card.TicketKey != "" {
-				direct = append(direct, branchIdentity{card.CardID, card.TicketKey, card.BranchRef})
-			}
-		}
+		direct, proven := candidate.directMembers(snapshot.Cards)
 		groups = append(groups, direct)
+		complete = complete && proven
+		upstreamSteps, upstreamMerged := candidate.upstreamSteps(snapshot.Upstream)
 		if snapshot.Upstream == nil {
-			members.complete = complete && upstreamCount == 0 && i == len(lineage)-1
+			members.complete = complete && upstreamSteps == 0 && i == len(lineage)-1
 			break
 		}
-		if upstreamCount != 1 || !upstreamMerged || i+1 == len(lineage) || lineage[i+1].runID != snapshot.Upstream.RunID ||
+		if upstreamSteps != 1 || !upstreamMerged || i+1 == len(lineage) || lineage[i+1].runID != snapshot.Upstream.RunID ||
 			lineage[i+1].sha != snapshot.Upstream.SHA {
 			break
 		}
@@ -138,4 +109,49 @@ func collectMembers(lineage []candidateContents) versionMembers {
 		}
 	}
 	return members
+}
+
+// 每張卡須恰有一個輸入相符的已合入步驟，才算證實在候選內。
+func (c candidateContents) directMembers(raw json.RawMessage) (members []branchIdentity, proven bool) {
+	var cards []domain.CardSnapshot
+	proven = json.Unmarshal(raw, &cards) == nil
+	merged := make(map[mergeInput]int)
+	steps := 0
+	for _, step := range c.steps {
+		if step.Kind != domain.StepCard {
+			continue
+		}
+		steps++
+		if step.Status == domain.StepMerged {
+			merged[mergeInput{step.CardID, step.InputSHA}]++
+		}
+	}
+	proven = proven && steps == len(cards)
+	for _, card := range cards {
+		key := mergeInput{card.CardID, card.SHA}
+		if card.CardID == "" || card.SHA == "" || !strings.HasPrefix(card.BranchRef, "refs/heads/") || merged[key] != 1 {
+			proven = false
+			continue
+		}
+		delete(merged, key)
+		// 活動卡的單號可以回溯重算，部署證據仍取自原始快照與合併步驟。
+		if current, ok := c.activeKeys[card.CardID]; ok {
+			card.TicketKey = current
+		}
+		if card.TicketKey != "" {
+			members = append(members, branchIdentity{card.CardID, card.TicketKey, card.BranchRef})
+		}
+	}
+	return members, proven
+}
+
+// merged 表示最後一個上游步驟已合入，且輸入與快照記錄的上游相符。
+func (c candidateContents) upstreamSteps(upstream *domain.UpstreamSnapshot) (count int, merged bool) {
+	for _, step := range c.steps {
+		if step.Kind == domain.StepUpstream {
+			count++
+			merged = step.Status == domain.StepMerged && upstream != nil && step.InputSHA == upstream.SHA
+		}
+	}
+	return count, merged
 }

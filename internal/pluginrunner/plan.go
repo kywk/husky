@@ -74,7 +74,7 @@ func argv(s Step) ([]string, error) {
 }
 
 func validate(p Plan) error {
-	prior := map[string]map[string]string{}
+	outputs := map[string]map[string]string{} // 前面各組已啟用步驟的輸出與型別。
 	ids := map[string]bool{}
 	for _, group := range p.Groups {
 		for _, s := range group {
@@ -85,70 +85,91 @@ func validate(p Plan) error {
 			if !s.Enabled {
 				continue
 			}
-			if !imageRE.MatchString(s.Image) || s.TimeoutSeconds < 1 || s.TimeoutSeconds > 3600 || s.CPUMillis < 10 || s.CPUMillis > 4000 || s.MemoryMiB < 16 || s.MemoryMiB > 4096 || s.ScratchMiB < 2 || s.ScratchMiB > 1024 {
-				return invalid
-			}
-			if _, err := argv(s); err != nil {
+			if err := s.validate(); err != nil {
 				return err
 			}
-			for _, mode := range []string{s.Source, s.Artifacts} {
-				switch mode {
-				case "", "none", "optional", "required":
-				default:
-					return invalid
-				}
+			if err := s.validateBindings(outputs); err != nil {
+				return err
 			}
-			if s.OnError != "" && s.OnError != "stop" && s.OnError != "continue" {
-				return invalid
-			}
-			for _, code := range s.SuccessExitCodes {
-				if code < 0 || code > 255 {
-					return invalid
-				}
-			}
-			if s.ResultFile != "" && !safe(s.ResultFile) {
-				return invalid
-			}
-			if c := s.Check; c != nil {
-				_, ok := number(s.Parameters[c.Parameter])
-				if !ok || c.Operator != "gte" || !nameRE.MatchString(c.Metric) || s.ResultFile == "" {
-					return invalid
-				}
-			}
-			seen := map[string]bool{}
-			for _, b := range s.Bindings {
-				media, ok := prior[b.StepID][b.Output]
-				if !ok || media != b.MediaType || seen[b.Input] || !nameRE.MatchString(b.Input) {
-					return errors.New("invalid_binding")
-				}
-				seen[b.Input] = true
-			}
-			actions := map[Connection]bool{}
-			for _, c := range s.Connections {
-				if actions[c] || !nameRE.MatchString(c.Action) || !nameRE.MatchString(c.Alias) {
-					return invalid
-				}
-				actions[c] = true
+			if err := s.validateConnections(); err != nil {
+				return err
 			}
 		}
+		// 同組平行執行，整組檢查完才能供後面的組引用。
 		for _, s := range group {
 			if !s.Enabled {
 				continue
 			}
-			outputs := map[string]string{}
-			for _, o := range s.Outputs {
-				if !safe(o.Path) || !nameRE.MatchString(o.Name) || o.MediaType == "" || outputs[o.Name] != "" {
-					return invalid
-				}
-				outputs[o.Name] = o.MediaType
+			media, err := s.outputMedia()
+			if err != nil {
+				return err
 			}
-			prior[s.ID] = outputs
+			outputs[s.ID] = media
 		}
 	}
 	if len(ids) == 0 {
 		return invalid
 	}
 	return nil
+}
+
+func within(value, low, high int) bool { return low <= value && value <= high }
+
+func (s Step) validate() error {
+	if !imageRE.MatchString(s.Image) || !within(s.TimeoutSeconds, 1, 3600) || !within(s.CPUMillis, 10, 4000) ||
+		!within(s.MemoryMiB, 16, 4096) || !within(s.ScratchMiB, 2, 1024) {
+		return invalid
+	}
+	if _, err := argv(s); err != nil {
+		return err
+	}
+	modes := []string{"", "none", "optional", "required"}
+	if !slices.Contains(modes, s.Source) || !slices.Contains(modes, s.Artifacts) ||
+		!slices.Contains([]string{"", "stop", "continue"}, s.OnError) ||
+		slices.ContainsFunc(s.SuccessExitCodes, func(code int) bool { return !within(code, 0, 255) }) ||
+		(s.ResultFile != "" && !safe(s.ResultFile)) {
+		return invalid
+	}
+	if c := s.Check; c != nil {
+		if _, ok := number(s.Parameters[c.Parameter]); !ok || c.Operator != "gte" || !nameRE.MatchString(c.Metric) || s.ResultFile == "" {
+			return invalid
+		}
+	}
+	return nil
+}
+
+func (s Step) validateBindings(outputs map[string]map[string]string) error {
+	seen := map[string]bool{}
+	for _, b := range s.Bindings {
+		media, ok := outputs[b.StepID][b.Output]
+		if !ok || media != b.MediaType || seen[b.Input] || !nameRE.MatchString(b.Input) {
+			return errors.New("invalid_binding")
+		}
+		seen[b.Input] = true
+	}
+	return nil
+}
+
+func (s Step) validateConnections() error {
+	seen := map[Connection]bool{}
+	for _, c := range s.Connections {
+		if seen[c] || !nameRE.MatchString(c.Action) || !nameRE.MatchString(c.Alias) {
+			return invalid
+		}
+		seen[c] = true
+	}
+	return nil
+}
+
+func (s Step) outputMedia() (map[string]string, error) {
+	media := map[string]string{}
+	for _, o := range s.Outputs {
+		if !safe(o.Path) || !nameRE.MatchString(o.Name) || o.MediaType == "" || media[o.Name] != "" {
+			return nil, invalid
+		}
+		media[o.Name] = o.MediaType
+	}
+	return media, nil
 }
 
 type executor func(context.Context, Step, map[string][]File) StepResult

@@ -49,6 +49,12 @@ func TestOwnership(t *testing.T) {
 	if err := x.resolve(); err != nil || x.StageID != "sit" {
 		t.Fatal(err)
 	}
+	// 原始組版只能屬於建立它的階段，不能算到使用同一目標的下一階段。
+	x = sample()
+	x.candidate = x.SourceRunID
+	if !errors.Is(x.resolve(), ErrAmbiguous) {
+		t.Fatal("original run moved to another stage")
+	}
 	x = sample()
 	x.owners = 2
 	if x.resolve() == nil {

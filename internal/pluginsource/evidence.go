@@ -126,14 +126,7 @@ func (x *record) resolve() error {
 			if s.ID == x.origin && s.Kind == "deploy" && s.TargetID != "" {
 				origins++
 			}
-			if s.TargetID != x.TargetID || s.ID == "" {
-				continue
-			}
-			if x.publication {
-				if x.batchLine == x.LineID && x.batchStage == x.origin && x.formal == s.ID && s.Kind == "release" {
-					matches = append(matches, s.ID)
-				}
-			} else if s.Kind == "deploy" && (x.candidate != x.SourceRunID || s.ID == x.origin) {
+			if s.TargetID == x.TargetID && s.ID != "" && x.deploysTo(s) {
 				matches = append(matches, s.ID)
 			}
 		}
@@ -143,6 +136,15 @@ func (x *record) resolve() error {
 	}
 	x.StageID = matches[0]
 	return nil
+}
+
+// A publication must match its recorded batch. Reused candidates may deploy to
+// another stage, while an original run stays on the stage that built it.
+func (x record) deploysTo(s domain.DeploymentStage) bool {
+	if x.publication {
+		return s.Kind == "release" && x.batchLine == x.LineID && x.batchStage == x.origin && x.formal == s.ID
+	}
+	return s.Kind == "deploy" && (x.candidate != x.SourceRunID || s.ID == x.origin)
 }
 
 // Shared CI belongs only to the recorded original attempt. Each target
