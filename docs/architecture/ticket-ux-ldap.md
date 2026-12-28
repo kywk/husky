@@ -126,5 +126,5 @@ flowchart TD
     Unified --> Tab3["分頁 3：外部 Webhook"]
 ```
 
-- 移除 `shell.css`、`service-navigation.css`、`card-detail.css`、`target-settings.css`、`login.css` 中重複且漂移的顏色變數覆寫，全部收斂至 [styles.css](file:///Users/kywk/kywk/project/husky/web/src/styles.css) `:root`，並加入 `@media (prefers-reduced-motion: reduce)` 全域規則。
-- 刪除未使用的 [WorkspaceHomePage.tsx](file:///Users/kywk/kywk/project/husky/web/src/WorkspaceHomePage.tsx) 與重複路由輔助函式，並讓 [Dialog](file:///Users/kywk/kywk/project/husky/web/src/ui.tsx) 原生支援點擊 `::backdrop` 關閉。
+- 移除 `shell.css`、`service-navigation.css`、`card-detail.css`、`target-settings.css`、`login.css` 中重複且漂移的顏色變數覆寫，全部收斂至 [styles.css](../../web/src/styles.css) `:root`，並加入 `@media (prefers-reduced-motion: reduce)` 全域規則。
+- 刪除未使用的 `WorkspaceHomePage.tsx` 與重複路由輔助函式，並讓 [Dialog](../../web/src/ui.tsx) 原生支援點擊 `::backdrop` 關閉。

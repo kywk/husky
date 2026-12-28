@@ -12,6 +12,11 @@
 
 現有啟動方式與實機驗證入口見[本機開發](../docs/guides/development.md#本機開發)、[整合驗收](../scripts/qa/README.md)及[具名登入 lab](../docs/guides/user-guide.md#lab-具名登入驗收)。
 
+## 讀取模型與介面回歸
+
+- 改動總覽、主單索引或部署證據的 SQL 時，執行 `TestPostgresHistoryMatchesRecompute` 與 `TestPostgresScaleMeasurements`（設 `HUSKY_HD09_BENCH=1`），附改前改後數字。
+- 新增或改名按鈕與連結時，以[名稱檢查](../web/tests/accessibility.ts)確認可存取名稱包含畫面文字。
+
 ## 上線強化與發版治理
 
 交接列出對應的 HD-AC。安全項目以負向測試斷言沒有外部請求與機密讀取。涉及派送的項目（退版、放棄部署、併發）須包含 worker 重啟與重複回報。PostgreSQL 整合測試因缺少 `HUSKY_TEST_DATABASE_URL` 而略過時，記為未驗。

@@ -180,6 +180,8 @@ docker compose up -d
 
 舊版啟動時只補套自己缺少的 migration，不會偵測較新的結構，能啟動不代表相容。
 
+`0047_control_center_history` 與舊版相容，可只回切映像。它新增欄位、表與觸發器，並在同一交易收合既有的成功部署。套用期間部署紀錄暫停寫入，本機 20,000 筆約需 1 秒，實際時間依資料量與硬體而定。
+
 ## 部署改善待辦與放行條件
 
 2026-12-26 審查建議先在隔離環境驗收，P0 全數通過後再正式放行。沿用[分工表](../docs/tracking/tasks.md)與[產品規格](../docs/requirements/spec.md)追蹤，將下列結果記在同一候選版本的驗收紀錄。
@@ -279,7 +281,7 @@ Runner 部署在獨立的 Linux Docker 主機。映像為 `$HUSKY_IMAGE/runner`�
 ### 上線
 
 1. 備份並在隔離環境驗證還原，記錄版本、待辦與在途工作。在共享目錄建立 `.husky-artifact-root`（權限 0600、目錄 0700），內容與各副本的 `HUSKY_ARTIFACT_ROOT_ID` 相同，再把既有產物逐檔比對摘要後搬入。
-2. HA 關閉下升級所有服務與 Runner，套用 0044～0046（只新增表）。排空在途外掛工作：先關 `HUSKY_PLUGINS_AUTOMATIC`、`MANUAL`，以平台 API 排空節點，等 `GET /api/v1/platform/plugins/queue` 的 `active` 歸零。
+2. HA 關閉下升級所有服務與 Runner，套用 0044～0046（只新增表）與 0047（見[回切](#回切)）。排空在途外掛工作：先關 `HUSKY_PLUGINS_AUTOMATIC`、`MANUAL`，以平台 API 排空節點，等 `GET /api/v1/platform/plugins/queue` 的 `active` 歸零。
 3. 所有副本設定一致後，一台設 `HUSKY_HA_MIGRATION_OWNER=true`，全部設 `HUSKY_HA_ENABLED=true`，逐台重啟，確認 `/readyz` 200 後才開放入口與領取。
 4. 逐台撤離驗證：送 SIGTERM，確認該台轉為 503 後負載平衡停止導入，其他副本處理新 Webhook、查詢與 Runner 續租。
 

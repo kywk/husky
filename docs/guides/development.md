@@ -31,6 +31,8 @@ HUSKY_UPDATE_CONTRACTS=1 go test ./internal/... -run APIContract
 cd web && npm run typecheck
 ```
 
+`scripts/ci/go.sh` 依序執行各套件，因為 PostgreSQL 整合測試共用同一個資料庫，平行執行時資料庫層級的操作會互相干擾。要在本機分批平行執行，為每一批準備獨立的資料庫，並核對各批合計涵蓋全部測試。
+
 GitLab adapter 的回應契約 fixtures 在 `internal/gitlab/testdata/contract/`。
 
 需要外部 GitLab lab 或手動量測的測試可略過，名單在 `scripts/ci/skipgate`。內部映像與套件代理以 CI/CD 變數覆寫，變數名稱見 `.gitlab-ci.yml`。

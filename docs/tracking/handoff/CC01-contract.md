@@ -219,7 +219,7 @@ API 與相容 worker 完成升級後再接 React，先開讀取，再開新 CI �
 
 ## 前後端共用試件
 
-以 `e57dac3` 的共用 JSON 為種子。Go 與 React 測試均讀同一份，`expected` 以試件代號表達預期結果，HTTP 端點依上文 DTO 輸出。試件 `snapshotRunId` 對應版本的 `current.runId`，HTTP 續查用完整工作區的 `snapshotId`；末頁省略 `nextCursor`。範例將 `commerce`、`identity`、`commerce-cms`、`commerce-staff`、`commerce-crm`、`identity-cms`、`staff-248-api`、`staff-dev-01`、具名甲各對應 UUID 尾碼 `1,2,101,102,103,201,1201,2003,901`。UUID 前綴為 `10000000-0000-4000-8000-`，尾碼補齊 12 位。PostgreSQL 種子以試件 instance URL 建立 provider instance，再用資料庫 ID 關聯 repo。測試補上 `operationId`、`candidateId`、組版步驟等完整執行資料。走真實 GitLab／Runner 時，使用實際 ID、候選 SHA 與 `sha256:<digest>` 部署產物識別。 [共用 JSON](../../api/control-center-cc01.json) · [Go 試件](../../../internal/board/control_center_fixture_test.go) · [React 試件](../../../web/tests/control-center-fixture.spec.ts)
+以 `e57dac3` 的共用 JSON 為種子。Go 與 React 測試均讀同一份，`expected` 以試件代號表達預期結果，HTTP 端點依上文 DTO 輸出。試件 `snapshotRunId` 對應版本的 `current.runId`，HTTP 續查用完整工作區的 `snapshotId`；末頁省略 `nextCursor`。範例將 `commerce`、`identity`、`commerce-cms`、`commerce-staff`、`commerce-crm`、`identity-cms`、`staff-248-api`、`staff-dev-01`、具名甲各對應 UUID 尾碼 `1,2,101,102,103,201,1201,2003,901`。UUID 前綴為 `10000000-0000-4000-8000-`，尾碼補齊 12 位。PostgreSQL 種子以試件 instance URL 建立 provider instance，再用資料庫 ID 關聯 repo。測試補上 `operationId`、`candidateId`、組版步驟等完整執行資料。走真實 GitLab／Runner 時，使用實際 ID、候選 SHA 與 `sha256:<digest>` 部署產物識別。 [共用 JSON](../../api/control-center-cc01.json) · [Go 試件](../../../internal/board/control_center_fixture_test.go) · [React 試件](../../../web/tests/control-center-fixture.ts)
 
 | 試件 | 驗收固定值 |
 | --- | --- |
