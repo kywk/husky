@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Husky · 自架 GitLab 微服務部署控制台</title>
+  <meta name="description" content="Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為界，一張主工單串聯跨服務看板、組版候選、實體部署目標與部署證據。">
+  <meta property="og:title" content="Husky · 自架 GitLab 微服務部署控制台">
+  <meta property="og:description" content="開發者在服務看板安排工單，測試人員核對各環境現行版本，發版負責人從 UAT 候選追溯到正式產物。">
+  <meta property="og:type" content="website">
+  <link rel="alternate" hreflang="en" href="../">
+  <link rel="alternate" hreflang="zh-Hant" href="./">
+  <link rel="icon" type="image/svg+xml" href="../assets/brand/favicon.svg">
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳至主要內容</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="#top">
+        <img src="../assets/brand/mark.svg" alt="" width="34" height="34">
+        <span>Husky</span>
+      </a>
+
+      <nav class="site-nav" aria-label="主導覽">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+          <span>選單</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="#core-values">核心價值</a></li>
+          <li><a href="#workbench">實際介面</a></li>
+          <li><a href="#roles">角色流程</a></li>
+          <li><a href="#governance">發版治理</a></li>
+          <li><a href="#deploy">快速部署</a></li>
+          <li class="nav-cta-group">
+            <a class="button lang-switch" href="../" lang="en" hreflang="en" aria-label="Switch to English">EN</a>
+            <a class="button" href="../demo/">互動原型</a>
+            <a class="button primary" href="https://github.com/kywk/husky" target="_blank" rel="noopener noreferrer">
+              GitHub
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M7 17 17 7M8 7h9v9"/>
+              </svg>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="hero-eyebrow">
+            <span class="status-dot" aria-hidden="true"></span>
+            自架 GitLab 微服務部署控制台 · 開源
+          </p>
+          <h1>看板化管理多服務發版，<br>並讓外掛擴充不干擾正式發佈線</h1>
+          <p class="hero-lead">
+            Husky 是自架 GitLab 的微服務部署控制台。以看板與矩陣串聯多個專案與微服務的即時部署狀況；同時將正式包版 CI/CD 與行政／稽核外掛流程徹底抽離，透過插件自由擴充而不影響產品發佈線。
+          </p>
+          <div class="hero-actions">
+            <a class="button primary lg" href="../demo/">
+              開啟主工作台原型
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14m-6-6 6 6-6 6"/>
+              </svg>
+            </a>
+            <a class="button lg" href="../demo/plugins.html">體驗外掛工作台原型</a>
+            <a class="button quiet lg" href="#deploy">快速部署</a>
+          </div>
+          <dl class="hero-facts" aria-label="產品核心特性">
+            <div>
+              <dt>多專案 × 多服務看板</dt>
+              <dd>從單一服務看板到跨服務主工單矩陣，一眼掌握每個專案與服務在各環境的真實進度</dd>
+            </div>
+            <div>
+              <dt>正式包版與外掛抽離</dt>
+              <dd>透過工作區插件擴充掃描、文件與行政通知，唯讀隔離且絕不阻斷產品發佈線</dd>
+            </div>
+            <div>
+              <dt>部署證據與發版治理</dt>
+              <dd>核對 CI/CD 證據才更新現況，內建雙人核准、凍結期、退版保留與企業 LDAP</dd>
+            </div>
+          </dl>
+        </div>
+
+        <figure class="hero-visual">
+          <div class="hero-art-frame">
+            <img
+              src="../assets/brand/login-art.webp"
+              alt="Husky 看板與部署流程插畫：從開發建置、測試驗證到各環境部署與核對"
+              width="640"
+              height="420"
+            >
+            <div class="hero-art-caption">
+              <img src="../assets/brand/mark.svg" alt="" width="24" height="24">
+              <div>
+                <strong>Husky 部署工作台</strong>
+                <span>依工作區切分權限、看板與實體部署目標</span>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Core Values: Two Pillars -->
+    <section class="section section-alt" id="core-values">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">核心價值</p>
+            <h2>解決微服務團隊最痛的兩件事</h2>
+            <p class="section-desc">
+              多專案並行時最怕「不知道誰上了哪個環境」與「各 repo 的 CI 塞滿通知與行政腳本」。Husky 用兩個清晰的架構邊界一次解決。
+            </p>
+          </div>
+        </div>
+
+        <div class="pillar-grid">
+          <article class="pillar-card">
+            <div class="pillar-head">
+              <span class="badge badge-info">核心價值 01</span>
+              <h3>看板化管理：跨服務、多專案全局透視</h3>
+              <p>
+                在 Husky 中，<strong>一張主工單就是一個專案</strong>。同一張主工單可橫跨 CMS、Staff、CRM 等多個 GitLab repo，各服務獨立組版與發版，又能從全局視角即時對齊。
+              </p>
+            </div>
+            <ul class="pillar-list">
+              <li>
+                <strong>看「每個服務」的狀況</strong>
+                <span>在服務看板拖拉安排 DEV / SIT / UAT 部署意圖，即時掌握合併衝突、MR 狀態與孤兒卡；移卡不偽造結果，僅核對過的部署證據才更新環境版本。</span>
+              </li>
+              <li>
+                <strong>看「每個專案」的狀況</strong>
+                <span>在「跨服務開發進度」依主單號彙整，一眼看出 <code>COM-248</code> 的 CMS 已到 SIT 而 Staff、CRM 還在 DEV，並一鍵篩出進度不一致的專案。</span>
+              </li>
+              <li>
+                <strong>看「每個環境」的狀況</strong>
+                <span>在「環境部署總覽」矩陣直接盤點各環境現行版本包含哪些工單，從版本號一路追溯到組版紀錄與實體產物。</span>
+              </li>
+            </ul>
+            <div class="pillar-foot">
+              <a class="button" href="#workbench">立即操作看板與矩陣預覽</a>
+            </div>
+          </article>
+
+          <article class="pillar-card pillar-card-accent">
+            <div class="pillar-head">
+              <span class="badge badge-ok">核心價值 02</span>
+              <h3>CI/CD 抽離：正式包版與外掛行政流程解耦</h3>
+              <p>
+                弱點掃描、文件更新、QA／利害關係人通知、合規產物檢查等<strong>外掛與行政作業</strong>，不該散落污染每個微服務的 <code>.gitlab-ci.yml</code>，更不該因為行政流程失敗而卡死正式發版。
+              </p>
+            </div>
+
+            <div class="decouple-diagram" aria-label="正式包版與外掛行政流程抽離示意">
+              <div class="decouple-lane is-core">
+                <div class="decouple-lane-head">
+                  <strong>產品正式包版與發佈線（Core CI/CD）</strong>
+                  <span class="badge badge-info">核心主線</span>
+                </div>
+                <p>組版整合 → 建置產物 → 部署目標 → 核對證據 → 雙人核准與發版</p>
+              </div>
+              <div class="decouple-bridge" aria-hidden="true">
+                <span>僅依核對事件與確切 SHA 唯讀觸發 · 零反向阻斷</span>
+              </div>
+              <div class="decouple-lane is-plugin">
+                <div class="decouple-lane-head">
+                  <strong>外掛行政與擴充流程（Workspace Plugins）</strong>
+                  <span class="badge badge-ok">可插拔 · 不影響發佈線</span>
+                </div>
+                <p>[ 弱點掃描 ∥ 文件更新 ] → 產物合規檢查 → 寄送 QA／行政通知</p>
+              </div>
+            </div>
+
+            <ul class="pillar-list">
+              <li>
+                <strong>透過插件自由擴充 CI/CD</strong>
+                <span>工作區集中維護容器化外掛元件庫，看板管理員不改 repo 程式碼就能在各階段編排「同組平行、跨組循序」的後續流程。</span>
+              </li>
+              <li>
+                <strong>不影響產品本身的發佈線</strong>
+                <span>外掛在獨立 Runner 唯讀取得當次 SHA 與最終產物，無來源 repo 寫權與部署權限；即便外掛掃描低分、失敗或逾時，原有的部署證據、核准、晉級與退版完全不受影響。</span>
+              </li>
+            </ul>
+            <div class="pillar-foot">
+              <a class="button" href="../demo/plugins.html">開啟外掛工作台互動原型</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Workbench Showcase -->
+    <section class="section" id="workbench">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">實際 UI / UX 預覽</p>
+            <h2>以工作區為界，從環境現況一路追到工單與產物</h2>
+            <p class="section-desc">
+              下方直接採用 Husky 正式介面的設計系統、色票與互動元件。你可以切換分頁、篩選跨服務進度、點選工單卡片檢視詳情，或點擊發佈線節點查看階段配置。
+            </p>
+          </div>
+          <a class="button" href="../demo/">
+            在新頁面體驗完整原型
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 17 17 7M8 7h9v9"/>
+            </svg>
+          </a>
+        </div>
+
+        <!-- Tabs -->
+        <div class="showcase-tabs" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Husky 核心介面切換">
+            <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">
+              環境部署總覽
+            </button>
+            <button type="button" role="tab" id="tab-progress" aria-selected="false" tabindex="-1" data-panel="panel-progress">
+              跨服務開發進度
+            </button>
+            <button type="button" role="tab" id="tab-board" aria-selected="false" tabindex="-1" data-panel="panel-board">
+              服務看板
+            </button>
+            <button type="button" role="tab" id="tab-pipeline" aria-selected="false" tabindex="-1" data-panel="panel-pipeline">
+              發佈線與實體目標
+            </button>
+            <button type="button" role="tab" id="tab-plugins" aria-selected="false" tabindex="-1" data-panel="panel-plugins">
+              外掛後續流程（CI/CD 抽離）
+            </button>
+          </div>
+
+          <!-- Simulated Husky Shell -->
+          <div class="husky-window">
+            <aside class="husky-sidebar" aria-label="Husky 工作台示範側欄">
+              <div class="husky-sidebar-brand">
+                <img src="../assets/brand/mark.svg" alt="" width="28" height="28">
+                <span>Husky</span>
+              </div>
+              <div class="husky-sidebar-group">
+                <span class="husky-sidebar-label">工作區 · commerce</span>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-overview" aria-current="page">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                  <span>工作區首頁</span>
+                </button>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-progress">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+                  <span>跨服務開發進度</span>
+                </button>
+              </div>
+              <div class="husky-sidebar-group">
+                <span class="husky-sidebar-label">服務看板</span>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-board">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                  <span>CMS</span>
+                </button>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-board">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                  <span>Staff</span>
+                </button>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-board">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
+                  <span>CRM</span>
+                </button>
+              </div>
+              <div class="husky-sidebar-footer">
+                <button type="button" class="husky-side-item" data-jump-tab="tab-pipeline">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+                  <span>發佈線設定</span>
+                </button>
+                <button type="button" class="husky-side-item" data-jump-tab="tab-plugins">
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66 4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66 4.24-4.24"/></svg>
+                  <span>工作區外掛管理</span>
+                </button>
+              </div>
+            </aside>
+
+            <div class="husky-main">
+              <div class="husky-topbar">
+                <div class="husky-breadcrumb">
+                  <span class="workspace-pill">commerce</span>
+                  <span aria-hidden="true">/</span>
+                  <strong id="topbar-title">環境部署總覽</strong>
+                </div>
+                <div class="husky-topbar-meta">
+                  <span class="badge badge-info">LDAP 具名工作階段</span>
+                  <span class="topbar-user">陳子晴</span>
+                </div>
+              </div>
+
+              <div class="husky-content">
+                <!-- Panel 1: 環境部署總覽 -->
+                <div id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+                  <div class="panel-inner">
+                    <div class="cc-home-intro">
+                      <div>
+                        <h3>環境部署總覽</h3>
+                        <p>依服務與部署目標核對現行版本、已部署主工單與合併衝突警示。</p>
+                      </div>
+                      <img src="../assets/brand/logo.webp" alt="" width="76" height="64">
+                    </div>
+
+                    <div class="cc-sheet">
+                      <div class="cc-sheet-head">
+                        <div class="cc-summary">
+                          <span>服務 <b>3</b></span>
+                          <span>進行中主單 <b>8</b></span>
+                          <span>待處理衝突 <b class="text-warn">1</b></span>
+                        </div>
+                        <div class="cc-asof">快照資料 · 點擊單號可開啟工單詳情</div>
+                      </div>
+                      <div class="cc-scroll" tabindex="0" aria-label="各環境現行版本表格">
+                        <table class="cc-table">
+                          <caption class="visually-hidden">commerce 工作區各服務環境現行版本與工單清單</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">服務 / Repo</th>
+                              <th scope="col"><span class="cc-column-label" data-role="LOCAL">LOCAL</span><small>尚未部署</small></th>
+                              <th scope="col"><span class="cc-column-label" data-role="DEV">DEV</span><small>dev-k8s</small></th>
+                              <th scope="col"><span class="cc-column-label" data-role="SIT">SIT</span><small>sit-k8s</small></th>
+                              <th scope="col"><span class="cc-column-label" data-role="UAT">UAT</span><small>uat-k8s</small></th>
+                              <th scope="col"><span class="cc-column-label" data-role="PROD">PROD</span><small>prod-tw</small></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <th scope="row">
+                                <div class="cc-repo">
+                                  <span>CMS</span>
+                                  <small>commerce/cms</small>
+                                </div>
+                              </th>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver muted">本機開發</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-241">COM-241</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">dev-2026.12.28</span><span class="cell-count">4</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-247">COM-247</button>
+                                  <button type="button" class="ticket-chip is-conflict" data-ticket="COM-246">COM-246</button>
+                                  <button type="button" class="ticket-chip" data-ticket="COM-244">COM-244</button>
+                                  <button type="button" class="ticket-chip" data-ticket="COM-243">COM-243</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">sit-2026.12.27</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-248">COM-248</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">rc-2.14.0-3</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-245">COM-245</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">v2.13.4</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-242">COM-242</button>
+                                </div>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th scope="row">
+                                <div class="cc-repo">
+                                  <span>Staff</span>
+                                  <small>commerce/staff</small>
+                                </div>
+                              </th>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver muted">本機開發</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-247">COM-247</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">dev-2026.12.28</span><span class="cell-count">3</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-248">COM-248</button>
+                                  <button type="button" class="ticket-chip" data-ticket="COM-244">COM-244</button>
+                                  <button type="button" class="ticket-chip" data-ticket="COM-241">COM-241</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">sit-2026.12.26</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-246">COM-246</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver muted">尚無部署</span><span class="cell-count">0</span></div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">v1.9.2</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-242">COM-242</button>
+                                </div>
+                              </td>
+                            </tr>
+                            <tr>
+                              <th scope="row">
+                                <div class="cc-repo">
+                                  <span>CRM</span>
+                                  <small>commerce/crm</small>
+                                </div>
+                              </th>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver muted">本機開發</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-246">COM-246</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">dev-2026.12.28</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-248">COM-248</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">sit-2026.12.27</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-245">COM-245</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">rc-3.4.0-1</span><span class="cell-count">1</span></div>
+                                <div class="ticket-chips">
+                                  <button type="button" class="ticket-chip" data-ticket="COM-243">COM-243</button>
+                                </div>
+                              </td>
+                              <td>
+                                <div class="cell-head"><span class="cell-ver verified">v3.3.1</span><span class="cell-count">0</span></div>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div class="cc-warning-bar">
+                      <div class="cc-warning-info">
+                        <span class="badge badge-warn">合併衝突</span>
+                        <strong><code>COM-246</code> 退貨原因分類</strong>
+                        <span class="muted">CMS · DEV 階段 · 負責人：林柏宇</span>
+                      </div>
+                      <button type="button" class="button" data-ticket="COM-246">查看衝突卡片</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 2: 跨服務開發進度 -->
+                <div id="panel-progress" role="tabpanel" aria-labelledby="tab-progress" hidden="until-found">
+                  <div class="panel-inner">
+                    <div class="cc-sheet">
+                      <div class="cc-sheet-head">
+                        <div class="cc-summary">
+                          <span>主工單 <b id="progress-count">6</b></span>
+                          <span>跨服務進度不一 <b>5</b></span>
+                        </div>
+                        <div class="cc-progress-controls">
+                          <label class="cc-filter">
+                            <input type="checkbox" id="filter-divergent">
+                            <span>只看進度不同</span>
+                          </label>
+                        </div>
+                      </div>
+                      <div class="cc-scroll" tabindex="0" aria-label="跨服務開發進度表格">
+                        <table class="cc-table cc-table-progress">
+                          <caption class="visually-hidden">各主工單在不同服務的最高部署環境進度</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">主工單</th>
+                              <th scope="col"><span class="cc-column-label" data-role="LOCAL">LOCAL</span></th>
+                              <th scope="col"><span class="cc-column-label" data-role="DEV">DEV</span></th>
+                              <th scope="col"><span class="cc-column-label" data-role="SIT">SIT</span></th>
+                              <th scope="col"><span class="cc-column-label" data-role="UAT">UAT</span></th>
+                              <th scope="col"><span class="cc-column-label" data-role="PROD">PROD</span></th>
+                            </tr>
+                          </thead>
+                          <tbody id="progress-tbody">
+                            <tr data-divergent="true">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-248">
+                                  <code>COM-248</code>
+                                  <span>會員分級優惠</span>
+                                </button>
+                              </th>
+                              <td></td>
+                              <td>
+                                <span class="svc-pill svc-1">Staff</span>
+                                <span class="svc-pill svc-2">CRM</span>
+                              </td>
+                              <td><span class="svc-pill svc-0">CMS</span></td>
+                              <td></td>
+                              <td></td>
+                            </tr>
+                            <tr data-divergent="true">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-247">
+                                  <code>COM-247</code>
+                                  <span>訂單折讓流程</span>
+                                </button>
+                              </th>
+                              <td><span class="svc-pill svc-1">Staff</span></td>
+                              <td><span class="svc-pill svc-0">CMS</span></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                            </tr>
+                            <tr data-divergent="true">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-246">
+                                  <code>COM-246</code>
+                                  <span>退貨原因分類</span>
+                                </button>
+                              </th>
+                              <td><span class="svc-pill svc-2">CRM</span></td>
+                              <td><span class="svc-pill svc-0">CMS</span></td>
+                              <td><span class="svc-pill svc-1">Staff</span></td>
+                              <td></td>
+                              <td></td>
+                            </tr>
+                            <tr data-divergent="true">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-245">
+                                  <code>COM-245</code>
+                                  <span>活動檔期排程</span>
+                                </button>
+                              </th>
+                              <td></td>
+                              <td></td>
+                              <td><span class="svc-pill svc-2">CRM</span></td>
+                              <td><span class="svc-pill svc-0">CMS</span></td>
+                              <td></td>
+                            </tr>
+                            <tr data-divergent="false">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-244">
+                                  <code>COM-244</code>
+                                  <span>折扣碼兌換明細</span>
+                                </button>
+                              </th>
+                              <td></td>
+                              <td>
+                                <span class="svc-pill svc-0">CMS</span>
+                                <span class="svc-pill svc-1">Staff</span>
+                              </td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                            </tr>
+                            <tr data-divergent="false">
+                              <th scope="row">
+                                <button type="button" class="ticket-row-btn" data-ticket="COM-242">
+                                  <code>COM-242</code>
+                                  <span>發票補寄申請</span>
+                                </button>
+                              </th>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td></td>
+                              <td>
+                                <span class="svc-pill svc-0">CMS</span>
+                                <span class="svc-pill svc-1">Staff</span>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 3: 服務看板 -->
+                <div id="panel-board" role="tabpanel" aria-labelledby="tab-board" hidden="until-found">
+                  <div class="panel-inner">
+                    <div class="board-toolbar">
+                      <div class="board-service-meta">
+                        <strong>CMS</strong>
+                        <code>commerce/cms</code>
+                        <span class="badge badge-info">主發佈線</span>
+                      </div>
+                      <div class="board-filters">
+                        <label class="visually-hidden" for="board-search">篩選工單</label>
+                        <input id="board-search" type="search" placeholder="搜尋單號、標題或分支…">
+                        <label class="cc-filter">
+                          <input type="checkbox" id="filter-occupied">
+                          <span>只看有工單</span>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="kanban" id="demo-kanban">
+                      <section class="kanban-column" data-kind="local" data-empty="false">
+                        <div class="column-head">
+                          <span class="lane-mark" aria-hidden="true"></span>
+                          <h4>LOCAL</h4>
+                          <span class="count" data-col-count>1</span>
+                        </div>
+                        <p class="column-note">分支追蹤 · 尚未部署</p>
+                        <div class="cards">
+                          <article class="work-card" data-search="com-241 通路對帳匯出 feat/com-241">
+                            <div class="card-top">
+                              <span class="card-key">COM-241</span>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-241">詳情</button>
+                            </div>
+                            <div class="card-title">通路對帳匯出</div>
+                            <div class="card-branch"><code>feat/COM-241-export</code></div>
+                            <div class="card-meta">
+                              <code>9c41b0e</code>
+                              <span>吳明哲</span>
+                            </div>
+                          </article>
+                        </div>
+                      </section>
+
+                      <section class="kanban-column" data-kind="dev" data-empty="false">
+                        <div class="column-head">
+                          <span class="lane-mark" aria-hidden="true"></span>
+                          <h4>DEV</h4>
+                          <span class="count" data-col-count>2</span>
+                        </div>
+                        <p class="column-note">目標 · dev-k8s</p>
+                        <div class="cards">
+                          <article class="work-card" data-search="com-246 退貨原因分類 feat/com-246 合併衝突">
+                            <div class="card-top">
+                              <span class="card-key">COM-246</span>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-246">詳情</button>
+                            </div>
+                            <div class="card-title">退貨原因分類</div>
+                            <div class="card-branch"><code>feat/COM-246-return-reason</code></div>
+                            <div class="card-meta">
+                              <code>4e28d7a</code>
+                              <span class="badge badge-warn">合併衝突</span>
+                            </div>
+                          </article>
+                          <article class="work-card" data-search="com-247 訂單折讓流程 feat/com-247">
+                            <div class="card-top">
+                              <span class="card-key">COM-247</span>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-247">詳情</button>
+                            </div>
+                            <div class="card-title">訂單折讓流程</div>
+                            <div class="card-branch"><code>feat/COM-247-allowance</code></div>
+                            <div class="card-meta">
+                              <code>a17f3c9</code>
+                              <span class="badge badge-ok">已部署 DEV</span>
+                            </div>
+                          </article>
+                        </div>
+                      </section>
+
+                      <section class="kanban-column" data-kind="sit" data-empty="false">
+                        <div class="column-head">
+                          <span class="lane-mark" aria-hidden="true"></span>
+                          <h4>SIT</h4>
+                          <span class="count" data-col-count>1</span>
+                        </div>
+                        <p class="column-note">目標 · sit-k8s</p>
+                        <div class="lane-plugins">
+                          <div class="lane-links">
+                            <button type="button" class="lane-flow" data-jump-tab="tab-plugins">後續流程 · 3 啟用</button>
+                            <span class="lane-result" data-check="advisory">建議改善 72/85</span>
+                          </div>
+                          <div class="lane-steps">
+                            <span>弱點掃描 ∥ 更新文件</span>
+                            <b>→</b>
+                            <span>寄送 QA 通知</span>
+                            <small>觸發：部署成功 · 不影響 SIT 證據</small>
+                          </div>
+                        </div>
+                        <div class="cards">
+                          <article class="work-card" data-search="com-248 會員分級優惠 feat/com-248">
+                            <div class="card-top">
+                              <span class="card-key">COM-248</span>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-248">詳情</button>
+                            </div>
+                            <div class="card-title">會員分級優惠</div>
+                            <div class="card-branch"><code>feat/COM-248-member-tier</code></div>
+                            <div class="card-meta">
+                              <code>c90e12b</code>
+                              <span class="badge badge-ok">已部署 SIT</span>
+                            </div>
+                          </article>
+                        </div>
+                      </section>
+
+                      <section class="kanban-column" data-kind="uat" data-empty="false">
+                        <div class="column-head">
+                          <span class="lane-mark" aria-hidden="true"></span>
+                          <h4>UAT</h4>
+                          <span class="count" data-col-count>1</span>
+                        </div>
+                        <p class="column-note">目標 · uat-k8s</p>
+                        <div class="cards">
+                          <article class="work-card" data-search="com-245 活動檔期排程 feat/com-245 hotfix">
+                            <div class="card-top">
+                              <span class="card-key">COM-245</span>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-245">詳情</button>
+                            </div>
+                            <div class="card-title">活動檔期排程</div>
+                            <div class="card-branch"><code>feat/COM-245-campaign</code></div>
+                            <div class="card-meta">
+                              <code>f52a88d</code>
+                              <span class="badge badge-ok">待正式核准</span>
+                            </div>
+                          </article>
+                        </div>
+                      </section>
+
+                      <section class="kanban-column" data-kind="release" data-empty="true">
+                        <div class="column-head">
+                          <span class="lane-mark" aria-hidden="true"></span>
+                          <h4>Hotfix 佇列</h4>
+                          <span class="count" data-col-count>0</span>
+                        </div>
+                        <p class="column-note">優先排隊 · 須填覆寫理由</p>
+                        <div class="cards">
+                          <p class="column-empty">目前沒有進行中的 Hotfix 批次</p>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 4: 發佈線與實體目標 -->
+                <div id="panel-pipeline" role="tabpanel" aria-labelledby="tab-pipeline" hidden="until-found">
+                  <div class="panel-inner">
+                    <div class="pipeline-card">
+                      <div class="pipeline-head">
+                        <div>
+                          <h3>部署流程 · 主發佈線</h3>
+                          <p class="muted">點選任一階段節點檢視對應的實體部署目標、觸發時機與核准規則。刪除階段時實體目標與歷史紀錄仍完整保留。</p>
+                        </div>
+                        <span class="badge badge-info">草稿儲存才生效</span>
+                      </div>
+
+                      <ol class="pipeline-track" aria-label="發佈線階段節點">
+                        <li>
+                          <button type="button" class="pipeline-node" data-stage="LOCAL" aria-pressed="false">
+                            <span>LOCAL</span>
+                            <small>僅追蹤工單</small>
+                          </button>
+                        </li>
+                        <li aria-hidden="true" class="flow-arrow">→</li>
+                        <li>
+                          <button type="button" class="pipeline-node" data-stage="DEV" aria-pressed="false">
+                            <span>DEV</span>
+                            <small>目標 · dev-k8s</small>
+                          </button>
+                        </li>
+                        <li aria-hidden="true" class="flow-arrow">→</li>
+                        <li>
+                          <button type="button" class="pipeline-node" data-stage="SIT" aria-pressed="true">
+                            <span>SIT</span>
+                            <small>目標 · sit-k8s</small>
+                          </button>
+                        </li>
+                        <li aria-hidden="true" class="flow-arrow">→</li>
+                        <li>
+                          <button type="button" class="pipeline-node" data-stage="UAT" aria-pressed="false">
+                            <span>UAT</span>
+                            <small>目標 · uat-k8s</small>
+                          </button>
+                        </li>
+                        <li aria-hidden="true" class="flow-arrow">→</li>
+                        <li>
+                          <button type="button" class="pipeline-node" data-stage="PROD" aria-pressed="false">
+                            <span>PROD</span>
+                            <small>目標 · prod-tw</small>
+                          </button>
+                        </li>
+                      </ol>
+
+                      <div class="stage-detail" id="stage-detail" aria-live="polite">
+                        <div class="stage-detail-head">
+                          <h4 id="stage-title">SIT · 系統整合測試</h4>
+                          <span class="badge badge-info" id="stage-binding">實體目標：sit-k8s</span>
+                        </div>
+                        <dl class="stage-grid">
+                          <div>
+                            <dt>GitLab 環境</dt>
+                            <dd><code id="stage-env">sit/commerce-cms</code></dd>
+                          </div>
+                          <div>
+                            <dt>觸發與核對方式</dt>
+                            <dd id="stage-trigger">移卡或批次組版後自動建立整合分支，等待 GitLab Pipeline 與部署 Job 回傳核對證據。</dd>
+                          </div>
+                          <div>
+                            <dt>產物與治理規則</dt>
+                            <dd id="stage-governance">保留組版 SHA 與執行紀錄，可掛載選配的工作區外掛（如冒煙測試、通知），外掛結果不影響部署狀態。</dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Panel 5: 外掛後續流程（CI/CD 正式包版與行政外掛抽離） -->
+                <div id="panel-plugins" role="tabpanel" aria-labelledby="tab-plugins" hidden="until-found">
+                  <div class="panel-inner">
+                    <div class="plugin-split">
+                      <div class="plugin-core-box">
+                        <div class="plugin-box-head">
+                          <div>
+                            <span class="badge badge-info">正式包版發佈線（唯讀保護）</span>
+                            <h3>CMS · SIT 部署證據</h3>
+                          </div>
+                          <span class="badge badge-ok" id="core-status-badge">部署成功 · 可正常晉級</span>
+                        </div>
+                        <dl class="plugin-meta-list">
+                          <div><dt>現行版本</dt><dd><code>sit-2026.12.27</code> (<code>c90e12b</code>)</dd></div>
+                          <div><dt>包含主單</dt><dd><code>COM-248 會員分級優惠</code></dd></div>
+                          <div><dt>原發佈線影響</dt><dd id="core-impact-text">無任何影響。核准、晉級 UAT 與退版皆維持獨立運作。</dd></div>
+                        </dl>
+                        <div class="plugin-sim-controls">
+                          <span class="muted">模擬外掛執行情境：</span>
+                          <div class="sim-btn-group" role="group" aria-label="模擬外掛執行情境">
+                            <button type="button" class="button sim-btn" data-sim="advisory" aria-pressed="true">掃描 72 分（建議改善）</button>
+                            <button type="button" class="button sim-btn" data-sim="pass" aria-pressed="false">全部通過（92 分）</button>
+                            <button type="button" class="button sim-btn" data-sim="timeout" aria-pressed="false">外掛逾時／失敗</button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="plugin-flow-box">
+                        <div class="plugin-box-head">
+                          <div>
+                            <span class="badge badge-ok">獨立 Runner · 唯讀沙箱</span>
+                            <h3>SIT 後續外掛流程（不需修改 repo CI）</h3>
+                          </div>
+                          <span class="badge badge-warn" id="plugin-result-badge">執行成功 · 建議改善</span>
+                        </div>
+
+                        <div class="plugin-groups">
+                          <div class="plugin-group">
+                            <span class="plugin-group-label">第 1 組 · 平行執行</span>
+                            <div class="plugin-nodes-row">
+                              <div class="plugin-step" id="step-scan">
+                                <strong>套件弱點掃描 v1.0.0</strong>
+                                <small>輸入：確切 SHA 原始碼（唯讀）</small>
+                                <span class="badge badge-warn" id="step-scan-badge">72 / 85 · 建議改善</span>
+                              </div>
+                              <div class="plugin-step" id="step-doc">
+                                <strong>更新版本文件 v1.2.0</strong>
+                                <small>輸入：已驗證最終產物（唯讀）</small>
+                                <span class="badge badge-ok" id="step-doc-badge">完成</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="plugin-group-arrow" aria-hidden="true">↓ 等待第 1 組全部完成後接續</div>
+                          <div class="plugin-group">
+                            <span class="plugin-group-label">第 2 組 · 行政通知</span>
+                            <div class="plugin-nodes-row">
+                              <div class="plugin-step" id="step-notify">
+                                <strong>寄送 QA 與行政彙報 v2.1.0</strong>
+                                <small>讀取上游 <code>scan.json</code> 並附上報告連結</small>
+                                <span class="badge badge-ok" id="step-notify-badge">已送出通知</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <p class="plugin-footnote" id="plugin-footnote">
+                          掃描低於 SIT 覆寫門檻 85 分（繼承自工作區 80 / CMS 75），系統分開呈現「執行成功」與「建議改善」，不偽造部署失敗，亦不阻斷發版線。
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Roles & Workflow -->
+    <section class="section section-alt" id="roles">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">日常協作</p>
+            <h2>為團隊四種角色設計的單一事實來源</h2>
+            <p class="section-desc">不再翻查多份聊天紀錄或逐一開啟 GitLab Pipeline，每個角色都能從同一份部署證據快速決策。</p>
+          </div>
+        </div>
+
+        <div class="card-grid four-col">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <h3>開發者</h3>
+            <p>在服務看板安排工單與部署批次，從卡片直接釐清合併衝突、檢視指向工單分支的 GitLab MR，並在卡片討論串留言交接。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>測試人員</h3>
+            <p>從「環境部署總覽」確認某個環境現行版本包含哪些工單，從「跨服務開發進度」一鍵篩出各服務進度不一致的主工單。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>發版負責人</h3>
+            <p>核對 UAT 驗收候選、執行雙人核准與正式發版，從發版封存追溯主單、服務、run 與實體產物，必要時一鍵退版。</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+            </div>
+            <h3>管理者</h3>
+            <p>維護工作區 GitLab 連線、服務接入、發佈線與實體目標設定，管理凍結期政策、外部 Webhook 與企業 LDAP 權限。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Governance & Enterprise -->
+    <section class="section" id="governance">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">發版治理與企業安全</p>
+            <h2>把口頭約定變成可稽核的系統護欄</h2>
+          </div>
+        </div>
+
+        <div class="card-grid three-col">
+          <article class="feature-card">
+            <span class="badge badge-ok">雙人規則</span>
+            <h3>核准者與發版者分離</h3>
+            <p>同一候選的核准者與發版者必須為不同使用者，並支援由部署層強制啟用，避免單人誤發正式環境。</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="badge badge-warn">凍結期與 Hotfix</span>
+            <h3>時段保護與緊急覆寫</h3>
+            <p>可針對單一看板或整個工作區設定凍結期並標示時區；緊急 Hotfix 批次享有優先排隊，但發版確認時強制填寫覆寫理由。</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="badge badge-error">退版與退版保留</span>
+            <h3>重派已驗證產物，不動 main</h3>
+            <p>退版時將先前成功上線的產物重新派送至正式目標，維持 <code>main</code> 原狀，並在看板頂部以警示色提醒「正式環境落後 main」。</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="badge badge-info">企業 LDAP / AD</span>
+            <h3>強制加密通道與群組控管</h3>
+            <p>支援 LDAPS 與 StartTLS，搭配 <code>husky-config check</code> 預檢憑證與 Bind 權限，以具名工作階段精細控管工作區可見性。</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="badge badge-info">完整操作紀錄</span>
+            <h3>稽核與產物雙向追溯</h3>
+            <p>所有核准、發版、退版、凍結期異動與孤兒卡封存皆留存時間、操作者與原因；CI 產物需通過授權查詢才提供下載。</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="badge badge-info">選配工作區外掛</span>
+            <h3>隔離執行的後續流程</h3>
+            <p>預設關閉，啟用後可在發佈線階段編排平行或循序外掛（如測試通知），於獨立 Runner 執行且失敗不影響主部署狀態。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="section section-alt" id="architecture">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">系統架構</p>
+            <h2>簡潔可控的自架拓樸</h2>
+            <p class="section-desc">單機 Docker Compose 即可啟動完整服務，核心 API 與背景 Worker 由 Go 撰寫並內嵌編譯後的 React 前端，無須額外物件儲存或訊息佇列。</p>
+          </div>
+        </div>
+
+        <div class="arch-grid">
+          <div class="arch-box">
+            <span class="arch-tag">入口與介面</span>
+            <h3>TLS 反向代理 → Husky API</h3>
+            <ul>
+              <li>Go HTTP API + 內嵌 React / Vite 靜態資源</li>
+              <li>LDAP / AD 具名工作階段驗證</li>
+              <li>接收自架 GitLab 入站 Webhook</li>
+            </ul>
+          </div>
+          <div class="arch-box">
+            <span class="arch-tag">組版與派送</span>
+            <h3>Husky Worker</h3>
+            <ul>
+              <li>背景排程處理組版候選與分支整合</li>
+              <li>核對 GitLab Pipeline 與部署證據</li>
+              <li>觸發外部 Webhook（合併／部署事件）</li>
+            </ul>
+          </div>
+          <div class="arch-box">
+            <span class="arch-tag">持久化儲存</span>
+            <h3>PostgreSQL 17 + Artifacts Volume</h3>
+            <ul>
+              <li>啟動時自動套用往前 Migration</li>
+              <li>工作區設定、發佈線與稽核紀錄</li>
+              <li>與資料庫同停機時段備份的產物儲存區</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start Deploy -->
+    <section class="section" id="deploy">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <p class="section-kicker">快速部署</p>
+            <h2>五分鐘啟動自架環境</h2>
+            <p class="section-desc">支援單機 Docker Compose 與 <code>release.py</code> 預檢發布入口，詳細 LDAP 設定、備份與升級步驟請參考 <a href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer">deploy/README.md</a>。</p>
+          </div>
+        </div>
+
+        <div class="deploy-steps">
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>1. 準備環境設定檔與機密目錄</span>
+              <button type="button" class="button copy-btn" data-copy-target="cmd-setup">複製指令</button>
+            </div>
+            <pre><code id="cmd-setup">git clone https://github.com/kywk/husky.git
+cd husky/deploy
+cp .env.example .env
+cp husky.env.example husky.env
+mkdir -p secrets backups
+chmod 600 .env husky.env</code></pre>
+          </div>
+
+          <div class="code-card">
+            <div class="code-card-head">
+              <span>2. 預檢設定並啟動 PostgreSQL、API 與 Worker</span>
+              <button type="button" class="button copy-btn" data-copy-target="cmd-run">複製指令</button>
+            </div>
+            <pre><code id="cmd-run">python3 release.py check
+docker compose up -d
+docker compose exec api husky-config check
+curl -fsS http://127.0.0.1:8080/healthz</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="../assets/brand/mark.svg" alt="" width="28" height="28">
+        <div>
+          <strong>Husky</strong>
+          <p>自架 GitLab 微服務部署與發佈管理工作台</p>
+        </div>
+      </div>
+      <nav aria-label="頁尾文件連結" class="footer-links">
+        <a href="../" lang="en" hreflang="en">English</a>
+        <a href="../demo/">互動原型</a>
+        <a href="https://github.com/kywk/husky" target="_blank" rel="noopener noreferrer">GitHub 專案</a>
+        <a href="https://github.com/kywk/husky/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener noreferrer">操作指南</a>
+        <a href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer">部署手冊</a>
+        <a href="https://github.com/kywk/husky/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">介面設計規範</a>
+        <a href="https://github.com/kywk/husky/blob/main/SPEC.md" target="_blank" rel="noopener noreferrer">產品規格</a>
+      </nav>
+    </div>
+  </footer>
+
+  <!-- Native Dialog: Ticket Card Detail Preview -->
+  <dialog id="ticket-dialog" class="ticket-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <div>
+        <span class="dialog-code" id="dialog-ticket-id">COM-246</span>
+        <h1 id="dialog-title">退貨原因分類</h1>
+      </div>
+      <button type="button" class="icon-button" id="dialog-close" aria-label="關閉工單詳情">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="dialog-body">
+      <dl class="dialog-meta">
+        <div>
+          <dt>服務 / Repo</dt>
+          <dd id="dialog-service">CMS (commerce/cms)</dd>
+        </div>
+        <div>
+          <dt>分支與最新 SHA</dt>
+          <dd><code id="dialog-branch">feat/COM-246-return-reason</code> · <code id="dialog-sha">4e28d7a</code></dd>
+        </div>
+        <div>
+          <dt>規劃位置 / 已部署環境</dt>
+          <dd id="dialog-env">DEV（已核對：DEV）</dd>
+        </div>
+        <div>
+          <dt>負責人與狀態</dt>
+          <dd id="dialog-status">林柏宇</dd>
+        </div>
+      </dl>
+      <div class="dialog-note" id="dialog-note"></div>
+    </div>
+    <div class="dialog-footer">
+      <a class="button" href="../demo/">前往完整互動原型操作</a>
+      <button type="button" class="button primary" id="dialog-ok">關閉</button>
+    </div>
+  </dialog>
+
+  <div class="toast-region" role="status" aria-live="polite" id="toast-region"></div>
+
+  <script type="module" src="../app.js"></script>
+</body>
+</html>

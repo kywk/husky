@@ -18,6 +18,7 @@ touch "$OUT_DIR/.nojekyll"
 
 required=(
   "index.html"
+  "zh/index.html"
   "styles.css"
   "app.js"
   ".nojekyll"

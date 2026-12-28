@@ -481,17 +481,17 @@ img { max-inline-size: 100%; height: auto; }
   text-align: start;
 }
 .lane-flow:hover { text-decoration: underline; }
-.lane-result { font-size: 0.72rem; font-weight: 700; color: #925000; }
+.lane-result { font-size: 0.78rem; font-weight: 700; color: #925000; }
 .lane-steps {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.15rem 0.3rem;
-  font-size: 0.74rem;
+  gap: 0.2rem 0.35rem;
+  font-size: 0.78rem;
   color: var(--ink);
 }
 .lane-steps b { color: var(--muted); }
-.lane-steps small { flex-basis: 100%; color: var(--muted); font-size: 0.7rem; }
+.lane-steps small { flex-basis: 100%; color: var(--muted); font-size: 0.78rem; }
 
 /* Panel 5: Decoupled Plugin Pipeline Interactive Preview */
 .plugin-split {
@@ -663,8 +663,8 @@ img { max-inline-size: 100%; height: auto; }
 }
 .husky-sidebar-group { display: grid; gap: 0.2rem; }
 .husky-sidebar-label {
-  padding: 0.2rem 0.55rem;
-  font-size: 0.72rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.78rem;
   font-weight: 650;
   color: var(--sidebar-muted);
   letter-spacing: 0.03em;
@@ -807,7 +807,7 @@ img { max-inline-size: 100%; height: auto; }
 .cc-table thead small, .cc-repo small {
   display: block;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 450;
 }
 .cc-repo span { font-size: 0.9rem; font-weight: 700; }
@@ -837,7 +837,7 @@ img { max-inline-size: 100%; height: auto; }
 }
 .cell-ver {
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
@@ -856,19 +856,19 @@ img { max-inline-size: 100%; height: auto; }
 }
 .cell-count {
   font-family: var(--mono);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--muted);
   font-weight: 650;
 }
-.ticket-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.ticket-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .ticket-chip {
-  padding: 0.28rem 0.55rem;
+  padding: 0.3rem 0.6rem;
   border: 1px solid #d2dde5;
   border-radius: 5px;
   background: #f8fafc;
   color: var(--accent-dark);
   font-family: var(--mono);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 .ticket-chip:hover { background: var(--accent-light); border-color: var(--accent); }
@@ -910,10 +910,10 @@ img { max-inline-size: 100%; height: auto; }
 
 .svc-pill {
   display: inline-block;
-  padding: 0.18rem 0.5rem;
-  margin: 0.12rem;
+  padding: 0.28rem 0.6rem;
+  margin: 0.14rem;
   border-radius: 6px;
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 650;
 }
 .svc-0 { background: #e3eff8; color: #1f537a; }
@@ -980,11 +980,11 @@ img { max-inline-size: 100%; height: auto; }
   color: #476073;
 }
 .column-note {
-  margin: 0.2rem 0.2rem 0.65rem;
-  font-size: 0.74rem;
+  margin: 0.25rem 0.2rem 0.65rem;
+  font-size: 0.8125rem;
   color: #506575;
 }
-.cards { display: grid; gap: 0.5rem; }
+.cards { display: grid; gap: 0.55rem; }
 .work-card {
   padding: 0.85rem 0.9rem;
   border: 1px solid #d3dde2;
@@ -995,21 +995,21 @@ img { max-inline-size: 100%; height: auto; }
 }
 .work-card:hover { border-color: #87a3b3; }
 .card-top { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
-.card-key { font: 600 0.74rem var(--mono); color: #496476; }
+.card-key { font: 600 0.78rem var(--mono); color: #496476; }
 .card-detail-btn {
-  padding: 0.1rem 0.45rem;
+  padding: 0.28rem 0.6rem;
   border: 1px solid transparent;
   border-radius: 5px;
   background: var(--accent-light);
   color: var(--accent-dark);
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   font-weight: 600;
 }
 .card-detail-btn:hover { border-color: var(--accent); }
-.card-title { font-size: 0.88rem; font-weight: 700; }
+.card-title { font-size: 0.9rem; font-weight: 700; }
 .card-branch {
   color: #506575;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1020,7 +1020,7 @@ img { max-inline-size: 100%; height: auto; }
   justify-content: space-between;
   gap: 0.4rem;
   margin-block-start: 0.25rem;
-  font-size: 0.74rem;
+  font-size: 0.78rem;
   color: #506575;
 }
 .column-empty {
