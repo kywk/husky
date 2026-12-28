@@ -28,7 +28,7 @@ export function ServiceNavigation({ board }: { board: BoardSummary }) {
       <NavLink to={`${base}/governance`} {...preload('governance')}><ScrollText size={17} aria-hidden="true" />操作紀錄</NavLink>
       <NavLink to={`${base}/settings`} {...preload('boardSettings')}><SlidersHorizontal size={17} aria-hidden="true" />接入設定</NavLink>
     </nav>
-    <NavLink className="service-line-settings" {...preload('lineSettings')} aria-label="設定此服務的發佈線" title="發佈線設定" to={lineSettingsUrl(workspaceId, id)}>
+    <NavLink className="service-line-settings" {...preload('lineSettings')} aria-label="發佈線設定" title="發佈線設定" to={lineSettingsUrl(workspaceId, id)}>
       <Workflow size={17} aria-hidden="true" /><span>發佈線設定</span>
     </NavLink>
   </div>

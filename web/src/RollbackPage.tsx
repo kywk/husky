@@ -116,7 +116,7 @@ export function RollbackPage() {
         <CurrentVersions data={versions.data} />
         <section className="page-stack" aria-labelledby="versions-heading">
           <h3 id="versions-heading">可退版版本</h3>
-          {versions.data.items.length ? <div className="table-wrap run-register" role="region" aria-labelledby="versions-heading" tabIndex={0}>
+          {versions.data.items.length ? <div className="table-wrap run-register" role="region" aria-label="可退版版本表格" tabIndex={0}>
             <table>
               <thead><tr>
                 <th scope="col">版本</th><th scope="col">上線時間與發版者</th><th scope="col">正式目標</th>
@@ -145,7 +145,7 @@ export function RollbackPage() {
       <h3 id="rollback-history-heading">退版紀錄</h3>
       {history.isPending ? <Loading label="讀取退版紀錄…" />
         : history.isError ? <LoadError error={history.error} retry={() => void history.refetch()} />
-        : history.data.items.length ? <div className="table-wrap run-register" role="region" aria-labelledby="rollback-history-heading" tabIndex={0}>
+        : history.data.items.length ? <div className="table-wrap run-register" role="region" aria-label="退版紀錄表格" tabIndex={0}>
           <table>
             <thead><tr>
               <th scope="col">要求時間與操作者</th><th scope="col">版本與目標</th><th scope="col">進度</th>

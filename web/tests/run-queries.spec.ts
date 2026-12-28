@@ -45,7 +45,7 @@ test('看板只輪詢摘要，保留較舊列表狀態及目標最近失敗', as
   expect(legacyReads).toBe(0)
   expect(failureReads).toBe(0)
 
-  await page.getByRole('button', { name: 'UAT 部署資訊' }).click()
+  await page.getByRole('button', { name: /^UAT .*部署資訊$/ }).click()
   const dialog = page.getByRole('dialog', { name: 'UAT 部署資訊' })
   await expect(dialog.getByRole('link', { name: 'release/20261205 #3' })).toBeVisible()
   await expect(dialog.getByText('部署失敗')).toBeVisible()

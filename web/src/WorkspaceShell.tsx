@@ -203,7 +203,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           <span className="workspace-divider" aria-hidden="true">/</span>
           {activeBoard && !settings ? <div className="board-title">
             <h1 title={pageTitle} aria-label={pageTitle}>{shortName(pageTitle)}</h1><code title={repo}>{repo}</code>
-          </div> : <span className="workspace-page-title">{pageTitle}</span>}
+          </div> : settings ? <h1 className="workspace-page-title">{pageTitle}</h1>
+            : <span className="workspace-page-title">{pageTitle}</span>}
         </div>
         {settings ? <label className="settings-service">服務
           <select aria-label="服務" value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>

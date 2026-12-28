@@ -165,7 +165,7 @@ test('UAT 區分現行、待核對、佇列與新成功版本，離開看板停�
     },
   })
   await signIn(page)
-  const info = page.getByRole('button', { name: 'UAT 部署資訊' })
+  const info = page.getByRole('button', { name: /^UAT .*部署資訊$/ })
   await info.click()
   const uat = page.getByRole('region', { name: 'UAT 環境' })
   await expect(uat.getByRole('heading', { name: '最近成功' })).toBeVisible()

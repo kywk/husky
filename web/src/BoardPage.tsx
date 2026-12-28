@@ -290,12 +290,12 @@ function BoardWorkspace() {
             </li>)}</ul>
           </details>
         <div className="button-row">
-          {uatTarget ? <button className="button" type="button" aria-label="UAT 部署資訊" aria-describedby={uatState ? 'board-uat-state' : undefined} aria-haspopup="dialog"
+          {uatTarget ? <button className="button" type="button" aria-haspopup="dialog"
             onClick={() => setTargetDialog({ id: uatTarget.id, title: 'UAT 部署資訊' })}>
-            <RadioTower size={16} aria-hidden="true" />UAT
-            {uatState ? <span className="board-uat-state" id="board-uat-state" data-state={uatState}>
+            <RadioTower size={16} aria-hidden="true" />UAT{' '}
+            {uatState ? <span className="board-uat-state" data-state={uatState}>
               {{ empty: '尚無部署', confirmed: '部署已確認', deploying: '部署中', unknown: '待核對' }[uatState]}
-            </span> : '部署資訊'}
+            </span> : null}{' '}<span className={uatState ? 'visually-hidden' : undefined}>部署資訊</span>
           </button> : null}
           <button className="button" type="button" aria-label="重新整理" title="重新整理" disabled={place.isPending || create.isPending} onClick={() => {
             void refresh()
@@ -355,7 +355,7 @@ function BoardWorkspace() {
                 {batch?.priority === 'hotfix' ? <p className="column-note"><HotfixBadge /></p> : null}
                 {column.id === local.id ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>LOCAL 分支追蹤</Link></p> : null}
                 {target ? <button className="target-button" type="button" aria-haspopup="dialog"
-                  aria-label={`查看 ${column.name} 的部署目標 ${target.name}`} onClick={() => setTargetDialog({
+                  aria-label={`${target.name}${batch ? ' · 驗收批次' : ''}，查看 ${column.name} 的部署目標`} onClick={() => setTargetDialog({
                     id: target.id, title: `${target.name} 部署資訊`,
                   })}><span title={target.name}>{shortName(target.name)}</span>{batch ? ' · 驗收批次' : ''}</button> : null}
                 {column.legacyEnvironment ? <div className="column-status">

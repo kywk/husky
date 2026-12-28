@@ -218,7 +218,7 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
         <SearchBox label="搜尋元件" value={search} onChange={filter} />
         {templates.filter((v) => (v.displayName + v.category + categoryOf(v.category).label).toLowerCase().includes(search.toLowerCase()))
           .map((v) => <button type="button" className="item" key={v.versionId} disabled={action.pending} draggable
-            aria-label={`加入 ${v.displayName} ${v.version}`} title="拖到流程中，或按一下加在最後一組之後"
+            aria-label={`加入 ${v.displayName}，${categoryOf(v.category).label}，版本 ${v.version}`} title="拖到流程中，或按一下加在最後一組之後"
             onDragStart={(e) => {
               e.dataTransfer.setData('version', v.versionId)
               e.dataTransfer.effectAllowed = 'copy'

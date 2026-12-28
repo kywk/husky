@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Card } from '../src/contracts'
 import type { AssignmentChange, DeploymentLineSettings, TargetRuntime } from '../src/deploymentLineContracts'
 import { base, deploying, lineView, mockApi, signIn } from './fixtures'
+import { expectVisibleTextInNames } from './accessibility'
 
 const card: Card = { ...deploying.lists[3].cards[0], id: 'card-100', ticketKey: 'PAY-100', branchRef: 'refs/heads/ticket/PAY-100' }
 const source = { ...deploying, lists: deploying.lists.map((list) => list.kind === 'local' ? { ...list, cards: [card] } : list) }
@@ -90,7 +91,8 @@ test('部署線共用 local，批次指派與拖曳各自生效，目標可觀�
     { lineId: 'default', stageId: 'uat', releaseListId: 'release-a' }, { lineId: 'internal', stageId: 'qa' },
   ] })
 
-  await qa.getByRole('button', { name: '查看 QA 的部署目標 UAT' }).click()
+  await expectVisibleTextInNames(page)
+  await qa.getByRole('button', { name: 'UAT，查看 QA 的部署目標' }).click()
   const target = page.getByRole('dialog', { name: 'UAT 部署資訊' })
   await expect(target.getByText('payments-build-802')).toBeVisible()
   await expect(target.getByText('內測 / QA').first()).toBeVisible()
@@ -144,10 +146,12 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
     },
   })
   await signIn(page, `${base}/lines/settings`)
+  await expect(page.getByRole('heading', { level: 1, name: '發佈線設定' })).toBeVisible()
   await page.getByRole('button', { name: '編輯階段 UAT' }).click()
+  await expectVisibleTextInNames(page)
   const track = page.getByRole('list', { name: '階段晉級順序' })
   await page.getByRole('button', { name: '提前', exact: true }).click()
-  await expect(track.getByRole('button').nth(1)).toHaveAccessibleName('編輯階段 UAT')
+  await expect(track.getByRole('button').nth(1)).toHaveAccessibleName('編輯階段 UAT，目標 · UAT')
   await page.getByRole('button', { name: '延後', exact: true }).click()
   await expect(page.getByRole('button', { name: '刪除階段' })).toBeDisabled()
   await page.getByLabel('部署線名稱').fill('我的草稿')
@@ -177,7 +181,7 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await line.getByLabel('階段識別碼').fill('staging')
   await line.getByLabel('階段名稱').fill('Staging')
   await line.getByLabel('階段用途').selectOption('deploy')
-  await line.getByLabel('部署目標').selectOption({ label: 'Internal Staging' })
+  await line.getByRole('combobox', { name: '部署目標' }).selectOption({ label: 'Internal Staging' })
   await line.getByLabel('組版來源').selectOption({ label: 'Internal Staging' })
   await save.click()
   await expect(page.getByText('組版來源形成循環。')).toBeVisible()

@@ -242,10 +242,10 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
                   return <li key={stage.key}>
                     {i > 0 ? <ArrowRight className="flow-arrow" size={19} aria-hidden="true" /> : null}
                     <button type="button" className="pipeline-node" aria-pressed={stage.key === activeStage?.key}
-                      aria-label={`編輯階段 ${stage.name || '新階段'}`} aria-describedby={`binding-${stage.key}`}
+                      aria-label={`編輯階段 ${stage.name || '新階段'}，${binding}`}
                       onClick={() => setStageKey(stage.key)}>
                       <span><Icon size={16} aria-hidden="true" />{stage.name || '新階段'}</span>
-                      <small id={`binding-${stage.key}`}>{binding}</small>
+                      <small>{binding}</small>
                     </button>
                   </li>
                 })}

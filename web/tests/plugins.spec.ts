@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { mockApi, signIn } from './fixtures'
+import { expectVisibleTextInNames } from './accessibility'
 
 test('後續流程從欄首編輯，往返保留草稿與零值，衝突不覆蓋', async ({ page }) => {
   const b = '/boards/payments/plugins'
@@ -43,7 +44,8 @@ test('後續流程從欄首編輯，往返保留草稿與零值，衝突不覆�
   })
   await signIn(page)
   await page.getByRole('link', { name: '後續流程 · 已停用' }).click()
-  await page.getByRole('button', { name: '加入 掃描 1.0.0' }).click()
+  await expectVisibleTextInNames(page)
+  await page.getByRole('button', { name: /^加入 掃描，.*版本 1\.0\.0$/ }).click()
   await page.getByLabel('啟用流程', { exact: true }).check()
   await expect(page.getByRole('spinbutton', { name: /門檻/ })).toHaveValue('75')
   await page.getByRole('spinbutton', { name: /門檻/ }).fill('0')
@@ -92,9 +94,9 @@ test('流程畫布可拖放成平行或依序的組，缺少必要輸入時指�
   const next = canvas.getByRole('button', { name: '新增下一組' })
   const first = canvas.getByRole('group', { name: '第 1 組', exact: true })
   const second = canvas.getByRole('group', { name: '第 2 組', exact: true })
-  await palette.getByRole('button', { name: '加入 弱點掃描 1.0.0' }).dragTo(next)
+  await palette.getByRole('button', { name: /^加入 弱點掃描，.*版本 1\.0\.0$/ }).dragTo(next)
   await expect(first).toContainText('依序執行')
-  await palette.getByRole('button', { name: '加入 更新文件 1.0.0' }).dragTo(first)
+  await palette.getByRole('button', { name: /^加入 更新文件，.*版本 1\.0\.0$/ }).dragTo(first)
   await expect(first).toContainText('平行執行')
   await expect(first.locator('.node')).toHaveCount(2)
   await first.locator('.node').filter({ hasText: '更新文件' }).dragTo(next)

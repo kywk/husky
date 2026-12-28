@@ -46,7 +46,7 @@ export function RunHistoryPage() {
       : runs.length === 0 ? <Empty title={cursor ? '這一頁沒有組版紀錄' : '尚無組版紀錄'}>
         {cursor ? null : '卡片進入部署欄位後，可在這裡查看組版與部署結果。'}
       </Empty>
-      : <div className="table-wrap run-register" role="region" aria-labelledby="history-heading" tabIndex={0}>
+      : <div className="table-wrap run-register" role="region" aria-label="組版紀錄表格" tabIndex={0}>
         <table>
           <thead><tr>
             <th scope="col">組版</th><th scope="col">狀態</th><th scope="col">部署線／階段</th><th scope="col">目標</th>

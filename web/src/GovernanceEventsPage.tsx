@@ -49,7 +49,7 @@ export function GovernanceEventsPage() {
       : query.data.items.length === 0 ? <Empty title={cursor ? '這一頁沒有操作紀錄' : '尚無操作紀錄'}>
         {cursor ? null : '核准、發版、治理政策、凍結期與 GitLab 連線異動會記錄在這裡。'}
       </Empty>
-      : <div className="table-wrap run-register" role="region" aria-labelledby="governance-heading" tabIndex={0}>
+      : <div className="table-wrap run-register" role="region" aria-label="操作紀錄表格" tabIndex={0}>
         <table>
           <thead><tr>
             <th scope="col">時間</th><th scope="col">操作者</th><th scope="col">動作</th><th scope="col">內容與原因</th>

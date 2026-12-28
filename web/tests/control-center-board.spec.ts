@@ -207,14 +207,14 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
   await expect(remove).toBeDisabled()
   await expect(remove).toHaveAccessibleDescription(/活動指派/)
   for (const stage of ['UAT', '正式發版']) {
-    await page.getByRole('button', { name: `編輯階段 ${stage}`, exact: true }).click()
+    await page.getByRole('button', { name: `編輯階段 ${stage}，` }).click()
     await expect(remove).toBeDisabled()
     await expect(remove).toHaveAccessibleDescription(/發版批次/)
   }
   const line = page.getByRole('combobox', { name: '部署線', exact: true })
   await line.selectOption({ label: '預覽' })
   for (const stage of ['預覽驗收', '預覽發版']) {
-    await page.getByRole('button', { name: `編輯階段 ${stage}`, exact: true }).click()
+    await page.getByRole('button', { name: `編輯階段 ${stage}，` }).click()
     await expect(remove).toBeDisabled()
     await expect(remove).toHaveAccessibleDescription(/發版批次/)
   }
@@ -224,12 +224,12 @@ test('CC-AC06 手機由功能入口編輯 SIT 階段，刪除後保留實體目�
   await page.getByLabel('階段識別碼').fill('cc04-sit')
   const name = page.getByLabel('階段名稱')
   await name.fill('驗證 SIT 目標')
-  const node = page.getByRole('button', { name: '編輯階段 驗證 SIT 目標' })
-  await expect(node).toHaveAccessibleDescription('僅追蹤工單')
+  const node = page.getByRole('button', { name: /^編輯階段 驗證 SIT 目標，/ })
+  await expect(node).toHaveAccessibleName('編輯階段 驗證 SIT 目標，僅追蹤工單')
   await page.getByLabel('階段用途').selectOption('deploy')
-  await expect(node).toHaveAccessibleDescription('未綁定部署目標')
+  await expect(node).toHaveAccessibleName('編輯階段 驗證 SIT 目標，未綁定部署目標')
   await page.getByRole('combobox', { name: '部署目標', exact: true }).selectOption({ label: 'SIT' })
-  await expect(node).toHaveAccessibleDescription('目標 · SIT')
+  await expect(node).toHaveAccessibleName('編輯階段 驗證 SIT 目標，目標 · SIT')
   expect(await name.evaluate((input) => input.getBoundingClientRect().height)).toBe(40)
   expect(await line.evaluate((input) => input.getBoundingClientRect().height)).toBe(40)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
