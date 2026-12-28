@@ -35,6 +35,13 @@ func readBoards(ctx context.Context, db orchestration.Queryer, workspace string,
 }
 
 const targetsSQL = `
+	WITH failures AS MATERIALIZED (
+	    SELECT DISTINCT ON (a.board_id, a.target_environment, a.publication)
+	           a.board_id, a.target_environment, a.publication, a.run_id, a.operation_id, a.status, a.activity_at, a.reason, a.attempt_order
+	      FROM control_center_deployment_attempts a
+	     WHERE a.board_id = ANY($1::text[]::uuid[]) AND a.status IN ('ci_failed','deployment_failed')
+	     ORDER BY a.board_id, a.target_environment, a.publication, a.activity_at DESC, a.attempt_order DESC, a.operation_id DESC
+	)
 	SELECT t.board_id::text, t.target_id, t.target_environment,
 	       CASE
 	           WHEN active.status IN ('unknown','deployment_failed') THEN 'unknown'
@@ -74,17 +81,19 @@ const targetsSQL = `
 	       ORDER BY a.attempt_order DESC LIMIT 1
 	  ) active ON true
 	  LEFT JOIN LATERAL (
-	      SELECT v.version
-	        FROM control_center_verified_deployments v
-	       WHERE (v.board_id, v.target_environment) = (t.board_id, t.target_environment)
-	         AND (NOT t.production OR v.publication)
-	       ORDER BY v.deployed_at DESC, v.attempt_order DESC, v.operation_id DESC LIMIT 1
+	      SELECT s.operation_id FROM control_center_latest_successes s
+	       WHERE (s.board_id, s.target_environment) = (t.board_id, t.target_environment)
+	         AND (NOT t.production OR s.publication)
+	       ORDER BY s.deployed_at DESC, s.attempt_order DESC, s.operation_id DESC LIMIT 1
+	  ) success ON true
+	  LEFT JOIN LATERAL (
+	      SELECT v.version FROM control_center_verified_deployments v WHERE v.operation_id = success.operation_id LIMIT 1
 	  ) latest ON true
 	  LEFT JOIN LATERAL (
 	      SELECT a.run_id, a.operation_id, a.status, a.activity_at, a.reason
-	        FROM control_center_deployment_attempts a
+	        FROM failures a
 	       WHERE (a.board_id, a.target_environment) = (t.board_id, t.target_environment)
-	         AND (NOT t.production OR a.publication) AND a.status IN ('ci_failed','deployment_failed')
+	         AND (NOT t.production OR a.publication)
 	       ORDER BY a.activity_at DESC, a.attempt_order DESC, a.operation_id DESC LIMIT 1
 	  ) failure ON true
 	 WHERE t.board_id = ANY($1::text[]::uuid[])
@@ -180,28 +189,31 @@ const lineageSQL = `
 `
 
 const branchesSQL = `
-	WITH past_targets AS (
-	    SELECT DISTINCT a.board_id, COALESCE(r.candidate_run_id, r.id) AS candidate_id, a.target_environment,
-	           proof.operation_id IS NOT NULL AS succeeded
-	      FROM control_center_deployment_attempts a
-	      LEFT JOIN control_center_verified_deployments proof USING (operation_id)
-	      JOIN orchestration_runs r ON (r.board_id, r.id) = (a.board_id, a.run_id)
-	     WHERE a.board_id = ANY($1::text[]::uuid[])
-	       AND (a.status = 'succeeded' OR (a.dispatch_started_at IS NOT NULL AND a.status <> 'ci_failed'))
+	WITH unrecorded AS (
+	    -- 已核對成功的部署已收進 control_center_branch_history，這裡只展開其餘可能改動過環境的派送。
+	    SELECT a.board_id, a.run_id, a.target_environment
+	      FROM orchestration_deployments d JOIN orchestration_dispatches a USING (operation_id)
+	     WHERE a.board_id = ANY($1::text[]::uuid[]) AND NOT d.history_recorded AND d.status <> 'ci_failed'
+	       AND (d.status = 'succeeded' OR a.dispatch_started_at IS NOT NULL)
+	    UNION
+	    SELECT a.board_id, a.run_id, a.target_environment
+	      FROM release_publish_jobs j
+	     CROSS JOIN LATERAL jsonb_array_elements(j.deployments) item
+	      JOIN orchestration_dispatches a ON a.board_id = j.board_id AND a.operation_id = item->>'operationId'
+	       AND a.publication AND a.run_id::text = j.run_id
+	      LEFT JOIN orchestration_deployments d USING (operation_id)
+	     WHERE j.board_id = ANY($1::text[]::uuid[]) AND a.dispatch_started_at IS NOT NULL
+	       AND item->>'status' IN ('pending','deploying','unknown','deployment_failed')
+	       AND d.history_recorded IS NOT TRUE
 	), historical_cards AS (
-	    -- A long-lived branch can be merged into hundreds of candidates. Collapse
-	    -- identical evidence before looking up today's ticket key, but only AFTER
-	    -- matching both the card and the SHA against that candidate's merge steps.
-	    SELECT DISTINCT p.board_id, m.card_id, card->>'ticketKey' AS ticket_key,
-	           card->>'branchRef' AS branch_ref, p.succeeded, p.target_environment
-	      FROM past_targets p
-	      JOIN orchestration_runs candidate ON (candidate.board_id, candidate.id) = (p.board_id, p.candidate_id)
-	      CROSS JOIN LATERAL jsonb_array_elements(
-	          CASE WHEN jsonb_typeof(candidate.snapshot->'cards') = 'array' THEN candidate.snapshot->'cards' ELSE '[]'::jsonb END
-	      ) card
-	      JOIN orchestration_merge_steps m ON m.run_id = p.candidate_id AND m.kind = 'card' AND m.status = 'merged'
-	         AND m.card_id::text = card->>'cardId' AND m.input_sha = card->>'sha'
-	     WHERE card->>'branchRef' LIKE 'refs/heads/_%'
+	    SELECT board_id, card_id, ticket_key, branch_ref, true AS succeeded, target_environment
+	      FROM control_center_branch_history WHERE board_id = ANY($1::text[]::uuid[])
+	    UNION ALL
+	    SELECT DISTINCT p.board_id, b.card_id, b.ticket_key, b.branch_ref, false, p.target_environment
+	      FROM unrecorded p
+	      JOIN orchestration_runs r ON (r.board_id, r.id) = (p.board_id, p.run_id)
+	      JOIN control_center_candidate_branches b
+	        ON (b.board_id, b.candidate_id) = (p.board_id, COALESCE(r.candidate_run_id, r.id))
 	), sources AS (
 	    SELECT c.board_id, c.id::text AS card_id, c.ticket_key, c.branch_ref,
 	           true AS active, false AS archived, NULL::text AS deployed, NULL::text AS possible
@@ -258,10 +270,20 @@ func readBranches(ctx context.Context, db orchestration.Queryer, ids []string) (
 
 const warningsSQL = `
 	WITH latest AS (
-	    SELECT DISTINCT ON (r.board_id, r.line_id, r.stage_id, r.list_id) r.*
-	      FROM orchestration_runs r
-	     WHERE r.board_id = ANY($1::text[]::uuid[]) AND r.candidate_run_id IS NULL
-	     ORDER BY r.board_id, r.line_id, r.stage_id, r.list_id, r.created_at DESC, r.id DESC
+	    -- 由衝突的組版反查是否已有更新的一輪。舊版清單與部署線階段各走自己的索引。
+	    SELECT r.* FROM orchestration_runs r
+	     WHERE r.board_id = ANY($1::text[]::uuid[]) AND r.candidate_run_id IS NULL AND r.status = 'blocked'
+	       AND NOT EXISTS (
+	           SELECT 1 FROM orchestration_runs newer
+	            WHERE r.line_id IS NULL AND newer.line_id IS NULL AND newer.candidate_run_id IS NULL
+	              AND (newer.board_id, newer.list_id) = (r.board_id, r.list_id)
+	              AND (newer.created_at, newer.id) > (r.created_at, r.id))
+	       AND NOT EXISTS (
+	           SELECT 1 FROM orchestration_runs newer
+	            WHERE newer.candidate_run_id IS NULL
+	              AND (newer.board_id, newer.line_id, newer.stage_id) = (r.board_id, r.line_id, r.stage_id)
+	              AND newer.list_id IS NOT DISTINCT FROM r.list_id
+	              AND (newer.created_at, newer.id) > (r.created_at, r.id))
 	)
 	SELECT r.board_id::text, c.id::text, c.branch_ref,
 	       COALESCE(c.ticket_key, ''), r.id::text, m.ordinal,
@@ -278,7 +300,7 @@ const warningsSQL = `
 	  JOIN deployment_line_stages stage ON (stage.board_id, stage.line_id, stage.stage_id) = (a.board_id, a.line_id, a.stage_id)
 	  JOIN control_center_configured_targets target ON (target.board_id, target.target_id) = (a.board_id, stage.target_id)
 	   AND (target.target_id, target.target_environment) = (COALESCE(r.target_id, binding.target_id), r.target_environment)
-	 WHERE r.status = 'blocked' AND c.archived_at IS NULL AND c.branch_present
+	 WHERE c.archived_at IS NULL AND c.branch_present
 	   AND (r.line_id IS NOT NULL OR r.snapshot->>'listRevision' = l.revision::text)
 	   AND EXISTS (
 	       SELECT 1 FROM jsonb_array_elements(
