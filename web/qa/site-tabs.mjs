@@ -104,6 +104,7 @@ try {
       await tabs.first().press('ArrowLeft')
       await tabs.last().press('ArrowRight')
       await tabs.first().press('End')
+      await page.waitForTimeout(250) // Allow the last keyboard navigation to settle.
       await demo.locator('.flow-page').waitFor()
       await page.locator('[role=tab][aria-selected=true]').and(tabs.last()).waitFor()
     }

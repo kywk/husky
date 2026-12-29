@@ -240,6 +240,7 @@ function initWorkbenchTabs() {
   const board = home + '/boards/commerce-staff';
   const paths = [home, home + '/tickets', board, board + '/lines/settings', board + '/plugins/flows'];
 
+  let keyboardTimer;
   function showView(tab) {
     const hash = '#' + paths[tabs.indexOf(tab)];
     // Set the hash synchronously once mounted, even for rapid keyboard navigation.
@@ -248,7 +249,7 @@ function initWorkbenchTabs() {
   }
 
   window.addEventListener('message', event => {
-    if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    if (keyboardTimer || event.origin !== location.origin || event.source !== frame.contentWindow) return;
     const path = event.data?.huskyPath;
     // A queued React route notification can arrive after the next tab change.
     const current = frame.contentWindow.location.hash.slice(1).split('?')[0];
@@ -272,8 +273,15 @@ function initWorkbenchTabs() {
 
   function selectTab(targetTab, moveFocus = false) {
     markSelected(targetTab);
-    showView(targetTab);
-    if (moveFocus) targetTab.focus();
+    clearTimeout(keyboardTimer);
+    keyboardTimer = undefined;
+    if (!moveFocus) return showView(targetTab);
+    targetTab.focus();
+    // Keep focus in the tablist while the user moves across several tabs.
+    keyboardTimer = setTimeout(() => {
+      keyboardTimer = undefined;
+      showView(targetTab);
+    }, 120);
   }
 
   tabs.forEach((tab, index) => {
