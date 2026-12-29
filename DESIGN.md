@@ -1,5 +1,5 @@
 ---
-design-version: 1.1.0
+design-version: 1.2.0
 navigation-pattern: sidebar
 ---
 
@@ -30,7 +30,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - 左上角 Husky 圖示與標題共用一個操作入口，點選回到目前工作區首頁。側欄依序呈現「工作區首頁」、「跨服務開發進度」與服務看板清單。
 - 左下角「更多功能」向上展開（收合時向右上），依工作區、管理、個人身分與登出分組，列出登入者可進入的所有工作區，逐列顯示名稱，目前項目有勾選。工作區 GitLab、發佈線設定與登出也從這裡進入。切換後回到該區首頁，重新確認記住的工作區仍可存取。
 - 頂列顯示目前工作區與頁名，服務頁改用實際看板名稱與 repo 路徑。發佈線設定可切換正在設定的服務。
-- 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，首頁使用[主品牌圖](web/src/brand/logo.webp)，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），直接呈現 SVG，不加白底或外框。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
+- 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，首頁使用[主品牌圖](web/src/brand/logo.webp)，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），應用內深色側欄直接呈現 SVG，不加白底或外框；專案官網頂列因採用 `--color-brand-primary`（#326894）滿版底色，為維持圖示邊界對比，採 `box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.75); border-radius: 10px` 細線描邊例外（仍維持不加白底）。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
 
 桌機登入左側 55% 淡品牌底，插畫完整置中，下列 Husky 與「部署與發佈管理」。右側白底表單最寬 400 px，欄位與按鈕高 48 px。800 px 以下改上下排列，低高度優先保留表單與錯誤訊息。錯誤後清除密碼並移回焦點。
 
@@ -118,3 +118,39 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - 編輯器上方選發佈線及階段，桌面由左至右為元件庫、流程畫布、實例設定。上下組依序，同組水平平行。拖曳、點選與鍵盤均能配置；顯示參數來源、還原、輸入、前組輸出及失敗策略。未儲存變更不影響正式摘要。
 - 工作區元件庫顯示版本和有權查看的引用，反查後回原服務與階段。從獨立入口加入前明示目的看板、線和階段。返回首頁、瀏覽器上一頁或切換服務保留同工作階段草稿，以工作區、看板、線、階段分隔，登出清空。失去授權立即移除敏感內容。
 - 執行與檢查分欄顯示，缺件、待核對、逾時、過期、已停用及清理保護皆給原因。試跑和手動重跑標明外送範圍。操作異常保留使用者輸入，顯示可採取的下一步。
+
+## 官網設計規範 / Website Design Specification
+
+### 定位與建置入口 / Scope & Build Entrypoint
+
+- **來源目錄 / Source Directory**：`site/`（`index.html`、`zh/index.html`、`styles.css`、`app.js`），由 `scripts/ci/pages.sh` 組裝靜態首頁與 `./demo/`（`lab/ui-options/`）至輸出目錄。
+- **零外部 CDN / Zero External CDNs**：全站字型採用 `Inter`、`Noto Sans TC`、`PingFang TC`、`Microsoft JhengHei`、`system-ui` 本機備援，不載入任何外部字型或第三方 CDN 腳本；所有圖示皆為內嵌 SVG。
+- **品牌色票對齊 / Brand Token Alignment**：沿用正式版 CSS 變數 `--color-brand-primary`（`#326894`）、`--color-brand-hover`（`#245276`）、`--color-brand-subtle`（`#eff3f6`）、`--color-surface`（`#ffffff`）、`--color-background`（`#f5f7fa`）、`--color-border`（`#dfe5ec`）、`--color-text-primary`（`#1c293b`）、`--color-text-secondary`（`#58677a`）、`--header-height`（`64px`）與 `--radius-sm`/`--radius-md`/`--radius-lg`（`8`/`12`/`16px`）。
+
+### 頂部導覽列契約 / Top Navigation Bar Contract
+
+- **Bloodhound 基準導覽 / Bloodhound-Modeled Sticky Header**：固定高 `64px` 黏性頂列（`.site-header`），背景使用 `--color-brand-primary`（`#326894`）、文字 `#ffffff`，焦點外框使用高對比 `#ffffff`。
+- **左側品牌識別與圖示對比例外 / Brand Mark & Contrast Exception**：品牌圖示 `mark.svg` 本身填色即為 `#326894`，為避免在 `#326894` 頂列中融為一體且遵守本規範「不加白底」原則，官網頂列 `.site-brand img` 例外套用 `border-radius: 10px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.75);` 作為細線對比外框（應用內深色側欄仍維持無框規則）。
+- **前置圖示導覽項目 / Leading-Icon Navigation Links**：主導覽 `<nav>` 內每個章節連結皆於文字前配置 18–20px 內嵌 SVG 線性圖示（`Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`）。
+- **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。
+- **響應式行動選單 / Responsive Mobile Menu (`<= 960px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關 `#site-nav` 下拉面板（繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
+
+### 首頁五段順序與使用者導向文案 / 5-Section Order & User-Oriented Copy
+
+`<main>` 內嚴格維持以下五段由上而下的敘事順序，文案以團隊角色的使用故事與決策情境為主，精簡底層技術細節並將完整安裝設定導向儲存庫文件：
+
+1. **Hero 區 / Hero**：核心價值標題、角色導向摘要、`Live Demo` 主行動鈕與 `login-art.webp` 品牌插畫。
+2. **核心價值 / Core Values (`#core-values`)**：**先呈現團隊現況痛點（環境狀態分散、CI 腳本膨脹拖累發版），再說明 Husky 雙邊界解法**（跨服務多專案看板 + 核心發佈線與外掛沙箱抽離）。
+3. **實際介面預覽 / UI / UX Preview (`#workbench`)**：採用正式色票與深色側欄的五分頁互動工作台（環境部署總覽、跨服務開發進度、服務看板、發佈線與實體目標、外掛後續流程模擬）與工單詳情對話框。
+4. **專案專屬章節 / Project-Specific Section (`#workflows`)**：四種交付角色日常協作（開發者、測試人員、發版負責人、管理者）、發版治理護欄（雙人規則、凍結期、安全退版、LDAP、操作稽核）與精簡自架架構。
+5. **簡易快速開始 / Simple Quick Start (`#deploy`)**：兩步驟 Docker Compose 入門指令與 Repo 文件導覽（`deploy/README.md`、`docs/guides/user-guide.md`、`SPEC.md`、`DESIGN.md`）。
+
+### 雙語與線上展示範圍 / Bilingual Scope & Live Demo
+
+- **預設英文與單頁雙語切換 / English Default & Client-Side Switcher**：首頁預設以英文載入（`<html lang="en">`），透過頂列 `EN` / `繁中` 按鈕即時切換全頁五段內容、導覽列、頁尾、互動工作台與 `<title>`；雙語改版範圍僅限官方網站（`site/`）與本設計文件（`DESIGN.md`），核心產品應用介面維持既有語言。既有 `site/zh/index.html` 保留為設定 `localStorage` `'zh-TW'` 並導向 `../` 的輕量轉址入口。
+- **合成資料展示 / Synthetic Live Demo**：`Live Demo`（`./demo/`）直接開啟無後端依賴的互動原型與 LDAP 示範登入視圖（Husky 採工作區界定的企業 LDAP 單一登入模型，無多角色選擇器）。
+
+### 跨產品重大變更同步義務 / Cross-Project Synchronization Requirement
+
+- 凡涉及七產品共用設計契約之重大調整（包含字體系統、間距密度、語意色票、頂部導覽列／側欄外殼模式、登入框架與共用元件規範），**必須同步更新並核對所有七個關聯專案**：`airedale`（含 Collie）、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`。
+- Significant design changes (typography, spacing, semantic colors, navbar/shell patterns, login framework, and shared components) **must be synchronized across all seven related projects** (`airedale` incl. Collie, `bloodhound`, `charlotte`, `corgi`, `husky`, `pointer`, `whippet`), along with corresponding `DESIGN.md` SemVer updates and regression checks.

@@ -35,6 +35,12 @@
         ],
         "createdAt": "2026-12-22T03:39:01.390Z",
         "reason": "Codex review: the shared entry loads offset elevation shadows on menus, dialogs, drag previews and light workflow nodes. The matrix inset is a 1px divider. No glowing accent on the dark sidebar."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-28T23:07:23.980Z",
+        "reason": "Mandated by Husky web/src/styles.css and suite alignment SPEC §2.1"
       }
     ]
   }
