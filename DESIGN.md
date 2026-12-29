@@ -1,5 +1,5 @@
 ---
-design-version: 1.2.0
+design-version: 1.3.0
 navigation-pattern: sidebar
 ---
 
@@ -121,10 +121,21 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 ## 官網設計規範 / Website Design Specification
 
+### 官網排版與預覽 / Website typography and preview
+
+官網共用規格（產品工作台及其預覽內容沿用產品規格）。Shared website rules. Product screens retain their own typography.
+
+- 頂列 / Header: 64px. Mark 34×34px, radius 10px, shadow `0 0 0 1.5px rgb(255 255 255 / 0.75)`, no padding, background or version badge. Brand 20px/750, gap 0.65rem.
+- 內文 / Main content: centered, max-width 1280px, 24px minimum gutter per side.
+- 字型 / Fonts: `"Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif`. Code: `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Local fonts only. Root 100% (16px default).
+- 正文 / Body: 14px/1.6, weight 400. H1: `clamp(1.75rem, 1.2rem + 2vw, 2.65rem)`/1.24, 700, tracking -0.025em. Lead: 0.98rem/1.75, 400. H2: `clamp(1.3rem, 1.05rem + 0.9vw, 1.7rem)`/1.32, 700, tracking -0.02em. H3: 16px/1.4, 700.
+- 導覽與按鈕 / Nav and actions: 14px/600. Language switch: 12px/600. Caption 12px/400. Code 13px/1.6.
+- 功能分頁 / Feature tabs: horizontal scrolling, 0.35rem gap, 44px minimum height, 0.55rem 0.95rem padding, 0.9rem/600, 3px brand underline on selection. Arrow keys, Home/End and visible focus. Synthetic data only.
+
 ### 定位與建置入口 / Scope & Build Entrypoint
 
 - **來源目錄 / Source Directory**：`site/`（`index.html`、`zh/index.html`、`styles.css`、`app.js`），由 `scripts/ci/pages.sh` 組裝靜態首頁與 `./demo/`（`lab/ui-options/`）至輸出目錄。
-- **零外部 CDN / Zero External CDNs**：全站字型採用 `Inter`、`Noto Sans TC`、`PingFang TC`、`Microsoft JhengHei`、`system-ui` 本機備援，不載入任何外部字型或第三方 CDN 腳本；所有圖示皆為內嵌 SVG。
+- **零外部 CDN / Zero External CDNs**：官網依上列共用字型順序使用本機備援，不載入任何外部字型或第三方 CDN 腳本；導覽功能圖示使用內嵌 SVG，品牌圖示使用本機 mark.svg。
 - **品牌色票對齊 / Brand Token Alignment**：沿用正式版 CSS 變數 `--color-brand-primary`（`#326894`）、`--color-brand-hover`（`#245276`）、`--color-brand-subtle`（`#eff3f6`）、`--color-surface`（`#ffffff`）、`--color-background`（`#f5f7fa`）、`--color-border`（`#dfe5ec`）、`--color-text-primary`（`#1c293b`）、`--color-text-secondary`（`#58677a`）、`--header-height`（`64px`）與 `--radius-sm`/`--radius-md`/`--radius-lg`（`8`/`12`/`16px`）。
 
 ### 頂部導覽列契約 / Top Navigation Bar Contract
@@ -135,20 +146,24 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。
 - **響應式行動選單 / Responsive Mobile Menu (`<= 960px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關 `#site-nav` 下拉面板（繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
 
-### 首頁五段順序與使用者導向文案 / 5-Section Order & User-Oriented Copy
+### 首頁五段與預設閱讀量 / Homepage content and disclosure
 
-`<main>` 內嚴格維持以下五段由上而下的敘事順序，文案以團隊角色的使用故事與決策情境為主，精簡底層技術細節並將完整安裝設定導向儲存庫文件：
-
-1. **Hero 區 / Hero**：核心價值標題、角色導向摘要、`Live Demo` 主行動鈕與 `login-art.webp` 品牌插畫。
-2. **核心價值 / Core Values (`#core-values`)**：**先呈現團隊現況痛點（環境狀態分散、CI 腳本膨脹拖累發版），再說明 Husky 雙邊界解法**（跨服務多專案看板 + 核心發佈線與外掛沙箱抽離）。
-3. **實際介面預覽 / UI / UX Preview (`#workbench`)**：採用正式色票與深色側欄的五分頁互動工作台（環境部署總覽、跨服務開發進度、服務看板、發佈線與實體目標、外掛後續流程模擬）與工單詳情對話框。
-4. **專案專屬章節 / Project-Specific Section (`#workflows`)**：四種交付角色日常協作（開發者、測試人員、發版負責人、管理者）、發版治理護欄（雙人規則、凍結期、安全退版、LDAP、操作稽核）與精簡自架架構。
-5. **簡易快速開始 / Simple Quick Start (`#deploy`)**：兩步驟 Docker Compose 入門指令與 Repo 文件導覽（`deploy/README.md`、`docs/guides/user-guide.md`、`SPEC.md`、`DESIGN.md`）。
+1. **首屏 / Hero**：短標題點出工單部署位置，一句話說明如何核對自架 GitLab 紀錄。保留品牌插畫、線上展示主按鈕與操作預覽次按鈕。插畫下方同框示意合成工單依序前進至各環境，播放一次，偏好減少動態時靜止。
+   Show where tickets are deployed. Explain the GitLab evidence in one sentence. Keep the illustration, Live Demo and one secondary link to the preview.
+2. **核心價值 / Core values (`#core-values`)**：最多三個預覽實例，省略重複徽章與痛點導言。
+   Use up to three examples from the preview, covering COM-248 across services, the COM-246 merge conflict and a plugin timeout.
+3. **實際介面 / Live UI (`#workbench`)**：以五個功能分頁直接操作同源 Demo，隱藏重複的側欄與服務導覽，保留工單對話框。
+   Embed the interactive demo without duplicate navigation. Keep the ticket dialog and five views for environments, progress, boards, release lines and plugins.
+4. **協作與治理 / Workflows (`#workflows`)**：分工、發版規則、自架架構與外掛展示連結按需展開。
+   Use closed native `details` elements with localized summaries at `#roles`, `#governance` and `#architecture`. Include the plugin demo in the last one.
+5. **快速部署 / Quick start (`#deploy`)**：兩步驟指令之間須完成映像、資料庫與 LDAP 設定。文件連結集中在快速部署，頁尾只保留線上展示與 GitHub。
+   Follow `deploy/README.md` for Docker Compose configuration before preflight and startup. Keep deployment, usage, product and design docs here. Limit footer links to Live Demo and GitHub.
 
 ### 雙語與線上展示範圍 / Bilingual Scope & Live Demo
 
-- **預設英文與單頁雙語切換 / English Default & Client-Side Switcher**：首頁預設以英文載入（`<html lang="en">`），透過頂列 `EN` / `繁中` 按鈕即時切換全頁五段內容、導覽列、頁尾、互動工作台與 `<title>`；雙語改版範圍僅限官方網站（`site/`）與本設計文件（`DESIGN.md`），核心產品應用介面維持既有語言。既有 `site/zh/index.html` 保留為設定 `localStorage` `'zh-TW'` 並導向 `../` 的輕量轉址入口。
-- **合成資料展示 / Synthetic Live Demo**：`Live Demo`（`./demo/`）直接開啟無後端依賴的互動原型與 LDAP 示範登入視圖（Husky 採工作區界定的企業 LDAP 單一登入模型，無多角色選擇器）。
+- **預設英文與單頁雙語切換 / English Default & Client-Side Switcher**：首頁預設以英文載入（`<html lang="en">`），透過頂列 `EN` / `繁中` 按鈕即時切換全頁五段內容、導覽列、頁尾、預覽分頁與操作提示及 `<title>`；雙語改版範圍僅限官方網站（`site/`）與本設計文件（`DESIGN.md`），核心產品應用介面維持既有語言。既有 `site/zh/index.html` 保留為設定 `localStorage` `'zh-TW'` 並導向 `../` 的輕量轉址入口。
+- 初始英文內容與 `app.js` 字典一致。切換語系時保留分頁與展開狀態。Initial English HTML must match the English dictionary. Switching languages preserves the active tab and open disclosures.
+- **合成資料展示 / Synthetic Live Demo**：`Live Demo`（`./demo/`）直接開啟無後端依賴的繁中互動原型，登出後可操作 LDAP 示範登入視圖（Husky 採工作區界定的企業 LDAP 單一登入模型，無多角色選擇器）。
 
 ### 跨產品重大變更同步義務 / Cross-Project Synchronization Requirement
 
