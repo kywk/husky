@@ -1,5 +1,5 @@
 ---
-design-version: 1.3.1
+design-version: 1.3.2
 navigation-pattern: sidebar
 ---
 
@@ -127,6 +127,11 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - 頂列高 64px，34px 品牌圖靠左，導覽與品牌間隔 24px，操作列靠右。低於 1280px 改為右側選單。首屏欄寬 11:9，間隔 48px，900px 以下含 900px 改單欄。產品預覽內部保留原生版型。
 - Load the identical frame.css last across all seven sites. Use one centered frame per header, hero, section, preview and footer. Cap content at 1280px with 24px minimum gutters. Align the brand left and controls right in a 64px bar. Collapse navigation below 1280px and stack the 11:9 hero at 900px or narrower. Keep product layouts inside previews.
 
+### 官網文字渲染 / Website text rendering
+
+七站沿用 Husky 的原生文字渲染。共用 frame.css 管理字型、合成字重、平滑方式、字距與行高。品牌 20px/700、字距 -0.025em，導覽和操作連結 14px/600，語系 12px/600，行高均為 1.6。導覽圖示 18px，操作列高 36px，語系按鈕高 30px。不得在個站另設字型平滑或合成策略。驗收須比對最終渲染和相同文字的筆畫。
+Use native rasterization and the shared frame.css typography across all seven sites. Check rendered glyphs and computed styles in both languages, including navigation and controls.
+
 ### 官網排版與預覽 / Website typography and preview
 
 官網共用規格（產品工作台及其預覽內容沿用產品規格）。Shared website rules. Product screens retain their own typography.
@@ -148,8 +153,8 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 - **Bloodhound 基準導覽 / Bloodhound-Modeled Sticky Header**：固定高 `64px` 黏性頂列（`.site-header`），背景使用 `--color-brand-primary`（`#326894`）、文字 `#ffffff`，焦點外框使用高對比 `#ffffff`。
 - **左側品牌識別與圖示對比例外 / Brand Mark & Contrast Exception**：品牌圖示 `mark.svg` 本身填色即為 `#326894`，為避免在 `#326894` 頂列中融為一體且遵守本規範「不加白底」原則，官網頂列 `.frame-brand img` 例外套用 `border-radius: 10px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%);` 作為細線對比外框（應用內深色側欄仍維持無框規則）。
-- **前置圖示導覽項目 / Leading-Icon Navigation Links**：主導覽 `<nav>` 內每個章節連結皆於文字前配置 18–20px 內嵌 SVG 線性圖示（`Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`）。
-- **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。
+- **前置圖示導覽項目 / Leading-Icon Navigation Links**：主導覽 `<nav>` 內每個章節連結皆於文字前配置 18px 內嵌 SVG 線性圖示（`Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`）。
+- **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。兩個操作連結各保留一個前置 18px 圖示，導覽與操作圖示均不加外距。
 - **響應式行動選單 / Responsive Mobile Menu (`< 1280px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關右側下拉面板（`#site-nav` 與 `#site-actions`，繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
 
 ### 首頁五段與預設閱讀量 / Homepage content and disclosure

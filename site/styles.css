@@ -1,8 +1,6 @@
 /* Husky 官方網站樣式：完整沿用 web/src/styles.css 與 DESIGN.md 設計系統 */
 :root {
-  font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   font-size: 100%;
-  font-variant-numeric: tabular-nums;
   line-height: 1.6;
 
   /* Brand & Surface Tokens (from web/src/styles.css) */
@@ -57,7 +55,7 @@ h3 { font-size: 16px; line-height: 1.4; font-weight: 700; }
 a { color: var(--accent); text-underline-offset: 0.2em; }
 a:hover { color: var(--accent-dark); }
 code, pre { font: 400 13px/1.6 var(--mono); }
-button, input { font: inherit; }
+button, input { font-size: inherit; line-height: inherit; }
 button { cursor: pointer; }
 img { max-inline-size: 100%; height: auto; }
 
@@ -130,7 +128,6 @@ img { max-inline-size: 100%; height: auto; }
 }
 .frame-brand {
   color: #ffffff;
-  letter-spacing: -0.025em;
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
@@ -159,8 +156,6 @@ img { max-inline-size: 100%; height: auto; }
 }
 
 .frame-links a {
-  min-block-size: 2.5rem;
-  padding-block: 0.4rem;
   border-radius: var(--radius-sm);
   color: #ffffff;
   text-decoration: none;
@@ -184,24 +179,9 @@ img { max-inline-size: 100%; height: auto; }
 .frame-actions {
   flex-shrink: 0;
 }
-.locale-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid rgb(255 255 255 / 0.24);
-  border-radius: var(--radius-sm);
-  background: rgb(9 22 41 / 0.28);
-}
 .locale-btn {
-  min-block-size: 1.875rem;
-  padding: 0.2rem 0.625rem;
-  border: 0;
-  border-radius: 6px;
   background: transparent;
   color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
   white-space: nowrap;
   transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
 }
@@ -215,13 +195,9 @@ img { max-inline-size: 100%; height: auto; }
 .nav-demo {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.375rem 0.75rem;
   border-radius: var(--radius-sm);
   background: #ffffff;
   color: var(--color-brand-primary);
-  font-size: 14px;
-  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
@@ -233,14 +209,9 @@ img { max-inline-size: 100%; height: auto; }
 .nav-github {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.375rem 0.75rem;
-  border: 1px solid rgb(255 255 255 / 0.38);
   border-radius: var(--radius-sm);
   background: transparent;
   color: #ffffff;
-  font-size: 14px;
-  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   transition: background-color 140ms var(--ease-out);
