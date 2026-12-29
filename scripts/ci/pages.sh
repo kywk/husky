@@ -20,6 +20,7 @@ required=(
   "index.html"
   "zh/index.html"
   "styles.css"
+  "frame.css"
   "app.js"
   ".nojekyll"
   "assets/brand/favicon.svg"
@@ -36,5 +37,22 @@ for rel in "${required[@]}"; do
     exit 1
   fi
 done
+
+python3 - "$OUT_DIR" <<'PY'
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+index = Path(sys.argv[1]) / "index.html"
+
+def version(match):
+    asset = index.parent / match["path"]
+    digest = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+    return f'{match[0]}?v={digest}'
+
+local_asset = r'(?:href|src)="(?P<path>(?:\./)?[\w./-]+\.(?:css|js))(?=")'
+index.write_text(re.sub(local_asset, version, index.read_text(encoding="utf-8")), encoding="utf-8")
+PY
 
 echo "GitHub Pages site assembled at: $OUT_DIR"

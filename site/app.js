@@ -170,13 +170,13 @@ function applyLocale(locale) {
   if (toggle.getAttribute('aria-expanded') === 'true') toggle.setAttribute('aria-label', strings['nav.toggleClose']);
 }
 
-// 1. Responsive Topbar Navigation (modeled on Bloodhound 960px drawer)
+// 1. Responsive top navigation
 function initNavbar() {
   const navToggle = document.getElementById('nav-toggle');
   const siteNav = document.getElementById('site-nav');
   if (!navToggle || !siteNav) return;
 
-  const narrow = matchMedia('(max-width: 960px)');
+  const narrow = matchMedia('(max-width: 1279px)');
 
   const setExpanded = (expanded) => {
     navToggle.setAttribute('aria-expanded', String(expanded));
@@ -184,7 +184,6 @@ function initNavbar() {
       'aria-label',
       getStrings()[expanded ? 'nav.toggleClose' : 'nav.toggleOpen']
     );
-    siteNav.hidden = narrow.matches ? !expanded : false;
   };
 
   const syncNav = () => setExpanded(false);
@@ -204,7 +203,7 @@ function initNavbar() {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && narrow.matches && !siteNav.hidden) {
+    if (event.key === 'Escape' && narrow.matches && navToggle.getAttribute('aria-expanded') === 'true') {
       setExpanded(false);
       navToggle.focus();
     }
@@ -213,11 +212,11 @@ function initNavbar() {
   document.addEventListener('click', (event) => {
     if (
       narrow.matches
-      && !siteNav.hidden
-      && !navToggle.contains(event.target)
-      && !siteNav.contains(event.target)
+      && navToggle.getAttribute('aria-expanded') === 'true'
+      && !event.target.closest('.frame-bar')
     ) {
       setExpanded(false);
+      navToggle.focus({ preventScroll: true });
     }
   });
 }

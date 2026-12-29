@@ -1,5 +1,5 @@
 ---
-design-version: 1.3.0
+design-version: 1.3.1
 navigation-pattern: sidebar
 ---
 
@@ -30,7 +30,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - 左上角 Husky 圖示與標題共用一個操作入口，點選回到目前工作區首頁。側欄依序呈現「工作區首頁」、「跨服務開發進度」與服務看板清單。
 - 左下角「更多功能」向上展開（收合時向右上），依工作區、管理、個人身分與登出分組，列出登入者可進入的所有工作區，逐列顯示名稱，目前項目有勾選。工作區 GitLab、發佈線設定與登出也從這裡進入。切換後回到該區首頁，重新確認記住的工作區仍可存取。
 - 頂列顯示目前工作區與頁名，服務頁改用實際看板名稱與 repo 路徑。發佈線設定可切換正在設定的服務。
-- 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，首頁使用[主品牌圖](web/src/brand/logo.webp)，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），應用內深色側欄直接呈現 SVG，不加白底或外框；專案官網頂列因採用 `--color-brand-primary`（#326894）滿版底色，為維持圖示邊界對比，採 `box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.75); border-radius: 10px` 細線描邊例外（仍維持不加白底）。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
+- 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，首頁使用[主品牌圖](web/src/brand/logo.webp)，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），應用內深色側欄直接呈現 SVG，不加白底或外框；專案官網頂列因採用 `--color-brand-primary`（#326894）滿版底色，為維持圖示邊界對比，採 `box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%); border-radius: 10px` 細線描邊例外（仍維持不加白底）。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
 
 桌機登入左側 55% 淡品牌底，插畫完整置中，下列 Husky 與「部署與發佈管理」。右側白底表單最寬 400 px，欄位與按鈕高 48 px。800 px 以下改上下排列，低高度優先保留表單與錯誤訊息。錯誤後清除密碼並移回焦點。
 
@@ -121,11 +121,17 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 ## 官網設計規範 / Website Design Specification
 
+### 官網共用版心 / Shared website frame v1
+
+- 七站共用同一份 `frame.css`，最後載入。頂列、首屏、各節（含預覽）及頁尾各使用一層 `.site-frame`，背景可滿版。以可用頁寬減 48px，上限 1280px，水平置中，不再加左右內距。1440px 時左右界為 80 / 1360，1280px 時為 24 / 1256。
+- 頂列高 64px，34px 品牌圖靠左，導覽與品牌間隔 24px，操作列靠右。低於 1280px 改為右側選單。首屏欄寬 11:9，間隔 48px，900px 以下含 900px 改單欄。產品預覽內部保留原生版型。
+- Load the identical frame.css last across all seven sites. Use one centered frame per header, hero, section, preview and footer. Cap content at 1280px with 24px minimum gutters. Align the brand left and controls right in a 64px bar. Collapse navigation below 1280px and stack the 11:9 hero at 900px or narrower. Keep product layouts inside previews.
+
 ### 官網排版與預覽 / Website typography and preview
 
 官網共用規格（產品工作台及其預覽內容沿用產品規格）。Shared website rules. Product screens retain their own typography.
 
-- 頂列 / Header: 64px. Mark 34×34px, radius 10px, shadow `0 0 0 1.5px rgb(255 255 255 / 0.75)`, no padding, background or version badge. Brand 20px/750, gap 0.65rem.
+- 頂列 / Header: 64px. Mark 34×34px, radius 10px, shadow `0 0 0 1.5px rgb(255 255 255 / 70%)`, no padding, background or version badge. Brand 20px/700, gap 10px.
 - 內文 / Main content: centered, max-width 1280px, 24px minimum gutter per side.
 - 字型 / Fonts: `"Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif`. Code: `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Local fonts only. Root 100% (16px default).
 - 正文 / Body: 14px/1.6, weight 400. H1: `clamp(1.75rem, 1.2rem + 2vw, 2.65rem)`/1.24, 700, tracking -0.025em. Lead: 0.98rem/1.75, 400. H2: `clamp(1.3rem, 1.05rem + 0.9vw, 1.7rem)`/1.32, 700, tracking -0.02em. H3: 16px/1.4, 700.
@@ -134,17 +140,17 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 ### 定位與建置入口 / Scope & Build Entrypoint
 
-- **來源目錄 / Source Directory**：`site/`（`index.html`、`zh/index.html`、`styles.css`、`app.js`），由 `scripts/ci/pages.sh` 組裝靜態首頁與 `./demo/`（`lab/ui-options/`）至輸出目錄。
+- **來源目錄 / Source Directory**：`site/`（`index.html`、`zh/index.html`、`styles.css`、`frame.css`、`app.js`），由 `scripts/ci/pages.sh` 組裝靜態首頁與 `./demo/`（`lab/ui-options/`）至輸出目錄。首頁本機 CSS 與 JS 保留原檔名，建置時依檔案內容加入 `?v=` 雜湊。
 - **零外部 CDN / Zero External CDNs**：官網依上列共用字型順序使用本機備援，不載入任何外部字型或第三方 CDN 腳本；導覽功能圖示使用內嵌 SVG，品牌圖示使用本機 mark.svg。
 - **品牌色票對齊 / Brand Token Alignment**：沿用正式版 CSS 變數 `--color-brand-primary`（`#326894`）、`--color-brand-hover`（`#245276`）、`--color-brand-subtle`（`#eff3f6`）、`--color-surface`（`#ffffff`）、`--color-background`（`#f5f7fa`）、`--color-border`（`#dfe5ec`）、`--color-text-primary`（`#1c293b`）、`--color-text-secondary`（`#58677a`）、`--header-height`（`64px`）與 `--radius-sm`/`--radius-md`/`--radius-lg`（`8`/`12`/`16px`）。
 
 ### 頂部導覽列契約 / Top Navigation Bar Contract
 
 - **Bloodhound 基準導覽 / Bloodhound-Modeled Sticky Header**：固定高 `64px` 黏性頂列（`.site-header`），背景使用 `--color-brand-primary`（`#326894`）、文字 `#ffffff`，焦點外框使用高對比 `#ffffff`。
-- **左側品牌識別與圖示對比例外 / Brand Mark & Contrast Exception**：品牌圖示 `mark.svg` 本身填色即為 `#326894`，為避免在 `#326894` 頂列中融為一體且遵守本規範「不加白底」原則，官網頂列 `.site-brand img` 例外套用 `border-radius: 10px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.75);` 作為細線對比外框（應用內深色側欄仍維持無框規則）。
+- **左側品牌識別與圖示對比例外 / Brand Mark & Contrast Exception**：品牌圖示 `mark.svg` 本身填色即為 `#326894`，為避免在 `#326894` 頂列中融為一體且遵守本規範「不加白底」原則，官網頂列 `.frame-brand img` 例外套用 `border-radius: 10px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%);` 作為細線對比外框（應用內深色側欄仍維持無框規則）。
 - **前置圖示導覽項目 / Leading-Icon Navigation Links**：主導覽 `<nav>` 內每個章節連結皆於文字前配置 18–20px 內嵌 SVG 線性圖示（`Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`）。
 - **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。
-- **響應式行動選單 / Responsive Mobile Menu (`<= 960px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關 `#site-nav` 下拉面板（繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
+- **響應式行動選單 / Responsive Mobile Menu (`< 1280px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關右側下拉面板（`#site-nav` 與 `#site-actions`，繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
 
 ### 首頁五段與預設閱讀量 / Homepage content and disclosure
 
