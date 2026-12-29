@@ -95,7 +95,7 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <h1 data-i18n="hero.title">See which tickets are deployed where</h1>
-          <p class="hero-lead" data-i18n="hero.lead">Husky uses deployment records from self-hosted GitLab to show each service’s current version and tickets in one table.</p>
+          <p class="hero-lead" data-i18n="hero.lead">A single ticket can span several services that deploy at different times. Husky puts their deployment records from self-hosted GitLab side by side so QA can see which parts are ready for testing.</p>
           <div class="hero-actions">
             <a class="button primary lg" href="./demo/">
               <span data-i18n="hero.ctaDemo">Live Demo</span>
@@ -132,15 +132,15 @@
         <div class="card-grid three-col">
           <article class="feature-card">
             <h3 data-i18n="cv.progress">Which services lag behind?</h3>
-            <p data-i18n="cv.progressDesc">For COM-248, CMS has reached SIT while Staff and CRM are still in DEV.</p>
+            <p data-i18n="cv.progressDesc">For COM-248, CMS is in SIT, but Staff and CRM are still in DEV. Before integration testing, QA should ask both teams when they plan to deploy to SIT.</p>
           </article>
           <article class="feature-card">
             <h3 data-i18n="cv.conflict">Who owns the conflict?</h3>
-            <p data-i18n="cv.conflictDesc">Open COM-246 to check the conflicting branch and its owner.</p>
+            <p data-i18n="cv.conflictDesc">In CMS, COM-246 conflicts with COM-247. 徐以安, the owner of COM-246, should resolve the conflict on the ticket branch and push again.</p>
           </article>
           <article class="feature-card">
-            <h3 data-i18n="cv.plugin">Will a scan delay release?</h3>
-            <p data-i18n="cv.pluginDesc">Follow-up plugins run separately. A timeout leaves the verified deployment intact.</p>
+            <h3 data-i18n="cv.plugin">What if a scan times out?</h3>
+            <p data-i18n="cv.pluginDesc">If a vulnerability scan times out, check the run history and retry the plugin. The original deployment stays in place and GitLab CI/CD won’t run again.</p>
           </article>
         </div>
       </div>
@@ -180,7 +180,7 @@
           </div>
 
           <div role="tabpanel" id="preview" aria-labelledby="tab-overview">
-            <p class="preview-caption" data-i18n="wb.caption">Interactive demo in Traditional Chinese · Synthetic data</p>
+            <p class="preview-caption" data-i18n="wb.caption">In Cross-Service Progress, select CMS in the COM-248 row to open the ticket. Demo in Traditional Chinese · Synthetic data</p>
             <iframe title="Environment Overview" loading="lazy"></iframe>
           </div>
         </div>
