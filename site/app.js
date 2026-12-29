@@ -241,13 +241,18 @@ function initWorkbenchTabs() {
   const paths = [home, home + '/tickets', board, board + '/lines/settings', board + '/plugins/flows'];
 
   function showView(tab) {
-    frame.src = './demo/?preview#' + paths[tabs.indexOf(tab)];
+    const hash = '#' + paths[tabs.indexOf(tab)];
+    // Set the hash synchronously once mounted, even for rapid keyboard navigation.
+    if (frame.contentWindow.location.search === '?preview') frame.contentWindow.location.hash = hash;
+    else frame.src = './demo/?preview' + hash;
   }
 
   window.addEventListener('message', event => {
     if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
     const path = event.data?.huskyPath;
-    if (typeof path !== 'string') return;
+    // A queued React route notification can arrive after the next tab change.
+    const current = frame.contentWindow.location.hash.slice(1).split('?')[0];
+    if (typeof path !== 'string' || path !== current) return;
     const index = path.includes('/plugins/') ? 4 : path.endsWith('/lines/settings') ? 3
       : path.includes('/boards/') ? 2 : path.includes('/tickets') ? 1 : 0;
     markSelected(tabs[index]);

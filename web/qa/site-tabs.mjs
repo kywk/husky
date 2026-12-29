@@ -66,8 +66,8 @@ try {
       await tabs.first().click()
       for (const [i, selector] of views.entries()) {
         if (i) await tabs.nth(i - 1).press('ArrowRight')
-        assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true')
         await demo.locator(selector).first().waitFor()
+        assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true')
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ' page')
         assert.equal(await demo.locator('.workspace-rail:visible, .rail-fold:visible, .service-navigation:visible').count(), 0)
         const overflow = await demo.locator('html').evaluate(el => el.scrollWidth - el.clientWidth)
@@ -91,7 +91,7 @@ try {
           await search.clear()
           await demo.locator('.lane-flow').first().click()
           await demo.locator('.flow-page').waitFor()
-          assert.equal(await tabs.last().getAttribute('aria-selected'), 'true')
+          await page.locator('[role=tab][aria-selected=true]').and(tabs.last()).waitFor()
           await tabs.nth(2).click()
         }
         if (i === 4) {
@@ -104,7 +104,8 @@ try {
       await tabs.first().press('ArrowLeft')
       await tabs.last().press('ArrowRight')
       await tabs.first().press('End')
-      assert.equal(await tabs.last().getAttribute('aria-selected'), 'true')
+      await demo.locator('.flow-page').waitFor()
+      await page.locator('[role=tab][aria-selected=true]').and(tabs.last()).waitFor()
     }
     assert.deepEqual(errors, [])
     await page.close()
