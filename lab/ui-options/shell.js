@@ -33,6 +33,9 @@
       drawer.after(side);
     }
     shell.classList.toggle('hs-compact', collapsed);
+    fold.querySelector('path').setAttribute('d', collapsed
+      ? 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m4-12 3 3-3 3'
+      : 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-12-3 3 3 3');
     const nav = side.querySelector('nav');
     const active = nav.querySelector('[aria-current="page"]');
     if (active && nav.clientHeight) {
@@ -140,9 +143,8 @@
         <div class="hs-body">
           <header class="hs-top">
             <button class="hs-fold" aria-controls="hs-side">
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="4" width="14" height="12" rx="2"/>
-                <path d="M7.5 4v12"/>
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path/>
               </svg>
               ${icon('menuOpen')}
             </button>

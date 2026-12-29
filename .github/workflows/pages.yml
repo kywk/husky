@@ -5,8 +5,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "web/src/brand/**"
-      - "lab/ui-options/**"
+      - "web/**"
+      - "docs/api/control-center-cc01.json"
       - "scripts/ci/pages.sh"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -25,14 +25,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
       - name: Assemble GitHub Pages site
-        run: ./scripts/ci/pages.sh _site
+        run: ./scripts/ci/pages.sh _site/husky
+      - name: Verify static preview and synthetic sessions
+        run: |
+          cd web
+          npx playwright install --with-deps chromium --only-shell
+          python3 -m http.server 18764 --bind 127.0.0.1 --directory ../_site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node qa/site-tabs.mjs http://127.0.0.1:18764/husky/
+          HUSKY_DEMO_URL=http://127.0.0.1:18764/husky/demo/ npm test -- tests/product-rail.spec.ts tests/pages-demo.spec.ts --forbid-only
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: _site/husky
 
   deploy:
     environment:

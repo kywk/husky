@@ -4,6 +4,7 @@
 
 | 任務 | 相依 | 範圍與驗收 | 狀態 |
 | --- | --- | --- | --- |
+| react-demo-1229 | rail-1229、UX03、PL03 | Pages 共用 React 工作區、合成身分與資料、Pointer 雙態圖示。CC-AC01～04、PL-AC14 導覽與互動 | 本機建置及 [展示回歸](../../web/tests/pages-demo.spec.ts)、[五分頁](../../web/qa/site-tabs.mjs)通過。未驗線上部署、真實登入及外部執行。 |
 | rail-1229 | UX01、PL03 | 正式工作區與 Demo 側欄，含唯讀、開發與管理入口、抽屜與嵌入預覽。CC-AC01、PL-AC14 導覽部分 | 本機建置及 [Chrome 回歸](../../web/tests/product-rail.spec.ts)通過，權限採模擬 API，未驗實機 LDAP 與部署站。 |
 | UX01 | CC03～05、RF13、HD09、TW07、TW09 | 工作區導覽、總覽與跨服務矩陣、看板移卡、環境部署頁、歷史部署查詢。CC-AC01～04、10，TW-AC06、08，HD-AC12 | Codex 實作與本機驗證，[量測與未驗項目](devlog/UX01.md) |
 | UX02 | UX01 | 看板移卡預覽、大型看板互動、返回速度、輪詢 ETag、關閉後重開詳情。CC-AC04、05，HD-AC12 | 已完成本機驗證並合併，[量測與未驗項目](devlog/UX02.md) |

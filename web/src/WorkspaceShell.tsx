@@ -48,7 +48,7 @@ const pageTitles: Record<string, string> = {
   'boards/new': '接入服務',
 }
 
-const preferenceKey = 'husky.sidebar'
+const preferenceKey = import.meta.env.VITE_SIDEBAR_KEY ?? 'husky.sidebar'
 const mobileRail = window.matchMedia('(max-width: 960px)')
 const wideRail = window.matchMedia('(min-width: 1280px)')
 function preference() {
@@ -71,7 +71,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   onCreate: () => void
   refreshWorkspaces: () => void
 }) {
-  const { pathname, hash, key: locationKey } = useLocation()
+  const { pathname, search: locationSearch, hash, key: locationKey } = useLocation()
   const navigationType = useNavigationType()
   const navigate = useNavigate()
   const body = useRef<HTMLDivElement>(null)
@@ -187,7 +187,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   </aside>
 
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
-    <a className="skip-link" href="#main">跳至主要內容</a>
+    <Link className="skip-link" to={{ pathname, search: locationSearch, hash: '#main' }} onClick={() => main.current?.focus()}>跳至主要內容</Link>
     {mobile ? <dialog className="rail-drawer" ref={drawer} aria-label="工作區選單"
       onClose={() => setOpened(false)} onClick={(event) => {
         if (event.target === event.currentTarget) drawer.current?.close()
@@ -196,10 +196,11 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
       <header className="workspace-bar">
         <button type="button" className="rail-fold" aria-controls="workspace-nav"
           aria-expanded={mobile ? opened : !compact} title={foldLabel} aria-label={foldLabel} onClick={toggleRail}>
-          {mobile ? <Menu size={22} /> : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"
-            stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="4" width="14" height="12" rx="2" />
-            <path d="M7.5 4v12" />
+          {mobile ? <Menu size={22} /> : <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d={compact
+              ? 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m4-12 3 3-3 3'
+              : 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-12-3 3 3 3'} />
           </svg>}
         </button>
         <div className="workspace-heading">

@@ -10,6 +10,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
+    "build:demo": "tsc -p tsconfig.demo.json && vite build --config vite.demo.config.ts",
     "preview": "vite preview",
     "test": "playwright test",
     "test:unit": "vitest run",

@@ -13,7 +13,8 @@ cp "$ROOT_DIR/web/src/brand/favicon.svg" \
    "$ROOT_DIR/web/src/brand/logo.webp" \
    "$ROOT_DIR/web/src/brand/login-art.webp" \
    "$OUT_DIR/assets/brand/"
-cp -R "$ROOT_DIR/lab/ui-options/." "$OUT_DIR/demo/"
+OUT_DIR="$(cd "$OUT_DIR" && pwd)"
+npm --prefix "$ROOT_DIR/web" run build:demo -- --outDir "$OUT_DIR/demo"
 touch "$OUT_DIR/.nojekyll"
 
 required=(
@@ -28,7 +29,6 @@ required=(
   "assets/brand/logo.webp"
   "assets/brand/login-art.webp"
   "demo/index.html"
-  "demo/plugins.html"
 )
 
 for rel in "${required[@]}"; do

@@ -1,0 +1,20 @@
+.demo-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .75rem;
+  padding: .4rem .75rem;
+  font-size: .8125rem;
+  text-wrap: balance;
+  background: var(--color-brand-subtle);
+  color: var(--color-brand-hover);
+}
+.demo-note button { flex: none; color: inherit; border: 0; background: transparent; text-decoration: underline; }
+.preview #root .shell.workspace-shell { grid-template-columns: minmax(0, 1fr); }
+.preview #root :is(.workspace-rail, .rail-fold, .service-navigation) { display: none; }
+@media (min-width: 961px) {
+  .demo-note { block-size: 2.5rem; position: sticky; inset-block-start: 0; z-index: 5; }
+  .shell.workspace-shell { min-block-size: calc(100dvh - 2.5rem); }
+  #root .shell .workspace-rail { block-size: calc(100dvh - 2.5rem); inset-block-start: 2.5rem; }
+  #root .workspace-shell .workspace-body .workspace-bar { inset-block-start: 2.5rem; }
+}

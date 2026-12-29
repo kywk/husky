@@ -36,3 +36,15 @@ cd web && npm run typecheck
 GitLab adapter 的回應契約 fixtures 在 `internal/gitlab/testdata/contract/`。
 
 需要外部 GitLab lab 或手動量測的測試可略過，名單在 `scripts/ci/skipgate`。內部映像與套件代理以 CI/CD 變數覆寫，變數名稱見 `.gitlab-ci.yml`。
+
+## GitHub Pages 展示
+
+在隔離副本根目錄執行 `npm --prefix web ci` 及 `./scripts/ci/pages.sh _site/husky`。這會重建指定目錄。以 `python3 -m http.server 18764 --bind 127.0.0.1 --directory _site` 提供靜態檔案，另開終端，備妥 Playwright Chromium 後執行下列回歸。
+
+```sh
+node web/qa/site-tabs.mjs http://127.0.0.1:18764/husky/
+cd web
+HUSKY_DEMO_URL=http://127.0.0.1:18764/husky/demo/ npm test -- tests/product-rail.spec.ts tests/pages-demo.spec.ts
+```
+
+正式 `npm run build` 只需 web 目錄，使用 BrowserRouter 與正式傳輸層。Pages 使用獨立的 `vite.demo.config.ts`、`tsconfig.demo.json` 與 HashRouter，建置時以記憶體資料替換網路傳輸，載入 [CC01 合成樣本](../api/control-center-cc01.json)。只部署靜態官網和 Demo 建置結果。瀏覽器測試檢查角色、重整、兩態側欄、雙語分頁、互動與請求範圍。

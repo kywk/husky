@@ -1,3 +1,4 @@
+import { sendRequest } from './transport'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import type { ConfiguredReleaseCandidates,
   Approval, Archive, ArchiveSummaryPage, Board, BoardConfiguration, BoardSettingsPatch, BoardSummary, BoardSyncStatus, Candidate, ConnectBoard,
@@ -92,7 +93,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
 
   let response: Response
   try {
-    response = await fetch(import.meta.env.BASE_URL + path, {
+    response = await sendRequest(path, {
       ...options, signal, cache: 'no-store', credentials: 'same-origin', mode: 'same-origin', headers,
     })
   } catch {

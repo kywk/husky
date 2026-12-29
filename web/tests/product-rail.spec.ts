@@ -4,18 +4,23 @@ import { fixtureResponse } from './control-center-pages-fixture'
 import { expectVisibleTextInNames } from './accessibility'
 
 const base = process.env.HUSKY_PLAYWRIGHT_SUBPATH === '1' ? '/husky/' : '/'
-const demoURL = process.env.HUSKY_DEMO_URL ?? pathToFileURL('../lab/ui-options/index.html').href
+const demoURL = process.env.HUSKY_DEMO_URL
 
-for (const demo of [false, true]) {
-  test((demo ? 'Demo' : '工作區') + '側欄尺寸、鍵盤、選單邊界與手機抽屜', async ({ page }) => {
-    if (!demo) await page.route('**/api/v1/**', route => route.fulfill(fixtureResponse(new URL(route.request().url()))))
-    await page.goto(demo ? demoURL : base)
-    const bar = page.locator(demo ? '.hs-top' : '.workspace-bar')
-    const side = page.locator(demo ? '.hs-side' : '.workspace-rail')
+for (const variant of demoURL ? ['Demo'] : ['工作區', 'Lab 原型']) {
+  const lab = variant === 'Lab 原型'
+  test(variant + '側欄尺寸、鍵盤、選單邊界與手機抽屜', async ({ page }) => {
+    if (variant === '工作區') await page.route('**/api/v1/**', route => route.fulfill(fixtureResponse(new URL(route.request().url()))))
+    await page.goto(lab ? pathToFileURL('../lab/ui-options/index.html').href : demoURL ?? base)
+    if (demoURL) {
+      await page.getByRole('button', { name: '以管理身分登入' }).click()
+      await expect(page.locator('.cc-current').first()).toBeVisible()
+    }
+    const bar = page.locator(lab ? '.hs-top' : '.workspace-bar')
+    const side = page.locator(lab ? '.hs-side' : '.workspace-rail')
     const mark = side.locator('img')
     const fold = bar.getByRole('button').first()
-    const more = side.getByRole('button', { name: demo ? '功能選單' : '更多功能' })
-    const menu = side.locator(demo ? '#hs-menu' : '.workspace-tools .utility-panel')
+    const more = side.getByRole('button', { name: lab ? '功能選單' : '更多功能' })
+    const menu = side.locator(lab ? '#hs-menu' : '.workspace-tools .utility-panel')
     async function checkMark() {
       await expect(mark).toHaveCSS('width', '38px')
       await expect(mark).toHaveCSS('height', '38px')
@@ -25,7 +30,7 @@ for (const demo of [false, true]) {
       await expect(mark).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     }
     async function capture(name: string) {
-      if (demo && process.env.HUSKY_UI_SCREENS) {
+      if (demoURL && process.env.HUSKY_UI_SCREENS) {
         await page.mouse.move(900, 32)
         await page.screenshot({ path: process.env.HUSKY_UI_SCREENS + '/' + name + '.png' })
       }
@@ -33,6 +38,7 @@ for (const demo of [false, true]) {
     for (const expanded of [true, false]) {
       const width = expanded ? 248 : 68
       await expect(side).toHaveCSS('width', width + 'px')
+      await expect(more).toBeInViewport({ ratio: 1 })
       await checkMark()
       await expect(bar).toHaveCSS('height', '64px')
       await expect(fold).toHaveAccessibleName(expanded ? '收合側欄' : '展開側欄')
@@ -41,18 +47,19 @@ for (const demo of [false, true]) {
       await expect(fold).toHaveCSS('border-width', '1px')
       const box = (await fold.boundingBox())!
       expect(box).toMatchObject({ x: width + 20, width: 36, height: 36 })
-      expect(Math.abs(box.y + 18 - 32)).toBeLessThanOrEqual(.5)
+      expect(Math.abs(box.y + 18 - (await bar.boundingBox())!.y - 32)).toBeLessThanOrEqual(.5)
       const svg = fold.locator('svg:visible')
-      await expect(svg).toHaveCSS('width', '20px')
-      await expect(svg).toHaveCSS('height', '20px')
-      await expect(svg).toHaveAttribute('viewBox', '0 0 20 20')
-      await expect(svg).toHaveAttribute('stroke-width', '1.6')
+      await expect(svg).toHaveCSS('width', '22px')
+      await expect(svg).toHaveCSS('height', '22px')
+      await expect(svg).toHaveAttribute('viewBox', '0 0 24 24')
+      await expect(svg).toHaveAttribute('stroke-width', '1.8')
       await expect(svg).toHaveAttribute('stroke', 'currentColor')
       await expect(svg).toHaveAttribute('fill', 'none')
       await expect(svg).toHaveAttribute('stroke-linecap', 'round')
       await expect(svg).toHaveAttribute('stroke-linejoin', 'round')
-      await expect(svg.locator('rect[x="3"][y="4"][width="14"][height="12"][rx="2"]')).toHaveCount(1)
-      await expect(svg.locator('path')).toHaveAttribute('d', 'M7.5 4v12')
+      await expect(svg.locator('path')).toHaveAttribute('d', expanded
+        ? 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-12-3 3 3 3'
+        : 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m4-12 3 3-3 3')
       await expectVisibleTextInNames(side)
       await expectVisibleTextInNames(bar)
       await capture(expanded ? 'open' : 'collapsed')
@@ -123,22 +130,6 @@ for (const [role, develop, manage] of [['唯讀', false, false], ['開發', true
       await expect(nav.getByRole('link', { name: '儲存與清理' })).toHaveCount(Number(manage))
       await expect(nav.getByRole('link', { name: '憑證管理' })).toHaveCount(Number(manage))
       if (width === 248) await page.getByRole('button', { name: '收合側欄' }).click()
-    }
-  })
-}
-
-if (process.env.HUSKY_DEMO_URL) {
-  test('官網五個分頁沿用 Demo，隱藏重複導覽', async ({ page }) => {
-    await page.goto(new URL('../', demoURL).href)
-    const preview = page.frameLocator('#preview iframe')
-    const tabs = page.locator('#workbench [role=tab]')
-    await expect(tabs).toHaveCount(5)
-    for (const [i, view] of ['home', 'project', 'service', 'settings', 'flow'].entries()) {
-      await tabs.nth(i).click()
-      await expect(preview.locator('.hs-top')).toBeVisible()
-      await expect.poll(() => preview.locator('.hs').evaluate(() => history.state.page)).toBe(view)
-      await expect(preview.locator('.hs-side')).toBeHidden()
-      await expect(preview.locator('.hs-fold')).toBeHidden()
     }
   })
 }

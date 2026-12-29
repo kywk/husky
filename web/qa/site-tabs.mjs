@@ -5,6 +5,18 @@ import { chromium } from 'playwright'
 const url = process.argv[2]
 assert(url, 'Usage: node web/qa/site-tabs.mjs <site-url>')
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL })
+async function monitor(page, errors) {
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
+  await page.context().route('**/*', route => {
+    const request = route.request()
+    if (request.url().startsWith(url) && request.method() === 'GET' &&
+      !/\/(api|auth)\//.test(request.url()) && !['xhr', 'fetch'].includes(request.resourceType())) return route.continue()
+    errors.push(request.url())
+    return route.abort()
+  })
+}
+
 try {
   for (const width of [1440, 1101, 961, 390, 320]) {
     const page = await browser.newPage({
@@ -13,7 +25,7 @@ try {
     })
     page.setDefaultTimeout(4500)
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
+    await monitor(page, errors)
     await page.goto(url)
     const css = (selector, property) => page.locator(selector).first()
       .evaluate((element, key) => getComputedStyle(element)[key], property)
@@ -22,7 +34,7 @@ try {
     if (capture && [1440, 390].includes(width)) await page.screenshot({ path: capture + '/' + width + '-hero.png' })
     const demo = page.frameLocator('#preview iframe')
     const tabs = page.getByRole('tab')
-    const views = ['.mx-home', '.mx-project', '.hb-board', '.rl-node', '.hp-content']
+    const views = ['.cc-home-intro', '.cc-progress-intro', '.board-workspace', '.pipeline-node', '.flow-page']
     assert.equal(await tabs.count(), views.length)
     for (const lang of ['en', 'zh-TW']) {
       if (lang !== 'en') {
@@ -33,12 +45,12 @@ try {
         assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hant-TW')
       }
       assert.equal(await css('.site-header', 'height'), '64px')
-      assert.equal(await css('.site-brand img', 'width'), '34px')
-      assert.equal(await css('.site-brand', 'fontWeight'), '750')
-      assert.equal(await css('.container', 'width'), Math.min(1280, width - 48) + 'px')
+      assert.equal(await css('.frame-brand img', 'width'), '34px')
+      assert.equal(await css('.frame-brand', 'fontWeight'), '700')
+      assert.equal(await css('.site-frame', 'width'), Math.min(1280, width - 48) + 'px')
       for (const [selector, size, weight] of [
         ['body', 14, 400], ['.hero-lead', 15.68, 400], ['h3', 16, 700],
-        ['.nav-links a', 14, 600], ['.locale-btn', 12, 600], ['.button.lg', 14, 600],
+        ['.frame-links a', 14, 600], ['.locale-btn', 12, 600], ['.button.lg', 14, 600],
         ['.preview-caption', 12, 400], ['pre code', 13, 400], ['[role=tab]', 14.4, 600],
         ['h1', Math.max(28, Math.min(42.4, 19.2 + width * .02)), 700],
         ['h2', Math.max(20.8, Math.min(27.2, 16.8 + width * .009)), 700],
@@ -57,6 +69,7 @@ try {
         assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true')
         await demo.locator(selector).first().waitFor()
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ' page')
+        assert.equal(await demo.locator('.workspace-rail:visible, .rail-fold:visible, .service-navigation:visible').count(), 0)
         const overflow = await demo.locator('html').evaluate(el => el.scrollWidth - el.clientWidth)
         assert.equal(overflow, 0, selector)
         assert.equal(await tabs.nth(i).evaluate(el => getComputedStyle(el, '::after').borderBottomWidth), '3px')
@@ -66,27 +79,26 @@ try {
         }
         console.log(width, lang, selector, 'OK')
         if (i === 0) {
-          await demo.locator('.mx-ticket').first().click()
+          await demo.locator('.cc-more').click()
           await demo.locator('dialog[open]').waitFor()
           await page.keyboard.press('Escape')
         }
-        if (i === 1) await demo.locator('.mx-summary input').click()
+        if (i === 1) await demo.locator('.cc-filter input').click()
         if (i === 2) {
-          const search = demo.locator('#board-search')
+          const search = demo.getByLabel('搜尋單號或分支')
           await search.fill('COM-246')
-          assert.equal(await demo.locator('.hb-card:visible').count(), 1)
+          await demo.locator('.work-card').waitFor()
           await search.clear()
-          await demo.locator('.hb-flow').first().click()
-          await demo.locator('.hp-content').waitFor()
+          await demo.locator('.lane-flow').first().click()
+          await demo.locator('.flow-page').waitFor()
           assert.equal(await tabs.last().getAttribute('aria-selected'), 'true')
           await tabs.nth(2).click()
         }
         if (i === 4) {
-          await demo.locator('[data-do="simulate"]').click()
-          await demo.locator('dialog[open]').waitFor()
-          await page.keyboard.press('Escape')
+          await demo.getByRole('button', { name: /^加入 更新文件/ }).click()
+          await demo.getByText(lang === 'en' ? 'DEV · 2 個元件' : 'DEV · 3 個元件').waitFor()
         }
-        if (i === 3) await demo.locator('.rl-node').last().click()
+        if (i === 3) await demo.locator('.pipeline-node').last().click()
       }
       await tabs.last().press('Home')
       await tabs.first().press('ArrowLeft')

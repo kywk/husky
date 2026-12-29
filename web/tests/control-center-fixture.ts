@@ -32,7 +32,7 @@ interface CellPage {
   items: string[]
 }
 
-interface ControlCenterFixture {
+export interface ControlCenterFixture {
   workspaces: (Workspace & {
     boards: (BoardSummary & {
       cards: (Pick<Card, 'id' | 'branchRef'> & { ticketKey: string; plannedStage: string })[]

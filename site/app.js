@@ -37,8 +37,6 @@ const I18N = {
     'wb.tabBoard': 'Service Board',
     'wb.tabPipeline': 'Release Lines & Targets',
     'wb.tabPlugins': 'Follow-Up Plugins',
-    'wb.search': 'Search tickets or branches',
-    'wb.empty': 'No matching tickets',
     'wb.caption': 'In Cross-Service Progress, select CMS in the COM-248 row to open the ticket. Demo in Traditional Chinese · Synthetic data',
     'hero.route': 'Sample ticket D-101 moves from DEV through SIT and UAT to PROD',
     copied: 'Copied command to clipboard',
@@ -96,8 +94,6 @@ const I18N = {
     'wb.tabBoard': '服務看板',
     'wb.tabPipeline': '發佈線與實體目標',
     'wb.tabPlugins': '外掛後續流程',
-    'wb.search': '搜尋工單或分支',
-    'wb.empty': '沒有符合的工單',
     'wb.caption': '切到「跨服務開發進度」，點選 COM-248 那一列的 CMS 查看工單詳情。此展示使用合成資料。',
     'hero.route': '示範工單 D-101 從 DEV 經 SIT、UAT 前進至 PROD',
     copied: '已複製指令到剪貼簿',
@@ -165,7 +161,6 @@ function applyLocale(locale) {
   const activeTab = document.querySelector('[role="tab"][aria-selected="true"]');
   document.querySelector('#preview iframe').title = activeTab.textContent.trim();
   revealTab(activeTab);
-  updateSearchLabels();
   const toggle = document.getElementById('nav-toggle');
   if (toggle.getAttribute('aria-expanded') === 'true') toggle.setAttribute('aria-label', strings['nav.toggleClose']);
 }
@@ -237,97 +232,27 @@ function revealTab(tab) {
   }
 }
 
-// Keep the website's ticket search alongside the demo's occupied-column filter.
-function updateSearchLabels() {
-  const doc = document.querySelector('#preview iframe').contentDocument;
-  const search = doc?.getElementById('board-search');
-  if (!search) return;
-  search.placeholder = getStrings()['wb.search'];
-  search.setAttribute('aria-label', search.placeholder);
-  doc.getElementById('board-empty').textContent = getStrings()['wb.empty'];
-}
-
-function addBoardSearch(doc) {
-  const tools = doc.querySelector('.sv-tools');
-  const lanes = doc.querySelector('.sv-lanes');
-  if (!tools || !lanes) return;
-  const search = doc.createElement('input');
-  search.id = 'board-search';
-  search.type = 'search';
-  const empty = doc.createElement('span');
-  empty.id = 'board-empty';
-  empty.setAttribute('role', 'status');
-  empty.hidden = true;
-  tools.append(search, empty);
-  updateSearchLabels();
-
-  function filter() {
-    const query = search.value.trim().toLowerCase();
-    let total = 0;
-    for (const col of lanes.querySelectorAll('.hb-col')) {
-      let count = 0;
-      for (const card of col.querySelectorAll('.hb-card')) {
-        card.hidden = !card.textContent.toLowerCase().includes(query);
-        if (!card.hidden) count++;
-      }
-      col.querySelector('header > span').textContent = count;
-      total += count;
-    }
-    empty.hidden = total > 0;
-  }
-  search.addEventListener('input', filter);
-  new MutationObserver(filter).observe(lanes, { childList: true });
-}
-
-// Reuse the demo shell's history restoration path in a single workspace.
 function initWorkbenchTabs() {
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const panel = document.getElementById('preview');
   const frame = panel.querySelector('iframe');
-  const pages = {
-    'tab-overview': 'home',
-    'tab-progress': 'project',
-    'tab-board': 'service',
-    'tab-pipeline': 'settings',
-    'tab-plugins': 'flow',
-  };
-  let initialState;
+  const home = '/workspaces/commerce';
+  const board = home + '/boards/commerce-staff';
+  const paths = [home, home + '/tickets', board, board + '/lines/settings', board + '/plugins/flows'];
+
   function showView(tab) {
-    if (!initialState) return;
-    const demo = frame.contentWindow;
-    const state = { ...initialState, page: pages[tab.id], stage: 'SIT' };
-    demo.history.replaceState(state, '', './');
-    demo.dispatchEvent(new demo.PopStateEvent('popstate', { state }));
-    demo.scrollTo(0, 0);
+    frame.src = './demo/?preview#' + paths[tabs.indexOf(tab)];
   }
 
-  frame.addEventListener('load', () => {
-    const doc = frame.contentDocument;
-    if (!doc?.querySelector('.hs')) return;
-    const style = doc.createElement('style');
-    style.textContent = `
-      #app .hs { display: block }
-      #app .hs-side, #app .hs-fold, #app .sv-tabs { display: none }
-      .hs-top { flex-wrap: wrap }
-      #board-search { max-width: 100%; padding: 6px 9px; border: 1px solid #b9cbd4; border-radius: 6px }
-      .sv-occupied .hb-col:not(:has(.hb-card:not([hidden]))) { display: none }
-      @media (max-width: 650px) {
-        .hb-grid { grid-template-columns: minmax(0, 1fr) }
-        .hb-col { min-height: auto }
-      }
-    `;
-    doc.head.append(style);
-    initialState = frame.contentWindow.history.state;
-    // The demo can navigate internally via a matrix cell, a flow link or Back.
-    new MutationObserver(() => {
-      const { page } = frame.contentWindow.history.state;
-      const tab = tabs.find(item => pages[item.id] === (page === 'runs' ? 'flow' : page));
-      if (tab) markSelected(tab);
-      addBoardSearch(doc);
-    }).observe(doc.getElementById('app'), { childList: true });
-    showView(document.getElementById(panel.getAttribute('aria-labelledby')));
+  window.addEventListener('message', event => {
+    if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+    const path = event.data?.huskyPath;
+    if (typeof path !== 'string') return;
+    const index = path.includes('/plugins/') ? 4 : path.endsWith('/lines/settings') ? 3
+      : path.includes('/boards/') ? 2 : path.includes('/tickets') ? 1 : 0;
+    markSelected(tabs[index]);
   });
-  frame.src = './demo/';
+  showView(tabs[0]);
 
   function markSelected(targetTab) {
     for (const tab of tabs) {
