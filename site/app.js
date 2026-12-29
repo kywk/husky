@@ -307,7 +307,7 @@ function initWorkbenchTabs() {
     const style = doc.createElement('style');
     style.textContent = `
       #app .hs { display: block }
-      #app .hs-side, #app .hs-utility-wrap, #app .sv-tabs { display: none }
+      #app .hs-side, #app .hs-fold, #app .sv-tabs { display: none }
       .hs-top { flex-wrap: wrap }
       #board-search { max-width: 100%; padding: 6px 9px; border: 1px solid #b9cbd4; border-radius: 6px }
       .sv-occupied .hb-col:not(:has(.hb-card:not([hidden]))) { display: none }

@@ -17,10 +17,40 @@
     state.stage=params.get('stage');
     state.line=params.get('line');
   }
-  let compact=false;
-  try { compact=localStorage.getItem('husky-compact')==='1'; } catch {}
+  const mobile = matchMedia('(max-width: 960px)');
+  const wide = matchMedia('(min-width: 1280px)');
+  let compact;
+  function syncRail() {
+    const shell = app.querySelector('.hs');
+    if (!shell) return;
+    const drawer = shell.querySelector('.hs-drawer');
+    const side = shell.querySelector('.hs-side');
+    const fold = shell.querySelector('.hs-fold');
+    const collapsed = !mobile.matches && (compact ?? !wide.matches);
+    if (mobile.matches && !drawer.contains(side)) drawer.append(side);
+    if (!mobile.matches && drawer.contains(side)) {
+      drawer.close();
+      drawer.after(side);
+    }
+    shell.classList.toggle('hs-compact', collapsed);
+    const nav = side.querySelector('nav');
+    const active = nav.querySelector('[aria-current="page"]');
+    if (active && nav.clientHeight) {
+      const item = active.getBoundingClientRect();
+      const bounds = nav.getBoundingClientRect();
+      if (item.bottom > bounds.bottom) nav.scrollTop += item.bottom - bounds.bottom;
+      else if (item.top < bounds.top) nav.scrollTop += item.top - bounds.top;
+    }
+    fold.title = mobile.matches ? '開啟導覽' : collapsed ? '展開側欄' : '收合側欄';
+    fold.setAttribute('aria-label', fold.title);
+    fold.setAttribute('aria-expanded', String(mobile.matches ? drawer.open : !collapsed));
+  }
+  mobile.addEventListener('change', syncRail);
+  wide.addEventListener('change', syncRail);
+  try { const value = localStorage.getItem('husky-compact'); if (value !== null) compact = value === '1'; } catch {}
   const paths = {
-    fold:'M3 4h18v16H3z M9 4v16 M16 9l-3 3 3 3',
+    menuOpen:'M3 6h18 M3 12h18 M3 18h18',
+    close:'M5 5l14 14 M19 5L5 19',
     ...plugins.paths,
     home: 'M3 11l9-8 9 8v10h-6v-7H9v7H3z',
     project: 'M3 7V5a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z',
@@ -44,6 +74,7 @@
     history[replace?'replaceState':'pushState']({...state},'',url.protocol==='file:'?undefined:url);
   }
   function go(update) {
+    app.querySelector('.hs-drawer[open]')?.close();
     if (Object.keys(update).every(k=>state[k]===update[k])) {
       app.querySelector('#hs-menu:popover-open')?.hidePopover();
       window.scrollTo(0,0);
@@ -60,8 +91,7 @@
   }
   function link(type, id, name) {
     const active = type==='service' ? (state.page==='service'||Object.hasOwn(serviceTabs,state.page)) && state.service===id : state.page===type;
-    const glyph=type==='service'?'<span class="hs-initial" aria-hidden="true">'+name+'</span>':'';
-    return '<button title="'+name+'" aria-label="'+name+'" class="hs-link"  data-view="'+type+'" data-id="'+id+'"'+(active?' aria-current="page"':'')+'>'+icon(type)+glyph+'<span class="hs-text">'+name+'</span></button>';
+    return '<button title="'+name+'" aria-label="'+name+'" class="hs-link"  data-view="'+type+'" data-id="'+id+'"'+(active?' aria-current="page"':'')+'>'+icon(type)+'<span class="hs-text">'+name+'</span></button>';
   }
   function draw() {
     const {page, project, service, tab, env} = state;
@@ -85,29 +115,37 @@
     const filter=isPlugin?`<div class="hp-context"><small>模擬資料 · 重新整理重設</small></div>`:
       page==='settings'?'<label>服務<select id="line-service">'+serviceOptions+'</select></label>':'';
     app.innerHTML=`
-      <div class="hs${compact?' hs-compact':''}">
+      <div class="hs">
         <a class="hs-skip" href="#main">跳至主要內容</a>
-        <aside class="hs-side">
+        <dialog class="hs-drawer" aria-label="工作區選單"></dialog>
+        <aside class="hs-side" id="hs-side">
+          <button class="hs-close" aria-label="關閉導覽">${icon('close')}</button>
           <button class="hs-brand" aria-label="Husky 首頁"><img src="assets/mark.svg" alt=""><span class="hs-text">Husky</span></button>
-          <button class="hs-fold" aria-controls="hs-nav">${icon('fold')}</button>
           <nav id="hs-nav" aria-label="工作區導覽">
             <h2>團隊工作區</h2>${projectLinks}
             <h2>服務看板</h2>${serviceLinks}
             <h2>工作區外掛</h2>${pluginLinks}
           </nav>
-        </aside>
-        <div class="hs-utility-wrap">
-          <button class="hs-utility" aria-label="功能選單" title="功能選單" type="button" popovertarget="hs-menu">${icon('menu')}<span class="hs-text">功能選單</span>${icon('more')}</button>
-          <div id="hs-menu" popover aria-label="功能選單">
-            <div class="hs-workspaces" role="group" aria-label="切換工作區"><small>切換工作區</small>${workspaceButtons}</div>
-            <button data-action="gitlab">${icon('service')}工作區 GitLab</button>
-            <button data-action="settings">${icon('branch')}發佈線設定</button>
-            <button data-action="plugins">${icon('library')}外掛元件庫</button>
-            <button data-action="logout">${icon('logout')}登出</button>
+          <div class="hs-utility-wrap">
+            <button class="hs-utility" aria-label="功能選單" title="功能選單" type="button" popovertarget="hs-menu">${icon('menu')}<span class="hs-text">功能選單</span>${icon('more')}</button>
+            <div id="hs-menu" popover aria-label="功能選單">
+              <div class="hs-workspaces" role="group" aria-label="切換工作區"><small>切換工作區</small>${workspaceButtons}</div>
+              <button data-action="gitlab">${icon('service')}工作區 GitLab</button>
+              <button data-action="settings">${icon('branch')}發佈線設定</button>
+              <button data-action="plugins">${icon('library')}外掛元件庫</button>
+              <button data-action="logout">${icon('logout')}登出</button>
+            </div>
           </div>
-        </div>
+        </aside>
         <div class="hs-body">
           <header class="hs-top">
+            <button class="hs-fold" aria-controls="hs-side">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="14" height="12" rx="2"/>
+                <path d="M7.5 4v12"/>
+              </svg>
+              ${icon('menuOpen')}
+            </button>
             <div class="hs-title"><span>${projects[project]}工作區</span><i aria-hidden="true">/</i><h1>${title}</h1>${servicePage?'<code>'+current.repo+'</code>':''}</div>
             ${filter}
           </header>
@@ -130,26 +168,19 @@
     if (page==='gitlab') window.renderWorkspaceGitLab(root);
     if (page==='settings') window.renderRelease(root,{page,service});
     const fold=app.querySelector('.hs-fold');
-    function syncFold(){
-      app.querySelector('.hs').classList.toggle('hs-compact',compact);
-      fold.title=compact?'展開側欄':'收合側欄';
-      fold.setAttribute('aria-label',fold.title);
-      fold.setAttribute('aria-expanded',String(!compact));
-    }
-    syncFold();
-    fold.onclick=()=>{
-      compact=!compact;
-      syncFold();
-      try { localStorage.setItem('husky-compact',compact?'1':'0'); } catch {}
+    const drawer = app.querySelector('.hs-drawer');
+    drawer.onclose = syncRail;
+    drawer.onclick = event => { if (event.target === drawer) drawer.close(); };
+    app.querySelector('.hs-close').onclick = () => drawer.close();
+    syncRail();
+    fold.onclick = () => {
+      if (mobile.matches) drawer.showModal();
+      else {
+        compact = !app.querySelector('.hs').classList.contains('hs-compact');
+        try { localStorage.setItem('husky-compact', compact ? '1' : '0'); } catch {}
+      }
+      syncRail();
     };
-    const nav=app.querySelector('.hs-side nav');
-    const active=nav.querySelector('[aria-current="page"]');
-    if (active) {
-      const box=active.getBoundingClientRect();
-      const bounds=nav.getBoundingClientRect();
-      if (box.bottom>bounds.bottom) nav.scrollTop+=box.bottom-bounds.bottom;
-      if (box.right>bounds.right) nav.scrollLeft+=box.right-bounds.right;
-    }
     app.querySelector('.hs-brand').onclick=()=>go({page:'home'});
     for(const button of app.querySelectorAll('.hs-link')){
       button.onclick=()=>button.dataset.view==='service'?openService(button.dataset.id):go({page:button.dataset.view});

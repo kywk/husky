@@ -2,7 +2,7 @@ import { scope, useRead, type Capabilities } from './plugins/api'
 import './shell.css'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
-import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, PanelLeftClose, PanelLeftOpen, Kanban, Folder, House, Menu, X } from 'lucide-react'
+import { ArrowUp, LayoutGrid, Package, HardDrive, KeyRound, Kanban, Folder, House, Menu, X } from 'lucide-react'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from 'react-router'
@@ -146,7 +146,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   }}>
     <div className="rail-brand">
       <Link className="brand" to={base} aria-label="Husky 首頁">
-        <img src={mark} width={36} height={36} alt="" />{!compact && "Husky"}
+        <img src={mark} width={38} height={38} alt="" />{!compact && "Husky"}
       </Link>
       {mobile && <button className="rail-close" aria-label="關閉導覽" onClick={() => drawer.current?.close()}>
         <X size={22} aria-hidden="true" />
@@ -196,7 +196,11 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
       <header className="workspace-bar">
         <button type="button" className="rail-fold" aria-controls="workspace-nav"
           aria-expanded={mobile ? opened : !compact} title={foldLabel} aria-label={foldLabel} onClick={toggleRail}>
-          {mobile ? <Menu size={22} /> : compact ? <PanelLeftOpen size={22} /> : <PanelLeftClose size={22} />}
+          {mobile ? <Menu size={22} /> : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="14" height="12" rx="2" />
+            <path d="M7.5 4v12" />
+          </svg>}
         </button>
         <div className="workspace-heading">
           <span className="workspace-name" title={workspace.name}>{workspace.name}</span>

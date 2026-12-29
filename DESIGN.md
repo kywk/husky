@@ -1,5 +1,5 @@
 ---
-design-version: 1.3.2
+design-version: 1.4.0
 navigation-pattern: sidebar
 ---
 
@@ -33,6 +33,15 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 - 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，首頁使用[主品牌圖](web/src/brand/logo.webp)，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），應用內深色側欄直接呈現 SVG，不加白底或外框；專案官網頂列因採用 `--color-brand-primary`（#326894）滿版底色，為維持圖示邊界對比，採 `box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%); border-radius: 10px` 細線描邊例外（仍維持不加白底）。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
 
 桌機登入左側 55% 淡品牌底，插畫完整置中，下列 Husky 與「部署與發佈管理」。右側白底表單最寬 400 px，欄位與按鈕高 48 px。800 px 以下改上下排列，低高度優先保留表單與錯誤訊息。錯誤後清除密碼並移回焦點。
+
+### 產品側欄共用規則 / Product sidebar
+
+- 桌面頂列高 64px。收合鈕位於主內容頂列首位，距側欄右緣 20px，垂直置中。36×36px 按鈕，1px 分隔色框、8px 圓角、表面底色。沿用 Whippet 雙態同圖示，20×20px、viewBox 0 0 20 20、無填色、currentColor 1.6 圓端圓角，rect x3 y4 width14 height12 rx2，path M7.5 4v12。切換時更新可讀名稱與 aria-expanded。
+- 展開寬 248px，收合寬 68px。保留品牌、主要導覽與底部功能的圖示、目前位置、鍵盤操作及可讀名稱，滑鼠或鍵盤聚焦時顯示提示。手機保留抽屜。
+- 產品側欄品牌圖展開、收合與手機均固定 38×38px（flex: none），用品牌底色與側欄區隔，無常駐邊框、白底外框或外圈陰影。保留鍵盤焦點環。
+- 展開時底部功能選單彈層左右各內縮 14px（248px 側欄內為 220px），對齊觸發鈕，長內容可捲動。收合時在圖示旁開啟可讀寬度選單，限制在視窗內。支援 Escape 與外部點擊關閉。
+
+正式版與獨立 Demo 共用上述規格。正式版依工作區權限顯示入口，收合後按「服務看板」選服務。Demo 保留個別服務捷徑與「功能選單」，偏好另存於 `husky-compact`。兩版在 960px 以下使用模態抽屜。官網嵌入預覽隱藏側欄、收合鈕與服務分頁，官網頂列 34px 品牌圖沿用描邊例外。
 
 ## 兩張矩陣
 
@@ -174,7 +183,7 @@ Use native rasterization and the shared frame.css typography across all seven si
 
 - **預設英文與單頁雙語切換 / English Default & Client-Side Switcher**：首頁預設以英文載入（`<html lang="en">`），透過頂列 `EN` / `繁中` 按鈕即時切換全頁五段內容、導覽列、頁尾、預覽分頁與操作提示及 `<title>`；雙語改版範圍僅限官方網站（`site/`）與本設計文件（`DESIGN.md`），核心產品應用介面維持既有語言。既有 `site/zh/index.html` 保留為設定 `localStorage` `'zh-TW'` 並導向 `../` 的輕量轉址入口。
 - 初始英文內容與 `app.js` 字典一致。切換語系時保留分頁與展開狀態。Initial English HTML must match the English dictionary. Switching languages preserves the active tab and open disclosures.
-- **合成資料展示 / Synthetic Live Demo**：`Live Demo`（`./demo/`）直接開啟無後端依賴的繁中互動原型，登出後可操作 LDAP 示範登入視圖（Husky 採工作區界定的企業 LDAP 單一登入模型，無多角色選擇器）。
+- **合成資料展示 / Synthetic Live Demo**：`Live Demo`（`./demo/`）開啟獨立的繁中互動原型（`lab/ui-options/shell.js` 與 `data.js` 等合成資料，沒有載入正式 React 應用或連接後端）。官網 `site/app.js` 以同源 iframe 載入同一份 Demo，透過 history 與 popstate 切換五個分頁。Demo 登出後可操作 LDAP 示範登入視圖（Husky 採工作區界定的企業 LDAP 單一登入模型，無多角色選擇器）。
 
 ### 跨產品重大變更同步義務 / Cross-Project Synchronization Requirement
 
