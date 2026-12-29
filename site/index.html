@@ -8,91 +8,122 @@
   <meta property="og:title" content="Husky · Deployment Control Center for Self-Hosted GitLab">
   <meta property="og:description" content="Track every project and microservice across environments on visual boards, and extend CI/CD with isolated workspace plugins that never block your release line.">
   <meta property="og:type" content="website">
-  <link rel="alternate" hreflang="en" href="./">
-  <link rel="alternate" hreflang="zh-Hant" href="./zh/">
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <a class="skip-link" href="#main-content" data-i18n="a11y.skip">Skip to main content</a>
 
   <header class="site-header" id="site-header">
     <div class="header-inner">
-      <a class="site-brand" href="#top">
+      <button
+        id="nav-toggle"
+        type="button"
+        aria-label="Open navigation menu"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        data-i18n-aria="nav.toggleOpen"
+      >
+        <svg class="nav-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+      </button>
+
+      <a class="site-brand" href="#top" aria-label="Husky home" data-i18n-aria="nav.brandAria">
         <img src="./assets/brand/mark.svg" alt="" width="34" height="34">
         <span>Husky</span>
       </a>
 
-      <nav class="site-nav" aria-label="Primary">
-        <button
-          class="menu-button"
-          type="button"
-          popovertarget="site-menu"
-          popovertargetaction="toggle"
-          aria-controls="site-menu"
-        >
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M4 7h16M4 12h16M4 17h16"/>
-          </svg>
-          <span>Menu</span>
-        </button>
+      <nav id="site-nav" class="site-nav" aria-label="Primary" data-i18n-aria="nav.aria">
+        <div class="nav-links">
+          <a href="#core-values">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/>
+            </svg>
+            <span data-i18n="nav.coreValues">Core Values</span>
+          </a>
+          <a href="#workbench">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <path d="M9 4v16M15 4v16"/>
+            </svg>
+            <span data-i18n="nav.workbench">Live UI</span>
+          </a>
+          <a href="#workflows">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="5" cy="12" r="3"/>
+              <circle cx="19" cy="5" r="3"/>
+              <circle cx="19" cy="19" r="3"/>
+              <path d="M8 12h1q3 0 3-3V8q0-3 4-3M9 12q3 0 3 3v1q0 3 4 3"/>
+            </svg>
+            <span data-i18n="nav.workflows">Workflows</span>
+          </a>
+          <a href="#deploy">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>
+            </svg>
+            <span data-i18n="nav.quickStart">Quick Start</span>
+          </a>
+        </div>
 
-        <ul id="site-menu" class="site-menu" popover="auto">
-          <li><a href="#core-values">Core Values</a></li>
-          <li><a href="#workbench">Live UI</a></li>
-          <li><a href="#roles">Workflows</a></li>
-          <li><a href="#governance">Governance</a></li>
-          <li><a href="#deploy">Quick Start</a></li>
-          <li class="nav-cta-group">
-            <a class="button lang-switch" href="./zh/" lang="zh-Hant" hreflang="zh-Hant" aria-label="切換為繁體中文">中文</a>
-            <a class="button" href="./demo/">Interactive Demo</a>
-            <a class="button primary" href="https://github.com/kywk/husky" target="_blank" rel="noopener noreferrer">
-              GitHub
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M7 17 17 7M8 7h9v9"/>
-              </svg>
-            </a>
-          </li>
-        </ul>
+        <div class="nav-actions">
+          <div class="locale-switch" role="group" aria-label="Language switcher" data-i18n-aria="nav.langGroup">
+            <button type="button" class="locale-btn" data-locale="en" aria-pressed="true">EN</button>
+            <button type="button" class="locale-btn" data-locale="zh-TW" aria-pressed="false">繁中</button>
+          </div>
+          <a class="nav-demo" href="./demo/" data-nav-demo="true">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="6 3 20 12 6 21 6 3"/>
+            </svg>
+            <span data-i18n="nav.demo">Live Demo</span>
+          </a>
+          <a class="nav-github" href="https://github.com/kywk/husky" target="_blank" rel="noopener noreferrer">
+            <svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>
+              <path d="M9 18c-4.51 2-5-2-7-2"/>
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
       </nav>
     </div>
   </header>
 
   <main id="main-content">
-    <!-- Hero -->
+    <!-- 1. Hero -->
     <section class="hero" id="top">
       <div class="container hero-grid">
         <div class="hero-copy">
           <p class="hero-eyebrow">
             <span class="status-dot" aria-hidden="true"></span>
-            Open-Source Deployment Control Center for Self-Hosted GitLab
+            <span data-i18n="hero.eyebrow">Open-Source Deployment Control Center for Self-Hosted GitLab</span>
           </p>
-          <h1>Kanban clarity across services,<br>with plugins decoupled from releases</h1>
-          <p class="hero-lead">
-            Husky unifies multi-service, multi-project releases on visual Kanban boards and environment matrices—while separating core build-and-deploy pipelines from pluggable operational workflows so extensions never block your release line.
+          <h1 data-i18n-html="hero.title">Kanban clarity across services,<br>with plugins decoupled from releases</h1>
+          <p class="hero-lead" data-i18n="hero.lead">
+            When a single feature spans three GitLab repositories, developers, QA, and release leads shouldn't have to dig through chat threads or dozens of pipelines just to know what is live. Husky unifies every service and environment on visual Kanban boards—while keeping operational plugins isolated so extensions never stall your release line.
           </p>
           <div class="hero-actions">
             <a class="button primary lg" href="./demo/">
-              Launch Workbench Demo
+              <span data-i18n="hero.ctaDemo">Live Demo</span>
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14m-6-6 6 6-6 6"/>
               </svg>
             </a>
-            <a class="button lg" href="./demo/plugins.html">Explore Plugin Workbench</a>
-            <a class="button quiet lg" href="#deploy">Quick Start</a>
+            <a class="button lg" href="#workbench" data-i18n="hero.ctaPreview">Explore Live UI</a>
+            <a class="button quiet lg" href="#deploy" data-i18n="hero.ctaStart">Quick Start</a>
           </div>
-          <dl class="hero-facts" aria-label="Key product capabilities">
+          <dl class="hero-facts" aria-label="Key product capabilities" data-i18n-aria="hero.factsAria">
             <div>
-              <dt>Multi-Project Kanban</dt>
-              <dd>See every project and microservice across LOCAL, DEV, SIT, UAT, and PROD from one source of truth</dd>
+              <dt data-i18n="hero.fact1Title">Multi-Project Kanban</dt>
+              <dd data-i18n="hero.fact1Desc">See every project and microservice across LOCAL, DEV, SIT, UAT, and PROD from one source of truth</dd>
             </div>
             <div>
-              <dt>Decoupled CI/CD Plugins</dt>
-              <dd>Extend pipelines with scans, docs, and notifications in isolated runners without touching repo CI</dd>
+              <dt data-i18n="hero.fact2Title">Decoupled CI/CD Plugins</dt>
+              <dd data-i18n="hero.fact2Desc">Extend pipelines with scans, docs, and notifications in isolated runners without touching repo CI</dd>
             </div>
             <div>
-              <dt>Evidence-First Governance</dt>
-              <dd>Verified CI/CD evidence updates live state—with four-eyes approvals, freeze windows, rollbacks, and LDAP</dd>
+              <dt data-i18n="hero.fact3Title">Evidence-First Governance</dt>
+              <dd data-i18n="hero.fact3Desc">Verified CI/CD evidence updates live state—with four-eyes approvals, freeze windows, rollbacks, and LDAP</dd>
             </div>
           </dl>
         </div>
@@ -102,14 +133,15 @@
             <img
               src="./assets/brand/login-art.webp"
               alt="Husky Kanban board and deployment pipeline illustration from build and test to verified deployment"
+              data-i18n-alt="hero.artAlt"
               width="640"
               height="420"
             >
             <div class="hero-art-caption">
               <img src="./assets/brand/mark.svg" alt="" width="24" height="24">
               <div>
-                <strong>Husky Deployment Workbench</strong>
-                <span>Workspace-scoped boards, release lines, and deployment targets</span>
+                <strong data-i18n="hero.captionTitle">Husky Deployment Workbench</strong>
+                <span data-i18n="hero.captionSub">Workspace-scoped boards, release lines, and deployment targets</span>
               </div>
             </div>
           </div>
@@ -117,107 +149,130 @@
       </div>
     </section>
 
-    <!-- Core Values: Two Pillars -->
+    <!-- 2. Core Values (Pain Points First -> Solution) -->
     <section class="section section-alt" id="core-values">
       <div class="container">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Core Values</p>
-            <h2>Two architectural boundaries that tame microservice releases</h2>
-            <p class="section-desc">
-              Teams running parallel projects struggle with two problems: losing track of what is deployed where, and stuffing operational scripts into every repo's CI config. Husky solves both cleanly.
+            <p class="section-kicker" data-i18n="cv.kicker">Core Values</p>
+            <h2 data-i18n="cv.title">Two problems that slow multi-service teams down—and how Husky solves both</h2>
+            <p class="section-desc" data-i18n="cv.desc">
+              Before choosing a release tool, teams running parallel projects usually run into the same two daily bottlenecks.
             </p>
           </div>
         </div>
 
+        <!-- Pain Points First -->
+        <div class="pain-grid" aria-label="Current team pain points" data-i18n-aria="cv.painAria">
+          <article class="pain-card">
+            <span class="badge badge-warn" data-i18n="cv.pain1Tag">Pain Point 01 · Scattered Deploy State</span>
+            <h3 data-i18n="cv.pain1Title">“Which tickets are actually live on SIT right now?”</h3>
+            <p data-i18n="cv.pain1Desc">
+              When one ticket spans CMS, Staff, and CRM repositories, QA and release leads end up checking three GitLab projects and asking in chat to confirm whether every service reached the same environment—or discovering diverged branches right before UAT.
+            </p>
+          </article>
+          <article class="pain-card">
+            <span class="badge badge-warn" data-i18n="cv.pain2Tag">Pain Point 02 · Bloated &amp; Fragile CI</span>
+            <h3 data-i18n="cv.pain2Title">“A flaky scan or notification script stalled our release!”</h3>
+            <p data-i18n="cv.pain2Desc">
+              Teams stuff vulnerability scans, doc generators, and QA alerts into every repo's CI YAML. Updating a rule means editing dozens of repositories, and a single timeout in an operational script can delay an urgent production deploy.
+            </p>
+          </article>
+        </div>
+
+        <div class="solution-lead">
+          <h3 data-i18n="cv.solutionTitle">How Husky solves both with two clear boundaries</h3>
+        </div>
+
+        <!-- Solution Pillars -->
         <div class="pillar-grid">
           <article class="pillar-card">
             <div class="pillar-head">
-              <span class="badge badge-info">Core Value 01</span>
-              <h3>Kanban Management Across Services &amp; Projects</h3>
-              <p>
+              <span class="badge badge-info" data-i18n="cv.p1Badge">Solution 01</span>
+              <h3 data-i18n="cv.p1Title">Kanban Management Across Services &amp; Projects</h3>
+              <p data-i18n-html="cv.p1Lead">
                 In Husky, <strong>one parent ticket equals one project</strong>. A single ticket can span CMS, Staff, and CRM GitLab repositories—each repo builds and deploys independently while staying aligned in one global view.
               </p>
             </div>
             <ul class="pillar-list">
               <li>
-                <strong>Track every service</strong>
-                <span>Arrange DEV / SIT / UAT deployment intent on each service board, spot merge conflicts and orphan branches early, and rely strictly on verified CI/CD evidence to update live environment state.</span>
+                <strong data-i18n="cv.p1Item1Title">Track every service</strong>
+                <span data-i18n="cv.p1Item1Desc">Arrange DEV / SIT / UAT deployment intent on each service board, spot merge conflicts and orphan branches early, and rely strictly on verified CI/CD evidence to update live environment state.</span>
               </li>
               <li>
-                <strong>Track every project</strong>
-                <span>Roll up all services by parent ticket in Cross-Service Progress—instantly see when <code>COM-248</code> is on SIT in CMS while Staff and CRM are still in DEV, with one-click filtering for diverged tickets.</span>
+                <strong data-i18n="cv.p1Item2Title">Track every project</strong>
+                <span data-i18n-html="cv.p1Item2Desc">Roll up all services by parent ticket in Cross-Service Progress—instantly see when <code>COM-248</code> is on SIT in CMS while Staff and CRM are still in DEV, with one-click filtering for diverged tickets.</span>
               </li>
               <li>
-                <strong>Track every environment</strong>
-                <span>Inspect the Environment Overview matrix to confirm exactly which tickets are live in each target version, and trace straight down to build runs and downloadable artifacts.</span>
+                <strong data-i18n="cv.p1Item3Title">Track every environment</strong>
+                <span data-i18n="cv.p1Item3Desc">Inspect the Environment Overview matrix to confirm exactly which tickets are live in each target version, and trace straight down to build runs and downloadable artifacts.</span>
               </li>
             </ul>
             <div class="pillar-foot">
-              <a class="button" href="#workbench">Try the Live UI Preview</a>
+              <a class="button" href="#workbench" data-i18n="cv.p1Cta">Try the Live UI Preview</a>
             </div>
           </article>
 
           <article class="pillar-card pillar-card-accent">
             <div class="pillar-head">
-              <span class="badge badge-ok">Core Value 02</span>
-              <h3>Decoupled CI/CD: Core Releases vs. Operational Plugins</h3>
-              <p>
-                Vulnerability scans, release notes, QA notifications, and compliance checks are <strong>operational workflows</strong>—they should not bloat every microservice's <code>.gitlab-ci.yml</code> or block production releases when an ancillary job hiccups.
+              <span class="badge badge-ok" data-i18n="cv.p2Badge">Solution 02</span>
+              <h3 data-i18n="cv.p2Title">Decoupled CI/CD: Core Releases vs. Operational Plugins</h3>
+              <p data-i18n-html="cv.p2Lead">
+                Vulnerability scans, release notes, QA notifications, and compliance checks are <strong>operational workflows</strong>—Husky runs them in isolated workspace runners so they never bloat <code>.gitlab-ci.yml</code> or block production releases.
               </p>
             </div>
 
-            <div class="decouple-diagram" aria-label="Decoupled core release line and workspace plugin architecture">
+            <div class="decouple-diagram" aria-label="Decoupled core release line and workspace plugin architecture" data-i18n-aria="cv.diagramAria">
               <div class="decouple-lane is-core">
                 <div class="decouple-lane-head">
-                  <strong>Core Build &amp; Release Line (Core CI/CD)</strong>
-                  <span class="badge badge-info">Protected Core</span>
+                  <strong data-i18n="cv.laneCoreTitle">Core Build &amp; Release Line (Core CI/CD)</strong>
+                  <span class="badge badge-info" data-i18n="cv.laneCoreTag">Protected Core</span>
                 </div>
-                <p>Assemble → Build Artifact → Deploy Target → Verify Evidence → Approve &amp; Release</p>
+                <p data-i18n="cv.laneCoreFlow">Assemble → Build Artifact → Deploy Target → Verify Evidence → Approve &amp; Release</p>
               </div>
               <div class="decouple-bridge" aria-hidden="true">
-                <span>Read-only trigger from verified event &amp; exact SHA · Zero blocking impact</span>
+                <span data-i18n="cv.laneBridge">Read-only trigger from verified event &amp; exact SHA · Zero blocking impact</span>
               </div>
               <div class="decouple-lane is-plugin">
                 <div class="decouple-lane-head">
-                  <strong>Pluggable Operational Workflows (Workspace Plugins)</strong>
-                  <span class="badge badge-ok">Extensible · Non-Blocking</span>
+                  <strong data-i18n="cv.lanePluginTitle">Pluggable Operational Workflows (Workspace Plugins)</strong>
+                  <span class="badge badge-ok" data-i18n="cv.lanePluginTag">Extensible · Non-Blocking</span>
                 </div>
-                <p>[ Vulnerability Scan ∥ Update Docs ] → Artifact Check → Notify QA &amp; Ops</p>
+                <p data-i18n="cv.lanePluginFlow">[ Vulnerability Scan ∥ Update Docs ] → Artifact Check → Notify QA &amp; Ops</p>
               </div>
             </div>
 
             <ul class="pillar-list">
               <li>
-                <strong>Extend CI/CD with reusable plugins</strong>
-                <span>Workspace admins publish containerized plugin templates; board managers compose parallel and sequential follow-up stages without editing any repo's CI files.</span>
+                <strong data-i18n="cv.p2Item1Title">Extend CI/CD with reusable plugins</strong>
+                <span data-i18n="cv.p2Item1Desc">Workspace admins publish containerized plugin templates; board managers compose parallel and sequential follow-up stages without editing any repo's CI files.</span>
               </li>
               <li>
-                <strong>Never disrupt the product release line</strong>
-                <span>Plugins run on isolated runners with read-only access to the exact commit SHA and verified artifact—no repo write or deploy permissions. Even if a plugin times out or flags a low score, deployment evidence, approvals, promotions, and rollbacks remain unaffected.</span>
+                <strong data-i18n="cv.p2Item2Title">Never disrupt the product release line</strong>
+                <span data-i18n="cv.p2Item2Desc">Plugins run on isolated runners with read-only access to the exact commit SHA and verified artifact—no repo write or deploy permissions. Even if a plugin times out or flags a low score, deployment evidence, approvals, promotions, and rollbacks remain unaffected.</span>
               </li>
             </ul>
             <div class="pillar-foot">
-              <a class="button" href="./demo/plugins.html">Open Plugin Workbench Demo</a>
+              <a class="button" href="./demo/plugins.html" data-i18n="cv.p2Cta">Open Plugin Workbench Demo</a>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Interactive Workbench Showcase -->
+    <!-- 3. UI / UX Preview -->
     <section class="section" id="workbench">
       <div class="container">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Actual UI / UX Preview</p>
-            <h2>From workspace overview down to ticket branches and plugins</h2>
-            <p class="section-desc">
+            <p class="section-kicker" data-i18n="wb.kicker">Actual UI / UX Preview</p>
+            <h2 data-i18n="wb.title">From workspace overview down to ticket branches and plugins</h2>
+            <p class="section-desc" data-i18n="wb.desc">
               Built directly with Husky's production design tokens and interactive patterns. Switch tabs, filter diverged cross-service tickets, inspect card details, click pipeline nodes, or simulate plugin failures below.
             </p>
           </div>
           <a class="button" href="./demo/">
-            Open Full Interactive Prototype
+            <span data-i18n="wb.openDemo">Open Full Live Demo</span>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M7 17 17 7M8 7h9v9"/>
             </svg>
@@ -226,44 +281,44 @@
 
         <!-- Tabs -->
         <div class="showcase-tabs" data-tabs>
-          <div class="tablist" role="tablist" aria-label="Husky core views">
-            <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview">
+          <div class="tablist" role="tablist" aria-label="Husky core views" data-i18n-aria="wb.tablistAria">
+            <button type="button" role="tab" id="tab-overview" aria-selected="true" data-panel="panel-overview" data-i18n="wb.tabOverview">
               Environment Overview
             </button>
-            <button type="button" role="tab" id="tab-progress" aria-selected="false" tabindex="-1" data-panel="panel-progress">
+            <button type="button" role="tab" id="tab-progress" aria-selected="false" tabindex="-1" data-panel="panel-progress" data-i18n="wb.tabProgress">
               Cross-Service Progress
             </button>
-            <button type="button" role="tab" id="tab-board" aria-selected="false" tabindex="-1" data-panel="panel-board">
+            <button type="button" role="tab" id="tab-board" aria-selected="false" tabindex="-1" data-panel="panel-board" data-i18n="wb.tabBoard">
               Service Board
             </button>
-            <button type="button" role="tab" id="tab-pipeline" aria-selected="false" tabindex="-1" data-panel="panel-pipeline">
+            <button type="button" role="tab" id="tab-pipeline" aria-selected="false" tabindex="-1" data-panel="panel-pipeline" data-i18n="wb.tabPipeline">
               Release Lines &amp; Targets
             </button>
-            <button type="button" role="tab" id="tab-plugins" aria-selected="false" tabindex="-1" data-panel="panel-plugins">
+            <button type="button" role="tab" id="tab-plugins" aria-selected="false" tabindex="-1" data-panel="panel-plugins" data-i18n="wb.tabPlugins">
               Follow-Up Plugins (Decoupled CI/CD)
             </button>
           </div>
 
           <!-- Simulated Husky Shell -->
           <div class="husky-window">
-            <aside class="husky-sidebar" aria-label="Husky workspace sidebar preview">
+            <aside class="husky-sidebar" aria-label="Husky workspace sidebar preview" data-i18n-aria="wb.sidebarAria">
               <div class="husky-sidebar-brand">
                 <img src="./assets/brand/mark.svg" alt="" width="28" height="28">
                 <span>Husky</span>
               </div>
               <div class="husky-sidebar-group">
-                <span class="husky-sidebar-label">Workspace · commerce</span>
+                <span class="husky-sidebar-label" data-i18n="wb.sideWs">Workspace · commerce</span>
                 <button type="button" class="husky-side-item" data-jump-tab="tab-overview" aria-current="page">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                  <span>Workspace Home</span>
+                  <span data-i18n="wb.sideHome">Workspace Home</span>
                 </button>
                 <button type="button" class="husky-side-item" data-jump-tab="tab-progress">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
-                  <span>Cross-Service Progress</span>
+                  <span data-i18n="wb.sideProgress">Cross-Service Progress</span>
                 </button>
               </div>
               <div class="husky-sidebar-group">
-                <span class="husky-sidebar-label">Service Boards</span>
+                <span class="husky-sidebar-label" data-i18n="wb.sideBoards">Service Boards</span>
                 <button type="button" class="husky-side-item" data-jump-tab="tab-board">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>
                   <span>CMS</span>
@@ -280,11 +335,11 @@
               <div class="husky-sidebar-footer">
                 <button type="button" class="husky-side-item" data-jump-tab="tab-pipeline">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-                  <span>Release Line Settings</span>
+                  <span data-i18n="wb.sideRelease">Release Line Settings</span>
                 </button>
                 <button type="button" class="husky-side-item" data-jump-tab="tab-plugins">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66 4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66 4.24-4.24"/></svg>
-                  <span>Workspace Plugins</span>
+                  <span data-i18n="wb.sidePlugins">Workspace Plugins</span>
                 </button>
               </div>
             </aside>
@@ -294,11 +349,11 @@
                 <div class="husky-breadcrumb">
                   <span class="workspace-pill">commerce</span>
                   <span aria-hidden="true">/</span>
-                  <strong id="topbar-title">Environment Overview</strong>
+                  <strong id="topbar-title" data-i18n="wb.tabOverview">Environment Overview</strong>
                 </div>
                 <div class="husky-topbar-meta">
-                  <span class="badge badge-info">LDAP Session</span>
-                  <span class="topbar-user">Claire Chen</span>
+                  <span class="badge badge-info" data-i18n="wb.ldapBadge">LDAP Session</span>
+                  <span class="topbar-user" data-i18n="wb.user">Claire Chen</span>
                 </div>
               </div>
 
@@ -308,8 +363,8 @@
                   <div class="panel-inner">
                     <div class="cc-home-intro">
                       <div>
-                        <h3>Environment Deployment Overview</h3>
-                        <p>Verify live versions, deployed tickets, and active merge conflicts across every service and target.</p>
+                        <h3 data-i18n="wb.ovTitle">Environment Deployment Overview</h3>
+                        <p data-i18n="wb.ovDesc">Verify live versions, deployed tickets, and active merge conflicts across every service and target.</p>
                       </div>
                       <img src="./assets/brand/logo.webp" alt="" width="76" height="64">
                     </div>
@@ -317,19 +372,19 @@
                     <div class="cc-sheet">
                       <div class="cc-sheet-head">
                         <div class="cc-summary">
-                          <span>Services <b>3</b></span>
-                          <span>Active Tickets <b>8</b></span>
-                          <span>Merge Conflicts <b class="text-warn">1</b></span>
+                          <span><span data-i18n="wb.sumSvc">Services</span> <b>3</b></span>
+                          <span><span data-i18n="wb.sumTickets">Active Tickets</span> <b>8</b></span>
+                          <span><span data-i18n="wb.sumConflicts">Merge Conflicts</span> <b class="text-warn">1</b></span>
                         </div>
-                        <div class="cc-asof">Snapshot · Click any ticket ID to inspect card details</div>
+                        <div class="cc-asof" data-i18n="wb.asof">Snapshot · Click any ticket ID to inspect card details</div>
                       </div>
-                      <div class="cc-scroll" tabindex="0" aria-label="Environment versions table">
+                      <div class="cc-scroll" tabindex="0" aria-label="Environment versions table" data-i18n-aria="wb.ovTableAria">
                         <table class="cc-table">
-                          <caption class="visually-hidden">Current deployed versions and tickets per service in the commerce workspace</caption>
+                          <caption class="visually-hidden" data-i18n="wb.ovCaption">Current deployed versions and tickets per service in the commerce workspace</caption>
                           <thead>
                             <tr>
-                              <th scope="col">Service / Repo</th>
-                              <th scope="col"><span class="cc-column-label" data-role="LOCAL">LOCAL</span><small>Undeployed</small></th>
+                              <th scope="col" data-i18n="wb.colService">Service / Repo</th>
+                              <th scope="col"><span class="cc-column-label" data-role="LOCAL">LOCAL</span><small data-i18n="wb.localSub">Undeployed</small></th>
                               <th scope="col"><span class="cc-column-label" data-role="DEV">DEV</span><small>dev-k8s</small></th>
                               <th scope="col"><span class="cc-column-label" data-role="SIT">SIT</span><small>sit-k8s</small></th>
                               <th scope="col"><span class="cc-column-label" data-role="UAT">UAT</span><small>uat-k8s</small></th>
@@ -345,7 +400,7 @@
                                 </div>
                               </th>
                               <td>
-                                <div class="cell-head"><span class="cell-ver muted">Local dev</span><span class="cell-count">1</span></div>
+                                <div class="cell-head"><span class="cell-ver muted" data-i18n="wb.localDev">Local dev</span><span class="cell-count">1</span></div>
                                 <div class="ticket-chips">
                                   <button type="button" class="ticket-chip" data-ticket="COM-241">COM-241</button>
                                 </div>
@@ -386,7 +441,7 @@
                                 </div>
                               </th>
                               <td>
-                                <div class="cell-head"><span class="cell-ver muted">Local dev</span><span class="cell-count">1</span></div>
+                                <div class="cell-head"><span class="cell-ver muted" data-i18n="wb.localDev">Local dev</span><span class="cell-count">1</span></div>
                                 <div class="ticket-chips">
                                   <button type="button" class="ticket-chip" data-ticket="COM-247">COM-247</button>
                                 </div>
@@ -406,7 +461,7 @@
                                 </div>
                               </td>
                               <td>
-                                <div class="cell-head"><span class="cell-ver muted">Not deployed</span><span class="cell-count">0</span></div>
+                                <div class="cell-head"><span class="cell-ver muted" data-i18n="wb.notDeployed">Not deployed</span><span class="cell-count">0</span></div>
                               </td>
                               <td>
                                 <div class="cell-head"><span class="cell-ver verified">v1.9.2</span><span class="cell-count">1</span></div>
@@ -423,7 +478,7 @@
                                 </div>
                               </th>
                               <td>
-                                <div class="cell-head"><span class="cell-ver muted">Local dev</span><span class="cell-count">1</span></div>
+                                <div class="cell-head"><span class="cell-ver muted" data-i18n="wb.localDev">Local dev</span><span class="cell-count">1</span></div>
                                 <div class="ticket-chips">
                                   <button type="button" class="ticket-chip" data-ticket="COM-246">COM-246</button>
                                 </div>
@@ -457,11 +512,11 @@
 
                     <div class="cc-warning-bar">
                       <div class="cc-warning-info">
-                        <span class="badge badge-warn">Merge Conflict</span>
-                        <strong><code>COM-246</code> Return Reason Taxonomy</strong>
-                        <span class="muted">CMS · DEV stage · Owner: Brian Lin</span>
+                        <span class="badge badge-warn" data-i18n="wb.mergeConflict">Merge Conflict</span>
+                        <strong><code>COM-246</code> <span data-i18n="t.COM246">Return Reason Taxonomy</span></strong>
+                        <span class="muted" data-i18n="wb.conflictMeta">CMS · DEV stage · Owner: Brian Lin</span>
                       </div>
-                      <button type="button" class="button" data-ticket="COM-246">Inspect Conflict Card</button>
+                      <button type="button" class="button" data-ticket="COM-246" data-i18n="wb.inspectConflict">Inspect Conflict Card</button>
                     </div>
                   </div>
                 </div>
@@ -472,22 +527,22 @@
                     <div class="cc-sheet">
                       <div class="cc-sheet-head">
                         <div class="cc-summary">
-                          <span>Parent Tickets <b id="progress-count">6</b></span>
-                          <span>Diverged Across Services <b>4</b></span>
+                          <span><span data-i18n="wb.sumParent">Parent Tickets</span> <b id="progress-count">6</b></span>
+                          <span><span data-i18n="wb.sumDiverged">Diverged Across Services</span> <b>4</b></span>
                         </div>
                         <div class="cc-progress-controls">
                           <label class="cc-filter">
                             <input type="checkbox" id="filter-divergent">
-                            <span>Only show diverged progress</span>
+                            <span data-i18n="wb.filterDiverged">Only show diverged progress</span>
                           </label>
                         </div>
                       </div>
-                      <div class="cc-scroll" tabindex="0" aria-label="Cross-service progress table">
+                      <div class="cc-scroll" tabindex="0" aria-label="Cross-service progress table" data-i18n-aria="wb.progTableAria">
                         <table class="cc-table cc-table-progress">
-                          <caption class="visually-hidden">Highest verified deployment environment per service for each parent ticket</caption>
+                          <caption class="visually-hidden" data-i18n="wb.progCaption">Highest verified deployment environment per service for each parent ticket</caption>
                           <thead>
                             <tr>
-                              <th scope="col">Parent Ticket</th>
+                              <th scope="col" data-i18n="wb.colParent">Parent Ticket</th>
                               <th scope="col"><span class="cc-column-label" data-role="LOCAL">LOCAL</span></th>
                               <th scope="col"><span class="cc-column-label" data-role="DEV">DEV</span></th>
                               <th scope="col"><span class="cc-column-label" data-role="SIT">SIT</span></th>
@@ -500,7 +555,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-248">
                                   <code>COM-248</code>
-                                  <span>Tiered Member Discounts</span>
+                                  <span data-i18n="t.COM248">Tiered Member Discounts</span>
                                 </button>
                               </th>
                               <td></td>
@@ -516,7 +571,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-247">
                                   <code>COM-247</code>
-                                  <span>Order Allowance Workflow</span>
+                                  <span data-i18n="t.COM247">Order Allowance Workflow</span>
                                 </button>
                               </th>
                               <td><span class="svc-pill svc-1">Staff</span></td>
@@ -529,7 +584,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-246">
                                   <code>COM-246</code>
-                                  <span>Return Reason Taxonomy</span>
+                                  <span data-i18n="t.COM246">Return Reason Taxonomy</span>
                                 </button>
                               </th>
                               <td><span class="svc-pill svc-2">CRM</span></td>
@@ -542,7 +597,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-245">
                                   <code>COM-245</code>
-                                  <span>Campaign Schedule Engine</span>
+                                  <span data-i18n="t.COM245">Campaign Schedule Engine</span>
                                 </button>
                               </th>
                               <td></td>
@@ -555,7 +610,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-244">
                                   <code>COM-244</code>
-                                  <span>Coupon Redemption Ledger</span>
+                                  <span data-i18n="t.COM244">Coupon Redemption Ledger</span>
                                 </button>
                               </th>
                               <td></td>
@@ -571,7 +626,7 @@
                               <th scope="row">
                                 <button type="button" class="ticket-row-btn" data-ticket="COM-242">
                                   <code>COM-242</code>
-                                  <span>Invoice Re-issue Request</span>
+                                  <span data-i18n="t.COM242">Invoice Re-issue Request</span>
                                 </button>
                               </th>
                               <td></td>
@@ -597,14 +652,14 @@
                       <div class="board-service-meta">
                         <strong>CMS</strong>
                         <code>commerce/cms</code>
-                        <span class="badge badge-info">Main Release Line</span>
+                        <span class="badge badge-info" data-i18n="wb.mainLine">Main Release Line</span>
                       </div>
                       <div class="board-filters">
-                        <label class="visually-hidden" for="board-search">Filter tickets</label>
-                        <input id="board-search" type="search" placeholder="Search ticket, title, or branch…">
+                        <label class="visually-hidden" for="board-search" data-i18n="wb.searchLabel">Filter tickets</label>
+                        <input id="board-search" type="search" placeholder="Search ticket, title, or branch…" data-i18n-placeholder="wb.searchPlaceholder">
                         <label class="cc-filter">
                           <input type="checkbox" id="filter-occupied">
-                          <span>Only occupied lanes</span>
+                          <span data-i18n="wb.onlyOccupied">Only occupied lanes</span>
                         </label>
                       </div>
                     </div>
@@ -616,18 +671,18 @@
                           <h4>LOCAL</h4>
                           <span class="count" data-col-count>1</span>
                         </div>
-                        <p class="column-note">Branch tracking · Undeployed</p>
+                        <p class="column-note" data-i18n="wb.colLocalNote">Branch tracking · Undeployed</p>
                         <div class="cards">
-                          <article class="work-card" data-search="com-241 channel reconciliation export feat/com-241">
+                          <article class="work-card" data-search="com-241 channel reconciliation export 通路對帳匯出 feat/com-241">
                             <div class="card-top">
                               <span class="card-key">COM-241</span>
-                              <button type="button" class="card-detail-btn" data-ticket="COM-241">Details</button>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-241" data-i18n="wb.details">Details</button>
                             </div>
-                            <div class="card-title">Channel Reconciliation Export</div>
+                            <div class="card-title" data-i18n="t.COM241">Channel Reconciliation Export</div>
                             <div class="card-branch"><code>feat/COM-241-export</code></div>
                             <div class="card-meta">
                               <code>9c41b0e</code>
-                              <span>Marcus Wu</span>
+                              <span data-i18n="u.marcus">Marcus Wu</span>
                             </div>
                           </article>
                         </div>
@@ -639,30 +694,30 @@
                           <h4>DEV</h4>
                           <span class="count" data-col-count>2</span>
                         </div>
-                        <p class="column-note">Target · dev-k8s</p>
+                        <p class="column-note" data-i18n="wb.colDevNote">Target · dev-k8s</p>
                         <div class="cards">
-                          <article class="work-card" data-search="com-246 return reason taxonomy feat/com-246 merge conflict">
+                          <article class="work-card" data-search="com-246 return reason taxonomy 退貨原因分類 feat/com-246 merge conflict 合併衝突">
                             <div class="card-top">
                               <span class="card-key">COM-246</span>
-                              <button type="button" class="card-detail-btn" data-ticket="COM-246">Details</button>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-246" data-i18n="wb.details">Details</button>
                             </div>
-                            <div class="card-title">Return Reason Taxonomy</div>
+                            <div class="card-title" data-i18n="t.COM246">Return Reason Taxonomy</div>
                             <div class="card-branch"><code>feat/COM-246-return-reason</code></div>
                             <div class="card-meta">
                               <code>4e28d7a</code>
-                              <span class="badge badge-warn">Merge Conflict</span>
+                              <span class="badge badge-warn" data-i18n="wb.mergeConflict">Merge Conflict</span>
                             </div>
                           </article>
-                          <article class="work-card" data-search="com-247 order allowance workflow feat/com-247">
+                          <article class="work-card" data-search="com-247 order allowance workflow 訂單折讓流程 feat/com-247">
                             <div class="card-top">
                               <span class="card-key">COM-247</span>
-                              <button type="button" class="card-detail-btn" data-ticket="COM-247">Details</button>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-247" data-i18n="wb.details">Details</button>
                             </div>
-                            <div class="card-title">Order Allowance Workflow</div>
+                            <div class="card-title" data-i18n="t.COM247">Order Allowance Workflow</div>
                             <div class="card-branch"><code>feat/COM-247-allowance</code></div>
                             <div class="card-meta">
                               <code>a17f3c9</code>
-                              <span class="badge badge-ok">Deployed DEV</span>
+                              <span class="badge badge-ok" data-i18n="wb.deployedDev">Deployed DEV</span>
                             </div>
                           </article>
                         </div>
@@ -674,30 +729,30 @@
                           <h4>SIT</h4>
                           <span class="count" data-col-count>1</span>
                         </div>
-                        <p class="column-note">Target · sit-k8s</p>
+                        <p class="column-note" data-i18n="wb.colSitNote">Target · sit-k8s</p>
                         <div class="lane-plugins">
                           <div class="lane-links">
-                            <button type="button" class="lane-flow" data-jump-tab="tab-plugins">Follow-up · 3 active</button>
-                            <span class="lane-result" data-check="advisory">Advisory 72/85</span>
+                            <button type="button" class="lane-flow" data-jump-tab="tab-plugins" data-i18n="wb.laneFlow">Follow-up · 3 active</button>
+                            <span class="lane-result" data-check="advisory" data-i18n="wb.laneAdv">Advisory 72/85</span>
                           </div>
                           <div class="lane-steps">
-                            <span>Vuln Scan ∥ Update Docs</span>
+                            <span data-i18n="wb.laneStep1">Vuln Scan ∥ Update Docs</span>
                             <b>→</b>
-                            <span>Notify QA</span>
-                            <small>On deploy success · Non-blocking</small>
+                            <span data-i18n="wb.laneStep2">Notify QA</span>
+                            <small data-i18n="wb.laneNote">On deploy success · Non-blocking</small>
                           </div>
                         </div>
                         <div class="cards">
-                          <article class="work-card" data-search="com-248 tiered member discounts feat/com-248">
+                          <article class="work-card" data-search="com-248 tiered member discounts 會員分級優惠 feat/com-248">
                             <div class="card-top">
                               <span class="card-key">COM-248</span>
-                              <button type="button" class="card-detail-btn" data-ticket="COM-248">Details</button>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-248" data-i18n="wb.details">Details</button>
                             </div>
-                            <div class="card-title">Tiered Member Discounts</div>
+                            <div class="card-title" data-i18n="t.COM248">Tiered Member Discounts</div>
                             <div class="card-branch"><code>feat/COM-248-member-tier</code></div>
                             <div class="card-meta">
                               <code>c90e12b</code>
-                              <span class="badge badge-ok">Deployed SIT</span>
+                              <span class="badge badge-ok" data-i18n="wb.deployedSit">Deployed SIT</span>
                             </div>
                           </article>
                         </div>
@@ -709,18 +764,18 @@
                           <h4>UAT</h4>
                           <span class="count" data-col-count>1</span>
                         </div>
-                        <p class="column-note">Target · uat-k8s</p>
+                        <p class="column-note" data-i18n="wb.colUatNote">Target · uat-k8s</p>
                         <div class="cards">
-                          <article class="work-card" data-search="com-245 campaign schedule engine feat/com-245 hotfix">
+                          <article class="work-card" data-search="com-245 campaign schedule engine 活動檔期排程 feat/com-245 hotfix">
                             <div class="card-top">
                               <span class="card-key">COM-245</span>
-                              <button type="button" class="card-detail-btn" data-ticket="COM-245">Details</button>
+                              <button type="button" class="card-detail-btn" data-ticket="COM-245" data-i18n="wb.details">Details</button>
                             </div>
-                            <div class="card-title">Campaign Schedule Engine</div>
+                            <div class="card-title" data-i18n="t.COM245">Campaign Schedule Engine</div>
                             <div class="card-branch"><code>feat/COM-245-campaign</code></div>
                             <div class="card-meta">
                               <code>f52a88d</code>
-                              <span class="badge badge-ok">Pending Approval</span>
+                              <span class="badge badge-ok" data-i18n="wb.pendingApproval">Pending Approval</span>
                             </div>
                           </article>
                         </div>
@@ -729,12 +784,12 @@
                       <section class="kanban-column" data-kind="release" data-empty="true">
                         <div class="column-head">
                           <span class="lane-mark" aria-hidden="true"></span>
-                          <h4>Hotfix Queue</h4>
+                          <h4 data-i18n="wb.hotfixTitle">Hotfix Queue</h4>
                           <span class="count" data-col-count>0</span>
                         </div>
-                        <p class="column-note">Priority lane · Override reason required</p>
+                        <p class="column-note" data-i18n="wb.colHotfixNote">Priority lane · Override reason required</p>
                         <div class="cards">
-                          <p class="column-empty">No active Hotfix batches</p>
+                          <p class="column-empty" data-i18n="wb.hotfixEmpty">No active Hotfix batches</p>
                         </div>
                       </section>
                     </div>
@@ -747,45 +802,45 @@
                     <div class="pipeline-card">
                       <div class="pipeline-head">
                         <div>
-                          <h3>Deployment Flow · Main Release Line</h3>
-                          <p class="muted">Select any stage node to inspect its physical deployment target, trigger behavior, and governance rules. Deleting a stage preserves the underlying target and history.</p>
+                          <h3 data-i18n="wb.pipeTitle">Deployment Flow · Main Release Line</h3>
+                          <p class="muted" data-i18n="wb.pipeDesc">Select any stage node to inspect its physical deployment target, trigger behavior, and governance rules. Deleting a stage preserves the underlying target and history.</p>
                         </div>
-                        <span class="badge badge-info">Drafts apply on save</span>
+                        <span class="badge badge-info" data-i18n="wb.pipeBadge">Drafts apply on save</span>
                       </div>
 
-                      <ol class="pipeline-track" aria-label="Release line stages">
+                      <ol class="pipeline-track" aria-label="Release line stages" data-i18n-aria="wb.pipeAria">
                         <li>
                           <button type="button" class="pipeline-node" data-stage="LOCAL" aria-pressed="false">
                             <span>LOCAL</span>
-                            <small>Track tickets only</small>
+                            <small data-i18n="wb.nodeLocal">Track tickets only</small>
                           </button>
                         </li>
                         <li aria-hidden="true" class="flow-arrow">→</li>
                         <li>
                           <button type="button" class="pipeline-node" data-stage="DEV" aria-pressed="false">
                             <span>DEV</span>
-                            <small>Target · dev-k8s</small>
+                            <small data-i18n="wb.nodeDev">Target · dev-k8s</small>
                           </button>
                         </li>
                         <li aria-hidden="true" class="flow-arrow">→</li>
                         <li>
                           <button type="button" class="pipeline-node" data-stage="SIT" aria-pressed="true">
                             <span>SIT</span>
-                            <small>Target · sit-k8s</small>
+                            <small data-i18n="wb.nodeSit">Target · sit-k8s</small>
                           </button>
                         </li>
                         <li aria-hidden="true" class="flow-arrow">→</li>
                         <li>
                           <button type="button" class="pipeline-node" data-stage="UAT" aria-pressed="false">
                             <span>UAT</span>
-                            <small>Target · uat-k8s</small>
+                            <small data-i18n="wb.nodeUat">Target · uat-k8s</small>
                           </button>
                         </li>
                         <li aria-hidden="true" class="flow-arrow">→</li>
                         <li>
                           <button type="button" class="pipeline-node" data-stage="PROD" aria-pressed="false">
                             <span>PROD</span>
-                            <small>Target · prod-tw</small>
+                            <small data-i18n="wb.nodeProd">Target · prod-tw</small>
                           </button>
                         </li>
                       </ol>
@@ -797,15 +852,15 @@
                         </div>
                         <dl class="stage-grid">
                           <div>
-                            <dt>GitLab Environment</dt>
+                            <dt data-i18n="wb.stageEnvLabel">GitLab Environment</dt>
                             <dd><code id="stage-env">sit/commerce-cms</code></dd>
                           </div>
                           <div>
-                            <dt>Trigger &amp; Verification</dt>
+                            <dt data-i18n="wb.stageTrigLabel">Trigger &amp; Verification</dt>
                             <dd id="stage-trigger">Moving cards or assembling a batch builds an integration branch and waits for verified GitLab pipeline and deploy job evidence.</dd>
                           </div>
                           <div>
-                            <dt>Artifacts &amp; Governance</dt>
+                            <dt data-i18n="wb.stageGovLabel">Artifacts &amp; Governance</dt>
                             <dd id="stage-governance">Retains build SHA and execution logs. Optional workspace plugins (scans, docs, notifications) run in isolation without altering deploy status.</dd>
                           </div>
                         </dl>
@@ -821,22 +876,22 @@
                       <div class="plugin-core-box">
                         <div class="plugin-box-head">
                           <div>
-                            <span class="badge badge-info">Core Release Line (Protected)</span>
-                            <h3>CMS · SIT Deployment Evidence</h3>
+                            <span class="badge badge-info" data-i18n="wb.plCoreTag">Core Release Line (Protected)</span>
+                            <h3 data-i18n="wb.plCoreTitle">CMS · SIT Deployment Evidence</h3>
                           </div>
-                          <span class="badge badge-ok" id="core-status-badge">Deployed · Ready to Promote</span>
+                          <span class="badge badge-ok" id="core-status-badge" data-i18n="wb.plCoreStatus">Deployed · Ready to Promote</span>
                         </div>
                         <dl class="plugin-meta-list">
-                          <div><dt>Active Version</dt><dd><code>sit-2026.12.27</code> (<code>c90e12b</code>)</dd></div>
-                          <div><dt>Included Ticket</dt><dd><code>COM-248 Tiered Member Discounts</code></dd></div>
-                          <div><dt>Impact on Release Line</dt><dd id="core-impact-text">Zero impact. Approvals, UAT promotions, and rollbacks continue independently.</dd></div>
+                          <div><dt data-i18n="wb.plVerLabel">Active Version</dt><dd><code>sit-2026.12.27</code> (<code>c90e12b</code>)</dd></div>
+                          <div><dt data-i18n="wb.plTicketLabel">Included Ticket</dt><dd><code data-i18n="wb.plTicketVal">COM-248 Tiered Member Discounts</code></dd></div>
+                          <div><dt data-i18n="wb.plImpactLabel">Impact on Release Line</dt><dd id="core-impact-text">Zero impact. Approvals, UAT promotions, and rollbacks continue independently.</dd></div>
                         </dl>
                         <div class="plugin-sim-controls">
-                          <span class="muted">Simulate plugin execution outcome:</span>
-                          <div class="sim-btn-group" role="group" aria-label="Simulate plugin execution outcome">
-                            <button type="button" class="button sim-btn" data-sim="advisory" aria-pressed="true">Scan 72/85 (Advisory)</button>
-                            <button type="button" class="button sim-btn" data-sim="pass" aria-pressed="false">All Passed (92/85)</button>
-                            <button type="button" class="button sim-btn" data-sim="timeout" aria-pressed="false">Plugin Timeout / Error</button>
+                          <span class="muted" data-i18n="wb.plSimLabel">Simulate plugin execution outcome:</span>
+                          <div class="sim-btn-group" role="group" aria-label="Simulate plugin execution outcome" data-i18n-aria="wb.plSimAria">
+                            <button type="button" class="button sim-btn" data-sim="advisory" aria-pressed="true" data-i18n="wb.simAdv">Scan 72/85 (Advisory)</button>
+                            <button type="button" class="button sim-btn" data-sim="pass" aria-pressed="false" data-i18n="wb.simPass">All Passed (92/85)</button>
+                            <button type="button" class="button sim-btn" data-sim="timeout" aria-pressed="false" data-i18n="wb.simTimeout">Plugin Timeout / Error</button>
                           </div>
                         </div>
                       </div>
@@ -844,35 +899,35 @@
                       <div class="plugin-flow-box">
                         <div class="plugin-box-head">
                           <div>
-                            <span class="badge badge-ok">Isolated Runner · Read-Only Sandbox</span>
-                            <h3>SIT Follow-Up Plugins (Zero Repo CI Edits)</h3>
+                            <span class="badge badge-ok" data-i18n="wb.plRunTag">Isolated Runner · Read-Only Sandbox</span>
+                            <h3 data-i18n="wb.plRunTitle">SIT Follow-Up Plugins (Zero Repo CI Edits)</h3>
                           </div>
                           <span class="badge badge-warn" id="plugin-result-badge">Succeeded · Advisory</span>
                         </div>
 
                         <div class="plugin-groups">
                           <div class="plugin-group">
-                            <span class="plugin-group-label">Group 1 · Parallel Execution</span>
+                            <span class="plugin-group-label" data-i18n="wb.plG1Label">Group 1 · Parallel Execution</span>
                             <div class="plugin-nodes-row">
                               <div class="plugin-step" id="step-scan">
-                                <strong>Dependency Vuln Scan v1.0.0</strong>
-                                <small>Input: exact SHA source (read-only)</small>
+                                <strong data-i18n="wb.plScanTitle">Dependency Vuln Scan v1.0.0</strong>
+                                <small data-i18n="wb.plScanSub">Input: exact SHA source (read-only)</small>
                                 <span class="badge badge-warn" id="step-scan-badge">72 / 85 · Advisory</span>
                               </div>
                               <div class="plugin-step" id="step-doc">
-                                <strong>Update Release Docs v1.2.0</strong>
-                                <small>Input: verified build artifact (read-only)</small>
+                                <strong data-i18n="wb.plDocTitle">Update Release Docs v1.2.0</strong>
+                                <small data-i18n="wb.plDocSub">Input: verified build artifact (read-only)</small>
                                 <span class="badge badge-ok" id="step-doc-badge">Completed</span>
                               </div>
                             </div>
                           </div>
-                          <div class="plugin-group-arrow" aria-hidden="true">↓ Waits for all Group 1 plugins to finish</div>
+                          <div class="plugin-group-arrow" aria-hidden="true" data-i18n="wb.plArrow">↓ Waits for all Group 1 plugins to finish</div>
                           <div class="plugin-group">
-                            <span class="plugin-group-label">Group 2 · Operational Notification</span>
+                            <span class="plugin-group-label" data-i18n="wb.plG2Label">Group 2 · Operational Notification</span>
                             <div class="plugin-nodes-row">
                               <div class="plugin-step" id="step-notify">
-                                <strong>Notify QA &amp; Stakeholders v2.1.0</strong>
-                                <small>Reads upstream <code>scan.json</code> and attaches report links</small>
+                                <strong data-i18n="wb.plNotifyTitle">Notify QA &amp; Stakeholders v2.1.0</strong>
+                                <small data-i18n-html="wb.plNotifySub">Reads upstream <code>scan.json</code> and attaches report links</small>
                                 <span class="badge badge-ok" id="step-notify-badge">Notification Sent</span>
                               </div>
                             </div>
@@ -892,14 +947,14 @@
       </div>
     </section>
 
-    <!-- Roles & Workflow -->
-    <section class="section section-alt" id="roles">
+    <!-- 4. Project-Specific: Team Workflows, Governance & Self-Hosted Architecture -->
+    <section class="section section-alt" id="workflows">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" id="roles">
           <div>
-            <p class="section-kicker">Team Workflows</p>
-            <h2>One source of truth built for all four delivery roles</h2>
-            <p class="section-desc">Stop chasing chat threads or clicking through dozens of GitLab pipelines—every role acts on the same verified deployment evidence.</p>
+            <p class="section-kicker" data-i18n="wf.kicker">Team Workflows &amp; Governance</p>
+            <h2 data-i18n="wf.title">Built around how delivery teams actually work</h2>
+            <p class="section-desc" data-i18n="wf.desc">Stop chasing chat threads or clicking through dozens of GitLab pipelines—every role acts on the same verified deployment evidence.</p>
           </div>
         </div>
 
@@ -908,164 +963,172 @@
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             </div>
-            <h3>Developers</h3>
-            <p>Plan ticket deployments on service boards, resolve merge conflicts directly from cards, jump to GitLab MRs, and leave handoff notes in card threads.</p>
+            <h3 data-i18n="wf.r1Title">Developers</h3>
+            <p data-i18n="wf.r1Desc">Plan ticket deployments on service boards, resolve merge conflicts directly from cards, jump to GitLab MRs, and leave handoff notes in card threads.</p>
           </article>
 
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             </div>
-            <h3>QA Engineers</h3>
-            <p>Verify exactly which tickets are live in each environment from Workspace Home, and filter diverged multi-service projects in one click.</p>
+            <h3 data-i18n="wf.r2Title">QA Engineers</h3>
+            <p data-i18n="wf.r2Desc">Verify exactly which tickets are live in each environment from Workspace Home, and filter diverged multi-service projects in one click.</p>
           </article>
 
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </div>
-            <h3>Release Managers</h3>
-            <p>Review UAT candidates, enforce four-eyes approvals, trace production releases back to tickets, runs, and artifacts, and roll back cleanly when needed.</p>
+            <h3 data-i18n="wf.r3Title">Release Managers</h3>
+            <p data-i18n="wf.r3Desc">Review UAT candidates, enforce four-eyes approvals, trace production releases back to tickets, runs, and artifacts, and roll back cleanly when needed.</p>
           </article>
 
           <article class="feature-card">
             <div class="feature-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
             </div>
-            <h3>Administrators</h3>
-            <p>Configure GitLab connections, service onboarding, release lines, physical targets, freeze policies, webhooks, LDAP access, and workspace plugins.</p>
+            <h3 data-i18n="wf.r4Title">Administrators</h3>
+            <p data-i18n="wf.r4Desc">Configure GitLab connections, service onboarding, release lines, physical targets, freeze policies, webhooks, LDAP access, and workspace plugins.</p>
           </article>
         </div>
-      </div>
-    </section>
 
-    <!-- Governance & Enterprise -->
-    <section class="section" id="governance">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">Release Governance &amp; Enterprise Security</p>
-            <h2>Turn verbal release rules into auditable guardrails</h2>
+        <div class="subsection-block" id="governance">
+          <div class="subsection-head">
+            <h3 data-i18n="wf.govTitle">Turn verbal release rules into auditable guardrails</h3>
+            <p data-i18n="wf.govDesc">Every production launch, hotfix override, freeze window, and rollback follows clear workspace rules recorded in a single audit log.</p>
+          </div>
+          <div class="card-grid three-col">
+            <article class="feature-card">
+              <span class="badge badge-ok" data-i18n="gov.g1Tag">Four-Eyes Rule</span>
+              <h3 data-i18n="gov.g1Title">Separate Approver &amp; Releaser</h3>
+              <p data-i18n="gov.g1Desc">The approver and releaser for any candidate must be different users, with optional deployment-level enforcement to prevent single-person launches.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="badge badge-warn" data-i18n="gov.g2Tag">Freeze Windows &amp; Hotfix</span>
+              <h3 data-i18n="gov.g2Title">Scheduled Freezes with Audited Overrides</h3>
+              <p data-i18n="gov.g2Desc">Set timezone-aware freeze windows per board or workspace. Hotfix batches get priority queuing while requiring an explicit override reason on release.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="badge badge-error" data-i18n="gov.g3Tag">Safe Rollback</span>
+              <h3 data-i18n="gov.g3Title">Redeploy Verified Artifacts, Keep main Intact</h3>
+              <p data-i18n-html="gov.g3Desc">Roll back by redeploying a previously verified production artifact without rewriting <code>main</code>, while surfacing a clear "Production behind main" banner across service tabs.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="badge badge-info" data-i18n="gov.g4Tag">Enterprise LDAP / AD</span>
+              <h3 data-i18n="gov.g4Title">Encrypted Sign-In &amp; Group Scoping</h3>
+              <p data-i18n="gov.g4Desc">Connect directly via LDAPS or StartTLS with named sessions controlling exactly which workspaces each team member can access.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="badge badge-info" data-i18n="gov.g5Tag">Full Audit Trail</span>
+              <h3 data-i18n="gov.g5Title">End-to-End Traceability</h3>
+              <p data-i18n="gov.g5Desc">Every approval, release, rollback, freeze change, and orphan-card archive records actor, timestamp, and reason—linking straight to verified CI artifacts.</p>
+            </article>
+
+            <article class="feature-card">
+              <span class="badge badge-info" data-i18n="gov.g6Tag">Workspace Plugins</span>
+              <h3 data-i18n="gov.g6Title">Isolated, Non-Blocking Extensions</h3>
+              <p data-i18n="gov.g6Desc">Off by default. When enabled, compose parallel and sequential follow-up plugins on dedicated runners without granting repo write access or risking core releases.</p>
+            </article>
           </div>
         </div>
 
-        <div class="card-grid three-col">
-          <article class="feature-card">
-            <span class="badge badge-ok">Four-Eyes Rule</span>
-            <h3>Separate Approver &amp; Releaser</h3>
-            <p>The approver and releaser for any candidate must be different users, with optional deployment-level enforcement to prevent accidental single-person launches.</p>
-          </article>
-
-          <article class="feature-card">
-            <span class="badge badge-warn">Freeze Windows &amp; Hotfix</span>
-            <h3>Scheduled Freezes with Audited Overrides</h3>
-            <p>Set timezone-aware freeze windows per board or workspace. Hotfix batches get priority queuing while requiring an explicit override reason on release.</p>
-          </article>
-
-          <article class="feature-card">
-            <span class="badge badge-error">Safe Rollback</span>
-            <h3>Redeploy Verified Artifacts, Keep main Intact</h3>
-            <p>Roll back by redeploying a previously verified production artifact without rewriting <code>main</code>, while surfacing a clear "Production behind main" banner across service tabs.</p>
-          </article>
-
-          <article class="feature-card">
-            <span class="badge badge-info">Enterprise LDAP / AD</span>
-            <h3>Mandatory TLS &amp; Group Scoping</h3>
-            <p>Connect directly via LDAPS or StartTLS with <code>husky-config check</code> preflight verification and named Go-managed sessions controlling workspace visibility.</p>
-          </article>
-
-          <article class="feature-card">
-            <span class="badge badge-info">Full Audit Trail</span>
-            <h3>End-to-End Traceability</h3>
-            <p>Every approval, release, rollback, freeze change, and orphan-card archive records actor, timestamp, and reason. Artifact downloads require verified uploads and authorization.</p>
-          </article>
-
-          <article class="feature-card">
-            <span class="badge badge-info">Workspace Plugins</span>
-            <h3>Isolated, Non-Blocking Extensions</h3>
-            <p>Off by default. When enabled, compose parallel and sequential follow-up plugins on dedicated runners without granting repo write access or risking core releases.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Architecture -->
-    <section class="section section-alt" id="architecture">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">Architecture</p>
-            <h2>Simple, self-hosted operational footprint</h2>
-            <p class="section-desc">Run the entire stack on a single host with Docker Compose—Go API (with embedded React UI), background worker, and PostgreSQL, with no external message queue or object store required.</p>
+        <div class="subsection-block" id="architecture">
+          <div class="subsection-head">
+            <h3 data-i18n="arch.title">Simple, self-hosted footprint</h3>
+            <p data-i18n="arch.desc">Run the entire stack on a single host with Docker Compose—Go API (with embedded React UI), background worker, and PostgreSQL, with no external message queue or object store required.</p>
           </div>
-        </div>
-
-        <div class="arch-grid">
-          <div class="arch-box">
-            <span class="arch-tag">Ingress &amp; UI</span>
-            <h3>TLS Reverse Proxy → Husky API</h3>
-            <ul>
-              <li>Go HTTP API + embedded React / Vite frontend</li>
-              <li>Enterprise LDAP / AD named session auth</li>
-              <li>Inbound self-hosted GitLab webhook receiver</li>
-            </ul>
-          </div>
-          <div class="arch-box">
-            <span class="arch-tag">Assembly &amp; Dispatch</span>
-            <h3>Husky Worker (+ Optional Plugin Runner)</h3>
-            <ul>
-              <li>Schedules candidate builds and branch integration</li>
-              <li>Reconciles GitLab pipelines and deployment evidence</li>
-              <li>Dispatches outbound webhooks &amp; isolated plugin jobs</li>
-            </ul>
-          </div>
-          <div class="arch-box">
-            <span class="arch-tag">Persistence</span>
-            <h3>PostgreSQL 17 + Artifacts Volume</h3>
-            <ul>
-              <li>Automatic forward-only migrations on startup</li>
-              <li>Workspaces, release lines, and audit history</li>
-              <li>Consistent co-timed database &amp; artifact backups</li>
-            </ul>
+          <div class="arch-grid">
+            <div class="arch-box">
+              <span class="arch-tag" data-i18n="arch.a1Tag">Ingress &amp; UI</span>
+              <h3 data-i18n="arch.a1Title">TLS Reverse Proxy → Husky API</h3>
+              <ul>
+                <li data-i18n="arch.a1Item1">Go HTTP API + embedded React / Vite frontend</li>
+                <li data-i18n="arch.a1Item2">Enterprise LDAP / AD named session auth</li>
+                <li data-i18n="arch.a1Item3">Inbound self-hosted GitLab webhook receiver</li>
+              </ul>
+            </div>
+            <div class="arch-box">
+              <span class="arch-tag" data-i18n="arch.a2Tag">Assembly &amp; Dispatch</span>
+              <h3 data-i18n="arch.a2Title">Husky Worker (+ Optional Plugin Runner)</h3>
+              <ul>
+                <li data-i18n="arch.a2Item1">Schedules candidate builds and branch integration</li>
+                <li data-i18n="arch.a2Item2">Reconciles GitLab pipelines and deployment evidence</li>
+                <li data-i18n="arch.a2Item3">Dispatches outbound webhooks &amp; isolated plugin jobs</li>
+              </ul>
+            </div>
+            <div class="arch-box">
+              <span class="arch-tag" data-i18n="arch.a3Tag">Persistence</span>
+              <h3 data-i18n="arch.a3Title">PostgreSQL 17 + Artifacts Volume</h3>
+              <ul>
+                <li data-i18n="arch.a3Item1">Automatic forward-only migrations on startup</li>
+                <li data-i18n="arch.a3Item2">Workspaces, release lines, and audit history</li>
+                <li data-i18n="arch.a3Item3">Consistent co-timed database &amp; artifact backups</li>
+              </ul>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Quick Start Deploy -->
+    <!-- 5. Simple Quick Start -->
     <section class="section" id="deploy">
       <div class="container">
         <div class="section-head">
           <div>
-            <p class="section-kicker">Quick Start</p>
-            <h2>Launch your self-hosted instance in minutes</h2>
-            <p class="section-desc">Includes Docker Compose and the <code>release.py</code> preflight release tool. See <a href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer">deploy/README.md</a> for full LDAP, backup, and upgrade guides.</p>
+            <p class="section-kicker" data-i18n="qs.kicker">Quick Start</p>
+            <h2 data-i18n="qs.title">Try Husky on your own host in minutes</h2>
+            <p class="section-desc" data-i18n="qs.desc">
+              Ready to try Husky with your team? Launch the self-hosted stack with Docker Compose in two simple steps, or browse the repository guides for LDAP, TLS, and backup setup.
+            </p>
           </div>
         </div>
 
         <div class="deploy-steps">
           <div class="code-card">
             <div class="code-card-head">
-              <span>1. Prepare environment files and secrets directory</span>
-              <button type="button" class="button copy-btn" data-copy-target="cmd-setup">Copy</button>
+              <span data-i18n="qs.step1Title">1. Clone and prepare environment config</span>
+              <button type="button" class="button copy-btn" data-copy-target="cmd-setup" data-i18n="qs.copy">Copy</button>
             </div>
             <pre><code id="cmd-setup">git clone https://github.com/kywk/husky.git
 cd husky/deploy
 cp .env.example .env
-cp husky.env.example husky.env
-mkdir -p secrets backups
-chmod 600 .env husky.env</code></pre>
+cp husky.env.example husky.env</code></pre>
           </div>
 
           <div class="code-card">
             <div class="code-card-head">
-              <span>2. Run preflight checks and start PostgreSQL, API, and Worker</span>
-              <button type="button" class="button copy-btn" data-copy-target="cmd-run">Copy</button>
+              <span data-i18n="qs.step2Title">2. Run preflight check and start the stack</span>
+              <button type="button" class="button copy-btn" data-copy-target="cmd-run" data-i18n="qs.copy">Copy</button>
             </div>
             <pre><code id="cmd-run">python3 release.py check
 docker compose up -d
-docker compose exec api husky-config check
 curl -fsS http://127.0.0.1:8080/healthz</code></pre>
+          </div>
+        </div>
+
+        <div class="quickstart-docs">
+          <h3 data-i18n="qs.docsTitle">Need detailed installation, LDAP, or workflow guides?</h3>
+          <div class="quickstart-doc-links">
+            <a class="quickstart-doc-link" href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="qs.doc1Title">Deployment Guide</strong>
+              <span data-i18n="qs.doc1Desc">LDAP, TLS, release.py &amp; backups</span>
+            </a>
+            <a class="quickstart-doc-link" href="https://github.com/kywk/husky/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="qs.doc2Title">User Guide</strong>
+              <span data-i18n="qs.doc2Desc">Boards, releases &amp; rollback steps</span>
+            </a>
+            <a class="quickstart-doc-link" href="https://github.com/kywk/husky/blob/main/SPEC.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="qs.doc3Title">Product Spec</strong>
+              <span data-i18n="qs.doc3Desc">Governance, roles &amp; acceptance rules</span>
+            </a>
+            <a class="quickstart-doc-link" href="https://github.com/kywk/husky/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">
+              <strong data-i18n="qs.doc4Title">Design Spec (DESIGN.md)</strong>
+              <span data-i18n="qs.doc4Desc">Color tokens, UI contracts &amp; WCAG 2.2 AA</span>
+            </a>
           </div>
         </div>
       </div>
@@ -1078,16 +1141,15 @@ curl -fsS http://127.0.0.1:8080/healthz</code></pre>
         <img src="./assets/brand/mark.svg" alt="" width="28" height="28">
         <div>
           <strong>Husky</strong>
-          <p>Deployment &amp; release workbench for self-hosted GitLab teams</p>
+          <p data-i18n="footer.desc">Deployment &amp; release workbench for self-hosted GitLab teams</p>
         </div>
       </div>
-      <nav aria-label="Footer documentation links" class="footer-links">
-        <a href="./zh/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
-        <a href="./demo/">Interactive Demo</a>
+      <nav aria-label="Footer documentation links" class="footer-links" data-i18n-aria="footer.aria">
+        <a href="./demo/" data-i18n="nav.demo">Live Demo</a>
         <a href="https://github.com/kywk/husky" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/kywk/husky/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener noreferrer">User Guide</a>
-        <a href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer">Deployment</a>
-        <a href="https://github.com/kywk/husky/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer">Design Spec</a>
+        <a href="https://github.com/kywk/husky/blob/main/docs/guides/user-guide.md" target="_blank" rel="noopener noreferrer" data-i18n="qs.doc2Title">User Guide</a>
+        <a href="https://github.com/kywk/husky/blob/main/deploy/README.md" target="_blank" rel="noopener noreferrer" data-i18n="qs.doc1Title">Deployment Guide</a>
+        <a href="https://github.com/kywk/husky/blob/main/DESIGN.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.design">Design Spec</a>
       </nav>
     </div>
   </footer>
@@ -1099,34 +1161,34 @@ curl -fsS http://127.0.0.1:8080/healthz</code></pre>
         <span class="dialog-code" id="dialog-ticket-id">COM-246</span>
         <h1 id="dialog-title">Return Reason Taxonomy</h1>
       </div>
-      <button type="button" class="icon-button" id="dialog-close" aria-label="Close ticket details">
+      <button type="button" class="icon-button" id="dialog-close" aria-label="Close ticket details" data-i18n-aria="dlg.closeAria">
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
     </div>
     <div class="dialog-body">
       <dl class="dialog-meta">
         <div>
-          <dt>Service / Repo</dt>
+          <dt data-i18n="dlg.service">Service / Repo</dt>
           <dd id="dialog-service">CMS (commerce/cms)</dd>
         </div>
         <div>
-          <dt>Branch &amp; Latest SHA</dt>
+          <dt data-i18n="dlg.branch">Branch &amp; Latest SHA</dt>
           <dd><code id="dialog-branch">feat/COM-246-return-reason</code> · <code id="dialog-sha">4e28d7a</code></dd>
         </div>
         <div>
-          <dt>Planned / Deployed Environments</dt>
+          <dt data-i18n="dlg.env">Planned / Deployed Environments</dt>
           <dd id="dialog-env">DEV (Verified: DEV)</dd>
         </div>
         <div>
-          <dt>Owner &amp; Status</dt>
+          <dt data-i18n="dlg.status">Owner &amp; Status</dt>
           <dd id="dialog-status">Brian Lin</dd>
         </div>
       </dl>
       <div class="dialog-note" id="dialog-note"></div>
     </div>
     <div class="dialog-footer">
-      <a class="button" href="./demo/">Open in Full Prototype</a>
-      <button type="button" class="button primary" id="dialog-ok">Close</button>
+      <a class="button" href="./demo/" data-i18n="dlg.openProto">Open in Live Demo</a>
+      <button type="button" class="button primary" id="dialog-ok" data-i18n="dlg.close">Close</button>
     </div>
   </dialog>
 
