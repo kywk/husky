@@ -4,9 +4,9 @@
 #   外掛 Runner：只含 husky-plugin-runner 與 Docker CLI，部署於專用 Linux Docker 主機
 #     docker build -f deploy/Dockerfile --target runner -t husky-runner:local .
 # 內部環境以 build-arg 換成鏡像來源與套件代理。
-ARG NODE_IMAGE=node:22-bookworm-slim
-ARG GO_IMAGE=golang:1.25-alpine
-ARG RUNTIME_IMAGE=alpine:3.22
+ARG NODE_IMAGE=node:26-bookworm-slim
+ARG GO_IMAGE=golang:1.27-alpine
+ARG RUNTIME_IMAGE=alpine:3.25
 
 FROM ${NODE_IMAGE} AS web
 ARG npm_config_registry=https://registry.npmjs.org/

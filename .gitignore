@@ -1,3 +1,4 @@
 /.local/
 /local/
 /pm-progress.json
+__pycache__/

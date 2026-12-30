@@ -16,19 +16,19 @@ stages:
   - publish
 
 variables:
-  HUSKY_CI_GO_IMAGE: golang:1.25
-  HUSKY_CI_NODE_IMAGE: node:22
+  HUSKY_CI_GO_IMAGE: golang:1.27
+  HUSKY_CI_NODE_IMAGE: node:26
   # 版本須與 web/package-lock.json 的 @playwright/test 一致。
-  HUSKY_CI_PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.59.1-noble
+  HUSKY_CI_PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.66.1-noble
   HUSKY_CI_POSTGRES_IMAGE: postgres:17-alpine
   # 僅供 job 內拋棄式資料庫使用的佔位值；只能含可直接放進 URL 的字元。
   HUSKY_CI_POSTGRES_PASSWORD: ci-placeholder
   GOPROXY: https://proxy.golang.org,direct
   npm_config_registry: https://registry.npmjs.org/
   # 映像建置（publish）。docker 與 dind 版本須一致。
-  HUSKY_CI_DOCKER_IMAGE: docker:28
-  HUSKY_CI_DIND_IMAGE: docker:28-dind
-  HUSKY_CI_RUNTIME_IMAGE: alpine:3.22
+  HUSKY_CI_DOCKER_IMAGE: docker:29
+  HUSKY_CI_DIND_IMAGE: docker:29-dind
+  HUSKY_CI_RUNTIME_IMAGE: alpine:3.25
 
 default:
   interruptible: true

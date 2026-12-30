@@ -20,7 +20,7 @@
 
 ## 啟動開發環境與管理 API
 
-1. 準備 Go 1.25 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。
+1. 準備 Go 1.27 以上與 PostgreSQL。將 `HUSKY_DATABASE_URL` 設到 API 與 worker 的環境，並使用可在目標 schema 建表的資料庫帳號。兩個程序啟動時會自動套用 migrations。
 2. 在 API 環境設定 `HUSKY_DEV_ADMIN_ENABLED=true` 與隨機產生的 `HUSKY_DEV_ADMIN_TOKEN`。API 預設監聽 `127.0.0.1:8080`，可透過 `HUSKY_API_ADDR` 設定。管理請求使用 `Authorization: Bearer <token>`。
 3. 在 API 與 worker 設定同一份[伺服器參照與 GitLab 主機白名單](#伺服器參照與-gitlab-主機白名單)，未設定時無法接入 GitLab。在不同終端執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。以 `GET /healthz` 確認 API 可連線至資料庫。
 4. 以 `POST /api/v1/workspaces` 傳入 `{"name":"Payments"}` 建立工作區，再使用回傳的 `id` 呼叫 `POST /api/v1/workspaces/{id}/boards`。`GET` 同一路徑可查看該工作區的可見看板。

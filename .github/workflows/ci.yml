@@ -33,19 +33,19 @@ jobs:
     env:
       HUSKY_TEST_DATABASE_URL: postgres://husky:ci-placeholder@127.0.0.1:5432/husky_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: "1.25.x"
+          go-version: "1.27.x"
       - run: ./scripts/ci/go.sh
 
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: ./scripts/ci/web.sh
@@ -53,11 +53,11 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # 版本須與 web/package-lock.json 的 @playwright/test 一致。
-    container: mcr.microsoft.com/playwright:v1.59.1-noble
+    container: mcr.microsoft.com/playwright:v1.66.1-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/ci/e2e.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-results
@@ -74,7 +74,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           image="${REGISTRY_IMAGE:-ghcr.io/${GITHUB_REPOSITORY,,}}"
           tags="$GITHUB_SHA"
