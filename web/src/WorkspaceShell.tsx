@@ -106,6 +106,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const boards = useQuery(queries.boards(workspace.id))
   const visible = useMemo(() => isUnavailable(boards.error) ? []
     : (boards.data ?? []).filter(board => board.workspaceId === workspace.id), [boards.data, boards.error, workspace.id])
+  // 首頁不依賴看板清單，兩者平行讀取。
+  const ready = boards.isPending ? page === '' : !isUnavailable(boards.error) && (!boards.isError || Boolean(boards.data))
   const activeBoard = visible.find((board) => board.id === boardMatch?.params.boardId)
   const settings = activeBoard && boardMatch?.params['*']?.replace(/\/+$/, '') === 'lines/settings'
   const pageTitle = settings ? '發佈線設定' : activeBoard ? boardName(activeBoard)
@@ -223,8 +225,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           {isUnavailable(boards.error) && alternateWorkspace ? <Link to={workspaceUrl(alternateWorkspace.id)}>
             前往 {alternateWorkspace.name} 工作區
           </Link> : null}
-          {boards.isPending ? <Loading label="讀取服務看板…" /> : null}
-          {!boards.isPending && !isUnavailable(boards.error) && (!boards.isError || boards.data)
+          {boards.isPending && !ready ? <Loading label="讀取服務看板…" /> : null}
+          {ready
             ? <PageErrorBoundary resetKey={locationKey}>
               <Suspense fallback={<Loading />}>
                 <Outlet context={{ workspace, boards: visible } satisfies WorkspaceScope} />

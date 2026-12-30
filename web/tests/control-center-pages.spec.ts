@@ -410,3 +410,28 @@ test('390px 與減少動態偏好下，兩張矩陣局部捲動並保留列標',
   const height = await page.getByRole('button', { name: '重新載入主單' }).evaluate((node) => node.getBoundingClientRect().height)
   expect(height).toBe(40)
 })
+
+test('首頁不等看板清單即讀取並顯示總覽，清單到達後不重新掛載', async ({ page }) => {
+  let releaseBoards = () => {}
+  const boards = new Promise<void>((resolve) => { releaseBoards = resolve })
+  const boardsPath = `${apiRoot}workspaces/${commerce.id}/boards`
+  const { started } = await mockControlCenter(page, async (url) => {
+    if (url.pathname === boardsPath) await boards
+    return undefined
+  })
+  await page.goto(appPath(`/workspaces/${commerce.id}`))
+  const matrix = page.getByRole('region', { name: overviewRegion })
+  await expect(matrix.getByRole('rowheader')).toHaveCount(commerce.boards.length)
+  const requests = started.filter(({ pathname }) => pathname === commerceOverview).length
+  await matrix.evaluate((element) => { element.dataset.kept = 'yes' })
+  releaseBoards()
+  await expect(page.getByRole('navigation', { name: '工作區導覽' }).getByRole('link', { name: 'Staff' })).toBeVisible()
+  await expect(matrix).toHaveAttribute('data-kept', 'yes')
+  expect(started.filter(({ pathname }) => pathname === commerceOverview)).toHaveLength(requests)
+})
+
+test('找不到的工作區頁面以 h1 標示', async ({ page }) => {
+  await mockControlCenter(page)
+  await page.goto(appPath(`/workspaces/${commerce.id}/unknown`))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('找不到這個頁面')
+})
