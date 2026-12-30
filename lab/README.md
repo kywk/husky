@@ -93,7 +93,7 @@ networks:
     name: husky-t11-qa_lab
 ```
 
-- **GitLab webhook** 使用 `http://husky-api:8080/hooks/gitlab/<connection>`，以本次 QA 產生的 secret 驗證 `X-Gitlab-Token`。佈建時會在 GitLab 的本機 webhook 目的地 allowlist 加入 `husky-api:8080`。 [GitLab outbound request filtering](https://docs.gitlab.com/security/webhooks/)
+- **GitLab webhook** 使用 `http://husky-api:8080/api/v1/hooks/gitlab/<connection>`，以本次 QA 產生的 secret 驗證 `X-Gitlab-Token`。佈建時會在 GitLab 的本機 webhook 目的地 allowlist 加入 `husky-api:8080`。 [GitLab outbound request filtering](https://docs.gitlab.com/security/webhooks/)
 - **Runner 核對** 由 QA job 先 `POST /api/v1/internal/deployments/{operationId}/validate` 到 `http://husky-api:8080`。傳送 bearer token 及 `projectId`、`runId`、`candidateRef`、`candidateSha`、`environment`、`artifactId`，收到 `204` 才執行假部署。
 - **Husky 容器** 以 `http://gitlab` 呼叫 GitLab，並用 `postgres:5432` 連線。如果 GitLab 回傳的 clone URL 使用宿主機位址，可在 QA 容器配置 `url.http://gitlab/.insteadOf`，將 `http://127.0.0.1:19881/` 改寫為內網位址。
 

@@ -1,5 +1,5 @@
 ---
-design-version: 1.5.0
+design-version: 1.5.1
 navigation-pattern: sidebar
 ---
 
@@ -88,7 +88,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 ## 視覺、尺寸與操作回饋
 
 - 深色導覽以 34% 品牌色混合 #091629。琥珀警示、深紅錯誤搭配文字，導覽用 Lucide 20／22 px 線性圖示與可讀名稱。
-- Inter、Noto Sans TC 與本機系統字體備援，無外部字體請求。正文 14、頁標 24、區段 18、導覽 15、分組 12 px。內容外距 24 px，窄版 16 px。一般列至少 40、按鈕 36、欄位 40 px。表格水平分隔、固定列標，版本、SHA 與單號用等寬字，長名稱保留完整提示。矩陣列高依證據與工單數增加，避免截斷多個部署目標。
+- Inter、Noto Sans TC 與本機系統字體備援，無外部字體請求。正文 14、頁標 24、區段 18、導覽 15、分組 12 px。內容外距 24 px，窄版 16 px。一般列至少 40、按鈕 36、欄位 40 px，多行輸入沿用同一欄位樣式。觸控裝置的輸入字級為 16 px，避免 iOS 自動放大。表格水平分隔、固定列標，版本、SHA 與單號用等寬字，長名稱保留完整提示。矩陣列高依證據與工單數增加，避免截斷多個部署目標。
 - 發佈線設定單行欄位、同列操作鈕與分頁控制項統一 40 px。桌面採兩欄表單，同列控制項下緣對齊，整頁共用左右內距。Pipeline 節點因包含名稱與目標，採等高雙行配置。窄螢幕表單改為單欄，保留操作順序。
 - 主內容頂列最左側切換側欄，180 ms 過渡。1280 px 起預設展開，961–1279 px 預設收合，手動選擇記在 husky.sidebar。960 px 以下改模態抽屜，保留回到頂端。Esc 或點外關閉，鍵盤焦點回觸發鈕。服務分頁、看板與矩陣各自捲動，保留目前服務與欄位跳轉。
 - 卡片用於可移動的工單，其餘清單以表格或可展開紀錄呈現。操作成功、錯誤、重試與停用原因靠近操作處。儲存中與短成功通知浮在右上，純文字成功提示由單一可見的 `role="status"` 區域呈現，約三秒收起。含核准證據或後續連結的回覆保留在原處供查閱；衝突與錯誤留在原處。原生對話框支援點擊背景遮罩、關閉鈕與 Esc 關閉，並維持可見鍵盤焦點、回到觸發元件與 `@media (prefers-reduced-motion: reduce)` 減少動態偏好。凍結期日期時間欄位須明確標示輸入時區；Webhook 端點路徑提供一鍵複製；游標分頁提供上一頁與下一頁導覽。
@@ -96,7 +96,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 ## 可存取名稱與標題
 
 - 按鈕與連結的可存取名稱包含看得到的文字，讓語音操作者唸出畫面文字即可觸發。補充說明接在畫面文字之後，例如畫面為 `UAT` 的按鈕命名為「UAT，查看 QA 的部署目標」。只有圖示時，名稱與滑鼠提示一致。
-- 每頁一個 `h1`。服務頁與發佈線設定的 `h1` 在頂列，工作區頁面的 `h1` 在內容區。對話框標題為該對話框的 `h1`。
+- 每頁一個 `h1`。服務頁與發佈線設定的 `h1` 在頂列，工作區頁面（含外掛管理與找不到頁面）的 `h1` 在內容區，其下段落由 `h2` 起。對話框標題為該對話框的 `h1`。
 - 可捲動的表格以「…表格」命名，不與所在區段同名。
 
 ## 資料更新
@@ -105,7 +105,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 | --- | --- |
 | 看板、部署線、部署目標、組版摘要、工單摘要、發版候選 | 前景每 5 秒輪詢。支援 ETag 的讀取在未變更時沿用畫面資料 |
 | 發版、退版與單次組版 | 進行中每 5 秒輪詢，結束後停止 |
-| 首頁與跨服務矩陣 | 固定快照，不輪詢。使用者重載或重新進入時取得新快照 |
+| 首頁與跨服務矩陣 | 固定快照，不輪詢。首頁總覽與看板清單平行讀取，不互相等待。使用者重載或重新進入時取得新快照 |
 | 組版紀錄清單 | 進入、翻頁或重載時讀取 |
 | 設定表單 | 每次進入重新讀取，避免以舊修訂建立草稿 |
 
@@ -130,41 +130,43 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 ## 官網設計規範 / Website Design Specification
 
-### 官網共用版心 / Shared website frame v1
+官網使用下列規格，產品工作台與官網內的預覽沿用上方產品規格。`DESIGN.md` 與 `site/` 維持中英雙語，產品介面維持繁體中文。
+These rules cover the marketing site. Product screens, including embedded previews, follow the product rules above.
 
-- 七站共用同一份 `frame.css`，最後載入。頂列、首屏、各節（含預覽）及頁尾各使用一層 `.site-frame`，背景可滿版。以可用頁寬減 48px，上限 1280px，水平置中，不再加左右內距。1440px 時左右界為 80 / 1360，1280px 時為 24 / 1256。
-- 頂列高 64px，34px 品牌圖靠左，導覽與品牌間隔 24px，操作列靠右。低於 1280px 改為右側選單。首屏欄寬 11:9，間隔 48px，900px 以下含 900px 改單欄。產品預覽內部保留原生版型。
-- Load the identical frame.css last across all seven sites. Use one centered frame per header, hero, section, preview and footer. Cap content at 1280px with 24px minimum gutters. Align the brand left and controls right in a 64px bar. Collapse navigation below 1280px and stack the 11:9 hero at 900px or narrower. Keep product layouts inside previews.
+### 來源與建置 / Source and build
 
-### 官網文字渲染 / Website text rendering
+- 來源為 `site/`，由 [pages.sh](scripts/ci/pages.sh) 組裝首頁與 `./demo/`（`web/demo/` 的 Vite 建置）。建置時依內容為本機 CSS 與 JS 加上 `?v=` 雜湊。
+- 不載入外部字型、CDN 或第三方腳本。色票與圓角沿用[共用視覺](#共用視覺與版本聯動)的 CSS 變數。
+- Build from `site/` with `pages.sh`. Load no external fonts, CDNs or third-party scripts. Reuse the product tokens.
 
-七站沿用 Husky 的原生文字渲染。共用 frame.css 管理字型、合成字重、平滑方式、字距與行高。品牌 20px/700、字距 -0.025em，導覽和操作連結 14px/600，語系 12px/600，行高均為 1.6。導覽圖示 18px，操作列高 36px，語系按鈕高 30px。不得在個站另設字型平滑或合成策略。驗收須比對最終渲染和相同文字的筆畫。
-Use native rasterization and the shared frame.css typography across all seven sites. Check rendered glyphs and computed styles in both languages, including navigation and controls.
+### 共用版心與文字 / Shared frame and type
 
-### 官網排版與預覽 / Website typography and preview
+七站共用同一份 [frame.css](site/frame.css)，最後載入。版心、頂列尺寸、導覽與操作字級、字型順序、合成字重及平滑方式以該檔為準，個站不得覆寫。
+All seven sites load the identical `frame.css` last. It owns the frame, header sizes, font stack and text rendering. Sites must not override it.
 
-官網共用規格（產品工作台及其預覽內容沿用產品規格）。Shared website rules. Product screens retain their own typography.
+- 頂列、首屏、各節與頁尾各用一層 `.site-frame`，背景可滿版。寬度為頁寬減 48px，上限 1280px。1440px 時左右界為 80／1360，1280px 時為 24／1256。
+- 首屏欄寬 11:9，900px 以下改單欄。預覽內部保留產品版型。
+- One centered frame per header, hero, section and footer, capped at 1280px with 24px gutters. The 11:9 hero stacks at 900px or narrower.
 
-- 頂列 / Header: 64px. Mark 34×34px, radius 10px, shadow `0 0 0 1.5px rgb(255 255 255 / 70%)`, no padding, background or version badge. Brand 20px/700, gap 10px.
-- 內文 / Main content: centered, max-width 1280px, 24px minimum gutter per side.
-- 字型 / Fonts: `"Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif`. Code: `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`. Local fonts only. Root 100% (16px default).
-- 正文 / Body: 14px/1.6, weight 400. H1: `clamp(1.75rem, 1.2rem + 2vw, 2.65rem)`/1.24, 700, tracking -0.025em. Lead: 0.98rem/1.75, 400. H2: `clamp(1.3rem, 1.05rem + 0.9vw, 1.7rem)`/1.32, 700, tracking -0.02em. H3: 16px/1.4, 700.
-- 導覽與按鈕 / Nav and actions: 14px/600. Language switch: 12px/600. Caption 12px/400. Code 13px/1.6.
-- 功能分頁 / Feature tabs: horizontal scrolling, 0.35rem gap, 44px minimum height, 0.55rem 0.95rem padding, 0.9rem/600, 3px brand underline on selection. Arrow keys, Home/End and visible focus. Synthetic data only.
+| 文字 / Text | 規格 / Spec |
+| --- | --- |
+| 正文 / Body | 14px/1.6, 400 |
+| H1 | `clamp(1.75rem, 1.2rem + 2vw, 2.65rem)`/1.24, 700, -0.025em |
+| 導言 / Lead | 0.98rem/1.75, 400 |
+| H2 | `clamp(1.3rem, 1.05rem + 0.9vw, 1.7rem)`/1.32, 700, -0.02em |
+| H3 | 16px/1.4, 700 |
+| 說明、程式碼 / Caption, code | 12px, 13px/1.6. `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` |
+| 功能分頁 / Feature tabs | 0.9rem/600，高至少 44px，內距 0.55rem 0.95rem，間距 0.35rem，選取時 3px 品牌底線。橫向捲動，支援方向鍵與 Home／End |
 
-### 定位與建置入口 / Scope & Build Entrypoint
+驗收以兩種語言比對實際筆畫與計算樣式。Check rendered glyphs and computed styles in both languages.
 
-- **來源目錄 / Source Directory**：`site/`（`index.html`、`zh/index.html`、`styles.css`、`frame.css`、`app.js`），由 `scripts/ci/pages.sh` 組裝靜態首頁與 `./demo/`（`web/demo/` 的 Vite 建置）至輸出目錄。首頁本機 CSS 與 JS 保留原檔名，建置時依檔案內容加入 `?v=` 雜湊。
-- **零外部 CDN / Zero External CDNs**：官網依上列共用字型順序使用本機備援，不載入任何外部字型或第三方 CDN 腳本；導覽功能圖示使用內嵌 SVG，品牌圖示使用本機 mark.svg。
-- **品牌色票對齊 / Brand Token Alignment**：沿用正式版 CSS 變數 `--color-brand-primary`（`#326894`）、`--color-brand-hover`（`#245276`）、`--color-brand-subtle`（`#eff3f6`）、`--color-surface`（`#ffffff`）、`--color-background`（`#f5f7fa`）、`--color-border`（`#dfe5ec`）、`--color-text-primary`（`#1c293b`）、`--color-text-secondary`（`#58677a`）、`--header-height`（`64px`）與 `--radius-sm`/`--radius-md`/`--radius-lg`（`8`/`12`/`16px`）。
+### 頂部導覽列 / Header
 
-### 頂部導覽列契約 / Top Navigation Bar Contract
-
-- **Bloodhound 基準導覽 / Bloodhound-Modeled Sticky Header**：固定高 `64px` 黏性頂列（`.site-header`），背景使用 `--color-brand-primary`（`#326894`）、文字 `#ffffff`，焦點外框使用高對比 `#ffffff`。
-- **左側品牌識別與圖示對比例外 / Brand Mark & Contrast Exception**：品牌圖示 `mark.svg` 本身填色即為 `#326894`，為避免在 `#326894` 頂列中融為一體且遵守本規範「不加白底」原則，官網頂列 `.frame-brand img` 例外套用 `border-radius: 10px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%);` 作為細線對比外框（應用內深色側欄仍維持無框規則）。
-- **前置圖示導覽項目 / Leading-Icon Navigation Links**：主導覽 `<nav>` 內每個章節連結皆於文字前配置 18px 內嵌 SVG 線性圖示（`Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`）。
-- **右側控制項 / Right-Aligned Controls**：依序配置 Pointer 風格分段語系切換器（`EN` / `繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（指向 `./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（指向 `https://github.com/kywk/husky`）。兩個操作連結各保留一個前置 18px 圖示，導覽與操作圖示均不加外距。
-- **響應式行動選單 / Responsive Mobile Menu (`< 1280px`)**：顯示 `#nav-toggle` 漢堡鈕並以 `aria-expanded` / `aria-controls` 開關右側下拉面板（`#site-nav` 與 `#site-actions`，繼承 `--color-brand-primary` 底色與白字）；支援點擊外部或按 `Escape` 關閉並將鍵盤焦點退回 `#nav-toggle`，桌面 `1440×900` 與行動 `390×844` 皆須零水平溢位。
+- 64px 黏性頂列，品牌色滿版底、白字與白色焦點框。34px 品牌圖靠左，採[進入點](#工作區與進入點)所列的細線描邊例外，不加白底、內距或版本標籤。
+- 章節連結依序為 `Core Values / 核心價值`、`Live UI / 實際介面`、`Workflows / 協作與治理`、`Quick Start / 快速部署`，各有前置 18px 內嵌線性圖示。
+- 右側依序為語系切換（`EN`／`繁中`，`role="group"` 與 `aria-pressed`）、`Live Demo / 線上展示`（`./demo/`，含 `data-nav-demo="true"`）與 `GitHub`（`https://github.com/kywk/husky`），兩個連結各有一個 18px 圖示。
+- 低於 1280px 時以 `#nav-toggle` 開關右側面板（`#site-nav`、`#site-actions`），同步 `aria-expanded`，點外或 `Escape` 關閉並將焦點退回按鈕。1440×900 與 390×844 皆無水平溢位。
+- Keep a 64px sticky brand-colored bar. Section links, locale switch, Live Demo and GitHub collapse into a dismissible panel below 1280px and return focus to the toggle.
 
 ### 首頁五段與預設閱讀量 / Homepage content and disclosure
 
@@ -185,7 +187,7 @@ Use native rasterization and the shared frame.css typography across all seven si
 - 初始英文內容與 `app.js` 字典一致。切換語系時保留分頁與展開狀態。Initial English HTML must match the English dictionary. Switching languages preserves the active tab and open disclosures.
 - **合成資料展示 / Synthetic Live Demo**：`./demo/` 使用正式 React 的 App、工作區外殼與各頁面。沿用登入頁插畫與版型，改用唯讀、開發、管理三種合成身分，無帳密欄位。頂部說明資料限制並提供切換，登出回到身分選擇。官網同源 iframe 以開發身分直接開啟五個路由，保留正式頁面互動與草稿。切換語系時只更新官網文字與 iframe 標題。靜態網址使用雜湊路由，重整保留身分與路徑，重設合成變更。Lab 原型僅供比對。
 
-### 跨產品重大變更同步義務 / Cross-Project Synchronization Requirement
+### 跨產品同步 / Cross-product synchronization
 
-- 凡涉及七產品共用設計契約之重大調整（包含字體系統、間距密度、語意色票、頂部導覽列／側欄外殼模式、登入框架與共用元件規範），**必須同步更新並核對所有七個關聯專案**：`airedale`（含 Collie）、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`。
-- Significant design changes (typography, spacing, semantic colors, navbar/shell patterns, login framework, and shared components) **must be synchronized across all seven related projects** (`airedale` incl. Collie, `bloodhound`, `charlotte`, `corgi`, `husky`, `pointer`, `whippet`), along with corresponding `DESIGN.md` SemVer updates and regression checks.
+字體、間距、語意色票、頂列或側欄模式、登入框架與共用元件的重大調整，須同步更新並核對七個專案：`airedale`（含 Collie）、`bloodhound`、`charlotte`、`corgi`、`husky`、`pointer`、`whippet`。各專案依 SemVer 更新 `DESIGN.md` 並執行回歸。
+Synchronize significant shared design changes across all seven projects, with `DESIGN.md` SemVer updates and regression checks.

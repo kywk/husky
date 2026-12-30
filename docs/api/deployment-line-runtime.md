@@ -1,6 +1,6 @@
 # 部署線執行 API（DL3 與 DL4 介面）
 
-路徑前綴為 `/api/v1/boards/{boardID}/deployment-lines`。讀取沿用看板與 repo 的存取權限，寫入需要開發管理員權限。跨看板識別碼回傳 `404`，設定修訂或執行狀態衝突回傳 `409`。`expectedRevision` 對應 DL1 回應的 `revision`。
+路徑前綴為 `/api/v1/boards/{boardID}/deployment-lines`。讀取沿用看板與 repo 的存取權限，寫入需要[全域管理權](session.md)。跨看板識別碼回傳 `404`，設定修訂或執行狀態衝突回傳 `409`。`expectedRevision` 對應 DL1 回應的 `revision`。
 
 工作台的組版紀錄使用 [游標分頁介面](run-queries.md)。本頁的 `GET /runs` 提供完整陣列及原有篩選欄位。
 
@@ -26,12 +26,8 @@ Husky 觸發 GitLab pipeline 時，以 `HUSKY_TARGET_CONFIG` 傳遞同一份 JSO
 
 ## DL1、DL2、DL4 協調
 
-DL3 重用 `orchestration_runs`、merge steps、dispatch guard 與部署證據。DL4 可在同一個看板交易使用 `orchestration.NewQueries(tx).TargetRuntime(ctx, boardID, targetID)`、`GetRun` 與 `ListLineRuns(ctx, boardID, orchestration.LineRunFilter{…})`。`domain.Run` 含上述欄位。`run.ListID` 在自訂驗收批次保存批次 UUID，`run.ReleaseKey` 沿用批次識別。工作樹在 `/private/tmp/husky-lines-engine`。
+DL3 重用 `orchestration_runs`、merge steps、dispatch guard 與部署證據。DL4 可在同一個看板交易使用 `orchestration.NewQueries(tx).TargetRuntime(ctx, boardID, targetID)`、`GetRun` 與 `ListLineRuns(ctx, boardID, orchestration.LineRunFilter{…})`。`domain.Run` 含上述欄位。`run.ListID` 在自訂驗收批次保存批次 UUID，`run.ReleaseKey` 沿用批次識別。
 
 ## 固定分支（DL7 介面）
 
 舊式 run、新式 run 與候選派送共用部署成功後的 Git CAS。各次執行建立時保存完整的 `successRef`，並在核對部署成功後進入 `ref_sync_pending`。固定分支待同步時，retry 會喚醒同一次同步，採用原分支與部署 SHA。完成後釋放實體目標並喚醒下游。新式候選保留 preview ref 以供日後派送。[成功分支設定與預設值](deployment-templates.md#成功部署分支)
-
-## 整合驗證
-
-目前工作樹的管理沙箱阻擋 `hc send t121`、Docker socket、localhost TCP 與 Unix socket。工作樹交由 root 整合 PostgreSQL 實機測試，測試使用 `HUSKY_TEST_DATABASE_URL`。

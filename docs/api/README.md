@@ -26,6 +26,7 @@
 - 工作區設定與手動接入看板時，GitLab 主機及 `env:` 參照須通過部署端白名單，否則回 400 `gitlab_host_not_allowed` 或 `secret_ref_not_allowed` 且不儲存。列出專案時也會重新檢查。見[啟動設定](governance.md#啟動設定)。
 - HTTPS GitLab 連線的 `skipTlsVerify` 預設為 `false`。設為 `true` 會略過該連線的伺服器憑證及名稱驗證。更新同一網址時省略此欄會沿用原值。
 - `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` 回傳 `items` 及選填的 `nextCursor`。可傳 `search`，下一頁另傳 `cursor`。專案的 `id` 是字串，`registered` 表示已接入。只有看板屬於當前工作區時才附上 `boardId`。
+- `GET /api/v1/workspaces/{id}/boards` 回傳該工作區可見看板的摘要陣列。
 - `POST /api/v1/workspaces/{id}/boards` 傳入 `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}`，即可使用工作區連線建立看板。原有的手動 `gitlab` 格式仍可使用。修訂過期回傳 409 `workspace_gitlab_changed`，已接入的專案回傳 409 `repository_already_registered`。
 - 接入時可用 `settings.ticketBranchPatterns` 設定多組 glob，並用 `topology` 設定自訂部署線和 GitLab 環境。看板設定 GET 回傳完整規則，PATCH 傳陣列可替換整組。相容的 `ticketBranchPattern` 讀寫第一筆。[接入拓撲與樣板](deployment-templates.md#接入新-repo)
 
@@ -45,6 +46,28 @@
 - `environments` 以 DEV、SIT、UAT 為鍵。兩份看板範例描述同一次 B 部署。部署中保留先前確認的 A 為 `current`，同時顯示 B 為 `active`。B 結果待核對時，`current` 為 `null`，`lastSuccessful` 繼續指向 A，並保留 B 和排隊項目。經證實回滾時，`current` 可指向比 `lastSuccessful` 更早的版本。
 - `queue` 依排程順序列出待組版列表及修訂版。`readyAt` 是最早可排程時間，仍受上游與目標環境的執行限制。空集合皆以 JSON 陣列 `[]` 回傳。
 - 部署嘗試保存 `operationId`。復原時先依該識別碼查證外部操作，核對 SHA、環境及產物後才能更新成功紀錄。run 為 `ref_sync_pending` 時，已保存成功證據，重試只補寫固定 ref。更早的回報須通過執行順序檢查才可更新現行版本。
+
+- `POST /api/v1/boards/{id}/environments/{env}/reconcile` 要求立即核對環境現況，`env` 為 `DEV`、`SIT` 或 `UAT`，不需本文。回 202，由 worker 核對，不會重新派送。其他環境名稱回 400。
+
+## CI 產物上傳
+
+部署 Job 以 `PUT /api/v1/internal/deployments/{operationId}/artifacts/{uploadId}?path=<相對路徑>` 上傳檔案，不使用瀏覽器工作階段。`uploadId` 是 Job 產生的 UUID，重送時沿用。
+
+| 項目 | 規則 |
+| --- | --- |
+| 標頭 | `Authorization: Bearer <GitLab ID token>`、`Content-Type: application/octet-stream`、`X-Artifact-SHA256`（64 位小寫十六進位）與 `Content-Length` |
+| 身分 | ID token 的專案、ref、SHA、環境與 pipeline 須符合該次部署，且 Job 為目標設定的部署 Job |
+| 路徑 | 須與目標設定的 `ci.artifactPaths` 其中一筆完全相同。拒絕絕對路徑、`..`、反斜線與控制字元 |
+| 成功 | 首次 201，同 `uploadId` 且內容相同的重送 200，回傳檔案紀錄 |
+
+| 錯誤 | 意義與處理 |
+| --- | --- |
+| 409 `artifact_operation_pending` | 部署尚未登錄 pipeline，依 `Retry-After` 重試 |
+| 409 `artifact_content_conflict` | 已收過不同內容 |
+| 413 `artifact_too_large`、422 `artifact_checksum_mismatch` | 超過 `HUSKY_ARTIFACT_MAX_BYTES`，或長度與摘要不符 |
+| 503 `artifact_storage_unavailable`、`artifact_platform_unavailable` | 儲存空間或 GitLab 暫時無法使用，可重試 |
+
+使用者以 `GET /api/v1/boards/{id}/runs/{runId}/artifacts` 列出（可傳 `targetId`、`limit`、`cursor`），再以 `…/artifacts/{artifactId}/download` 下載。每次下載重查授權，過期檔案回 410 `artifact_expired`。
 
 ## 工單摘要與封存
 
