@@ -38,29 +38,12 @@ func (c *Client) VerifyAndParse(ctx context.Context, connectionID string, header
 	if len(tokens) != 1 || tokens[0] == "" {
 		return provider.Event{}, ErrWebhookUnauthorized
 	}
-	var payload struct {
-		Kind      string `json:"object_kind"`
-		ProjectID int64  `json:"project_id"`
-		Project   struct{ ID int64 }
-		Ref       string
-		Pipeline  struct {
-			ID        int64
-			ProjectID int64 `json:"project_id"`
-		} `json:"object_attributes"`
-	}
+	var payload webhookPayload
 	if json.Unmarshal(body, &payload) != nil || payload.Kind == "" {
 		return provider.Event{}, ErrWebhookInvalid
 	}
-	projectID := payload.Project.ID
-	for _, id := range []int64{payload.ProjectID, payload.Pipeline.ProjectID} {
-		if id < 0 || (id > 0 && projectID > 0 && projectID != id) {
-			return provider.Event{}, ErrWebhookInvalid
-		}
-		if projectID == 0 {
-			projectID = id
-		}
-	}
-	if projectID <= 0 {
+	projectID, ok := payload.projectID()
+	if !ok {
 		return provider.Event{}, ErrWebhookInvalid
 	}
 	if c.webhook == nil {
@@ -96,17 +79,48 @@ func (c *Client) VerifyAndParse(ctx context.Context, connectionID string, header
 	default:
 		return provider.Event{}, ErrWebhookIgnored
 	}
+	if event.ID, err = deliveryID(headers, body); err != nil {
+		return provider.Event{}, err
+	}
+	return event, nil
+}
+
+type webhookPayload struct {
+	Kind      string `json:"object_kind"`
+	ProjectID int64  `json:"project_id"`
+	Project   struct{ ID int64 }
+	Ref       string
+	Pipeline  struct {
+		ID        int64
+		ProjectID int64 `json:"project_id"`
+	} `json:"object_attributes"`
+}
+
+// projectID 要求各欄位指向同一個專案，任一欄位矛盾即拒絕。
+func (p webhookPayload) projectID() (int64, bool) {
+	project := p.Project.ID
+	for _, id := range []int64{p.ProjectID, p.Pipeline.ProjectID} {
+		if id < 0 || (id > 0 && project > 0 && project != id) {
+			return 0, false
+		}
+		if project == 0 {
+			project = id
+		}
+	}
+	return project, project > 0
+}
+
+// deliveryID 是重送去重的依據。
+func deliveryID(headers http.Header, body []byte) (string, error) {
 	for _, name := range []string{"Webhook-Id", "Idempotency-Key", "X-Gitlab-Webhook-UUID"} {
 		if id := strings.TrimSpace(headers.Get(name)); id != "" {
 			if len(id) > 256 || strings.ContainsAny(id, "\r\n\x00") {
-				return provider.Event{}, ErrWebhookInvalid
+				return "", ErrWebhookInvalid
 			}
-			event.ID = id
-			return event, nil
+			return id, nil
 		}
 	}
 	// Older GitLab deliveries may lack a stable retry identifier.
 	digest := sha256.Sum256(body)
-	event.ID = "sha256:" + hex.EncodeToString(digest[:])
-	return event, nil
+	return "sha256:" + hex.EncodeToString(digest[:]), nil
 }

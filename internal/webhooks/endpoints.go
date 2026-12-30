@@ -79,20 +79,8 @@ func (p outboundPolicy) validate(ctx context.Context, in endpointInput, current 
 		return next, invalid("請指定端點是否啟用。")
 	}
 	next.Enabled = *in.Enabled
-	seen := make(map[string]bool, len(in.Events))
-	for _, event := range in.Events {
-		switch event {
-		case "merge_failed", "deploy_failed", "deploy_succeeded":
-		default:
-			return next, invalid("含有無法辨識的 Webhook 事件。")
-		}
-		if seen[event] {
-			return next, invalid("Webhook 事件不可重複。")
-		}
-		seen[event] = true
-	}
-	if len(seen) == 0 {
-		return next, invalid("請至少選擇一個通知事件。")
+	if err := validEvents(in.Events); err != nil {
+		return next, err
 	}
 	switch in.Format {
 	case formatHusky, formatSlack, formatTeams:
@@ -131,6 +119,25 @@ func (p outboundPolicy) validate(ctx context.Context, in endpointInput, current 
 	}
 	next.SigningConfigured = next.keyRef != ""
 	return next, nil
+}
+
+func validEvents(events []string) error {
+	seen := make(map[string]bool, len(events))
+	for _, event := range events {
+		switch event {
+		case "merge_failed", "deploy_failed", "deploy_succeeded":
+		default:
+			return invalid("含有無法辨識的 Webhook 事件。")
+		}
+		if seen[event] {
+			return invalid("Webhook 事件不可重複。")
+		}
+		seen[event] = true
+	}
+	if len(seen) == 0 {
+		return invalid("請至少選擇一個通知事件。")
+	}
+	return nil
 }
 
 // 聊天網址是機密：錯誤訊息不得帶出參照檔案的內容。
