@@ -69,7 +69,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
       </Route>
     </Route>
     <Route path="*" element={<main className="standalone section-stack">
-      <Empty title="找不到這個頁面"><Link to="/">回到 Husky</Link></Empty>
+      <Empty page title="找不到這個頁面"><Link to="/">回到 Husky</Link></Empty>
       {account}
     </main>} />
   </Routes>
@@ -92,7 +92,7 @@ function WorkspaceStart({ account, userId }: { account: ReactNode; userId?: stri
   const workspace = workspaces.find(({ id }) => id === remembered) ?? workspaces[0]
   if (workspace) return <Navigate replace to={workspaceUrl(workspace.id)} />
   return <main className="standalone section-stack">
-    <Empty title="尚無可見的工作區">
+    <Empty page title="尚無可見的工作區">
       <button className="button primary" type="button" aria-haspopup="dialog"
         onClick={(event) => { event.currentTarget.focus(); setCreating(true) }}>
         <Plus size={17} aria-hidden="true" />新增工作區
@@ -136,7 +136,7 @@ function WorkspaceEntry({ workspace, workspaces, account, userId }: {
 
 function WorkspacePageNotFound() {
   const { workspace } = useWorkspace()
-  return <Empty title="找不到這個頁面"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
+  return <Empty page title="找不到這個頁面"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
 }
 
 function BoardLayout() {
@@ -150,7 +150,7 @@ function BoardLayout() {
   const cardId = search.get('detail') === '1' && closedAt !== locationKey ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
-    return <Empty title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
+    return <Empty page title="看板無法開啟"><Link to={workspaceUrl(workspace.id)}>返回工作區首頁</Link></Empty>
   }
 
   const closeCard = () => {

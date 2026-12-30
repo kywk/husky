@@ -57,7 +57,7 @@ p { overflow-wrap: anywhere; }
 a { color: var(--accent); text-underline-offset: .2em; }
 a:hover { color: var(--accent-dark); }
 code, .branch { font-family: var(--mono); font-size: .8125rem; overflow-wrap: anywhere; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button, select { cursor: pointer; }
 button:disabled, select:disabled { cursor: not-allowed; }
 svg { flex: none; }
@@ -321,7 +321,7 @@ svg { flex: none; }
   color: var(--muted);
   background: var(--surface);
 }
-.empty h2 { color: var(--ink); font-size: 1.05rem; }
+.empty :is(h1, h2) { color: var(--ink); font-size: 1.05rem; }
 /* 很快就讀完時不閃出載入框。 */
 .loading { grid-template-columns: auto 1fr; align-items: center; animation: appear .2s .16s both; }
 .loading::before { inline-size: 1rem; block-size: 1rem; border: 2px solid var(--accent-border); border-block-start-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; content: ""; }
@@ -330,7 +330,7 @@ svg { flex: none; }
 .button[data-busy] svg { animation: spin .8s linear infinite; }
 
 /* 狀態回饋只動顏色與透明度，不影響版面。 */
-.button, .icon-button, .side-link, .tabs a, .line-tabs button, .work-card, .utility-option, .utility-trigger, .target-button, input, select {
+.button, .icon-button, .side-link, .tabs a, .line-tabs button, .work-card, .utility-option, .utility-trigger, .target-button, input, select, textarea {
   transition: color .12s, background-color .12s, border-color .12s, opacity .12s;
 }
 .button:not(:disabled, [aria-disabled="true"]):active { background: var(--accent-light); }
@@ -620,7 +620,7 @@ td .badge { max-inline-size: none; white-space: nowrap; }
 .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.75rem), 1fr)); gap: .9375rem 1.375rem; }
 .full-field { grid-column: 1 / -1; }
 .form label, .search-form label, .candidate-select { display: grid; gap: .32rem; font-size: .875rem; font-weight: 650; }
-input, select {
+input, select, textarea {
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 2.5rem;
@@ -638,7 +638,9 @@ select:not([multiple]):not([size]) {
   text-overflow: ellipsis;
 }
 select:not(:disabled):hover { border-color: var(--muted); }
-@media (pointer: coarse) { select { min-block-size: 2.75rem; font-size: 1rem; } }
+textarea { resize: vertical; }
+/* 觸控時字級低於 16px 會讓 iOS 自動放大整頁。 */
+@media (pointer: coarse) { select { min-block-size: 2.75rem; } input, select, textarea { font-size: 1rem; } }
 input::placeholder { color: var(--muted); }
 fieldset {
   min-inline-size: 0;

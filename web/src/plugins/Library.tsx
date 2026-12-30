@@ -81,7 +81,7 @@ export function Library({ base, workspace, caps }: PanelProps) {
     .toLowerCase().includes(search.toLowerCase()))
   const selected = view?.kind === 'version' ? all.find((v) => v.versionId === view.id) : undefined
   return <>
-    <Heading title="外掛元件庫" note="發布的範本可供工作區內各服務使用。">
+    <Heading page title="外掛元件庫" note="發布的範本可供工作區內各服務使用。">
       {edit ? <Link className="button" to={workspaceUrl(workspace) + '/plugins/images'}>管理映像檔</Link> : null}
       {edit ? <button type="button" className="primary" onClick={() => start(empty)}><Plus size={16} aria-hidden="true" />建立元件</button> : null}
     </Heading>
@@ -106,7 +106,7 @@ export function Library({ base, workspace, caps }: PanelProps) {
       {shown.length ? null : <tr><td colSpan={5}>{all.length ? '沒有符合的元件。' : '尚無已發布的元件。'}</td></tr>}
     </Table>
     {edit && (pendingDrafts.length || unsaved) ? <>
-      <h3>草稿</h3>
+      <h2 className="section-title">草稿</h2>
       <div className="actions">
         {unsaved ? <button type="button" onClick={() => open({ kind: 'draft' })}>
           {yamlValue(work.yaml, 'displayName') || work.name || '未命名元件'} <Pill tone="warn">未儲存</Pill>

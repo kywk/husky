@@ -48,13 +48,8 @@ dialog:has(.card-detail) .dialog-header .icon-button { min-inline-size: 40px; }
 .card-comment-form { margin-block-start: .35rem; }
 .card-comment-form label { font-weight: 650; }
 .card-comment-form textarea {
-  inline-size: 100%;
-  resize: vertical;
   padding: .6rem .7rem;
-  border: 1px solid var(--accent-border);
-  border-radius: .45rem;
-  color: inherit;
-  font: inherit;
+  border-color: var(--accent-border);
   font-size: max(1rem, 1em);
 }
 .card-comment-form textarea::placeholder { color: var(--muted); }

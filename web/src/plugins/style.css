@@ -6,9 +6,9 @@
   color: var(--ink);
   font-size: .9375rem;
 }
-.pl :is(h2, h3, h4, p) { margin: 0; }
-.pl h2 { font-size: 1.3125rem; }
-.pl h3 { font-size: 1.0625rem; }
+.pl :is(h1, h2, h3, h4, p) { margin: 0; }
+.pl :is(h1, h2) { font-size: 1.3125rem; }
+.pl :is(h3, .section-title) { font-size: 1.0625rem; }
 .pl h4 { margin-block: .375rem; font-size: .875rem; }
 .pl :is(p, small) { color: var(--muted); font-size: .8125rem; }
 .pl small { display: block; font-weight: 400; }
@@ -107,9 +107,9 @@
 /* 一般頁面 */
 .pl .heading { justify-content: space-between; flex-wrap: wrap; margin-block-end: 1.125rem; }
 .pl .heading p { margin-block-start: .4rem; }
-.pl > h3, .pl > .row > h3 { margin-block: 1.375rem .5rem; }
+.pl > :is(h3, .section-title), .pl > .row > :is(h3, .section-title) { margin-block: 1.375rem .5rem; }
 .pl > .row { margin-block-start: 1.375rem; }
-.pl > .row > h3 { margin-block: 0; }
+.pl > .row > :is(h3, .section-title) { margin-block: 0; }
 .pl .search { display: flex; align-items: center; gap: .5rem; max-inline-size: 20rem; margin-block: 1rem; padding-inline: .6rem; border: 1px solid var(--border); border-radius: .45rem; background: var(--surface); color: var(--muted); }
 .pl .search input { flex: 1; padding-inline: 0; border: 0; background: none; }
 .pl .search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }

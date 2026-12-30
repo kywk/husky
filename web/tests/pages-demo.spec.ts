@@ -63,6 +63,16 @@ if (demo) test('Pages 合成登入、角色、重整與互動只使用本機資�
   await page.getByRole('button', { name: /^加入 更新文件/ }).click()
   await button('儲存流程').click()
   await expect(page.getByText(/已儲存。新設定/)).toBeVisible()
+  // 展示資料缺少任一端點時，分頁會改顯示錯誤或整頁停止。
+  const tabs = page.getByRole('navigation', { name: '服務看板功能' }).getByRole('link')
+  for (const name of await tabs.allTextContents()) {
+    await tabs.filter({ hasText: name }).click()
+    await expect(page.locator('.content .loading')).toHaveCount(0)
+    await expect(page.getByRole('alert'), name).toHaveCount(0)
+  }
+  await page.getByRole('link', { name: '操作紀錄' }).click()
+  await expect(page.getByRole('cell', { name: '修改發版治理政策' })).toBeVisible()
+  await page.getByRole('link', { name: '流程編輯器' }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   await button('開啟導覽').click()
   await button('更多功能').click()

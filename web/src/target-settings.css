@@ -16,15 +16,7 @@ dialog:has(.target-tabs) { inline-size: min(56rem, calc(100% - 2rem)); }
 .target-field { display: grid; gap: .32rem; min-inline-size: 0; }
 .target-field p { font-size: .8125rem; }
 .target-field textarea {
-  inline-size: 100%;
-  padding: .5rem .65rem;
-  border: 1px solid var(--border);
-  border-radius: .42rem;
-  color: var(--ink);
-  background: var(--surface);
   font-family: var(--mono);
-  font-size: .875rem;
-  resize: vertical;
 }
 .target-settings input[aria-invalid="true"], .target-field textarea[aria-invalid="true"] {
   border-color: #a53636;

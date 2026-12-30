@@ -69,6 +69,10 @@ function read(url: URL) {
     if (section === 'runs' && child === 'artifacts' && !part) return { boardId: id, runId: item, items: [] }
     if (section === 'deployment-lines' && item === 'runs') return historyFor(board).find(run => run.id === child)
     if (section === 'deployment-template') return { boardId: id, revision: plans.get(id)?.revision, configRevision: 1 }
+    if (section === 'governance' && item === 'events') return { items: [
+      { id: 'event-2', at: '2026-12-03T02:10:00Z', actorId: 'demo-admin', actorName: '展示 · 管理', action: 'policy.updated', subjectId: id, detail: { requireSecondApprover: false } },
+      { id: 'event-1', at: '2026-12-03T01:40:00Z', actorId: 'demo-admin', actorName: '展示 · 管理', action: 'gitlab.board_connected', subjectId: id, detail: { projectPath: board.repository.path } },
+    ] }
     if (section === 'governance') return { boardId: id, revision: 1, requireSecondApprover: false, secondApproverForced: false }
     if (section === 'settings') return { baseBranch: 'main', ticketBranchPattern: 'ticket/*', ticketKeyPattern: '[A-Z]+-[0-9]+',
       environments: { DEV: 'DEV', SIT: 'SIT', UAT: 'UAT' }, scanIntervalSeconds: 300, debounceSeconds: 5, debounceMaxSeconds: 60,

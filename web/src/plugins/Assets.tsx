@@ -52,7 +52,7 @@ function Images({ base, workspace, caps }: PanelProps) {
   const root = workspaceUrl(workspace) + '/plugins/'
   const used = (id: string) => versions.data?.some((v) => v.schema?.runtime?.imageId === id)
   return <>
-    <Heading title="Docker 映像檔" note={`${pools.data?.length ? pools.data.map((p) => p.name || p.poolId).join('、') + ' · ' : ''}僅管理工作區副本`}>
+    <Heading page title="Docker 映像檔" note={`${pools.data?.length ? pools.data.map((p) => p.name || p.poolId).join('、') + ' · ' : ''}僅管理工作區副本`}>
       <Link className="button" to={root + 'templates'}>外掛元件庫</Link>
       {caps.manage ? <Link className="button" to={root + 'usage'}>儲存與清理</Link> : null}
       <button type="button" className="primary" aria-haspopup="dialog" onClick={() => show('image')}><Plus size={16} aria-hidden="true" />加入映像檔</button>
@@ -80,7 +80,7 @@ function Images({ base, workspace, caps }: PanelProps) {
       {list.data.length ? null : <tr><td colSpan={5}>尚無映像檔。加入並核准後即可用於元件範本。</td></tr>}
     </Table>
     {caps.manage ? <>
-      <div className="row"><h3>Runner 綁定</h3><button type="button" aria-haspopup="dialog" onClick={() => show('runner')}>綁定 Runner</button></div>
+      <div className="row"><h2 className="section-title">Runner 綁定</h2><button type="button" aria-haspopup="dialog" onClick={() => show('runner')}>綁定 Runner</button></div>
       <Failure error={pools.error} />
       <Table label="Runner 綁定" columns={['Runner 池', '容量', '併發上限', '狀態']}>
         {pools.data?.map((p) => <tr key={p.id}>
@@ -170,7 +170,7 @@ function Credentials({ base }: PanelProps) {
     return v ? `${v.displayName}@${v.version}` : '已移除的元件'
   }
   return <>
-    <Heading title="憑證管理" note="只顯示憑證名稱與核准目的地。禁止授予專案寫入或部署權限。">
+    <Heading page title="憑證管理" note="只顯示憑證名稱與核准目的地。禁止授予專案寫入或部署權限。">
       <button type="button" className="primary" aria-haspopup="dialog" onClick={() => edit('new')}><Plus size={16} aria-hidden="true" />新增引用</button>
     </Heading>
     {status}

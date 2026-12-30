@@ -31,9 +31,11 @@ export function runTone(execution?: string, check?: string): PillTone | undefine
   return execution === 'unknown' ? 'warn' : undefined
 }
 
-export function Heading({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+/** page：工作區層級的外掛頁沒有其他頁面標題，改用 h1。看板內頁的 h1 在頂列。 */
+export function Heading({ title, page, note, children }: { title: string; page?: boolean; note?: ReactNode; children?: ReactNode }) {
+  const Title = page ? 'h1' : 'h2'
   return <div className="row heading">
-    <div><h2>{title}</h2>{note ? <p>{note}</p> : null}</div>
+    <div><Title>{title}</Title>{note ? <p>{note}</p> : null}</div>
     {children ? <div className="actions">{children}</div> : null}
   </div>
 }

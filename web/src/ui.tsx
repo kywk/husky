@@ -104,9 +104,11 @@ export function Notice({ children, tone = 'neutral' }: { children: ReactNode; to
   </div>
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+/** page：整頁只有這段內容時使用，標題即為頁面的 h1。 */
+export function Empty({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) {
+  const Title = page ? 'h1' : 'h2'
   return <section className="empty">
-    <h2>{title}</h2>
+    <Title>{title}</Title>
     {children ? <div className="muted">{children}</div> : null}
   </section>
 }

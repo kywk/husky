@@ -77,7 +77,7 @@ export function Operations({ base, workspace, caps }: PanelProps) {
   ] : []
   const scale = limited ? u.quotaBytes : Math.max(total, 1)
   return <>
-    <Heading title="儲存與清理" note="清理只處理 Husky 保存的副本，原專案與 Registry 不受影響。">
+    <Heading page title="儲存與清理" note="清理只處理 Husky 保存的副本，原專案與 Registry 不受影響。">
       <Link className="button" to={workspaceUrl(workspace) + '/plugins/images'}>管理映像檔</Link>
       {caps.platform ? <button type="button" aria-haspopup="dialog" onClick={() => open('platform')}>平台總覽</button> : null}
       <button type="button" aria-haspopup="dialog" disabled={!policy} onClick={() => open('policy')}>調整政策</button>
@@ -89,14 +89,14 @@ export function Operations({ base, workspace, caps }: PanelProps) {
     {a.status}
     {job ? <CleanupJob base={base} id={job} /> : null}
     {usage.error ? <Failure error={usage.error} /> : u ? <section className="card" aria-label="儲存容量">
-      <h3>{bytes(u.usedBytes)} / {limited ? bytes(u.quotaBytes) : '未設上限'}　<Pill tone={percent >= 95 ? 'bad' : percent >= 80 ? 'warn' : 'ok'}>
-        {percent >= 95 ? '暫停新增外掛資源' : percent >= 80 ? '容量警告' : '容量正常'}</Pill></h3>
+      <h2 className="section-title">{bytes(u.usedBytes)} / {limited ? bytes(u.quotaBytes) : '未設上限'}　<Pill tone={percent >= 95 ? 'bad' : percent >= 80 ? 'warn' : 'ok'}>
+        {percent >= 95 ? '暫停新增外掛資源' : percent >= 80 ? '容量警告' : '容量正常'}</Pill></h2>
       <div className="bar" role="img" aria-label={limited ? `含預留使用率 ${percent.toFixed(1)}%` : '各類用量占比'}>
         {parts.map(([name, size], i) => size ? <i key={name} data-part={i} style={{ width: `${(100 * size) / scale}%` }} /> : null)}
       </div>
       <div className="actions legend">{parts.map(([name, size], i) => <span key={name}><b data-part={i} aria-hidden="true">●</b> {name} {bytes(size)}</span>)}</div>
     </section> : <Loading label="讀取容量…" />}
-    <h3>保留政策</h3>
+    <h2 className="section-title">保留政策</h2>
     <p>達 80% 提醒，達 95% 限制新增。容器、暫存與原流程產物副本在執行結束時清除，已鎖定的項目不列入清理。</p>
     {retention.error ? <Failure error={retention.error} /> : policy ? <Table label="保留政策" columns={['資源', '設定']}>
       {Object.entries(days).filter(([k]) => k in policy).map(([k, label]) => <tr key={k}><td>{label}</td><td>{policy[k]}</td></tr>)}
@@ -199,7 +199,7 @@ function AuditLog({ base }: { base: string }) {
   const rows = audit.data?.map((r) => ({ ...r, action: describe(r.resource), place: scopeOf(r.resource) }))
     .filter((r) => [r.action, r.place, r.actor, r.resource].join(' ').toLowerCase().includes(search.toLowerCase()))
   return <>
-    <h3>稽核紀錄</h3>
+    <h2 className="section-title">稽核紀錄</h2>
     <SearchBox label="搜尋操作、服務或操作者" value={search} onChange={filter} />
     {audit.error ? <Failure error={audit.error} /> : <Table label="稽核紀錄" columns={['時間', '操作', '範圍', '操作者']}>
       {rows?.map((r) => <tr key={r.id}><td><Time value={r.createdAt} /></td><td title={r.resource}>{r.action}</td><td>{r.place}</td><td>{r.actor}</td></tr>)}
@@ -223,7 +223,7 @@ function Platform() {
         <td>{bytes(u.usedBytes)}</td><td>{u.quotaBytes ? bytes(u.quotaBytes) : '未設上限'}</td>
       </tr>)}
     </Table>
-    <h3>Runner</h3>
+    <h2 className="section-title">Runner</h2>
     {a.status}
     <Failure error={runners.error} />
     <Table label="Runner" columns={['名稱', '池', '容量', '狀態', '']}>

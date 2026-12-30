@@ -20,6 +20,8 @@ function PreviewRoute() {
   return null
 }
 
+const queryClient = createQueryClient()
+
 function Demo() {
   if (!role) return <LoginPage description="選擇合成身分進入展示工作區。無須帳密，請勿輸入真實資料。">
     <div className="form">
@@ -30,13 +32,13 @@ function Demo() {
   </LoginPage>
 
   const logout = () => selectRole(null)
-  return <QueryClientProvider client={createQueryClient()}>
+  return <QueryClientProvider client={queryClient}>
     <HashRouter>
       {preview && <PreviewRoute />}
-      <div className="demo-note">
+      <aside className="demo-note" aria-label="展示說明">
         <span>合成資料 · {role} · 不連線或執行部署 · 重整即重設變更</span>
         {!preview && <button onClick={logout}>切換身分</button>}
-      </div>
+      </aside>
       <App userId={'demo-' + role} account={<div className="session-account">
         <span className="session-name">展示 · {role}</span>
         <button className="button quiet" onClick={logout}>登出</button>
