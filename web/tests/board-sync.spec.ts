@@ -109,7 +109,10 @@ test('同步警示只屬於目前可存取的看板，離開看板頁停止查�
   await expect(status).toContainText(previousError)
 
   authorized = false
-  await page.clock.fastForward(5_200)
-  await expect(status).toHaveText('暫時無法確認分支同步狀態。')
+  // 返回時先顯示快取，重讀可能仍在進行，該次輪詢會併入舊請求。須再推進到下一次輪詢。
+  await expect(async () => {
+    await page.clock.fastForward(5_200)
+    await expect(status).toHaveText('暫時無法確認分支同步狀態。', { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
   await expect(status.locator('time')).toHaveCount(0)
 })
