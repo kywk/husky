@@ -367,3 +367,37 @@ func recordLineEvidence(f *fixture, ci *deploymentCI, runID, artifact string) {
 			DeploymentID: "deploy-" + attempt.OperationID, DeployedAt: f.now,
 		}}
 }
+
+func TestPostgresListLineRunsFilters(t *testing.T) {
+	f, ci, _ := deploymentFixture(t)
+	run := confirmedLineRun(f, ci)
+	count := func(filter LineRunFilter) int {
+		t.Helper()
+		runs, err := f.store.ListLineRuns(f.ctx, f.board.ID, filter)
+		check(t, err)
+		return len(runs)
+	}
+	for name, tc := range map[string]struct {
+		filter LineRunFilter
+		want   int
+	}{
+		"未篩選":   {LineRunFilter{}, 1},
+		"路線與階段": {LineRunFilter{LineID: "internal", StageID: "test"}, 1},
+		"目標":    {LineRunFilter{TargetID: "qa"}, 1},
+		"其他路線":  {LineRunFilter{LineID: "shared"}, 0},
+		"其他目標":  {LineRunFilter{TargetID: "live"}, 0},
+		"未知卡片":  {LineRunFilter{CardID: "00000000-0000-0000-0000-000000000000"}, 0},
+	} {
+		if got := count(tc.filter); got != tc.want {
+			t.Errorf("%s：%d 筆，預期 %d", name, got, tc.want)
+		}
+	}
+	runs, err := f.store.ListLineRuns(f.ctx, f.board.ID, LineRunFilter{})
+	check(t, err)
+	if len(runs) != 1 || runs[0].ID != run.ID {
+		t.Fatalf("runs: %+v", runs)
+	}
+	if _, err := f.store.ListLineRuns(f.ctx, "not-a-uuid", LineRunFilter{}); err == nil {
+		t.Fatal("invalid board accepted")
+	}
+}

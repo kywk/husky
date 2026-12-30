@@ -121,6 +121,39 @@ func TestWebhookVerification(t *testing.T) {
 	}
 }
 
+func TestWebhookDeliveryIDAndProjectFields(t *testing.T) {
+	c := testClient(t, nil)
+	parse := func(body, header, id string) (provider.Event, error) {
+		headers := http.Header{"X-Gitlab-Event": {"Pipeline Hook"}, "X-Gitlab-Token": {"test-secret"}}
+		if header != "" {
+			headers.Set(header, id)
+		}
+		return c.VerifyAndParse(t.Context(), "test-connection", headers, []byte(body))
+	}
+	const body = `{"object_kind":"pipeline","object_attributes":{"id":553,"project_id":17}}`
+	for header, want := range map[string]string{"Idempotency-Key": "key", "X-Gitlab-Webhook-UUID": "uuid"} {
+		if event, err := parse(body, header, want); err != nil || event.ID != want {
+			t.Errorf("%s: %+v %v", header, event, err)
+		}
+	}
+	// 缺少識別碼時以內容雜湊去重：同內容相同、不同內容相異。
+	first, err := parse(body, "", "")
+	again, _ := parse(body, "", "")
+	other, _ := parse(strings.Replace(body, "553", "554", 1), "", "")
+	if err != nil || !strings.HasPrefix(first.ID, "sha256:") || first.ID != again.ID || first.ID == other.ID {
+		t.Fatalf("digest IDs: %q %q %q %v", first.ID, again.ID, other.ID, err)
+	}
+	if _, err := parse(body, "Webhook-Id", strings.Repeat("a", 257)); !errors.Is(err, ErrWebhookInvalid) {
+		t.Errorf("過長識別碼: %v", err)
+	}
+	if _, err := parse(`{"object_kind":"pipeline","object_attributes":{"id":553}}`, "", ""); !errors.Is(err, ErrWebhookInvalid) {
+		t.Errorf("缺少專案: %v", err)
+	}
+	if _, err := parse(strings.Replace(body, "17", "-17", 1), "", ""); !errors.Is(err, ErrWebhookInvalid) {
+		t.Errorf("負數專案: %v", err)
+	}
+}
+
 type guard struct {
 	request   provider.DeploymentRequest
 	rejection provider.DispatchRejection

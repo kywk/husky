@@ -89,3 +89,45 @@ func TestHAArtifactProbeAcrossReplicas(t *testing.T) {
 		t.Fatalf("divergent mount reported %v", err)
 	}
 }
+
+// /readyz 只回報固定代碼，不把路徑或作業系統錯誤洩漏給探測端。
+func TestArtifactReadyCheck(t *testing.T) {
+	db := postgresLedger(t)
+	ready := ReadyCheck(db.Pool())
+	want := func(code string) {
+		t.Helper()
+		err := ready(t.Context())
+		if code == "" && err != nil || code != "" && (err == nil || err.Error() != code) {
+			t.Fatalf("ready = %v, want %q", err, code)
+		}
+	}
+	t.Setenv("HUSKY_REPLICA_ID", "api-b")
+	t.Setenv("HUSKY_HA_ENABLED", "")
+	t.Setenv("HUSKY_ARTIFACT_DIRECTORY", "")
+	t.Setenv("HUSKY_ARTIFACT_ROOT_ID", "")
+	want("")
+	shared := markedRoot(t, "root-1")
+	t.Setenv("HUSKY_ARTIFACT_DIRECTORY", shared)
+	want("")
+	t.Setenv("HUSKY_HA_ENABLED", "true")
+	want("artifact_root_unverified")
+	t.Setenv("HUSKY_ARTIFACT_ROOT_ID", "root-2")
+	want("artifact_root_unavailable")
+	t.Setenv("HUSKY_ARTIFACT_ROOT_ID", "root-1")
+	d, err := openRoot(shared, "root-1")
+	must(t, err)
+	defer d.root.Close()
+	must(t, (&Service{pool: db.Pool(), replica: "api-a"}).publishProbe(t.Context(), d))
+	want("")
+	t.Setenv("HUSKY_ARTIFACT_DIRECTORY", markedRoot(t, "root-1"))
+	want("artifact_root_divergent")
+}
+
+func TestReplicaName(t *testing.T) {
+	for in, want := range map[string]string{"api-1.lan": "api-1.lan", "../escape": "replica", strings.Repeat("a", 65): "replica"} {
+		t.Setenv("HUSKY_REPLICA_ID", in)
+		if got := replicaName(); got != want {
+			t.Errorf("replicaName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
