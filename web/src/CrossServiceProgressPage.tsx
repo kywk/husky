@@ -6,6 +6,8 @@ import { isUnavailable } from './api'
 import type { BranchProgress, Column, Service, ServiceProgress, TicketRow } from './controlCenterContracts'
 import { MatrixPagination, MatrixRefresh, MatrixTable, serviceName, SnapshotTime } from './ControlCenterMatrix'
 import { snapshotIssue, ticketIndexQuery } from './controlCenterQueries'
+import { placementsByColumn } from './ticketPlacements'
+import type { Placement } from './ticketPlacements'
 import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
 
@@ -71,37 +73,6 @@ function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; ser
         : null}
     </div>
   </section>
-}
-
-interface Placement {
-  service: Service
-  targetId?: string
-  branches: BranchProgress[]
-  parallel: boolean
-}
-
-function placementsByColumn(services: ServiceProgress[]) {
-  const columns = new Map<string, Placement[]>()
-  for (const service of services) {
-    const slots = new Map<string, Map<string | undefined, BranchProgress[]>>()
-    for (const branch of service.branches) {
-      for (const { columnId, targetId } of branch.positions) {
-        const targets = slots.get(columnId) ?? new Map<string | undefined, BranchProgress[]>()
-        const branches = targets.get(targetId) ?? []
-        branches.push(branch)
-        targets.set(targetId, branches)
-        slots.set(columnId, targets)
-      }
-    }
-    for (const [columnId, targets] of slots) {
-      const placements = columns.get(columnId) ?? []
-      for (const [targetId, branches] of targets) {
-        placements.push({ service, targetId, branches, parallel: targets.size > 1 })
-      }
-      columns.set(columnId, placements)
-    }
-  }
-  return columns
 }
 
 interface TicketScope {

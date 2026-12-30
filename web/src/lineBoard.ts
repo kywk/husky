@@ -1,4 +1,4 @@
-import type { Board, BoardList, Card, Environment } from './contracts'
+import type { Board, BoardList, BoardRunSummary, Card, Environment } from './contracts'
 import type {
   AssignmentLocation, DeploymentAssignment, DeploymentLine, DeploymentLines, DeploymentStage, ReleaseBatch, ReleaseBatchScope,
 } from './deploymentLineContracts'
@@ -157,4 +157,20 @@ export function buildBoardColumns(board: Board, data: DeploymentLines) {
     return batchStage && stageBatches.length ? stageBatches.map(column) : [column(), ...stageBatches.map(column)]
   })]))
   return { local, byLine, sourceCards }
+}
+
+export type RunsByList = ReadonlyMap<string, BoardRunSummary['lists'][number]>
+
+/** 異常指分支已刪除，或目前 SHA 在最新組版發生衝突。卡片更新後不再沿用舊衝突。 */
+export function filterColumns(columns: BoardColumn[], { term, abnormal, runs }: { term: string; abnormal: boolean; runs: RunsByList }) {
+  return columns.map((column) => {
+    const run = column.legacyList && runs.get(column.legacyList.id)
+    const conflicts = new Map(run?.steps.filter(({ status }) => status === 'conflict').map(({ cardId, inputSha }) => [cardId, inputSha]))
+    return {
+      ...column,
+      entries: column.entries.filter(({ card }) =>
+        (!abnormal || !card.branchPresent || conflicts.get(card.id) === card.sha) &&
+        (!term || card.ticketKey?.toLowerCase().includes(term) || card.branchRef.toLowerCase().includes(term))),
+    }
+  })
 }
