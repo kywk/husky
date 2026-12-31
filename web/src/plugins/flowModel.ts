@@ -1,22 +1,24 @@
 import type { Flow, Schema, Step, Values, Version } from './api'
+import { common } from '../i18n/common'
+import { flows as t } from '../i18n/flows'
 
 type Groups = Flow['groups']
 type Find = (step: Step) => Version | undefined
 export type Tone = 'scan' | 'doc' | 'mail' | 'images' | 'library' | 'link' | 'code'
 
-const categories: [pattern: RegExp, tone: Tone, label: string][] = [
-  [/secur|scan|安全|弱點/i, 'scan', '安全檢查'],
-  [/doc|文件/i, 'doc', '文件'],
-  [/notif|mail|通知|郵件/i, 'mail', '通知'],
-  [/artifact|image|產物|映像/i, 'images', '產物檢查'],
-  [/report|audit|報告|稽核/i, 'library', '報告'],
-  [/sync|link|integration|跨系統|同步/i, 'link', '跨系統'],
+const categories: [pattern: RegExp, tone: Tone, label: () => string][] = [
+  [/secur|scan|安全|弱點/i, 'scan', () => t.securityChecks],
+  [/doc|文件/i, 'doc', () => t.documentation],
+  [/notif|mail|通知|郵件/i, 'mail', () => t.notifications],
+  [/artifact|image|產物|映像/i, 'images', () => t.artifactChecks],
+  [/report|audit|報告|稽核/i, 'library', () => t.reports],
+  [/sync|link|integration|跨系統|同步/i, 'link', () => t.integrations],
 ]
 
 export function categoryOf(category = ''): { tone: Tone; label: string } {
   const known = categories.find(([pattern]) => pattern.test(category))
-  if (known) return { tone: known[1], label: /[^\x00-\x7f]/.test(category) ? category : known[2] }
-  return { tone: 'code', label: !category || category === 'custom' ? '自訂' : category }
+  if (known) return { tone: known[1], label: /[^\x00-\x7f]/.test(category) ? category : known[2]() }
+  return { tone: 'code', label: !category || category === 'custom' ? t.custom : category }
 }
 
 export function compareVersions(a: string, b: string) {
@@ -96,14 +98,14 @@ export function effectiveValue(schema: Schema | undefined, name: string, overrid
 }
 
 export function stepSummary(step: Step, version?: Version, defaults?: Values) {
-  if (!version) return '找不到此版本'
-  if (!step.enabled) return '已停用'
+  if (!version) return t.versionNotFound
+  if (!step.enabled) return t.disabled
   const missing = missingInputs(step, version)
-  if (missing.length) return '缺少輸入 ' + missing.join('、')
+  if (missing.length) return t.missingInput(missing.join(common.comma))
   const { schema } = version
   const check = schema.completion?.check?.parameter
   const name = check && schema.parameters?.[check] ? check : Object.keys(schema.parameters ?? {})[0]
   const value = name && effectiveValue(schema, name, step.overrides, defaults)
   if (value === undefined || value === '') return 'v' + version.version
-  return name === check ? `建議 ≥ ${value} 分` : String(value)
+  return name === check ? t.recommended(String(value)) : String(value)
 }

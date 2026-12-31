@@ -13,6 +13,8 @@ import {
 } from './ui'
 import { TicketInfo, TicketSearch } from './TicketTools'
 import './TicketPage.css'
+import { common } from './i18n/common'
+import { tickets as t } from './i18n/tickets'
 
 export function TicketPage() {
   const { workspace } = useWorkspace()
@@ -21,17 +23,17 @@ export function TicketPage() {
 
   return <section className="page-stack ticket-lookup" aria-labelledby="ticket-heading">
     <header className="ds-head">
-      <h1 className="ds-title" id="ticket-heading">工單摘要</h1>
-      <p className="ds-lead">依工單編號查詢各服務的卡片、組版與正式發版紀錄。</p>
+      <h1 className="ds-title" id="ticket-heading">{t.ticketSummary}</h1>
+      <p className="ds-lead">{t.lookUpCardsBuildsAnd}</p>
     </header>
     <search><TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} /></search>
-    {ticketKey ? query.isPending ? <Loading label="查詢工單…" />
+    {ticketKey ? query.isPending ? <Loading label={t.searchingTickets} />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : query.data?.length ? <>
         <TicketInfo key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} fields={query.data[0]} />
         <TicketResults workspaceId={workspace.id} rows={query.data} />
       </>
-      : <Empty title="查無符合的工單">確認工單編號或選擇其他工作區後再查詢。</Empty> : null}
+      : <Empty title={t.noMatchingTickets}>{t.checkTicketNumberOrChoose}</Empty> : null}
   </section>
 }
 
@@ -39,9 +41,9 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
   const captionId = useId()
   return <div className="table-wrap ticket-results" role="region" aria-labelledby={captionId} tabIndex={0}>
     <table>
-      <caption id={captionId}>共 {rows.length} 筆服務分支</caption>
-      <thead><tr><th scope="col">服務與分支</th><th scope="col">部署線與進度</th>
-        <th scope="col">正式發版</th></tr></thead>
+      <caption id={captionId}>{t.serviceBranchCountInTotal(rows.length)}</caption>
+      <thead><tr><th scope="col">{t.serviceAndBranch}</th><th scope="col">{t.releaseLineAndProgress}</th>
+        <th scope="col">{common.productionRelease}</th></tr></thead>
       <tbody>{rows.map((row) => {
         const board = boardUrl(workspaceId, row.boardId)
         const card = row.cardId ? cardDetailUrl(workspaceId, row.boardId, row.cardId) : board
@@ -82,16 +84,15 @@ function TicketAssignmentProgress({ assignment, board, cardId, runHref }: {
   }
   const { current, lastConfirmed, latestRun } = assignment
   return <li className="cell-stack">
-    <strong><Link to={`${board}?${location}`}>{assignment.lineName}／{assignment.stageName}
-      {assignment.releaseKey ? ` · release/${assignment.releaseKey}` : ''}</Link></strong>
+    <strong><Link to={`${board}?${location}`}>{t.assignmentPath(assignment.lineName, assignment.stageName, assignment.releaseKey ? ` · release/${assignment.releaseKey}` : '')}</Link></strong>
     {assignment.targetName && assignment.targetName !== assignment.stageName
-      ? <span className="muted">目標 {assignment.targetName}</span> : null}
-    {assignment.targetState === 'unknown' ? <StatusBadge value={['目標狀態待確認', 'warning']} /> : null}
+      ? <span className="muted">{t.target(assignment.targetName)}</span> : null}
+    {assignment.targetState === 'unknown' ? <StatusBadge value={[t.targetStatusUnverified, 'warning']} /> : null}
     {current ? <CandidateProof candidate={current} runHref={runHref}
-      label={assignment.targetState === 'deploying' ? '先前確認版本' : '現行版本'} /> : null}
+      label={assignment.targetState === 'deploying' ? t.previouslyVerifiedVersion : common.currentVersion} /> : null}
     {lastConfirmed && lastConfirmed.deploymentId !== current?.deploymentId
-      ? <CandidateProof label="此指派最近確認版本" candidate={lastConfirmed} runHref={runHref} /> : null}
-    {assignment.pending ? <StatusBadge value={runStatuses.queued} /> : null}
+      ? <CandidateProof label={t.lastVerifiedVersionForThis} candidate={lastConfirmed} runHref={runHref} /> : null}
+    {assignment.pending ? <StatusBadge value={runStatuses().queued} /> : null}
     {latestRun || assignment.targetId
       ? <RunProgress run={latestRun} cardId={cardId} runHref={runHref}
         showCandidateSHA={latestRun?.runId !== current?.runId && latestRun?.runId !== lastConfirmed?.runId} /> : null}
@@ -104,13 +105,13 @@ function CandidateProof({ label, candidate, runHref }: {
   runHref: (id: string) => string
 }) {
   return <div className="cell-stack">
-    <strong>{label} · <Link to={runHref(candidate.runId)}>組版 #{compactId(candidate.runId)}</Link></strong>
+    <strong>{label} · <Link to={runHref(candidate.runId)}>{common.build2(compactId(candidate.runId))}</Link></strong>
     <dl className="facts">
-      <div><dt>候選 SHA</dt><dd><Sha value={candidate.sha} full /></dd></div>
-      <div><dt>工單 SHA</dt><dd><Sha value={candidate.cardSha} full /></dd></div>
-      <div><dt>產物</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
-      <div><dt>部署時間</dt><dd><Time value={candidate.deployedAt} /></dd></div>
-      <div><dt>部署紀錄</dt><dd><code title={candidate.deploymentId}>{compactId(candidate.deploymentId)}</code></dd></div>
+      <div><dt>{common.candidateSha}</dt><dd><Sha value={candidate.sha} full /></dd></div>
+      <div><dt>{t.ticketSha}</dt><dd><Sha value={candidate.cardSha} full /></dd></div>
+      <div><dt>{common.artifact}</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
+      <div><dt>{common.deployedAt}</dt><dd><Time value={candidate.deployedAt} /></dd></div>
+      <div><dt>{t.deploymentRecord}</dt><dd><code title={candidate.deploymentId}>{compactId(candidate.deploymentId)}</code></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={candidate.pipeline} /></dd></div>
       {candidate.routing ? <RoutingReading reading={candidate.routing} /> : null}
     </dl>
@@ -123,28 +124,28 @@ function RunProgress({ run, cardId, runHref, showCandidateSHA }: {
   runHref: (id: string) => string
   showCandidateSHA?: boolean
 }) {
-  if (!run?.runId) return <span className="muted">尚無組版紀錄</span>
+  if (!run?.runId) return <span className="muted">{t.noBuilds}</span>
   const failure = run.failedStep
   const failedHere = failure?.kind === 'card' && failure.cardId === cardId
   return <div className="cell-stack">
     <div className="heading-with-state">
-      <Link to={runHref(run.runId)}>組版 #{compactId(run.runId)}</Link>
-      {run.runStatus ? <StatusBadge value={runStatuses[run.runStatus]} /> : null}
+      <Link to={runHref(run.runId)}>{common.build2(compactId(run.runId))}</Link>
+      {run.runStatus ? <StatusBadge value={runStatuses()[run.runStatus]} /> : null}
     </div>
-    {showCandidateSHA && run.candidateSha ? <span>候選 SHA <Sha value={run.candidateSha} /></span> : null}
+    {showCandidateSHA && run.candidateSha ? <span>{t.candidateSha}<Sha value={run.candidateSha} /></span> : null}
     {run.stepStatus && (!failedHere || failure.status !== run.stepStatus)
-      ? <StatusBadge value={stepStatuses[run.stepStatus]} /> : null}
+      ? <StatusBadge value={stepStatuses()[run.stepStatus]} /> : null}
     {failure ? <div>
       <div className="heading-with-state">
-        <span>{failure.kind === 'upstream' ? '上游步驟' : failedHere ? '此卡片' : '其他卡片'}</span>
-        <StatusBadge value={stepStatuses[failure.status]} />
+        <span>{failure.kind === 'upstream' ? t.upstreamStep : failedHere ? t.thisCard : t.otherCard}</span>
+        <StatusBadge value={stepStatuses()[failure.status]} />
       </div>
       {failure.conflictFiles?.length ? <ul className="conflict-files">
         {failure.conflictFiles.map((file) => <li key={file}><code>{file}</code></li>)}
       </ul> : null}
     </div> : null}
     {run.deploymentStatus && run.deploymentStatus !== run.runStatus
-      ? <StatusBadge value={deploymentStatuses[run.deploymentStatus]} /> : null}
+      ? <StatusBadge value={deploymentStatuses()[run.deploymentStatus]} /> : null}
     {run.reason ? <p>{run.reason}</p> : null}
     {run.pipeline ? <PipelineLink pipeline={run.pipeline} /> : null}
   </div>

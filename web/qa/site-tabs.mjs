@@ -67,6 +67,7 @@ try {
       for (const [i, selector] of views.entries()) {
         if (i) await tabs.nth(i - 1).press('ArrowRight')
         await demo.locator(selector).first().waitFor()
+        assert.equal(await demo.locator('html').getAttribute('lang'), lang)
         assert.equal(await tabs.nth(i).getAttribute('aria-selected'), 'true')
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ' page')
         assert.equal(await demo.locator('.workspace-rail:visible, .rail-fold:visible, .service-navigation:visible').count(), 0)
@@ -85,7 +86,7 @@ try {
         }
         if (i === 1) await demo.locator('.cc-filter input').click()
         if (i === 2) {
-          const search = demo.getByLabel('搜尋單號或分支')
+          const search = demo.getByLabel(lang === 'en' ? 'Search ticket or branch' : '搜尋單號或分支')
           await search.fill('COM-246')
           await demo.locator('.work-card').waitFor()
           await search.clear()
@@ -95,8 +96,8 @@ try {
           await tabs.nth(2).click()
         }
         if (i === 4) {
-          await demo.getByRole('button', { name: /^加入 更新文件/ }).click()
-          await demo.getByText(lang === 'en' ? 'DEV · 2 個元件' : 'DEV · 3 個元件').waitFor()
+          await demo.getByRole('button', { name: lang === 'en' ? /^Add 更新文件/ : /^加入 更新文件/ }).click()
+          await demo.getByText(lang === 'en' ? 'DEV · 2 components' : 'DEV · 3 個元件').waitFor()
         }
         if (i === 3) await demo.locator('.pipeline-node').last().click()
       }

@@ -19,6 +19,8 @@ import type {
   CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, RelatedServices, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
 import type { TargetWebhookEndpoints, WebhookDelivery, WebhookDeliveryPage, WebhookEndpoint, WebhookEndpointInput } from './webhookContracts'
+import { locale, localError, withMessage } from './i18n'
+import { shell as t } from './i18n/shell'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
@@ -98,7 +100,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     })
   } catch {
     ensureActive()
-    throw new Error('無法連線至 Husky API。請稍後重試。')
+    throw localError(() => t.couldntReachHuskyApiTry)
   }
   ensureActive()
   if (!response.ok && !(knownVersion && response.status === 304)) {
@@ -111,11 +113,14 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     }
     const error = body?.error ?? body
     const code = typeof error?.code === 'string' ? error.code : undefined
-    const message = code === 'repository_already_registered' ? '此 GitLab 專案已有看板。'
-      : response.status === 401 ? '登入已失效，請重新登入。'
-      : response.status === 403 ? '你的身分無法執行這項操作。'
-      : typeof error?.message === 'string' ? error.message : `Husky API 回應 HTTP ${response.status}。`
-    throw new ApiError(response.status, message, code, error?.details ?? (error?.field || error?.reason ? error : undefined))
+    const details = error?.details ?? (error?.field || error?.reason ? error : undefined)
+    throw withMessage(new ApiError(response.status, '', code, details), () =>
+      code === 'repository_already_registered' ? t.thisGitlabProjectAlreadyHas
+        : response.status === 401 ? t.yourSessionHasExpiredSign
+        : response.status === 403 ? t.youDontHavePermissionTo
+        // 中文沿用後端訊息，英文以錯誤代碼對應。沒有對應的代碼顯示原文。
+        : locale() === 'en' && code && Object.hasOwn(t.serverErrors, code) ? t.serverErrors[code as keyof typeof t.serverErrors]
+        : typeof error?.message === 'string' ? error.message : t.huskyApiRespondedWithHttp(response.status))
   }
   return { response, ensureActive }
 }
@@ -126,7 +131,7 @@ export function fetchApi(path: string, options?: RequestInit) {
 
 async function readJSON<T>(response: Response): Promise<T> {
   if (!(response.headers.get('content-type') ?? '').includes('json')) {
-    throw new Error('Husky API 回應格式錯誤。請確認 API 服務可用。')
+    throw localError(() => t.huskyApiResponseHasInvalid)
   }
   return response.json()
 }
@@ -173,7 +178,7 @@ function validateSession(session: NamedSession) {
   if (!session?.user?.id || typeof session.user.displayName !== 'string' ||
     typeof session.csrfToken !== 'string' || !session.csrfToken ||
     !Number.isFinite(Date.parse(session.expiresAt))) {
-    throw new Error('登入工作階段回應格式錯誤。')
+    throw localError(() => t.signInSessionResponseHas)
   }
   return session
 }
@@ -200,7 +205,7 @@ export async function loadBrowserSession(signal: AbortSignal): Promise<SessionSt
 
 export async function logoutBrowserSession() {
   const { response } = await fetchFromHusky('auth/logout', { method: 'POST', redirect: 'error' })
-  if (response.status !== 204) throw new Error('無法確認登出結果，請重試。')
+  if (response.status !== 204) throw localError(() => t.signOutCouldntBeConfirmed)
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
@@ -223,7 +228,7 @@ function write<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body?: object)
 async function submitCommand(path: string) {
   const { response } = await fetchApi(path, { method: 'POST' })
   if (response.status !== 202 && response.status !== 204) {
-    throw new Error('Husky API 未確認接受操作。請重新讀取狀態。')
+    throw localError(() => t.huskyApiDidntConfirmAction)
   }
 }
 
@@ -264,7 +269,7 @@ export const api = {
     write<CardComment>(commentPath(board, card, id), 'PATCH', { body }),
   deleteComment: async (board: string, card: string, id: string) => {
     const { response } = await fetchApi(commentPath(board, card, id), { method: 'DELETE' })
-    if (response.status !== 204) throw new Error('無法確認留言是否已刪除。')
+    if (response.status !== 204) throw localError(() => t.couldntConfirmWhetherCommentWas)
   },
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
   workspaceGitLab: (id: string, signal: AbortSignal) =>

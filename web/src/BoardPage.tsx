@@ -24,6 +24,8 @@ import { useBoard } from './routes'
 import { DeploymentInfoDialog } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { LoadError, Loading, Notice } from './ui'
+import { common } from './i18n/common'
+import { board as t } from './i18n/board'
 
 const compactBoard = '(max-width: 47rem)'
 
@@ -112,13 +114,13 @@ function BoardWorkspace() {
   // 輸入框立即更新，篩選結果以較低優先序重繪，大型看板打字時不會卡住。
   const term = useDeferredValue(filter).trim().toLowerCase()
 
-  if (lines.isPending) return <Loading label="讀取部署線…" />
+  if (lines.isPending) return <Loading label={t.loadingReleaseLines} />
   if (lines.isError && (!lines.data || isUnavailable(lines.error))) {
     return <LoadError error={lines.error} retry={() => void lines.refetch()} />
   }
   if (!placements || !data) return null
   const { local, byLine } = placements
-  if (!activeLine) return <Notice tone="warning">此看板尚未設定部署線。</Notice>
+  if (!activeLine) return <Notice tone="warning">{t.thisBoardHasNoRelease}</Notice>
 
   const filtering = Boolean(term || abnormal)
   const columns = filtering ? filterColumns(allColumns, { term, abnormal, runs: latest }) : allColumns
@@ -187,45 +189,45 @@ function BoardWorkspace() {
           const line = data.lines.find(line => line.id === column.location?.lineId)
           return <button key={entryId(selected.entry)} className="button" disabled={locked} aria-haspopup="dialog"
             onClick={() => openCardAction('move', selected)}>
-            移動卡片{positions.length > 1 ? ` · ${line?.name} / ${column.name}` : ''}
+            {t.moveCard(positions.length > 1 ? ` · ${line?.name} / ${column.name}` : '')}
           </button>
         })}
         {hasDestinations ? <button className="button" disabled={locked} aria-haspopup="dialog"
-          onClick={() => openCardAction('add', positions[0].selected)}>同時發佈</button> : null}
+          onClick={() => openCardAction('add', positions[0].selected)}>{t.deployToMultiple}</button> : null}
       </div>
       {feedback ? <p role="status">{feedback.text}</p> : null}
     </>, detailActions) : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
     {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
-      <h2 className="visually-hidden" id="kanban-heading">工單看板</h2>
+      <h2 className="visually-hidden" id="kanban-heading">{t.ticketBoard}</h2>
       <div role="status">
         {feedback && !feedback.error && !feedback.transient ? <Notice tone="info">{feedback.text}</Notice> : null}
-        {place.isPending ? <p className="board-toast">正在儲存位置或重新載入…</p>
+        {place.isPending ? <p className="board-toast">{t.savingPositionOrReloading}</p>
           : feedback?.transient ? <p className="board-toast" data-tone="success"><CircleCheck size={17} aria-hidden="true" />{feedback.text}</p> : null}
       </div>
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
       {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
-        ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
+        ? <Notice tone="warning">{t.thisCardIsNoLonger}</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine} tools={
         <div className="lane-tools ds-toolbar-end">
-          <input ref={filterInput} type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
+          <input ref={filterInput} type="search" aria-label={t.searchTicketOrBranch} placeholder={t.searchTicketOrBranch} value={filter}
             onChange={event => setFilter(event.target.value)} />
-          <label className="ds-check" title="合併衝突或分支已刪除">
-            <input type="checkbox" aria-label="僅看異常（衝突／分支已刪除）" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
-            僅看異常
+          <label className="ds-check" title={t.mergeConflictOrDeletedBranch}>
+            <input type="checkbox" aria-label={t.onlyShowIssuesConflictsOr} checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
+            {t.issuesOnly}
           </label>
           {filtering ? <>
-            <span role="status">符合 {countCards(columns)} / {countCards(allColumns)} 張</span>
+            <span role="status">{t.ofMatch(countCards(columns), countCards(allColumns))}</span>
             <button className="button" onClick={() => {
               setFilter('')
               setAbnormal(false)
               filterInput.current?.focus()
-            }}>清除篩選</button>
+            }}>{t.clearFilters}</button>
           </> : null}
           {occupiedLanes > 0 ? <label className="ds-check">
             <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
-            只看有工單
+            {t.hideEmpty}
           </label> : null}
           <details className="lane-directory" onKeyDown={(event) => {
             if (event.key === 'Escape' && event.currentTarget.open) {
@@ -233,7 +235,7 @@ function BoardWorkspace() {
               event.currentTarget.querySelector('summary')?.focus()
             }
           }}>
-            <summary><Layers size={16} aria-hidden="true" />前往欄位<ChevronDown size={14} aria-hidden="true" /></summary>
+            <summary><Layers size={16} aria-hidden="true" />{t.goToColumn}<ChevronDown size={14} aria-hidden="true" /></summary>
             <ul>{columns.map((column, index) => <li key={column.id}>
               <button type="button" onClick={(event) => {
                 const lane = laneRegion.current?.children[index]
@@ -246,18 +248,18 @@ function BoardWorkspace() {
                   lane.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                 })
               }}><span>{compactId(column.name)}</span><span>{column.releaseBatches
-                ? `${column.releaseBatches.length} 批` : `${column.entries.length} 張`}</span></button>
+                ? t.batchCount(column.releaseBatches.length) : t.ticketCount(column.entries.length)}</span></button>
             </li>)}</ul>
           </details>
         <div className="button-row">
           {uatTarget ? <button className="button" type="button" aria-haspopup="dialog"
-            onClick={() => setTargetDialog({ id: uatTarget.id, title: 'UAT 部署資訊' })}>
+            onClick={() => setTargetDialog({ id: uatTarget.id, get title() { return t.uatDeploymentDetails } })}>
             <RadioTower size={16} aria-hidden="true" />UAT{' '}
             {uatState ? <span className="board-uat-state" data-state={uatState}>
-              {{ empty: '尚無部署', confirmed: '部署已確認', deploying: '部署中', unknown: '待核對' }[uatState]}
-            </span> : null}{' '}<span className={uatState ? 'visually-hidden' : undefined}>部署資訊</span>
+              {{ empty: common.noDeployment, confirmed: common.deploymentVerified, deploying: common.deploying, unknown: common.unverified }[uatState]}
+            </span> : null}{' '}<span className={uatState ? 'visually-hidden' : undefined}>{t.deploymentDetails}</span>
           </button> : null}
-          <button className="button" type="button" aria-label="重新整理" title="重新整理" disabled={place.isPending || create.isPending} onClick={() => {
+          <button className="button" type="button" aria-label={t.refresh} title={t.refresh} disabled={place.isPending || create.isPending} onClick={() => {
             void refresh()
             void runSummary.refetch()
             void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
@@ -268,13 +270,13 @@ function BoardWorkspace() {
               create.reset()
               setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
             }}>
-            <Plus size={16} aria-hidden="true" />新增 release
+            <Plus size={16} aria-hidden="true" />{t.addRelease}
           </button> : null}
         </div>
         </div>
       }>
-        {filtering && !occupiedLanes ? <p className="muted">沒有符合的工單。請調整關鍵字或清除篩選。</p> : null}
-        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban ds-board" role="region" aria-label="工單欄位" tabIndex={0}>
+        {filtering && !occupiedLanes ? <p className="muted">{t.noMatchingTicketsChangeKeyword}</p> : null}
+        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban ds-board" role="region" aria-label={t.ticketColumns} tabIndex={0}>
           {columns.map((column, index) => <KanbanColumn key={column.id} titleId={`list-title-${index}`} column={column} localColumn={column.id === local.id} board={board}
             lineId={activeLine.id} target={column.stage?.targetId ? targets.get(column.stage.targetId) : undefined}
             run={column.legacyList && latest.get(column.legacyList.id)} locked={locked} dragging={dragging}

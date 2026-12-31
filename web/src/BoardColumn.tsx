@@ -10,6 +10,8 @@ import { entryId } from './lineBoard'
 import type { BoardColumn, BoardEntry } from './lineBoard'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl } from './routes'
 import { Badge, HotfixBadge, runStatuses, StatusBadge } from './ui'
+import { common } from './i18n/common'
+import { board as t } from './i18n/board'
 
 const laneInks: Record<string, string> = { dev: 'blue', sit: 'amber', uat: 'green', release: 'green' }
 
@@ -62,34 +64,34 @@ export function KanbanColumn({
         <h3 id={titleId} title={column.name} aria-label={column.name}>
           {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : localColumn ? 'LOCAL' : shortName(column.name)}
         </h3>
-        <span className="ds-lane-count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
+        <span className="ds-lane-count" aria-label={releaseStage ? t.releaseBatchCount(count) : t.ticketCount2(count)}>{count}</span>
         {target ? <button className="ds-icon-button" type="button" aria-haspopup="dialog"
-          aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={(event) => { event.currentTarget.focus(); onTargetSettings(target.id) }}>
+          aria-label={t.columnSettings(column.name)} title={t.columnSettings2} onClick={(event) => { event.currentTarget.focus(); onTargetSettings(target.id) }}>
           <SlidersHorizontal size={16} aria-hidden="true" />
-        </button> : <Link className="ds-icon-button" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
+        </button> : <Link className="ds-icon-button" aria-label={t.columnSettings(column.name)} title={t.columnSettings2} to={settings}>
           <SlidersHorizontal size={16} aria-hidden="true" />
         </Link>}
-        {batch ? <Link className="ds-icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
+        {batch ? <Link className="ds-icon-button" aria-label={t.manage(column.name)} to={releaseHref(batch.id)}>
           <ChevronRight size={16} aria-hidden="true" />
         </Link> : null}
       </div>
       {batch?.priority === 'hotfix' ? <p className="column-note"><HotfixBadge /></p> : null}
-      {localColumn ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>LOCAL 分支追蹤</Link></p> : null}
+      {localColumn ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>{t.localBranchTracking}</Link></p> : null}
       {target ? <button className="target-button" type="button" aria-haspopup="dialog"
-        aria-label={`${target.name}${batch ? ' · 驗收批次' : ''}，查看 ${column.name} 的部署目標`} onClick={() => onTarget({
-          id: target.id, title: `${target.name} 部署資訊`,
-        })}><span title={target.name}>{shortName(target.name)}</span>{batch ? ' · 驗收批次' : ''}</button> : null}
+        aria-label={t.viewDeploymentTargetFor(target.name, batch ? t.acceptanceBatch : '', column.name)} onClick={() => onTarget({
+          id: target.id, title: t.deploymentDetails2(target.name),
+        })}><span title={target.name}>{shortName(target.name)}</span>{batch ? t.acceptanceBatch : ''}</button> : null}
       {column.legacyEnvironment ? <div className="column-status">
         {current ? <Link to={runHref(current.runId)}><Badge tone="success">
-          {batch ? 'UAT 現行' : '環境現行'} #{compactId(current.runId)}
+          {batch ? t.currentInUat : t.currentInEnvironment} #{compactId(current.runId)}
         </Badge></Link> : null}
         {active ? <Link to={runHref(active.runId)}><Badge tone={state?.state === 'unknown' ? 'warning' : 'info'}>
-          #{compactId(active.runId)} {state?.state === 'unknown' ? '待核對' : '部署中'}
+          #{compactId(active.runId)} {state?.state === 'unknown' ? common.unverified : common.deploying}
         </Badge></Link> : null}
-        {queued ? <Badge tone="info">修訂版 {queued.listRevision} 待組版</Badge> : null}
+        {queued ? <Badge tone="info">{t.revisionWaitingToBuild(queued.listRevision)}</Badge> : null}
         {run && run.id !== active?.runId && (run.id !== current?.runId || run.status === 'ref_sync_pending')
-          ? <Link to={runHref(run.id)} aria-label={`組版 #${run.id} ${runStatuses[run.status]?.[0] ?? ''}`}>
-            <StatusBadge value={runStatuses[run.status]} />
+          ? <Link to={runHref(run.id)} aria-label={t.build(run.id, runStatuses()[run.status]?.[0] ?? '')}>
+            <StatusBadge value={runStatuses()[run.status]} />
           </Link> : null}
         {state?.waitingReason ? <p className="waiting-reason">{state.waitingReason}</p> : null}
       </div> : null}
@@ -109,8 +111,8 @@ export function KanbanColumn({
         />
       })}
     </ol> : !releaseStage ? <p className="ds-empty">
-      {localColumn || column.location ? '沒有卡片'
-        : canCreateBatch ? '新增 release 後可指派卡片。' : '請在發佈線設定加入正式發版階段。'}
+      {localColumn || column.location ? t.noCards
+        : canCreateBatch ? t.addReleaseToAssignCards : t.addProductionReleaseStageIn}
     </p> : null}
   </section>
 }
@@ -118,5 +120,5 @@ export function KanbanColumn({
 function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (id: string) => string }) {
   return batches.length ? <ul className="release-batch-links">{batches.map((batch) => <li key={batch.id}>
     <Link to={href(batch.id)}>release/{batch.releaseKey}</Link>{batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
-  </li>)}</ul> : <p className="ds-empty">沒有發版批次</p>
+  </li>)}</ul> : <p className="ds-empty">{t.noReleaseBatches}</p>
 }

@@ -1,5 +1,6 @@
 import { ApiError } from './api'
 import type { DeploymentTarget } from './deploymentLineContracts'
+import { lines as t } from './i18n/lines'
 
 export interface SuccessBranchOverlap {
   message: string
@@ -15,7 +16,7 @@ export function describeSuccessBranchOverlap(error: unknown, targets: Deployment
 
   function label(id: string) {
     const name = targets.find(target => target.id === id)?.name.trim()
-    return name && name !== id ? `${name}（${id}）` : id
+    return name && name !== id ? t.targetWithId(name, id) : id
   }
 
   const targetIds = targets.filter(({ id, successBranch }) =>
@@ -23,7 +24,7 @@ export function describeSuccessBranchOverlap(error: unknown, targets: Deployment
     (id === otherTargetId && successBranch?.trim() === otherBranch),
   ).map(({ id }) => id)
   return {
-    message: `部署目標「${label(targetId)}」的成功部署分支「${branch}」與「${label(otherTargetId)}」的分支「${otherBranch}」衝突。請改用不同路徑的分支名稱。`,
+    message: t.successfulDeploymentBranchOfTarget(label(targetId), branch, label(otherTargetId), otherBranch),
     targetIds,
   }
 }

@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import type { BoardSummary, Workspace } from './contracts'
 import { DisplayPrefs } from './DisplayPrefs'
 import { lineSettingsUrl, workspaceUrl } from './routes'
+import { shell as t } from './i18n/shell'
 
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
 
@@ -67,10 +68,10 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
 }) {
   const id = useId()
   const base = workspaceUrl(workspace.id)
-  return <RailMenu label="更多功能" icon={<Ellipsis size={22} aria-hidden="true" />}>
+  return <RailMenu label={t.more} icon={<Ellipsis size={22} aria-hidden="true" />}>
     {(close) => <>
       <div className="utility-group" role="group" aria-labelledby={`${id}-workspaces`}>
-        <p id={`${id}-workspaces`}>切換工作區</p>
+        <p id={`${id}-workspaces`}>{t.switchWorkspace}</p>
         {workspaces.map((item) => <Link key={item.id} className="utility-option" to={workspaceUrl(item.id)}
           aria-current={item.id === workspace.id ? 'true' : undefined} onClick={close}>
           <span>{item.name}</span>
@@ -78,26 +79,26 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
         </Link>)}
       </div>
       {(workspace.canManageGitLab !== false || settingsBoard || workspace.canManageDeploymentTemplates) && <div className="utility-group">
-        <p>管理</p>
+        <p>{t.manage}</p>
         {workspace.canManageGitLab !== false ? <button className="utility-option" type="button" onClick={() => { close(); onCreate() }}>
-          <Plus size={20} aria-hidden="true" />新增工作區
+          <Plus size={20} aria-hidden="true" />{t.addWorkspace}
         </button> : null}
         {workspace.canManageGitLab ? <Link className="utility-option" to={`${base}/gitlab`} onClick={close}>
-          <Settings size={20} aria-hidden="true" />工作區 GitLab
+          <Settings size={20} aria-hidden="true" />{t.workspaceGitlab}
         </Link> : null}
         {settingsBoard ? <Link className="utility-option"
           to={lineSettingsUrl(workspace.id, settingsBoard.id)} onClick={close}>
-          <Workflow size={20} aria-hidden="true" />發佈線設定
+          <Workflow size={20} aria-hidden="true" />{t.releaseLineSettings}
         </Link> : null}
         {workspace.canManageDeploymentTemplates ? <Link className="utility-option"
           to={`${base}/deployment-templates`} onClick={close}>
-          <PanelsTopLeft size={20} aria-hidden="true" />部署樣板
+          <PanelsTopLeft size={20} aria-hidden="true" />{t.deploymentTemplates}
         </Link> : null}
         {workspace.canManageGitLab !== false ? <Link className="utility-option" to={`${base}/boards/new`} onClick={close}>
-          <GitBranch size={20} aria-hidden="true" />接入服務
+          <GitBranch size={20} aria-hidden="true" />{t.connectService}
         </Link> : null}
       </div>}
-      <p className="utility-personal">個人</p>
+      <p className="utility-personal">{t.personal}</p>
       <DisplayPrefs />
       {account}
     </>}

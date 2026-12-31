@@ -6,11 +6,13 @@ import type { BoardSummary, CardSnapshot } from './contracts'
 import { runQueryKey } from './queries'
 import { ticketUrl } from './routes'
 import { LoadError, Loading } from './ui'
+import { localError } from './i18n'
+import { environments as t } from './i18n/environments'
 
 export function DeploymentVersionTickets({ board, runId, sha }: { board: BoardSummary; runId: string; sha: string }) {
   const [open, setOpen] = useState(false)
   return <details className="deployed-tickets" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>查看版本工單</summary>
+    <summary>{t.viewTicketsInThisVersion}</summary>
     {open ? <VersionTickets board={board} runId={runId} sha={sha} /> : null}
   </details>
 }
@@ -23,11 +25,11 @@ function VersionTickets({ board, runId, sha }: { board: BoardSummary; runId: str
       const snapshots: CardSnapshot[][] = []
       let version: { runId: string; sha: string } | undefined = { runId, sha }
       while (version) {
-        if (visited.has(version.runId)) throw new Error('無法核對這個版本的完整工單快照。')
+        if (visited.has(version.runId)) throw localError(() => t.couldntVerifyCompleteTicketSnapshot)
         const run = await api.run(board.id, version.runId, signal)
         if (run.boardId !== board.id || run.id !== version.runId || run.candidateSha !== version.sha ||
             (!Array.isArray(run.snapshot?.cards) && run.snapshot?.cards !== null)) {
-          throw new Error('無法核對這個版本的完整工單快照。')
+          throw localError(() => t.couldntVerifyCompleteTicketSnapshot)
         }
         visited.add(run.id)
         snapshots.push(run.snapshot.cards ?? [])
@@ -40,9 +42,9 @@ function VersionTickets({ board, runId, sha }: { board: BoardSummary; runId: str
       return [...cards.values()]
     },
   })
-  if (query.isPending) return <Loading label="讀取版本工單…" />
+  if (query.isPending) return <Loading label={t.loadingTicketsInThisVersion} />
   if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  if (!query.data.length) return <p className="muted">此版本沒有工單。</p>
+  if (!query.data.length) return <p className="muted">{t.thisVersionHasNoTickets}</p>
   return <ul className="deployed-ticket-list">
     {query.data.map(({ cardId, ticketKey, branchRef }) => <li key={cardId || branchRef}>
       {ticketKey ? <Link to={ticketUrl(board.workspaceId, ticketKey)}><code>{ticketKey}</code></Link> : null}

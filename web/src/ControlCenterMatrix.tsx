@@ -4,8 +4,10 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Column, Service } from './controlCenterContracts'
 import { Notice, Time } from './ui'
 import './control-center.css'
+import { common } from './i18n/common'
+import { overview as t } from './i18n/overview'
 
-const roleLabels = { DEV: '開發環境', SIT: '整合測試', UAT: '使用者驗收', PROD: '正式環境' }
+const roleLabels = () => t.roleLabels
 
 const staleAfter = 5 * 60_000
 
@@ -31,9 +33,9 @@ export function SnapshotTime({ asOf, reloadLabel }: { asOf: string; reloadLabel:
   }, [asOf])
 
   return <div className="cc-asof" aria-live="polite">
-    <p>資料時間 <Time value={asOf} /></p>
+    <p>{t.dataAsOf}<Time value={asOf} /></p>
     {staleSnapshot === asOf ? <Notice tone="warning">
-      資料已超過 5 分鐘，請按「{reloadLabel}」取得最新狀態。
+      {t.thisDataIsMoreThan(reloadLabel)}
     </Notice> : null}
   </div>
 }
@@ -60,13 +62,13 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
 
   return <>
     {overflow ? <div className="cc-jump">
-      <label>前往環境
+      <label>{t.goToEnvironment}
         <select value="" onChange={(event) => {
           const heading = table.current?.tHead?.rows[0].cells[event.target.selectedIndex]
           heading?.focus({ preventScroll: true })
           heading?.scrollIntoView({ inline: 'start', block: 'nearest' })
         }}>
-          <option value="" disabled>選擇環境</option>
+          <option value="" disabled>{t.selectEnvironment}</option>
           {columns.map((column) => <option key={column.id} value={column.id}>
             {column.label}{column.kind === 'target' ? ` · ${column.targetId}` : ''}
           </option>)}
@@ -88,8 +90,8 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
           <th scope="col">{rowLabel}</th>
           {columns.map((column) => <th key={column.id} scope="col" tabIndex={-1} data-kind={column.kind}>
             <span className="cc-column-label" data-role={column.role}>{column.label}</span>
-            {column.kind === 'local' ? <small>本機開發</small>
-              : column.role ? <small>{roleLabels[column.role]}</small>
+            {column.kind === 'local' ? <small>{t.localDevelopment}</small>
+              : column.role ? <small>{roleLabels()[column.role]}</small>
               : column.environment && column.environment !== column.label ? <small>{column.environment}</small> : null}
           </th>)}
         </tr></thead>
@@ -114,20 +116,20 @@ export function MatrixRefresh({ children, busy, onClick, ref }: {
 export function MatrixPagination({ shown, total, noun, hasNext, busy, onNext }: {
   shown: number
   total: number
-  noun: '主單' | '工單'
+  noun: string
   hasNext: boolean
   busy: boolean
   onNext: () => void
 }) {
   return <div className="cc-pagination">
-    <span role="status">已顯示 {shown}／{total} 張{noun}</span>
+    <span role="status">{t.showingOf(shown, total, noun)}</span>
     <button className="button cc-control" type="button" aria-disabled={!hasNext || busy}
       onClick={() => { if (hasNext && !busy) onNext() }}>
-      {busy ? '載入中…' : hasNext ? `載入更多${noun}` : '已載入全部'}
+      {busy ? common.loading2 : hasNext ? t.loadMore(noun) : t.allLoaded}
     </button>
   </div>
 }
 
 export function serviceName({ name, repository }: Service) {
-  return name || repository.path?.split('/').at(-1) || repository.projectId || '服務看板'
+  return name || repository.path?.split('/').at(-1) || repository.projectId || common.serviceBoard
 }

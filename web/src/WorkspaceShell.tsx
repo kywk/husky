@@ -19,6 +19,8 @@ import type { WorkspaceScope } from './routes'
 import { LoadError, Loading } from './ui'
 import { RailMenu, WorkspaceMenu } from './WorkspaceMenu'
 import { useCurrentLink } from './useCurrentLink'
+import { common } from './i18n/common'
+import { shell as t } from './i18n/shell'
 
 export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
   const [client, setClient] = useState<QueryClient>()
@@ -36,17 +38,7 @@ export function WorkspaceDataBoundary({ children }: { children: ReactNode }) {
   return client ? <QueryClientProvider client={client}>{children}</QueryClientProvider> : null
 }
 
-const pageTitles: Record<string, string> = {
-  '': '工作區首頁',
-  'plugins/templates': '外掛元件庫',
-  'plugins/images': 'Docker 映像檔',
-  'plugins/usage': '儲存與清理',
-  'plugins/credentials': '憑證管理',
-  tickets: '跨服務開發進度',
-  gitlab: '工作區 GitLab',
-  'deployment-templates': '部署樣板',
-  'boards/new': '接入服務',
-}
+const pageTitles = (): Record<string, string> => t.pageTitles
 
 const preferenceKey = import.meta.env.VITE_SIDEBAR_KEY ?? 'husky.sidebar'
 const mobileRail = window.matchMedia('(max-width: 960px)')
@@ -82,7 +74,7 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const compact = !mobile && (mode === 'compact' || (!mode && viewport === 'medium'))
   const drawer = useRef<HTMLDialogElement>(null)
   const [opened, setOpened] = useState(false)
-  const foldLabel = mobile ? '開啟導覽' : compact ? '展開側欄' : '收合側欄'
+  const foldLabel = mobile ? t.openNavigation : compact ? t.expandSidebar : t.collapseSidebar
 
   function toggleRail() {
     if (mobile) {
@@ -110,8 +102,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
   const ready = boards.isPending ? page === '' : !isUnavailable(boards.error) && (!boards.isError || Boolean(boards.data))
   const activeBoard = visible.find((board) => board.id === boardMatch?.params.boardId)
   const settings = activeBoard && boardMatch?.params['*']?.replace(/\/+$/, '') === 'lines/settings'
-  const pageTitle = settings ? '發佈線設定' : activeBoard ? boardName(activeBoard)
-    : page.startsWith('tickets/') ? '工單摘要' : pageTitles[page] ?? '工作區'
+  const pageTitle = settings ? t.releaseLineSettings : activeBoard ? boardName(activeBoard)
+    : page.startsWith('tickets/') ? t.ticketSummary : pageTitles()[page] ?? t.workspace
   const repo = activeBoard ? activeBoard.repository.path || activeBoard.repository.projectId : ''
   const base = workspaceUrl(workspace.id)
   const alternateWorkspace = workspaces.find((item) => item.id !== workspace.id)
@@ -147,32 +139,32 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
     if (event.target instanceof Element && event.target.closest('a')) drawer.current?.close()
   }}>
     <div className="rail-brand">
-      <Link className="brand" to={base} aria-label="Husky 首頁">
+      <Link className="brand" to={base} aria-label={t.huskyHome}>
         <img src={mark} width={38} height={38} alt="" />{!compact && "Husky"}
       </Link>
-      {mobile && <button className="rail-close" aria-label="關閉導覽" onClick={() => drawer.current?.close()}>
+      {mobile && <button className="rail-close" aria-label={t.closeNavigation} onClick={() => drawer.current?.close()}>
         <X size={22} aria-hidden="true" />
       </button>}
     </div>
-    <nav ref={navigation} aria-label="工作區導覽" className="side-nav">
-      <h2 className="rail-label">主要功能</h2>
-      <NavLink className="side-link" title="工作區首頁" aria-label="工作區首頁" to={base} end>
-        <House size={20} aria-hidden="true" />{!compact && "工作區首頁"}
+    <nav ref={navigation} aria-label={t.workspaceNavigation} className="side-nav">
+      <h2 className="rail-label">{t.main}</h2>
+      <NavLink className="side-link" title={t.workspaceHome} aria-label={t.workspaceHome} to={base} end>
+        <House size={20} aria-hidden="true" />{!compact && t.workspaceHome}
       </NavLink>
-      <NavLink className="side-link" title="跨服務開發進度" aria-label="跨服務開發進度" to={ticketUrl(workspace.id)}>
-        <Folder size={20} aria-hidden="true" />{!compact && "跨服務開發進度"}
+      <NavLink className="side-link" title={t.crossServiceProgress} aria-label={t.crossServiceProgress} to={ticketUrl(workspace.id)}>
+        <Folder size={20} aria-hidden="true" />{!compact && t.crossServiceProgress}
       </NavLink>
-      <h2 className="rail-label">服務看板</h2>
-      {compact ? <RailMenu label="服務看板" active={!!activeBoard} icon={<Kanban size={22} aria-hidden="true" />}>
-        {(close) => visible.length ? services(close) : <p>{boards.isPending ? '讀取服務…' : '目前沒有可見的服務'}</p>}
+      <h2 className="rail-label">{t.serviceBoards}</h2>
+      {compact ? <RailMenu label={t.serviceBoards} active={!!activeBoard} icon={<Kanban size={22} aria-hidden="true" />}>
+        {(close) => visible.length ? services(close) : <p>{boards.isPending ? t.loadingServices : t.noVisibleServices}</p>}
       </RailMenu> : services()}
-      {!compact && boards.isPending ? <span className="side-hint">讀取服務…</span> : null}
+      {!compact && boards.isPending ? <span className="side-hint">{t.loadingServices}</span> : null}
       {permissions?.enabled && permissions.read && <>
-      <h2 className="rail-label">工作區外掛</h2>
+      <h2 className="rail-label">{t.workspacePlugins}</h2>
       {Object.entries({ templates: LayoutGrid, images: Package, usage: HardDrive, credentials: KeyRound }).map(([key, Icon]) => {
         if (key === 'images' && !permissions.develop) return null
         if ((key === 'usage' || key === 'credentials') && !permissions.manage) return null
-        const label = pageTitles['plugins/' + key]
+        const label = pageTitles()['plugins/' + key]
         return <NavLink key={key} className="side-link" title={label} aria-label={label} {...preload('plugins')} to={base + '/plugins/' + key}>
           <Icon size={20} />{!compact && label}
         </NavLink>
@@ -183,14 +175,14 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
       <WorkspaceMenu workspace={workspace} workspaces={workspaces} settingsBoard={activeBoard ?? visible[0]}
         account={account} onCreate={() => { drawer.current?.close(); onCreate() }} />
       {mobile ? <button type="button" className="utility-trigger" onClick={() => { drawer.current?.close(); toTop() }}>
-        <ArrowUp size={16} aria-hidden="true" />回到頂端
+        <ArrowUp size={16} aria-hidden="true" />{t.backToTop}
       </button> : null}
     </div>
   </aside>
 
   return <div className={`shell workspace-shell${compact ? ' compact' : ''}`}>
-    <Link className="skip-link" to={{ pathname, search: locationSearch, hash: '#main' }} onClick={() => main.current?.focus()}>跳至主要內容</Link>
-    {mobile ? <dialog className="rail-drawer" ref={drawer} aria-label="工作區選單"
+    <Link className="skip-link" to={{ pathname, search: locationSearch, hash: '#main' }} onClick={() => main.current?.focus()}>{t.skipToMainContent}</Link>
+    {mobile ? <dialog className="rail-drawer" ref={drawer} aria-label={t.workspaceMenu}
       onClose={() => setOpened(false)} onClick={(event) => {
         if (event.target === event.currentTarget) drawer.current?.close()
       }}>{rail}</dialog> : rail}
@@ -213,8 +205,8 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
           </div> : settings ? <h1 className="workspace-page-title">{pageTitle}</h1>
             : <span className="workspace-page-title">{pageTitle}</span>}
         </div>
-        {settings ? <label className="settings-service">服務
-          <select aria-label="服務" value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>
+        {settings ? <label className="settings-service">{common.service}
+          <select aria-label={common.service} value={activeBoard.id} onChange={(event) => navigate(lineSettingsUrl(workspace.id, event.target.value))}>
             {visible.map((board) => <option value={board.id} key={board.id} title={boardName(board)} aria-label={boardName(board)}>{boardName(board)}</option>)}
           </select>
         </label> : null}
@@ -223,9 +215,9 @@ export function WorkspaceShell({ workspace, workspaces, account, onCreate, refre
         <div className="content">
           {boards.isError ? <LoadError error={boards.error} retry={() => void boards.refetch()} /> : null}
           {isUnavailable(boards.error) && alternateWorkspace ? <Link to={workspaceUrl(alternateWorkspace.id)}>
-            前往 {alternateWorkspace.name} 工作區
+            {t.goToWorkspace(alternateWorkspace.name)}
           </Link> : null}
-          {boards.isPending && !ready ? <Loading label="讀取服務看板…" /> : null}
+          {boards.isPending && !ready ? <Loading label={t.loadingServiceBoards} /> : null}
           {ready
             ? <PageErrorBoundary resetKey={locationKey}>
               <Suspense fallback={<Loading />}>

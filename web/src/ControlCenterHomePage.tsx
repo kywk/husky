@@ -11,6 +11,9 @@ import type { OverviewCellScope } from './controlCenterQueries'
 import type { Workspace } from './contracts'
 import { cardDetailUrl, boardUrl, runUrl, ticketUrl, useWorkspace, workspaceUrl } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
+import { useLocale } from './i18n'
+import { common } from './i18n/common'
+import { overview as t } from './i18n/overview'
 
 interface CellSelection {
   scope: OverviewCellScope
@@ -40,6 +43,7 @@ function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
   const [checkingScope, setCheckingScope] = useState(false)
   const scopeChanged = cell.error instanceof ApiError && cell.error.code === 'snapshot_scope_changed'
   const data = overview.isError || scopeUnavailable || scopeChanged || checkingScope ? undefined : overview.data
+  const environments = data?.columns.filter(({ kind }) => kind !== 'local').length ?? 0
 
   function closeCell() {
     setSelected(null)
@@ -52,55 +56,55 @@ function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
 
   return <section className="cc-page" aria-labelledby="cc-overview-title">
     <header className="ds-head">
-      <h1 className="ds-title" id="cc-overview-title">環境部署總覽</h1>
-      <p className="ds-lead">依部署證據核對各服務的現行版本與工單。</p>
+      <h1 className="ds-title" id="cc-overview-title">{t.environmentOverview}</h1>
+      <p className="ds-lead">{t.checkEachServicesCurrentVersion}</p>
     </header>
 
     <div className="cc-section-heading">
-      <h2>各環境現行版本</h2>
-      <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspace.id} /></search>
+      <h2>{t.currentVersionsByEnvironment}</h2>
+      <search aria-label={t.searchAllTickets}><TicketSearch workspaceId={workspace.id} /></search>
       <MatrixRefresh ref={refresh} busy={overview.isFetching} onClick={() => void overview.refetch()}>
-        <span aria-live="polite">{overview.isFetching && data ? '總覽更新中…' : '重新載入總覽'}</span>
+        <span aria-live="polite">{overview.isFetching && data ? t.updatingOverview : t.reloadOverview}</span>
       </MatrixRefresh>
     </div>
-    {overview.isFetching && !data ? <Loading label="讀取環境部署總覽…" /> : null}
+    {overview.isFetching && !data ? <Loading label={t.loadingEnvironmentOverview} /> : null}
     {overview.isError ? <LoadError error={overview.error} /> : null}
     {data ? <>
       <div className="cc-sheet">
         <div className="cc-sheet-head">
           <div className="cc-summary">
-            <span><b>{data.totals.boards}</b> 個服務</span>
-            <span><b>{data.totals.tickets}</b> 張主單</span>
-            <span><b>{data.columns.filter(({ kind }) => kind !== 'local').length}</b> 個環境</span>
+            <span><b>{data.totals.boards}</b>{t.serviceUnit(data.totals.boards)}</span>
+            <span><b>{data.totals.tickets}</b>{t.ticketUnit(data.totals.tickets)}</span>
+            <span><b>{environments}</b>{t.environmentUnit(environments)}</span>
             {data.warnings.length ? <button className="cc-conflicts" type="button" onClick={() => {
               warnings.current?.focus({ preventScroll: true })
               warnings.current?.scrollIntoView({ block: 'start' })
-            }}>合併衝突 {data.warnings.length} 筆</button> : null}
+            }}>{t.mergeConflictCount(data.warnings.length)}</button> : null}
           </div>
-          <SnapshotTime asOf={data.asOf} reloadLabel="重新載入總覽" />
+          <SnapshotTime asOf={data.asOf} reloadLabel={t.reloadOverview} />
         </div>
         {data.rows.length ? <OverviewTable data={data} workspaceId={workspace.id} select={setSelected} />
-          : <Empty title="此工作區尚無可見的服務">
-            {workspace.canManageGitLab !== false ? <Link to={`${workspaceUrl(workspace.id)}/boards/new`}>接入服務</Link> : null}
+          : <Empty title={t.noVisibleServicesInThis}>
+            {workspace.canManageGitLab !== false ? <Link to={`${workspaceUrl(workspace.id)}/boards/new`}>{t.connectService}</Link> : null}
           </Empty>}
       </div>
       <OverviewWarnings workspaceId={workspace.id} data={data} heading={warnings} />
     </> : null}
 
-    {selected ? <Dialog title={`${selected.service} ／ ${selected.targets.length === 1
-      ? targetName(selected.targets[0]) : selected.column.label} 工單`} onClose={closeCell}>
+    {selected ? <Dialog title={t.tickets(selected.service, selected.targets.length === 1
+      ? targetName(selected.targets[0]) : selected.column.label)} onClose={closeCell}>
       <div className="cc-dialog">
         {resetOverview ? <Notice tone="warning">
-          <p>{resetMessage ?? '目前無法存取這份工單清單。請重新載入資料。'}</p>
+          <p>{resetMessage ?? t.thisTicketListIsUnavailable}</p>
           <button className="button cc-control" type="button" autoFocus onClick={(event) => event.currentTarget.closest('dialog')?.close()}>
-            取得最新總覽
+            {t.getLatestOverview}
           </button>
         </Notice> : <>
           {selected.targets.map((target) => <TargetEvidence key={target.targetId} target={target}
             workspaceId={workspace.id} boardId={selected.scope.boardId} />)}
-          {cell.isPending ? <Loading label="讀取工單清單…" /> : null}
+          {cell.isPending ? <Loading label={t.loadingTickets} /> : null}
           {cell.error instanceof ApiError && cell.error.code === 'evidence_unavailable'
-            ? <Notice tone="warning">此範圍的工單成員待核對。</Notice>
+            ? <Notice tone="warning">{t.ticketsInThisScopeAre}</Notice>
             : cell.isError ? <LoadError error={cell.error}
               retry={() => void (page ? cell.fetchNextPage({ cancelRefetch: false }) : cell.refetch())} /> : null}
           {page ? <>
@@ -109,11 +113,11 @@ function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
                 <Link to={ticketUrl(workspace.id, ticketKey)}><code>{ticketKey}</code>{title ? <span>{title}</span> : null}</Link>
                 <ExternalTicket url={externalUrl} ticketKey={ticketKey} />
               </li>)}
-            </ul> : <p className="muted">此範圍沒有工單。</p>}
+            </ul> : <p className="muted">{t.noTicketsInThisScope}</p>}
             {cell.hasNextPage || tickets.length > page.items.length
-              ? <MatrixPagination shown={tickets.length} total={page.totalTickets} noun="工單"
+              ? <MatrixPagination shown={tickets.length} total={page.totalTickets} noun={t.tickets2}
                 hasNext={cell.hasNextPage} busy={cell.isFetching} onNext={() => void cell.fetchNextPage({ cancelRefetch: false })} />
-              : <p className="muted">共 {page.totalTickets} 張主單</p>}
+              : <p className="muted">{t.ticketCountInTotal(page.totalTickets)}</p>}
           </> : null}
         </>}
       </div>
@@ -127,7 +131,8 @@ const OverviewTable = memo(function OverviewTable({ data, workspaceId, select }:
   workspaceId: string
   select: (selection: CellSelection) => void
 }) {
-  return <MatrixTable label="各環境現行版本" variant="overview" rowLabel="服務看板" columns={data.columns}>
+  useLocale()
+  return <MatrixTable label={t.currentVersionsByEnvironment} variant="overview" rowLabel={common.serviceBoard} columns={data.columns}>
     {data.rows.map((row) => {
       const cells = new Map(row.cells.map((cell) => [cell.columnId, cell]))
       return <tr key={row.boardId}>
@@ -158,28 +163,27 @@ function OverviewCell({ workspaceId, row, column, cell, onOpen }: {
   cell?: Cell
   onOpen: OpenCell
 }) {
-  if (!cell || cell.coverage === 'unconfigured') return <td className="cc-muted">未配置</td>
+  if (!cell || cell.coverage === 'unconfigured') return <td className="cc-muted">{t.notConfigured}</td>
   const { targets, totalTickets } = cell
-  const moreLabel = `查看 ${serviceName(row)} ${column.label} 全部 ${totalTickets} 張工單`
   return <td>
     <div className="cc-cell-heading">
       <div className="cc-target-list">
-        {column.kind === 'local' ? <Link to={boardUrl(workspaceId, row.boardId)}>本機開發</Link>
+        {column.kind === 'local' ? <Link to={boardUrl(workspaceId, row.boardId)}>{t.localDevelopment}</Link>
           : targets.map((target) => <CellTarget key={target.targetId} workspaceId={workspaceId} row={row}
             target={target} showName={targets.length > 1 || column.kind === 'target'}
             onOpen={onOpen} />)}
       </div>
-      {totalTickets !== null ? <span className="cc-count" title={`共 ${totalTickets} 張主單`}>{totalTickets}</span>
-        : <span className="cc-count-unknown" title="主單總數待核對">—</span>}
+      {totalTickets !== null ? <span className="cc-count" title={t.ticketCountInTotal(totalTickets)}>{totalTickets}</span>
+        : <span className="cc-count-unknown" title={t.ticketTotalUnverified}>—</span>}
     </div>
-    {cell.coverage === 'partial' ? <small className="cc-evidence-pending">工單成員待核對</small> : null}
+    {cell.coverage === 'partial' ? <small className="cc-evidence-pending">{t.ticketsUnverified}</small> : null}
     <div className="cc-ticket-preview">
       {cell.preview.slice(0, 5).map(({ ticketKey, title, externalUrl }) =>
         <span key={ticketKey}>
           <Link to={ticketUrl(workspaceId, ticketKey)} title={title}>{ticketKey}</Link>
           <ExternalTicket url={externalUrl} ticketKey={ticketKey} />
         </span>)}
-      {totalTickets !== null && totalTickets > 5 ? <button className="cc-more" type="button" aria-label={moreLabel}
+      {totalTickets !== null && totalTickets > 5 ? <button className="cc-more" type="button" aria-label={t.viewAllTicketCountFor(serviceName(row), column.label, totalTickets)}
         aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget, targets, targets.length === 1 ? targets[0].targetId : undefined)}>
         <Ellipsis size={16} aria-hidden="true" />
       </button> : null}
@@ -207,19 +211,19 @@ function CellTarget({ workspaceId, row, target, showName, onOpen }: {
     {showName ? <small title={target.environment}>{targetName(target)}</small> : null}
     {current ? <button type="button" className="cc-current" aria-haspopup="dialog"
       title={current.label ? `${current.label} · ${current.sha}` : current.sha}
-      aria-label={`${serviceName(row)} ${targetName(target)} 現行版本 ${versionName(current)}`}
+      aria-label={t.currentVersion(serviceName(row), targetName(target), versionName(current))}
       onClick={(event) => onOpen(event.currentTarget, [target], target.targetId)}>
       <span>{versionName(current)}</span>
     </button> : null}
-    {target.state === 'deploying' ? <span className="cc-evidence-pending">部署中</span>
-      : target.state === 'empty' ? <span className="cc-muted">尚無部署</span>
-      : current ? null : <span className="cc-evidence-pending">待核對</span>}
+    {target.state === 'deploying' ? <span className="cc-evidence-pending">{common.deploying}</span>
+      : target.state === 'empty' ? <span className="cc-muted">{common.noDeployment}</span>
+      : current ? null : <span className="cc-evidence-pending">{common.unverified}</span>}
     {last && last.operationId !== current?.operationId ? <small>
-      最近成功 <Link to={href(last.runId)} title={last.sha}>{versionName(last)}</Link><br /><Time value={last.deployedAt} />
+      {t.lastSuccessful}<Link to={href(last.runId)} title={last.sha}>{versionName(last)}</Link><br /><Time value={last.deployedAt} />
     </small> : null}
     {failure ? <small className="cc-failure">
       <Link to={href(failure.runId)} title={failure.reason}>
-        最近{failure.status === 'ci_failed' ? ' CI 失敗' : '部署失敗'}
+        {t.latest(failure.status === 'ci_failed' ? t.ciFailure : t.deploymentFailure)}
       </Link>
     </small> : null}
   </div>
@@ -229,16 +233,16 @@ function TargetEvidence({ target, workspaceId, boardId }: { target: Target; work
   const current = confirmedVersion(target)
   if (!current) return null
   return <details className="cc-version-evidence">
-    <summary>{targetName(target)} 版本證據 <code>{versionName(current)}</code></summary>
+    <summary>{t.versionEvidenceFor(targetName(target))}<code>{versionName(current)}</code></summary>
     <dl>
-      <div><dt>實體環境</dt><dd>{target.environment}</dd></div>
+      <div><dt>{t.physicalEnvironment}</dt><dd>{target.environment}</dd></div>
       <div><dt>SHA</dt><dd><Sha value={current.sha} full /></dd></div>
-      <div><dt>組版</dt><dd><Link to={runUrl(workspaceId, boardId, current.runId)}>查看組版</Link></dd></div>
-      <div><dt>部署時間</dt><dd><Time value={current.deployedAt} /></dd></div>
+      <div><dt>{common.build}</dt><dd><Link to={runUrl(workspaceId, boardId, current.runId)}>{common.viewBuild}</Link></dd></div>
+      <div><dt>{common.deployedAt}</dt><dd><Time value={current.deployedAt} /></dd></div>
       {current.pipeline?.id ? <div><dt>Pipeline</dt><dd><PipelineLink pipeline={current.pipeline} /></dd></div> : null}
-      {current.deploymentId ? <div><dt>部署識別碼</dt><dd><code>{current.deploymentId}</code></dd></div> : null}
-      {current.artifactId ? <div><dt>產物識別碼</dt><dd><code>{current.artifactId}</code></dd></div> : null}
-      {current.operationId ? <div><dt>操作識別碼</dt><dd><code>{current.operationId}</code></dd></div> : null}
+      {current.deploymentId ? <div><dt>{t.deploymentId}</dt><dd><code>{current.deploymentId}</code></dd></div> : null}
+      {current.artifactId ? <div><dt>{t.artifactId}</dt><dd><code>{current.artifactId}</code></dd></div> : null}
+      {current.operationId ? <div><dt>{t.operationId}</dt><dd><code>{current.operationId}</code></dd></div> : null}
     </dl>
   </details>
 }
@@ -248,10 +252,11 @@ const OverviewWarnings = memo(function OverviewWarnings({ workspaceId, data, hea
   data: Overview
   heading: React.Ref<HTMLHeadingElement>
 }) {
+  useLocale()
   const rows = new Map(data.rows.map((row) => [row.boardId, row]))
   const warnings = data.warnings.filter(({ boardId }) => rows.has(boardId))
   return <section className="cc-warnings" aria-labelledby="cc-warnings-title">
-    <h2 ref={heading} tabIndex={-1} id="cc-warnings-title">需要協作</h2>
+    <h2 ref={heading} tabIndex={-1} id="cc-warnings-title">{t.needsAttention}</h2>
     {warnings.length ? <ul>{warnings.map((warning) => {
       const row = rows.get(warning.boardId)!
       const branch = warning.branchRef.replace(/^refs\/heads\//, '')
@@ -260,18 +265,18 @@ const OverviewWarnings = memo(function OverviewWarnings({ workspaceId, data, hea
       const target = row.cells.flatMap(({ targets }) => targets).find(({ targetId }) => targetId === warning.targetId)
       const stage = target ? targetName(target) : warning.stageId
       return <li key={`${warning.boardId}:${warning.runId}:${warning.stepOrdinal}`} className="cc-warning">
-        <strong>合併衝突</strong>
+        <strong>{t.mergeConflict}</strong>
         <div className="cc-warning-text">
           <p><code>{warning.ticketKey || branch}</code>{title ? ` · ${title}` : null}
             <ExternalTicket url={warning.externalUrl || previewTicket?.externalUrl} ticketKey={warning.ticketKey} /></p>
-          <small>{serviceName(row)}{stage ? ` ／ ${stage}` : null}
+          <small>{serviceName(row)}{stage ? t.stageSuffix(stage) : null}
             {warning.ticketKey ? <> · <code>{branch}</code></> : null}</small>
         </div>
         <div className="cc-warning-links">
-          {warning.cardId ? <Link to={cardDetailUrl(workspaceId, warning.boardId, warning.cardId)}>查看衝突卡片</Link> : null}
-          <Link to={runUrl(workspaceId, warning.boardId, warning.runId)}>查看組版</Link>
+          {warning.cardId ? <Link to={cardDetailUrl(workspaceId, warning.boardId, warning.cardId)}>{t.viewConflictingCard}</Link> : null}
+          <Link to={runUrl(workspaceId, warning.boardId, warning.runId)}>{common.viewBuild}</Link>
         </div>
       </li>
-    })}</ul> : <p>目前沒有待處理的合併衝突。</p>}
+    })}</ul> : <p>{t.noOpenMergeConflicts}</p>}
   </section>
 })

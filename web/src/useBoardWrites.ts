@@ -6,6 +6,8 @@ import type { Board } from './contracts'
 import type { AssignmentLocation, CreateRelease, DeploymentLine, DeploymentLines } from './deploymentLineContracts'
 import type { BoardColumn, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
+import { localError } from './i18n'
+import { board as t } from './i18n/board'
 
 interface WriteOptions {
   board: Board
@@ -34,7 +36,7 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
 
   async function acceptBoard(updated: Board) {
     if (updated.id !== board.id || updated.workspaceId !== board.workspaceId) {
-      throw new Error('API 回應的看板識別碼與目前服務不符。')
+      throw localError(() => t.boardIdReturnedByApi)
     }
     await client.cancelQueries({ queryKey: boardKey, exact: true })
     client.setQueryData<Board>(boardKey, (current) =>
@@ -71,28 +73,28 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     },
     onSuccess: (_, change) => {
       setAction(undefined)
-      setFeedback({ text: 'operation' in change && change.operation === 'add'
-        ? `已新增 ${change.destinations.length} 個目的欄位的指派。` : '已儲存卡片位置。', transient: true })
+      setFeedback({ get text() { return 'operation' in change && change.operation === 'add'
+        ? t.assignedToColumnCount(change.destinations.length) : t.cardPositionSaved }, transient: true })
     },
     onError: async (error) => {
       moveFocus.current = null
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         setAction(undefined)
-        setFeedback({ text: '看板順序已有更新，正在重新載入。' })
+        setFeedback({ get text() { return t.boardOrderHasChangedReloading } })
         try {
           await Promise.all([refresh(true), refreshDetail()])
-          setFeedback({ text: '看板順序已有更新，已載入最新順序。請重新移動卡片或新增指派。' })
+          setFeedback({ get text() { return t.boardOrderHasChangedAnd } })
         } catch {
-          setFeedback({ text: '看板順序已有更新，但重新載入失敗。請重新整理看板。', error: true })
+          setFeedback({ get text() { return t.boardOrderHasChangedBut }, error: true })
         }
         return
       }
-      setFeedback({ text: error.message, error: true })
+      setFeedback({ get text() { return error.message }, error: true })
       try {
         await refresh(true)
       } catch {
         setAction(undefined)
-        setFeedback({ text: `${error.message} 重新載入失敗，請重新整理看板。`, error: true })
+        setFeedback({ get text() { return t.reloadingFailedRefreshBoard(error.message) }, error: true })
       }
     },
   })
@@ -103,13 +105,13 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     },
     onSuccess: () => {
       setCreating(undefined)
-      setFeedback({ text: '已新增 release。', transient: true })
+      setFeedback({ get text() { return t.releaseAdded }, transient: true })
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         setCreating(undefined)
         await refresh()
-        setFeedback({ text: '部署線或批次已有更新。請依目前的部署線重新建立 release。', error: true })
+        setFeedback({ get text() { return t.releaseLinesOrBatchesHave }, error: true })
       }
     },
   })

@@ -4,6 +4,8 @@ import { ApiError, api, apiSessionScope } from './api'
 import type { Board, Candidate, PublishInput, PublishJob, ReleasePriority } from './contracts'
 import { queries } from './queries'
 import { sameCandidate, validationMessage, type Operation } from './releaseModel'
+import { localError } from './i18n'
+import { releases as t } from './i18n/releases'
 
 export type ReleaseActions = ReturnType<typeof useReleaseActions>
 
@@ -55,7 +57,7 @@ export function useReleaseActions({ board, releaseId, onPublished }: {
     },
     onSuccess: (work) => {
       if (work.boardId !== board.id || work.releaseListId !== releaseId) {
-        throw new Error('API 回應的發版工作與目前 release 不符。')
+        throw localError(() => t.releaseJobReturnedByApi)
       }
       cacheJob(work)
       onPublished(work.id)

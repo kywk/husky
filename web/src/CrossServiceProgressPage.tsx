@@ -10,6 +10,9 @@ import { placementsByColumn } from './ticketPlacements'
 import type { Placement } from './ticketPlacements'
 import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
+import { useLocale } from './i18n'
+import { common } from './i18n/common'
+import { overview as t } from './i18n/overview'
 
 export function CrossServiceProgressPage() {
   const { workspace, boards } = useWorkspace()
@@ -26,47 +29,49 @@ function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; ser
   const options = ticketIndexQuery(workspaceId, differentOnly)
   const query = useInfiniteQuery(options)
   const issue = snapshotIssue(query.error)
+  const hasIssue = Boolean(issue)
   const refresh = useRef<HTMLButtonElement>(null)
   const pages = issue || isUnavailable(query.error) ? undefined : query.data?.pages
   const first = pages?.[0]
+  const environments = first?.columns.filter(({ kind }) => kind !== 'local').length ?? 0
   const rows = useMemo(() => pages?.flatMap(({ items }) => items) ?? [], [pages])
   const next = () => void query.fetchNextPage({ cancelRefetch: false })
   const reload = () => void client.resetQueries({ queryKey: options.queryKey, exact: true })
 
   useEffect(() => {
-    if (issue) refresh.current?.focus({ preventScroll: true })
-  }, [issue])
+    if (hasIssue) refresh.current?.focus({ preventScroll: true })
+  }, [hasIssue])
 
   return <section className="cc-page" aria-labelledby="cc-progress-title">
     <header className="ds-head">
-      <h1 className="ds-title" id="cc-progress-title">跨服務開發進度</h1>
-      <search className="ds-actions" aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
-      <p className="ds-lead">每個服務標在目前已部署的最高環境，點選服務可查看工單細節。</p>
+      <h1 className="ds-title" id="cc-progress-title">{t.crossServiceProgress}</h1>
+      <search className="ds-actions" aria-label={t.searchAllTickets}><TicketSearch workspaceId={workspaceId} /></search>
+      <p className="ds-lead">{t.eachServiceIsMarkedAt}</p>
     </header>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">
         {first ? <>
-          <span><b>{services}</b> 個服務</span>
-          <span role="status"><b>{first.totalTickets}</b> 張主單</span>
-          <span><b>{first.columns.filter(({ kind }) => kind !== 'local').length}</b> 個環境</span>
+          <span><b>{services}</b>{t.serviceUnit(services)}</span>
+          <span role="status"><b>{first.totalTickets}</b>{t.ticketUnit(first.totalTickets)}</span>
+          <span><b>{environments}</b>{t.environmentUnit(environments)}</span>
         </> : null}
         <div className="cc-progress-controls">
-          {first ? <SnapshotTime asOf={first.asOf} reloadLabel="重新載入主單" /> : null}
+          {first ? <SnapshotTime asOf={first.asOf} reloadLabel={t.reloadTickets} /> : null}
           <label className="cc-filter">
             <input type="checkbox" checked={differentOnly} onChange={(event) => setDifferentOnly(event.target.checked)} />
-            只看進度不同
+            {t.onlyShowDifferences}
           </label>
-          <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>重新載入主單</MatrixRefresh>
+          <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>{t.reloadTickets}</MatrixRefresh>
         </div>
       </div>
-      {query.isPending ? <Loading label="讀取跨服務開發進度…" /> : null}
+      {query.isPending ? <Loading label={t.loadingCrossServiceProgress} /> : null}
       {issue ? <Notice tone="warning">{issue}</Notice>
         : query.isError ? <LoadError error={query.error} retry={first ? next : undefined} /> : null}
-      {first ? rows.length ? <MatrixTable label="跨服務開發進度矩陣" variant="progress" rowLabel="主單號／工單" columns={first.columns}>
+      {first ? rows.length ? <MatrixTable label={t.crossServiceProgressMatrix} variant="progress" rowLabel={t.ticket2} columns={first.columns}>
         {rows.map((row) => <ProgressRow key={row.ticketKey} row={row} columns={first.columns} workspaceId={workspaceId} />)}
-      </MatrixTable> : <Empty title={differentOnly ? '目前沒有進度不同的主單' : '此工作區尚無主單'} /> : null}
+      </MatrixTable> : <Empty title={differentOnly ? t.noTicketsWithDifferentProgress : t.noTicketsInThisWorkspace} /> : null}
       {first && (query.hasNextPage || rows.length > first.items.length)
-        ? <MatrixPagination shown={rows.length} total={first.totalTickets} noun="主單"
+        ? <MatrixPagination shown={rows.length} total={first.totalTickets} noun={t.tickets3}
           hasNext={query.hasNextPage} busy={query.isFetching} onNext={next} />
         : null}
     </div>
@@ -85,6 +90,7 @@ function branchUrl({ workspaceId, ticketKey }: TicketScope, service: Service, br
 }
 
 const ProgressRow = memo(function ProgressRow({ row, columns, workspaceId }: { row: TicketRow; columns: Column[]; workspaceId: string }) {
+  useLocale()
   const placements = placementsByColumn(row.services)
   const scope = { workspaceId, ticketKey: row.ticketKey }
   return <tr>
@@ -118,7 +124,7 @@ function ProgressService({ slot, scope }: { slot: Placement; scope: TicketScope 
   }
   return <details className="cc-service-branches">
     <summary className="cc-service-chip" data-tone={tone} title={repo}>{label}{target ? <> {target}</> : null}{' '}
-      <small>{branches.length} 個分支</small>
+      <small>{t.branchCount(branches.length)}</small>
     </summary>
     <ul className="cc-branch-links">
       {branches.map((branch) => <li key={branch.cardId || branch.branchRef}>
@@ -137,12 +143,12 @@ function OtherBranches({ services, scope }: { services: ServiceProgress[]; scope
   const history = entries.length - unknown
   return <details className="cc-other-branches">
     <summary>
-      {unknown ? <span className="cc-evidence-pending">待核對 {unknown}</span> : null}
-      {history ? <span>歷史分支 {history}</span> : null}
+      {unknown ? <span className="cc-evidence-pending">{t.unverified(unknown)}</span> : null}
+      {history ? <span>{t.pastBranches(history)}</span> : null}
     </summary>
     <ul className="cc-branch-links">
       {entries.map(({ service, branch }) => <li key={JSON.stringify([service.boardId, branch.cardId || branch.branchRef])}>
-        <small>{serviceName(service)} · {branch.state === 'unknown' ? '待核對' : '未在現行版本'}</small>
+        <small>{serviceName(service)} · {branch.state === 'unknown' ? common.unverified : t.notInCurrentVersion}</small>
         <Link to={branchUrl(scope, service, branch)} title={branch.branchRef}><code>{branchName(branch)}</code></Link>
       </li>)}
     </ul>

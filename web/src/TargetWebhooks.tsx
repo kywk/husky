@@ -1,50 +1,32 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RotateCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ApiError, targetWebhookApi } from './api'
 import { queries } from './queries'
 import { Badge, LoadError, Loading, Notice, Time } from './ui'
+import type { Tone } from './ui'
 import type { WebhookDelivery, WebhookEndpoint, WebhookEndpointInput, WebhookEvent, WebhookFormat } from './webhookContracts'
 
 import './target-webhooks.css'
+import { live, localError } from './i18n'
+import { common } from './i18n/common'
+import { webhooks as t } from './i18n/webhooks'
 
-const events: Record<WebhookEvent, string> = {
-  merge_failed: '合併失敗',
-  deploy_failed: '部署失敗',
-  deploy_succeeded: '部署成功',
-}
+const events = (): Record<WebhookEvent, string> => t.events
 
-const formats: Record<WebhookFormat, string> = {
-  husky: 'Husky（簽章 JSON）',
-  slack: 'Slack',
-  teams: 'Microsoft Teams',
-}
+const formats = (): Record<WebhookFormat, string> => t.formats
 
-const states = {
-  pending: ['待投遞', 'info'],
-  sending: ['投遞中', 'info'],
-  retrying: ['等待重試', 'warning'],
-  delivered: ['已送達', 'success'],
-  failed: ['投遞失敗', 'danger'],
-  cancelled: ['已取消', 'neutral'],
-} as const satisfies Record<WebhookDelivery['state'], readonly [string, string]>
+const states = (): Record<WebhookDelivery['state'], readonly [text: string, tone: Tone]> => ({
+  pending: [t.waitingToDeliver, 'info'],
+  sending: [t.delivering, 'info'],
+  retrying: [t.waitingToRetry, 'warning'],
+  delivered: [t.delivered, 'success'],
+  failed: [t.deliveryFailed, 'danger'],
+  cancelled: [t.canceled, 'neutral'],
+})
 
-const errors: Record<string, string> = {
-  http_status: '接收端回應失敗',
-  timeout: '接收端逾時',
-  network_error: '連線失敗',
-  dns_error: 'DNS 查詢失敗',
-  destination_rejected: '目的地不符合出站政策',
-  redirect_rejected: '接收端回傳重新導向',
-  tls_verification_failed: 'TLS 憑證驗證失敗',
-  signing_key_unavailable: '簽章金鑰無法使用',
-  url_ref_unavailable: '網址參照無法使用',
-  invalid_payload: '事件內容無法轉成聊天訊息',
-  lease_expired: '上次投遞結果未確認',
-  endpoint_changed: '端點已變更',
-  invalid_response: '接收端回應格式無效',
-}
+const errors = (): Record<string, string> => t.errors
 
 type WebhookApi = ReturnType<typeof targetWebhookApi>
 const stale = (error: Error | null) => error instanceof ApiError && error.code === 'revision_conflict'
@@ -62,7 +44,7 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
     queryFn: async ({ signal }) => {
       const payload = await api.list(signal)
       if (payload.boardId !== boardId || payload.targetId !== targetId) {
-        throw new Error('Webhook 設定與目前的部署目標不符。')
+        throw localError(() => t.webhookSettingsDontMatchThis)
       }
       return payload
     },
@@ -73,7 +55,7 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
   const [editor, setEditor] = useState<{ endpoint?: WebhookEndpoint }>()
   const [removing, setRemoving] = useState<WebhookEndpoint>()
   const [history, setHistory] = useState<string>()
-  const [feedback, setFeedback] = useState('')
+  const [feedback, setFeedback] = useState<ReactNode>()
   useEffect(() => {
     if (!editor) {
       opener.current?.focus()
@@ -90,14 +72,14 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
     onSuccess: async (_, endpoint) => {
       setRemoving(undefined)
       setHistory(endpoint.id)
-      setFeedback(`已移除 ${endpoint.name}。`)
+      setFeedback(live(() => t.removed(endpoint.name)))
       await refresh()
       addButton.current?.focus()
     },
     onError: () => { void refresh() },
   })
 
-  function closeEditor(message = '') {
+  function closeEditor(message?: ReactNode) {
     setEditor(undefined)
     setFeedback(message)
   }
@@ -105,50 +87,50 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
   return <section className="webhooks-panel" aria-labelledby={heading}>
     <div className="webhook-heading">
       <div>
-        <h2 id={heading}>通知端點</h2>
-        <p className="muted">符合任一勾選事件時，Husky 會向該端點傳送通知。</p>
+        <h2 id={heading}>{t.notificationEndpoints}</h2>
+        <p className="muted">{t.huskyNotifiesEndpointWhenAny}</p>
       </div>
       <button ref={addButton} type="button" className="button" disabled={!list.isSuccess || remove.isPending || Boolean(editor)}
         onClick={(event) => {
           opener.current = event.currentTarget
           setRemoving(undefined)
           setEditor({})
-          setFeedback('')
-        }}><Plus size={16} aria-hidden="true" />新增 Webhook</button>
+          setFeedback(undefined)
+        }}><Plus size={16} aria-hidden="true" />{t.addWebhook}</button>
     </div>
     <p role="status" className="webhook-feedback">{feedback}</p>
-    {list.isPending ? <Loading label="讀取通知端點…" /> : null}
+    {list.isPending ? <Loading label={t.loadingNotificationEndpoints} /> : null}
     {list.isError ? <LoadError error={list.error} retry={() => void list.refetch()} /> : null}
-    {list.isSuccess && !active.length && !editor ? <p className="muted">此目標尚未設定通知端點。</p> : null}
+    {list.isSuccess && !active.length && !editor ? <p className="muted">{t.thisTargetHasNoNotification}</p> : null}
     {active.length ? <ul className="webhook-list">
       {active.map((item) => <li key={item.id}>
         <div className="webhook-endpoint">
           <div className="meta-line">
             <strong>{item.name}</strong>
-            <Badge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? '已啟用' : '已停用'}</Badge>
+            <Badge tone={item.enabled ? 'success' : 'neutral'}>{item.enabled ? common.enabled : common.disabled}</Badge>
           </div>
           {item.format === 'husky'
             ? <span className="webhook-url" title={item.url}>{item.url}</span>
-            : <span className="webhook-url">{formats[item.format]} · 網址由平台參照提供</span>}
-          <small className="muted">{item.events.map((type) => events[type]).join('、')} · 修訂 {item.revision}</small>
+            : <span className="webhook-url">{t.urlFromPlatformReference(formats()[item.format])}</span>}
+          <small className="muted">{t.revision(item.events.map((type) => events()[type]).join(common.comma), item.revision)}</small>
         </div>
         <div className="button-row">
-          <button type="button" className="button" aria-label={`編輯 ${item.name}`} disabled={remove.isPending || Boolean(editor)}
+          <button type="button" className="button" aria-label={t.edit(item.name)} disabled={remove.isPending || Boolean(editor)}
             onClick={(event) => {
               opener.current = event.currentTarget
               setRemoving(undefined)
               setEditor({ endpoint: item })
-              setFeedback('')
-            }}>編輯</button>
-          <button type="button" className="button" aria-label={`查看 ${item.name} 的投遞紀錄`}
-            aria-pressed={history === item.id} onClick={() => setHistory(history === item.id ? undefined : item.id)}>投遞紀錄</button>
-          <button type="button" className="button quiet" aria-label={`移除 ${item.name}`} disabled={remove.isPending || Boolean(editor)}
+              setFeedback(undefined)
+            }}>{common.edit}</button>
+          <button type="button" className="button" aria-label={t.viewDeliveriesFor(item.name)}
+            aria-pressed={history === item.id} onClick={() => setHistory(history === item.id ? undefined : item.id)}>{t.deliveries}</button>
+          <button type="button" className="button quiet" aria-label={t.remove(item.name)} disabled={remove.isPending || Boolean(editor)}
             onClick={() => {
               setEditor(undefined)
-              setFeedback('')
+              setFeedback(undefined)
               remove.reset()
               setRemoving(item)
-            }}>移除</button>
+            }}>{common.remove}</button>
         </div>
       </li>)}
     </ul> : null}
@@ -156,20 +138,20 @@ export function TargetWebhooks({ workspaceId, boardId, targetId }: {
       latest={items.find((item) => item.id === editor.endpoint?.id && !item.deletedAt)}
       refresh={refresh} onClose={closeEditor} /> : null}
     {removing ? <Notice tone="warning">
-      <p>移除 {removing.name} 會取消尚未送出的投遞。可從已移除的端點查閱歷史紀錄。</p>
-      {remove.isError ? <p role="alert">{stale(remove.error) ? '端點已更新，請重新選擇要移除的端點。' : remove.error.message}</p> : null}
+      <p>{t.removingCancelsDeliveriesThatHavent(removing.name)}</p>
+      {remove.isError ? <p role="alert">{stale(remove.error) ? t.thisEndpointHasChangedSelect : remove.error.message}</p> : null}
       <div className="button-row">
-        <button className="button" type="button" disabled={remove.isPending} onClick={() => setRemoving(undefined)}>取消</button>
+        <button className="button" type="button" disabled={remove.isPending} onClick={() => setRemoving(undefined)}>{common.cancel}</button>
         <button className="button" type="button" disabled={remove.isPending || stale(remove.error)}
-          onClick={() => remove.mutate(removing)}>確認移除</button>
+          onClick={() => remove.mutate(removing)}>{t.confirmRemoval}</button>
       </div>
     </Notice> : null}
     {removed.length ? <details className="webhook-removed">
-      <summary>已移除的端點（{removed.length}）</summary>
+      <summary>{t.removedEndpoints(removed.length)}</summary>
       <ul className="webhook-list">{removed.map((item) => <li key={item.id}>
-        <div className="webhook-endpoint"><strong>{item.name}</strong><small className="muted">移除於 <Time value={item.deletedAt} /></small></div>
-        <button type="button" className="button" aria-label={`查看 ${item.name} 的投遞紀錄`}
-          aria-pressed={history === item.id} onClick={() => setHistory(history === item.id ? undefined : item.id)}>投遞紀錄</button>
+        <div className="webhook-endpoint"><strong>{item.name}</strong><small className="muted">{t.removedAt}<Time value={item.deletedAt} /></small></div>
+        <button type="button" className="button" aria-label={t.viewDeliveriesFor(item.name)}
+          aria-pressed={history === item.id} onClick={() => setHistory(history === item.id ? undefined : item.id)}>{t.deliveries}</button>
       </li>)}</ul>
     </details> : null}
     {recorded ? <DeliveryHistory key={recorded.id} api={api} endpoint={recorded} queryKey={key} /> : null}
@@ -181,7 +163,7 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
   initial?: WebhookEndpoint
   latest?: WebhookEndpoint
   refresh: () => Promise<void>
-  onClose: (message?: string) => void
+  onClose: (message?: ReactNode) => void
 }) {
   const [revision, setRevision] = useState(initial?.revision)
   const [input, setInput] = useState<WebhookEndpointInput>(() => ({
@@ -212,7 +194,7 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
       : api.create(request),
     onSuccess: async (endpoint) => {
       await refresh()
-      onClose(`已儲存 ${endpoint.name}。`)
+      onClose(live(() => t.saved(endpoint.name)))
     },
     onError: (error) => { if (stale(error)) void refresh() },
   })
@@ -231,68 +213,68 @@ function EndpointEditor({ api, initial, latest, refresh, onClose }: {
   }
 
   return <form className="form webhook-editor" aria-labelledby={labelId} onSubmit={save}>
-    <h3 id={labelId}>{initial ? `編輯 ${initial.name}` : '新增通知端點'}</h3>
+    <h3 id={labelId}>{initial ? t.edit(initial.name) : t.addNotificationEndpoint}</h3>
     {changed || stale(mutation.error) ? <Notice tone="warning">
-      <p>{latest ? `端點已有更新，目前為修訂 ${latest.revision}。草稿仍保留。` : '此端點已移除。'}</p>
+      <p>{latest ? t.thisEndpointHasChangedAnd(latest.revision) : t.thisEndpointHasBeenRemoved}</p>
       {changed && latest ? <button className="button" type="button" onClick={() => {
         setRevision(latest.revision)
         mutation.reset()
-      }}>採用修訂 {latest.revision} 繼續編輯</button> : null}
+      }}>{t.continueEditingFromRevision(latest.revision)}</button> : null}
     </Notice> : null}
     {mutation.isError && !stale(mutation.error) ? <LoadError error={mutation.error} /> : null}
     <fieldset disabled={mutation.isPending}>
-      <legend>通知端點</legend>
+      <legend>{t.notificationEndpoint}</legend>
       <div className="field-grid">
-        <label>名稱<input ref={nameInput} value={input.name} required maxLength={100}
+        <label>{common.name}<input ref={nameInput} value={input.name} required maxLength={100}
           onChange={(event) => setInput({ ...input, name: event.target.value })} /></label>
-        <label>通知格式<select value={input.format} onChange={(event) => {
+        <label>{t.notificationFormat}<select value={input.format} onChange={(event) => {
           setInput({ ...input, format: event.target.value as WebhookFormat })
           setClearKey(false)
         }}>
-          {(Object.keys(formats) as WebhookFormat[]).map((format) => <option key={format} value={format}>{formats[format]}</option>)}
+          {(Object.keys(formats()) as WebhookFormat[]).map((format) => <option key={format} value={format}>{formats()[format]}</option>)}
         </select></label>
       </div>
       <label className="checkbox-label"><input type="checkbox" checked={input.enabled} onChange={(event) => {
         setInput({ ...input, enabled: event.target.checked })
         setClearKey(false)
-      }} />啟用此端點</label>
+      }} />{t.enableThisEndpoint}</label>
       {chat ? <>
-        <label>網址參照<input value={input.urlRef ?? ''} placeholder="ref:release-chat-url" autoComplete="off"
+        <label>{t.urlReference}<input value={input.urlRef ?? ''} placeholder="ref:release-chat-url" autoComplete="off"
           spellCheck={false} required={!urlConfigured} aria-describedby={keyHelpId} maxLength={132}
           onChange={(event) => setInput({ ...input, urlRef: event.target.value })} /></label>
         <p id={keyHelpId} className="muted">{urlConfigured
-          ? '已設定網址參照，留空沿用目前參照。'
-          : '聊天網址等同密碼，請平台人員放入機密目錄後填寫 ref: 參照。'}</p>
+          ? t.urlReferenceIsSetLeave
+          : t.treatChatUrlLikePassword}</p>
       </> : <>
         <label>Webhook URL<input required type="url" value={input.url ?? ''} maxLength={2048} placeholder="https://"
           spellCheck={false} onChange={(event) => setInput({ ...input, url: event.target.value })} /></label>
-        <label>簽章金鑰參照<input value={input.signingKeyRef ?? ''} placeholder="ref:release-webhook" autoComplete="off"
+        <label>{t.signingKeyReference}<input value={input.signingKeyRef ?? ''} placeholder="ref:release-webhook" autoComplete="off"
           spellCheck={false} disabled={clearKey} required={keyRequired} aria-describedby={keyHelpId} maxLength={132}
           onChange={(event) => setInput({ ...input, signingKeyRef: event.target.value })} /></label>
-        <p id={keyHelpId} className="muted">{referenceConfigured ? '已設定簽章，留空沿用目前參照。' : '使用平台提供的 ref: 參照。'}</p>
+        <p id={keyHelpId} className="muted">{referenceConfigured ? t.signatureIsSetLeaveBlank : t.useRefReferenceProvidedBy}</p>
         {!input.enabled && referenceConfigured ? <label className="checkbox-label">
-          <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} />清除簽章參照
+          <input type="checkbox" checked={clearKey} onChange={(event) => setClearKey(event.target.checked)} />{t.clearSignatureReference}
         </label> : null}
       </>}
     </fieldset>
     <fieldset disabled={mutation.isPending} aria-describedby={eventsError ? errorId : undefined}>
-      <legend>觸發事件</legend>
+      <legend>{t.triggerEvents}</legend>
       <div className="webhook-events">
-        {(Object.keys(events) as WebhookEvent[]).map((type, index) => <label className="checkbox-label" key={type}>
+        {(Object.keys(events()) as WebhookEvent[]).map((type, index) => <label className="checkbox-label" key={type}>
           <input ref={index === 0 ? firstEvent : undefined} type="checkbox" checked={input.events.includes(type)}
             aria-invalid={eventsError || undefined} aria-describedby={eventsError ? errorId : undefined}
             onChange={(event) => {
               setEventsError(false)
               setInput({ ...input, events: event.target.checked ? [...input.events, type] : input.events.filter((value) => value !== type) })
-            }} />{events[type]}
+            }} />{events()[type]}
         </label>)}
       </div>
-      {eventsError ? <p id={errorId} role="alert" className="webhook-error">請至少選擇一個通知事件。</p> : null}
+      {eventsError ? <p id={errorId} role="alert" className="webhook-error">{t.selectAtLeastOneEvent}</p> : null}
     </fieldset>
     <div className="form-actions">
-      <button className="button" type="button" disabled={mutation.isPending} onClick={() => onClose()}>取消編輯</button>
+      <button className="button" type="button" disabled={mutation.isPending} onClick={() => onClose()}>{t.cancelEditing}</button>
       <button className="button primary" type="submit" disabled={mutation.isPending || changed || stale(mutation.error)}>
-        {mutation.isPending ? '儲存中…' : '儲存端點'}
+        {mutation.isPending ? common.saving : t.saveEndpoint}
       </button>
     </div>
   </form>
@@ -319,40 +301,39 @@ function DeliveryHistory({ api, endpoint, queryKey }: {
   const title = useId()
   return <section className="webhook-history" aria-labelledby={title}>
     <div className="webhook-heading">
-      <h3 id={title}>{endpoint.name}的投遞紀錄</h3>
+      <h3 id={title}>{t.deliveriesFor(endpoint.name)}</h3>
       <button className="button" type="button" disabled={history.isFetching} onClick={() => void history.refetch()}>
-        <RotateCw size={15} aria-hidden="true" />更新紀錄
+        <RotateCw size={15} aria-hidden="true" />{t.refreshDeliveries}
       </button>
     </div>
-    <p className="webhook-feedback" role="status">{retry.isSuccess && endpoint.enabled ? '已排入重試。' : ''}</p>
+    <p className="webhook-feedback" role="status">{retry.isSuccess && endpoint.enabled ? t.retryQueued : ''}</p>
     {retry.isError ? <Notice tone="danger">{retry.error instanceof ApiError && retry.error.code === 'delivery_not_retryable'
-      ? '這筆投遞已變更或端點修訂已失效。請更新紀錄。' : retry.error.message}</Notice> : null}
-    {history.isPending ? <Loading label="讀取投遞紀錄…" /> : null}
+      ? t.thisDeliveryHasChangedOr : retry.error.message}</Notice> : null}
+    {history.isPending ? <Loading label={t.loadingDeliveries} /> : null}
     {history.isError ? <LoadError error={history.error} retry={() => void history.refetch()} /> : null}
-    {history.isSuccess && !items.length ? <p className="muted">尚無投遞紀錄。</p> : null}
+    {history.isSuccess && !items.length ? <p className="muted">{t.noDeliveries}</p> : null}
     {items.length ? <ul className="webhook-list">
       {items.map((item) => {
-        const [label, tone] = states[item.state]
+        const [label, tone] = states()[item.state]
         const retryable = item.state === 'failed' && endpoint.enabled && item.endpointRevision === endpoint.revision
         return <li key={item.id}>
           <div className="webhook-endpoint">
-            <div className="meta-line"><strong>{events[item.type]}</strong><Badge tone={tone}>{label}</Badge></div>
-            <small className="muted"><Time value={item.createdAt} /> · 嘗試 {item.attemptCount} 次 · 修訂 {item.endpointRevision}
-              {item.lastHttpStatus ? ` · HTTP ${item.lastHttpStatus}` : ''}</small>
-            {item.lastErrorCode ? <small className="webhook-error">{errors[item.lastErrorCode] ?? item.lastErrorCode}</small> : null}
-            {item.lastAttemptAt ? <small className="muted">最近嘗試 <Time value={item.lastAttemptAt} /></small> : null}
-            {item.nextAttemptAt ? <small className="muted">下次嘗試 <Time value={item.nextAttemptAt} /></small> : null}
+            <div className="meta-line"><strong>{events()[item.type]}</strong><Badge tone={tone}>{label}</Badge></div>
+            <small className="muted"><Time value={item.createdAt} />{t.attemptCountRevision(item.attemptCount, item.endpointRevision, item.lastHttpStatus ? ` · HTTP ${item.lastHttpStatus}` : '')}</small>
+            {item.lastErrorCode ? <small className="webhook-error">{errors()[item.lastErrorCode] ?? item.lastErrorCode}</small> : null}
+            {item.lastAttemptAt ? <small className="muted">{t.lastAttempt}<Time value={item.lastAttemptAt} /></small> : null}
+            {item.nextAttemptAt ? <small className="muted">{t.nextAttempt}<Time value={item.nextAttemptAt} /></small> : null}
             {item.state === 'failed' && !retryable ? <small className="muted">
-              {endpoint.deletedAt ? '端點已移除' : !endpoint.enabled ? '端點已停用' : '這筆投遞使用較早的端點修訂'}
+              {endpoint.deletedAt ? t.endpointRemoved : !endpoint.enabled ? t.endpointDisabled : t.thisDeliveryUsedEarlierEndpoint}
             </small> : null}
-            <small className="webhook-id muted">事件 <code>{item.eventId}</code><br />投遞 <code>{item.id}</code></small>
+            <small className="webhook-id muted">{t.event}<code>{item.eventId}</code><br />{t.delivery}<code>{item.id}</code></small>
           </div>
           {retryable ? <button type="button" className="button" disabled={retry.isPending}
-            onClick={() => retry.mutate(item.id)}>重試投遞</button> : null}
+            onClick={() => retry.mutate(item.id)}>{t.retryDelivery}</button> : null}
         </li>
       })}
     </ul> : null}
     {history.hasNextPage ? <button className="button" type="button" disabled={history.isFetching}
-      onClick={() => void history.fetchNextPage()}>載入更多投遞</button> : null}
+      onClick={() => void history.fetchNextPage()}>{t.loadMoreDeliveries}</button> : null}
   </section>
 }

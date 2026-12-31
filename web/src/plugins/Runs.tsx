@@ -11,6 +11,9 @@ import { enc, scope, useList, useRead, write, type Flow, type PanelProps, type R
 import { explain, explainCode } from './messages'
 import { changeState, checkText, closeDialog, Details, Failure, Heading, Pill, runTone, shortId, useAction, useAsk } from './Shared'
 import { flowPath, states, triggers } from './Summary'
+import { live } from '../i18n'
+import { common } from '../i18n/common'
+import { plugins as t } from '../i18n/plugins'
 
 interface Output {
   id: string
@@ -25,16 +28,16 @@ interface Detail extends Run {
   sha: string
   outputs: Output[]
 }
-const kinds: Record<string, string> = { automatic: '自動', manual: '手動', test: '試跑', retry: '重試' }
+const kinds = (): Record<string, string> => t.kinds
 const filters = ['lineId', 'stageId', 'sourceRunId', 'status', 'kind']
 const busyStates = ['queued', 'preparing', 'running']
 
 function outcome(run: { execution: string; check?: string }) {
-  if (run.execution === 'succeeded') return run.check === 'advisory' ? '建議改善' : '完成'
-  return states[run.execution] || run.execution
+  if (run.execution === 'succeeded') return run.check === 'advisory' ? t.improvementsSuggested : t.finished
+  return states()[run.execution] || run.execution
 }
 function placeOf(lines: DeploymentLine[] | undefined, run: { lineId: string; stageId: string }) {
-  if (!run.lineId) return '元件試跑'
+  if (!run.lineId) return t.componentTest
   const line = lines?.find((l) => l.id === run.lineId)
   const stage = line?.stages.find((s) => s.id === run.stageId)
   return `${line?.name ?? shortName(run.lineId)} / ${stage?.name ?? shortName(run.stageId)}`
@@ -63,40 +66,40 @@ export function Runs(props: PanelProps) {
   }
   const suffix = query.size ? '?' + query : ''
   return <>
-    <Heading title="執行紀錄" note="外掛結果不影響原有部署，也不會重跑 GitLab CI/CD。">
-      {caps.design !== false ? <Link className="button" to={root + '/flows'}>返回流程</Link> : null}
-      {caps.operate ? <button type="button" aria-haspopup="dialog" onClick={() => start(true)}>手動執行</button> : null}
+    <Heading title={t.runs} note={t.pluginResultsDontAffectOriginal}>
+      {caps.design !== false ? <Link className="button" to={root + '/flows'}>{t.backToFlow}</Link> : null}
+      {caps.operate ? <button type="button" aria-haspopup="dialog" onClick={() => start(true)}>{t.runManually}</button> : null}
     </Heading>
-    <div className="filters" role="group" aria-label="篩選執行紀錄">
-      <select aria-label="發佈線" value={params.get('lineId') ?? ''} onChange={(e) => apply('lineId', e.target.value)}>
-        <option value="">所有發佈線</option>
+    <div className="filters" role="group" aria-label={t.filterRuns}>
+      <select aria-label={t.releaseLine} value={params.get('lineId') ?? ''} onChange={(e) => apply('lineId', e.target.value)}>
+        <option value="">{t.allReleaseLines}</option>
         {lines.data?.lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
-      <select aria-label="階段" disabled={!line} value={params.get('stageId') ?? ''} onChange={(e) => apply('stageId', e.target.value)}>
-        <option value="">所有階段</option>
+      <select aria-label={t.stage} disabled={!line} value={params.get('stageId') ?? ''} onChange={(e) => apply('stageId', e.target.value)}>
+        <option value="">{t.allStages}</option>
         {line?.stages.filter((s) => s.kind !== 'tracking').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
-      <select aria-label="狀態" value={params.get('status') ?? ''} onChange={(e) => apply('status', e.target.value)}>
-        <option value="">所有狀態</option>
-        {['succeeded', 'failed', 'timed_out', 'unknown', 'running', 'queued', 'canceled', 'skipped'].map((s) => <option key={s} value={s}>{states[s]}</option>)}
+      <select aria-label={common.status} value={params.get('status') ?? ''} onChange={(e) => apply('status', e.target.value)}>
+        <option value="">{t.allStatuses}</option>
+        {['succeeded', 'failed', 'timed_out', 'unknown', 'running', 'queued', 'canceled', 'skipped'].map((s) => <option key={s} value={s}>{states()[s]}</option>)}
       </select>
-      <select aria-label="類型" value={params.get('kind') ?? ''} onChange={(e) => apply('kind', e.target.value)}>
-        <option value="">所有類型</option>
-        {Object.entries(kinds).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+      <select aria-label={t.type} value={params.get('kind') ?? ''} onChange={(e) => apply('kind', e.target.value)}>
+        <option value="">{t.allTypes}</option>
+        {Object.entries(kinds()).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
       </select>
-      {params.get('sourceRunId') ? <span>來源組版 #{compactId(params.get('sourceRunId'))}</span> : null}
-      {query.size ? <button type="button" className="plain" onClick={() => set({}, { replace: true })}>清除篩選</button> : null}
+      {params.get('sourceRunId') ? <span>{t.sourceBuild(compactId(params.get('sourceRunId')))}</span> : null}
+      {query.size ? <button type="button" className="plain" onClick={() => set({}, { replace: true })}>{t.clearFilters}</button> : null}
     </div>
-    {list.error ? <Failure error={list.error} /> : list.isPending && !runId ? <Loading label="讀取執行紀錄…" />
-      : !current ? <p className="empty-note">{query.size ? '沒有符合的執行紀錄。' : '尚無執行紀錄。部署完成後會自動執行已啟用的後續流程。'}</p>
+    {list.error ? <Failure error={list.error} /> : list.isPending && !runId ? <Loading label={t.loadingRuns} />
+      : !current ? <p className="empty-note">{query.size ? t.noMatchingRuns : t.noRunsYetEnabledFollow}</p>
       : <div className="records">
-        <nav aria-label="執行紀錄清單">
+        <nav aria-label={t.runs2}>
           {rows.map((r) => <Link key={r.id} to={url + '/' + enc(r.id) + suffix} aria-current={r.id === current ? 'page' : undefined}>
             <strong>#{shortId(r.id)}<span>{outcome(r)}</span></strong>
             <small>{placeOf(lines.data?.lines, r)}</small>
-            <small>{kinds[r.kind] || r.kind} · <Time value={r.createdAt} /></small>
+            <small>{kinds()[r.kind] || r.kind} · <Time value={r.createdAt} /></small>
           </Link>)}
-          {rows.length ? null : <p>沒有符合的紀錄。</p>}
+          {rows.length ? null : <p>{t.noMatchingRecords}</p>}
         </nav>
         <RunDetail key={current} {...props} id={current} url={url} lines={lines.data?.lines} flows={flows.data} />
       </div>}
@@ -115,7 +118,7 @@ function ManualDialog({ base, url, flows, error, lines, onClose }: {
   const a = useAction(base)
   const go = useNavigate()
   const enabled = flows.filter((f) => f.enabled)
-  return <Dialog title="手動執行外掛" busy={a.pending} onClose={onClose}>
+  return <Dialog title={t.runPluginsManually} busy={a.pending} onClose={onClose}>
     <form onSubmit={(e) => {
       e.preventDefault()
       const form = new FormData(e.currentTarget)
@@ -127,23 +130,23 @@ function ManualDialog({ base, url, flows, error, lines, onClose }: {
         })
         if (res.runId) go(url + '/' + enc(res.runId))
         onClose()
-        return '已送出'
+        return live(() => t.submitted)
       })
     }}>
-      <p>使用目前生效的流程，不重新部署。可能重複寄送通知。</p>
+      <p>{t.usesActiveFlowWithoutRedeploying}</p>
       <Failure error={error} />
       {a.status}
       <fieldset disabled={a.pending}>
-        <label>生效流程<select name="flow" required defaultValue={enabled.length ? 0 : ''}>
-          {enabled.length ? null : <option value="" disabled>沒有已啟用的流程</option>}
+        <label>{t.activeFlow}<select name="flow" required defaultValue={enabled.length ? 0 : ''}>
+          {enabled.length ? null : <option value="" disabled>{t.noEnabledFlows}</option>}
           {enabled.map((f, i) => <option key={f.lineId + f.stageId} value={i}>{placeOf(lines, f)}</option>)}
         </select></label>
-        <label>來源組版 ID<input name="sourceRunId" required autoComplete="off" /></label>
-        <label>部署嘗試 ID<input name="attemptId" required autoComplete="off" /></label>
-        <label>操作原因<input name="reason" required autoComplete="off" /></label>
+        <label>{t.sourceBuildId}<input name="sourceRunId" required autoComplete="off" /></label>
+        <label>{t.deploymentAttemptId}<input name="attemptId" required autoComplete="off" /></label>
+        <label>{t.reason}<input name="reason" required autoComplete="off" /></label>
         <footer>
-          <button type="button" onClick={closeDialog}>取消</button>
-          <button className="primary" disabled={!enabled.length}>執行外掛</button>
+          <button type="button" onClick={closeDialog}>{common.cancel}</button>
+          <button className="primary" disabled={!enabled.length}>{t.runPlugins}</button>
         </footer>
       </fieldset>
     </form>
@@ -164,8 +167,8 @@ function RunDetail({ base, workspace, board, caps, id, url, lines, flows }: Pane
   const [logs, show] = useState(false)
   const r = q.data
   if (q.error) return <Failure error={q.error} />
-  if (!r) return <Loading label="讀取執行結果…" />
-  if (r.id !== id || r.boardId !== board) return <p className="message bad" role="alert">執行來源不符。</p>
+  if (!r) return <Loading label={t.loadingRunResult} />
+  if (r.id !== id || r.boardId !== board) return <p className="message bad" role="alert">{t.runSourceDoesntMatch}</p>
   const flow = flows?.find((f) => f.lineId === r.lineId && f.stageId === r.stageId)
   const sameFlow = flow?.revision === r.flowRevision ? flow : undefined
   const groupOf = (step: string) => (sameFlow?.groups.findIndex((g) => g.steps.some((s) => s.id === step)) ?? -1) + 1
@@ -175,20 +178,20 @@ function RunDetail({ base, workspace, board, caps, id, url, lines, flows }: Pane
   const command = (action: string, title: string, decision?: string) => a.act(async () => {
     const answer = await ask({
       title,
-      text: action === 'retry' ? '採用原執行快照重跑外掛，不重跑 GitLab CI/CD。通知可能重複送出。' : undefined,
-      fields: [{ name: 'reason', label: '操作原因' }, ...(decision === 'confirm' ? [{ name: 'evidence', label: '核對證據' }] : [])],
+      text: action === 'retry' ? t.rerunsPluginsWithOriginalRun : undefined,
+      fields: [{ name: 'reason', label: t.reason }, ...(decision === 'confirm' ? [{ name: 'evidence', label: t.verificationEvidence }] : [])],
     })
     if (!answer) return null
     const res = await write<{ runId?: string }>(base + path + '/' + action, {
       reason: answer.reason, decision, evidence: answer.evidence, expectedRevision: r.revision,
     })
-    return res.runId ? <>已送出。<Link to={url + '/' + enc(res.runId)}>查看新執行 #{shortId(res.runId)}</Link></> : '已送出'
+    return live(() => res.runId ? <>{t.submitted2}<Link to={url + '/' + enc(res.runId)}>{t.viewNewRun(shortId(res.runId))}</Link></> : t.submitted)
   })
   const outputs = (rows: Output[]) => rows.length ? <ul className="outputs">{rows.map((o) => {
     const root = base + path + '/outputs/' + enc(o.id)
     return <li key={o.id}>
-      <span title={o.digest}>外掛輸出 · {o.name}{o.locked ? <> <Pill>已保留</Pill></> : null}</span>
-      {o.expired ? <small>已過期，僅保留摘要</small> : <span className="actions">
+      <span title={o.digest}>{t.pluginOutput(o.name)}{o.locked ? <> <Pill>{t.kept}</Pill></> : null}</span>
+      {o.expired ? <small>{t.expiredOnlySummaryIsKept}</small> : <span className="actions">
         <button type="button" className="plain" disabled={a.pending} onClick={() => a.act(async () => {
           const { response, ensureActive } = await fetchApi(root + '/download')
           const blob = await response.blob()
@@ -198,37 +201,37 @@ function RunDetail({ base, workspace, board, caps, id, url, lines, flows }: Pane
           link.download = o.name
           link.click()
           setTimeout(() => URL.revokeObjectURL(link.href), 10000)
-          return '已下載 ' + o.name
-        })}>下載</button>
+          return live(() => t.downloaded(o.name))
+        })}>{t.download}</button>
         {caps.manage ? <button type="button" className="plain" disabled={a.pending} onClick={() =>
-          a.act(() => changeState(ask, o.locked ? '解除保留' : '鎖定報告', root + '/lock', o.revision, { locked: !o.locked }))}>
-          {o.locked ? '解除保留' : '鎖定報告'}</button> : null}
+          a.act(() => changeState(ask, o.locked ? t.stopKeepingReport : t.keepReport, root + '/lock', o.revision, { locked: !o.locked }))}>
+          {o.locked ? t.stopKeepingReport : t.keepReport}</button> : null}
       </span>}
     </li>
   })}</ul> : null
 
-  return <section aria-label="執行結果">
+  return <section aria-label={t.runResult}>
     <div className="row">
-      <h3 className="panel-title">#{shortId(id)}　{placeOf(lines, r)}</h3>
+      <h3 className="panel-title">{t.runHeading(shortId(id), placeOf(lines, r))}</h3>
       <span className="actions">
         {caps.operate ? r.execution === 'unknown' ? <>
-          <button type="button" disabled={a.pending} onClick={() => command('reconcile', '確認外送結果', 'confirm')}>確認結果</button>
-          <button type="button" disabled={a.pending} onClick={() => command('reconcile', '具名放棄核對', 'abandon')}>具名放棄</button>
+          <button type="button" disabled={a.pending} onClick={() => command('reconcile', t.confirmDeliveryResult, 'confirm')}>{t.confirmResult}</button>
+          <button type="button" disabled={a.pending} onClick={() => command('reconcile', t.abandonVerificationByName, 'abandon')}>{t.abandonByName}</button>
         </> : busyStates.includes(r.execution)
-          ? <button type="button" disabled={a.pending} onClick={() => command('cancel', '取消執行')}>取消執行</button>
-          : <button type="button" className="primary" disabled={a.pending} onClick={() => command('retry', '重試外掛')}>重試外掛</button> : null}
+          ? <button type="button" disabled={a.pending} onClick={() => command('cancel', t.cancelRun)}>{t.cancelRun}</button>
+          : <button type="button" className="primary" disabled={a.pending} onClick={() => command('retry', t.retryPlugins)}>{t.retryPlugins}</button> : null}
         <Pill tone={runTone(r.execution, r.check)}>{outcome(r)}</Pill>
       </span>
     </div>
-    <p>{kinds[r.kind] || r.kind}{sameFlow ? ' · ' + (triggers[sameFlow.trigger] ?? sameFlow.trigger) : ''} · <Time value={r.createdAt} />　外掛結果不影響原有部署</p>
+    <p>{kinds()[r.kind] || r.kind}{sameFlow ? ' · ' + (triggers()[sameFlow.trigger] ?? sameFlow.trigger) : ''} · <Time value={r.createdAt} />{t.pluginResultsDontAffectOriginalDeployment}</p>
     {a.status}
     {r.reason ? <p className="message warn">{explainCode(r.reason) ?? r.reason}</p> : null}
-    {r.execution === 'unknown' ? <p className="message warn" role="alert">外送結果待核對，通知可能已送出。請查核收件證據。</p> : null}
+    {r.execution === 'unknown' ? <p className="message warn" role="alert">{t.deliveryResultIsUnverifiedAnd}</p> : null}
     <div className="summary">
       {r.pipelineId ? <span>Pipeline #{r.pipelineId}</span> : null}
       {r.sha ? <span>SHA <code title={r.sha}>{r.sha.slice(0, 12)}</code></span> : null}
-      {r.flowRevision ? <span>流程修訂 {r.flowRevision}</span> : null}
-      {r.sourceRunId ? <Link to={runUrl(workspace, board!, r.sourceRunId)}>原組版 #{compactId(r.sourceRunId)}</Link> : null}
+      {r.flowRevision ? <span>{t.flowRevision(r.flowRevision)}</span> : null}
+      {r.sourceRunId ? <Link to={runUrl(workspace, board!, r.sourceRunId)}>{t.sourceBuild2(compactId(r.sourceRunId))}</Link> : null}
     </div>
     {r.steps?.map((s) => {
       const version = versions.data?.find((v) => v.versionId === s.versionId)
@@ -236,22 +239,22 @@ function RunDetail({ base, workspace, board, caps, id, url, lines, flows }: Pane
       const files = r.outputs?.filter((o) => o.stepId === s.id) ?? []
       return <details key={s.id} className="step">
         <summary>
-          {group ? <small>第 {group} 組</small> : null}
-          <strong>{s.id === '@prepare' ? '準備腳本' : version?.displayName ?? (s.versionId ? '未知元件' : '未執行元件')}</strong>
-          <Pill tone={runTone(s.execution)}>{states[s.execution] || s.execution}</Pill>
-          <span>{[s.check || s.score != null ? checkText(s) : '', files.length ? `${files.length} 份輸出` : ''].filter(Boolean).join(' · ') || '—'}</span>
+          {group ? <small>{t.group(group)}</small> : null}
+          <strong>{s.id === '@prepare' ? t.preparationScript : version?.displayName ?? (s.versionId ? t.unknownComponent : t.componentNotRun)}</strong>
+          <Pill tone={runTone(s.execution)}>{states()[s.execution] || s.execution}</Pill>
+          <span>{[s.check || s.score != null ? checkText(s) : '', files.length ? t.outputCount(files.length) : ''].filter(Boolean).join(' · ') || '—'}</span>
         </summary>
-        <p>{version ? `版本 ${version.version}` : ''}{s.reason ? ` · ${explainCode(s.reason) ?? s.reason}` : ''}
-          {!s.reason && s.execution === 'succeeded' ? '　執行正常結束' : ''}</p>
+        <p>{version ? t.version2(version.version) : ''}{s.reason ? ` · ${explainCode(s.reason) ?? s.reason}` : ''}
+          {!s.reason && s.execution === 'succeeded' ? t.runEndedNormally : ''}</p>
         {outputs(files)}
       </details>
     })}
-    {loose.length ? <><h4>其他輸出</h4>{outputs(loose)}</> : null}
+    {loose.length ? <><h4>{t.otherOutputs}</h4>{outputs(loose)}</> : null}
     {caps.edit ? <details className="step" onToggle={(e) => show(e.currentTarget.open)}>
-      <summary><strong>執行日誌</strong></summary>
+      <summary><strong>{t.runLog}</strong></summary>
       {logs ? <Logs path={base + path + '/logs'} live={busyStates.includes(r.execution)} /> : null}
     </details> : null}
-    <Details data={r} title="執行快照" />
+    <Details data={r} title={t.runSnapshot} />
     {dialog}
   </section>
 }
@@ -286,5 +289,5 @@ function Logs({ path, live }: { path: string; live: boolean }) {
       clearTimeout(timer)
     }
   }, [path, live])
-  return <pre tabIndex={0} aria-label="執行日誌">{error || (lines ? lines.join('\n') || '尚無日誌' : '讀取日誌…')}</pre>
+  return <pre tabIndex={0} aria-label={t.runLog}>{error || (lines ? lines.join('\n') || t.noLogYet : t.loadingLog)}</pre>
 }

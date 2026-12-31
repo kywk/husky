@@ -1,6 +1,7 @@
 import { shortName } from './displayText'
 import { useId, useRef } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { board as t } from './i18n/board'
 
 interface LineTab {
   id: string
@@ -32,7 +33,7 @@ export function DeploymentLineTabs({ lines, active, onSelect, tools, children }:
   }
 
   return <>
-    <div className="ds-toolbar"><div className="line-tabs"><div className={lines.length > 1 ? 'ds-switch' : 'line-scope'} role="tablist" aria-label="部署線">
+    <div className="ds-toolbar"><div className="line-tabs"><div className={lines.length > 1 ? 'ds-switch' : 'line-scope'} role="tablist" aria-label={t.releaseLines}>
       {lines.map((line, index) => <button
         key={line.id}
         ref={(node) => {

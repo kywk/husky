@@ -37,7 +37,7 @@ const I18N = {
     'wb.tabBoard': 'Service Board',
     'wb.tabPipeline': 'Release Lines & Targets',
     'wb.tabPlugins': 'Follow-Up Plugins',
-    'wb.caption': 'In Cross-Service Progress, select CMS in the COM-248 row to open the ticket. Demo in Traditional Chinese · Synthetic data',
+    'wb.caption': 'In Cross-Service Progress, select CMS in the COM-248 row to open the ticket. Synthetic data',
     'hero.route': 'Sample ticket D-101 moves from DEV through SIT and UAT to PROD',
     copied: 'Copied command to clipboard',
     copyFail: 'Please select and copy the command manually',
@@ -159,7 +159,10 @@ function applyLocale(locale) {
   });
 
   const activeTab = document.querySelector('[role="tab"][aria-selected="true"]');
-  document.querySelector('#preview iframe').title = activeTab.textContent.trim();
+  const frame = document.querySelector('#preview iframe');
+  frame.title = activeTab.textContent.trim();
+  // 展示頁語言固定於網址，切換時直接通知，不重新載入。
+  frame.contentWindow.dogstackLocale?.set(currentLocale);
   revealTab(activeTab);
   const toggle = document.getElementById('nav-toggle');
   if (toggle.getAttribute('aria-expanded') === 'true') toggle.setAttribute('aria-label', strings['nav.toggleClose']);
@@ -244,8 +247,8 @@ function initWorkbenchTabs() {
   function showView(tab) {
     const hash = '#' + paths[tabs.indexOf(tab)];
     // Set the hash synchronously once mounted, even for rapid keyboard navigation.
-    if (frame.contentWindow.location.search === '?preview') frame.contentWindow.location.hash = hash;
-    else frame.src = './demo/?preview&theme=light' + hash;
+    if (frame.contentWindow.location.search.startsWith('?preview')) frame.contentWindow.location.hash = hash;
+    else frame.src = `./demo/?preview&theme=light&lang=${currentLocale}${hash}`;
   }
 
   window.addEventListener('message', event => {
@@ -258,6 +261,7 @@ function initWorkbenchTabs() {
       : path.includes('/boards/') ? 2 : path.includes('/tickets') ? 1 : 0;
     markSelected(tabs[index]);
   });
+  frame.addEventListener('load', () => frame.contentWindow.dogstackLocale?.set(currentLocale));
   showView(tabs[0]);
 
   function markSelected(targetTab) {

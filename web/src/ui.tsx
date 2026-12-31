@@ -3,38 +3,42 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isUnavailable } from './api'
 import type { BoardList, DeploymentStatus, MergeStepStatus, Pipeline, RunStatus } from './contracts'
+import { useLocale } from './i18n'
+import type { Locale } from './i18n'
+import { common } from './i18n/common'
+import { shell as t } from './i18n/shell'
 
-type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 type Status = [text: string, tone: Tone]
 
-export const runStatuses: Record<RunStatus, Status> = {
-  queued: ['待組版', 'info'],
-  merging: ['組版中', 'info'],
-  blocked: ['組版阻塞', 'danger'],
-  deploying: ['部署中', 'info'],
-  awaiting_reconciliation: ['部署待核對', 'warning'],
-  ref_sync_pending: ['已部署，分支待同步', 'warning'],
-  succeeded: ['部署成功', 'success'],
-  failed: ['執行失敗', 'danger'],
-  superseded: ['已取代', 'neutral'],
-}
+export const runStatuses = (): Record<RunStatus, Status> => ({
+  queued: [t.waitingToBuild, 'info'],
+  merging: [t.building, 'info'],
+  blocked: [t.buildBlocked, 'danger'],
+  deploying: [common.deploying, 'info'],
+  awaiting_reconciliation: [t.deploymentUnverified, 'warning'],
+  ref_sync_pending: [t.deployedBranchSyncPending, 'warning'],
+  succeeded: [common.deployed, 'success'],
+  failed: [t.runFailed, 'danger'],
+  superseded: [t.superseded, 'neutral'],
+})
 
-export const stepStatuses: Record<MergeStepStatus, Status> = {
-  pending: ['尚未處理', 'neutral'],
-  merged: ['已合入', 'success'],
-  conflict: ['合併衝突', 'danger'],
-  missing_branch: ['分支已刪除', 'danger'],
-  failed: ['合併失敗', 'danger'],
-}
+export const stepStatuses = (): Record<MergeStepStatus, Status> => ({
+  pending: [t.notProcessed, 'neutral'],
+  merged: [t.merged, 'success'],
+  conflict: [t.mergeConflict, 'danger'],
+  missing_branch: [t.branchDeleted, 'danger'],
+  failed: [t.mergeFailed, 'danger'],
+})
 
-export const deploymentStatuses: Record<DeploymentStatus, Status> = {
-  pending: ['待部署', 'info'],
-  deploying: ['部署中', 'info'],
-  succeeded: ['部署成功', 'success'],
-  ci_failed: ['CI 失敗', 'danger'],
-  deployment_failed: ['部署失敗', 'danger'],
-  unknown: ['部署結果待核對', 'warning'],
-}
+export const deploymentStatuses = (): Record<DeploymentStatus, Status> => ({
+  pending: [t.waitingToDeploy, 'info'],
+  deploying: [common.deploying, 'info'],
+  succeeded: [common.deployed, 'success'],
+  ci_failed: [t.ciFailed, 'danger'],
+  deployment_failed: [common.deploymentFailed, 'danger'],
+  unknown: [t.deploymentResultUnverified, 'warning'],
+})
 
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
   return <span className="badge ds-status" data-tone={tone === 'neutral' ? undefined : tone}>{children}</span>
@@ -45,7 +49,7 @@ export function HotfixBadge() {
 }
 
 export function StatusBadge({ value }: { value?: Status }) {
-  return <Badge tone={value?.[1]}>{value?.[0] ?? '狀態待辨識'}</Badge>
+  return <Badge tone={value?.[1]}>{value?.[0] ?? t.statusUnidentified}</Badge>
 }
 
 export function listName(list: Pick<BoardList, 'kind' | 'releaseKey'>) {
@@ -53,13 +57,17 @@ export function listName(list: Pick<BoardList, 'kind' | 'releaseKey'>) {
   return list.kind === 'local' ? 'local' : list.kind.toUpperCase()
 }
 
-const dateTime = new Intl.DateTimeFormat('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })
-
-const shortTime = new Intl.DateTimeFormat('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const formats = (locale: Locale) => ({
+  dateTime: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
+  shortTime: new Intl.DateTimeFormat(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+})
+const timeFormats: Record<Locale, ReturnType<typeof formats>> = { 'zh-TW': formats('zh-TW'), en: formats('en') }
 
 export function Time({ value, short = false }: { value?: string; short?: boolean }) {
+  const locale = useLocale()
   if (!value || !Number.isFinite(Date.parse(value)) || value.startsWith('0001-')) return <>—</>
   const date = new Date(value)
+  const { dateTime, shortTime } = timeFormats[locale]
   return short ? <time dateTime={value} title={dateTime.format(date)}>{shortTime.format(date)}</time>
     : <time dateTime={value}>{dateTime.format(date)}</time>
 }
@@ -113,15 +121,15 @@ export function Empty({ title, page, children }: { title: string; page?: boolean
   </section>
 }
 
-export function Loading({ label = '讀取中…' }: { label?: string }) {
+export function Loading({ label = common.loading }: { label?: string }) {
   return <div className="loading" aria-busy="true">{label}</div>
 }
 
 export function LoadError({ error, retry }: { error: Error; retry?: () => void }) {
   const unavailable = isUnavailable(error)
   return <Notice tone="danger">
-    <p>{unavailable ? '找不到此資料，或你的身分無法存取。' : error.message}</p>
-    {retry ? <button className="button" type="button" onClick={retry}><RotateCw size={15} aria-hidden="true" />重新載入</button> : null}
+    <p>{unavailable ? t.thisItemDoesntExistOr : error.message}</p>
+    {retry ? <button className="button" type="button" onClick={retry}><RotateCw size={15} aria-hidden="true" />{common.reload}</button> : null}
   </Notice>
 }
 
@@ -178,7 +186,7 @@ export function Dialog({ title, children, busy, onClose }: {
   >
     <div className="dialog-header">
       <h1 id={titleId}>{title}</h1>
-      <button className="icon-button" type="button" aria-label="關閉" disabled={busy}
+      <button className="icon-button" type="button" aria-label={common.close} disabled={busy}
         onClick={dismiss}><X size={19} aria-hidden="true" /></button>
     </div>
     {children}

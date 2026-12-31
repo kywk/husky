@@ -2,6 +2,7 @@ import type {
   DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
 } from './deploymentLineContracts'
 import { batchScope } from './lineBoard'
+import { lines as t } from './i18n/lines'
 
 export interface DraftRow { key: string; isNew?: true }
 export type StageDraft = Omit<DeploymentStage, 'targetId' | 'upstreamTargetId'> & DraftRow & {
@@ -12,7 +13,7 @@ export type TargetDraft = DeploymentTarget & DraftRow
 export type LineDraft = { id: string; name: string; stages: StageDraft[] } & DraftRow
 export interface Draft { expectedRevision: number; lines: LineDraft[]; targets: TargetDraft[] }
 
-export const stageKinds: Record<StageKind, string> = { tracking: '追蹤', deploy: '部署', release: '正式發版' }
+export const stageKinds = (): Record<StageKind, string> => t.stageKinds
 export const defaultKinds = new Map<string, StageKind>([['dev', 'deploy'], ['sit', 'deploy'], ['uat', 'deploy'], ['release', 'release']])
 export const idPattern = '[a-z0-9][a-z0-9_\\-]{0,63}'
 const savedTargetPrefix = 'target-'
@@ -72,30 +73,30 @@ function duplicate(values: string[]) {
 export function validate({ lines, targets }: DeploymentLineSettings, batches: ReleaseBatch[]) {
   const validId = /^[a-z0-9][a-z0-9_-]{0,63}$/
   for (const item of [...targets, ...lines, ...lines.flatMap(line => line.stages)]) {
-    if (!validId.test(item.id)) return `請為「${item.name || '新增項目'}」填寫有效識別碼（小寫英數、底線或連字號）。`
+    if (!validId.test(item.id)) return t.enterValidIdForLowercase(item.name || t.newItem)
   }
   const lineId = duplicate(lines.map(({ id }) => id))
-  if (lineId) return `部署線識別碼重複：${lineId}。`
+  if (lineId) return t.duplicateReleaseLineId(lineId)
   const targetId = duplicate(targets.map(({ id }) => id))
-  if (targetId) return `目標識別碼重複：${targetId}。`
+  if (targetId) return t.duplicateTargetId(targetId)
   const environment = duplicate(targets.map((target) => target.environment))
-  if (environment) return `GitLab 環境名稱重複：${environment}。請讓共用環境的階段綁定同一個目標。`
-  if (targets.some((target) => !target.name || !target.environment)) return '請填寫每個部署目標的名稱與 GitLab 環境。'
+  if (environment) return t.duplicateGitlabEnvironmentLinkStages(environment)
+  if (targets.some((target) => !target.name || !target.environment)) return t.enterNameAndGitlabEnvironment
 
   const edges = new Map(targets.map(({ id }) => [id, new Set<string>()]))
   for (const line of lines) {
-    if (!line.name) return '請填寫每條部署線的名稱。'
+    if (!line.name) return t.enterNameForEveryRelease
     const stageId = duplicate(line.stages.map(({ id }) => id))
-    if (stageId) return `${line.name} 的階段識別碼重複：${stageId}。`
+    if (stageId) return t.duplicateStageIdIn(line.name, stageId)
     for (const stage of line.stages) {
-      if (!stage.name) return `請填寫 ${line.name} 的各階段名稱。`
+      if (!stage.name) return t.enterNameForEveryStage(line.name)
       const fixedKind = line.id === 'default' ? defaultKinds.get(stage.id) : undefined
-      if (fixedKind && stage.kind !== fixedKind) return `${stage.id} 在預設線的用途須為「${stageKinds[fixedKind]}」。`
+      if (fixedKind && stage.kind !== fixedKind) return t.onDefaultLineMustHave(stage.id, stageKinds()[fixedKind])
       if ((stage.kind === 'deploy' && !stage.targetId) || (stage.targetId && !edges.has(stage.targetId))) {
-        return `請為 ${line.name} / ${stage.name} 選擇有效的部署目標。`
+        return t.selectValidDeploymentTargetFor(line.name, stage.name)
       }
       if (stage.targetId && stage.upstreamTargetId) {
-        if (!edges.has(stage.upstreamTargetId)) return `請為 ${line.name} / ${stage.name} 選擇有效的組版來源。`
+        if (!edges.has(stage.upstreamTargetId)) return t.selectValidBuildSourceFor(line.name, stage.name)
         edges.get(stage.targetId)?.add(stage.upstreamTargetId)
       }
     }
@@ -107,7 +108,7 @@ export function validate({ lines, targets }: DeploymentLineSettings, batches: Re
     const stages = byLine.get(scope.lineId) ?? []
     const source = stages.findIndex(({ id, kind }) => id === scope.stageId && kind === 'deploy')
     const release = stages.findIndex(({ id, kind }) => id === scope.releaseStageId && kind === 'release')
-    if (source < 0 || release <= source) return `release/${batch.releaseKey} 的驗收階段須排在正式發版階段之前。`
+    if (source < 0 || release <= source) return t.acceptanceStageOfReleaseMust(batch.releaseKey)
   }
   const visiting = new Set<string>()
   const visited = new Set<string>()
@@ -120,5 +121,5 @@ export function validate({ lines, targets }: DeploymentLineSettings, batches: Re
     visited.add(id)
     return false
   }
-  if (targets.some(({ id }) => hasCycle(id))) return '組版來源形成循環。請調整目標之間的組版來源。'
+  if (targets.some(({ id }) => hasCycle(id))) return t.buildSourcesFormLoopChange
 }

@@ -8,30 +8,13 @@ import { CursorPagination } from './CursorPagination'
 import { queries } from './queries'
 import { boardUrl, useBoardSummary } from './routes'
 import { Empty, LoadError, Loading, Sha, Time } from './ui'
+import { common } from './i18n/common'
+import { settings as t } from './i18n/settings'
 
 // 對應 internal/governance 的事件類型。未列出的類型顯示原始代碼。
-const actionNames: Record<string, string> = {
-  'workspace.settings_updated': '更新工作區設定',
-  'card.orphan_archived': '封存孤兒卡',
-  'board.ticket_keys_reextracted': '回溯重算既有卡片單號',
-  'release.approved': '核准驗收',
-  'release.publish_requested': '要求正式發版',
-  'release.publish_resumed': '續作發版',
-  'release.publish_abandoned': '放棄正式部署',
-  'release.rollback_requested': '要求退版',
-  'rollback.abandoned': '放棄退版',
-  'release.rollback_retried': '重試退版',
-  'release.priority_updated': '變更批次優先權',
-  'policy.updated': '修改發版治理政策',
-  'freeze.created': '建立凍結期',
-  'freeze.cancelled': '取消凍結期',
-  'gitlab.connection_saved': '儲存工作區 GitLab 連線',
-  'gitlab.board_connected': '接入 GitLab 專案',
-}
+const actionNames = (): Record<string, string> => t.actionNames
 
-const authenticationNames: Record<string, string> = {
-  none: '匿名', environment: '伺服器參照', token: 'Access Token',
-}
+const authenticationNames = (): Record<string, string> => t.authenticationNames
 
 export function GovernanceEventsPage() {
   const board = useBoardSummary()
@@ -43,36 +26,36 @@ export function GovernanceEventsPage() {
 
   return <section className="page-stack" aria-labelledby="governance-heading">
     <div className="sheet">
-      <div className="sheet-bar"><h2 id="governance-heading"><ScrollText size={18} aria-hidden="true" />操作紀錄</h2></div>
-    {query.isPending ? <Loading label="讀取操作紀錄…" />
+      <div className="sheet-bar"><h2 id="governance-heading"><ScrollText size={18} aria-hidden="true" />{t.activityLog}</h2></div>
+    {query.isPending ? <Loading label={t.loadingActivityLog} />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
-      : query.data.items.length === 0 ? <Empty title={cursor ? '這一頁沒有操作紀錄' : '尚無操作紀錄'}>
-        {cursor ? null : '核准、發版、治理政策、凍結期與 GitLab 連線異動會記錄在這裡。'}
+      : query.data.items.length === 0 ? <Empty title={cursor ? t.noActivityOnThisPage : t.noActivity}>
+        {cursor ? null : t.approvalsReleasesGovernancePoliciesFreezes}
       </Empty>
-      : <div className="table-wrap run-register" role="region" aria-label="操作紀錄表格" tabIndex={0}>
+      : <div className="table-wrap run-register" role="region" aria-label={t.activityLogTable} tabIndex={0}>
         <table>
           <thead><tr>
-            <th scope="col">時間</th><th scope="col">操作者</th><th scope="col">動作</th><th scope="col">內容與原因</th>
+            <th scope="col">{common.time}</th><th scope="col">{t.user}</th><th scope="col">{t.action}</th><th scope="col">{t.detailsAndReason}</th>
           </tr></thead>
           <tbody>{query.data.items.map((event) => <tr key={event.id}>
             <th scope="row"><Time value={event.at} /></th>
             <td><span title={event.actorId}>{actorName(event)}</span></td>
             <td>
-              {actionNames[event.action] ?? <code>{event.action}</code>}
-              {event.workspaceWide ? <div className="muted">整個工作區</div> : null}
+              {actionNames()[event.action] ?? <code>{event.action}</code>}
+              {event.workspaceWide ? <div className="muted">{common.entireWorkspace}</div> : null}
             </td>
             <td><EventDetail detail={event.detail} /></td>
           </tr>)}</tbody>
         </table>
       </div>}
     </div>
-    <CursorPagination label="操作紀錄分頁" cursor={cursor} nextCursor={nextCursor}
+    <CursorPagination label={t.activityLogPages} cursor={cursor} nextCursor={nextCursor}
       pagePath={value => value ? `${listPath}?cursor=${encodeURIComponent(value)}` : listPath} />
   </section>
 }
 
 function actorName({ actorId, actorName: name }: GovernanceEvent) {
-  return name || (actorId === 'development-admin' ? '開發管理員' : compactId(actorId))
+  return name || (actorId === 'development-admin' ? t.developmentAdmin : compactId(actorId))
 }
 
 // 依欄位顯示而非依事件類型，新類型沿用相同欄位名稱即可呈現。
@@ -81,21 +64,20 @@ function EventDetail({ detail }: { detail: GovernanceEvent['detail'] }) {
   const authentication = text('authentication')
   return <div className="cell-stack">
     {text('releaseKey') ? <span>release/{text('releaseKey')}{text('sha') ? <> · <Sha value={text('sha')} /></> : null}</span> : null}
-    {text('previousCode') ? <span className="muted">前次停止代碼 <code>{text('previousCode')}</code></span> : null}
+    {text('previousCode') ? <span className="muted">{t.previousStopCode}<code>{text('previousCode')}</code></span> : null}
     {text('baseUrl') ? <span>{text('baseUrl')}</span> : null}
-    {text('projectPath') ? <span>專案 {text('projectPath')}</span> : null}
-    {text('groupIdentifier') ? <span>群組 {text('groupIdentifier')}</span> : null}
-    {authentication ? <span>驗證方式：{authenticationNames[authentication] ?? authentication}
-      {detail.tokenReplaced === true ? '（已更換權杖）' : ''}</span> : null}
-    {text('credentialRef') ? <span>權杖參照 <code>{text('credentialRef')}</code></span> : null}
-    {text('webhookSecretRef') ? <span>Webhook 參照 <code>{text('webhookSecretRef')}</code></span> : null}
-    {detail.skipTlsVerify === true ? <span>忽略 TLS 憑證驗證</span> : null}
+    {text('projectPath') ? <span>{t.project(text('projectPath'))}</span> : null}
+    {text('groupIdentifier') ? <span>{t.group(text('groupIdentifier'))}</span> : null}
+    {authentication ? <span>{t.authentication2(authenticationNames()[authentication] ?? authentication, detail.tokenReplaced === true ? t.tokenReplaced : '')}</span> : null}
+    {text('credentialRef') ? <span>{t.tokenReference2}<code>{text('credentialRef')}</code></span> : null}
+    {text('webhookSecretRef') ? <span>{t.webhookReference}<code>{text('webhookSecretRef')}</code></span> : null}
+    {detail.skipTlsVerify === true ? <span>{t.skipTlsCertificateVerification}</span> : null}
     {typeof detail.requireSecondApprover === 'boolean'
-      ? <span>雙人規則：{detail.requireSecondApprover ? '開啟' : '關閉'}</span> : null}
+      ? <span>{t.twoPersonRule(detail.requireSecondApprover ? t.on : t.off)}</span> : null}
     {text('startsAt') && text('endsAt')
-      ? <span><Time value={text('startsAt')} /> 至 <Time value={text('endsAt')} /></span> : null}
-    {text('priority') ? <span>優先權：{text('priority') === 'hotfix' ? 'Hotfix' : '一般'}</span> : null}
-    {text('freezeId') ? <span>覆寫凍結期</span> : null}
-    {text('reason') ? <span>原因：{text('reason')}</span> : null}
+      ? <span><Time value={text('startsAt')} />{t.to}<Time value={text('endsAt')} /></span> : null}
+    {text('priority') ? <span>{t.priority(text('priority') === 'hotfix' ? 'Hotfix' : t.normal)}</span> : null}
+    {text('freezeId') ? <span>{t.freezeOverridden}</span> : null}
+    {text('reason') ? <span>{t.reason(text('reason'))}</span> : null}
   </div>
 }

@@ -4,6 +4,7 @@ import type { Flow, Step, Values, Version } from './api'
 import { missingInputs, stepSummary } from './flowModel'
 import { Tile } from './Shared'
 import { triggers } from './Summary'
+import { flows as t } from '../i18n/flows'
 
 export function FlowCanvas({ stage, flow, find, defaults, selected, disabled, readOnly, onSelect, onDropStep, onDropVersion,
   onChoose, onTrigger, onSource }: {
@@ -42,22 +43,22 @@ export function FlowCanvas({ stage, flow, find, defaults, selected, disabled, re
       else onDropVersion(e.dataTransfer.getData('version'), target)
     },
   }
-  return <section className="canvas" aria-label="流程畫布">
+  return <section className="canvas" aria-label={t.flowCanvas}>
     <div className="row">
-      <strong>{stage} · {groups.reduce((n, g) => n + g.steps.length, 0)} 個元件</strong>
-      <button type="button" className="plain" aria-haspopup="dialog" onClick={onSource}>原始碼設定</button>
+      <strong>{t.componentCount(stage, groups.reduce((n, g) => n + g.steps.length, 0))}</strong>
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={onSource}>{t.sourceCodeSettings}</button>
     </div>
     <button type="button" className="trigger" aria-haspopup="dialog" onClick={onTrigger}>
-      <Tile bolt /><span><small>觸發條件</small>{triggers[flow.trigger] ?? flow.trigger}</span>
+      <Tile bolt /><span><small>{t.trigger}</small>{triggers()[flow.trigger] ?? flow.trigger}</span>
       <ChevronDown size={16} aria-hidden="true" />
     </button>
     {groups.map((group, i) => <div className="stage-group" key={group.id}>
       <div className="wire" aria-hidden="true" />
-      <div className="group" role="group" aria-label={`第 ${i + 1} 組`} {...drop(i)}>
+      <div className="group" role="group" aria-label={t.group(i + 1)} {...drop(i)}>
         <div className="row">
-          <strong>第 {i + 1} 組<span>{group.steps.length > 1 ? '平行執行' : '依序執行'}</span></strong>
-          {readOnly ? null : <button type="button" className="plain" aria-haspopup="dialog" disabled={disabled} aria-label={`平行加入第 ${i + 1} 組`}
-            onClick={() => onChoose(i)}><Plus size={14} aria-hidden="true" />平行加入</button>}
+          <strong>{t.group(i + 1)}<span>{group.steps.length > 1 ? t.runsInParallel : t.runsInOrder}</span></strong>
+          {readOnly ? null : <button type="button" className="plain" aria-haspopup="dialog" disabled={disabled} aria-label={t.addToGroupInParallel(i + 1)}
+            onClick={() => onChoose(i)}><Plus size={14} aria-hidden="true" />{t.addInParallel}</button>}
         </div>
         <div className="nodes">{group.steps.map((step) => {
           const version = find(step)
@@ -70,7 +71,7 @@ export function FlowCanvas({ stage, flow, find, defaults, selected, disabled, re
             }}
             onDragEnd={() => setOver(undefined)} onClick={() => onSelect(step.id)}>
             <Tile category={version?.category} />
-            <span>{version?.displayName ?? '未知元件'}
+            <span>{version?.displayName ?? t.unknownComponent}
               <small className={alert ? 'needs' : undefined}>{alert ? <TriangleAlert size={13} aria-hidden="true" /> : null}
                 {stepSummary(step, version, defaults.get(step.versionId))}</small>
             </span>
@@ -82,9 +83,9 @@ export function FlowCanvas({ stage, flow, find, defaults, selected, disabled, re
     {readOnly ? null : <>
       <div className="wire" aria-hidden="true" />
       <button type="button" className="next" aria-haspopup="dialog" disabled={disabled} onClick={() => onChoose(groups.length)} {...drop(groups.length)}>
-        <Plus size={17} aria-hidden="true" />新增下一組
+        <Plus size={17} aria-hidden="true" />{t.addNextGroup}
       </button>
     </>}
-    <p className="end">外掛結果僅供參考，不影響部署或晉級</p>
+    <p className="end">{t.pluginResultsAreForReference}</p>
   </section>
 }

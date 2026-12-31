@@ -9,6 +9,9 @@ import { enc, key, useList, useRead, write, type Run, type Schema, type Values, 
 import { categoryOf, effectiveValue, type Tone } from './flowModel'
 import { explain, explainCode } from './messages'
 import { states } from './Summary'
+import { live } from '../i18n'
+import { common } from '../i18n/common'
+import { flows as t } from '../i18n/flows'
 
 const icons: Record<Tone | 'bolt', LucideIcon> = {
   scan: ShieldCheck, doc: FileText, mail: Mail, images: Package, library: ClipboardList, link: Link2, code: CodeXml, bolt: Zap,
@@ -52,7 +55,7 @@ export function SearchBox({ label, value, onChange }: { label: string; value: st
 export function Table({ label, columns, children }: { label: string; columns: string[]; children: ReactNode }) {
   return <div className="table" role="region" aria-label={label} tabIndex={0}>
     <table>
-      <thead><tr>{columns.map((name, i) => <th scope="col" key={i}>{name || <span className="sr">操作</span>}</th>)}</tr></thead>
+      <thead><tr>{columns.map((name, i) => <th scope="col" key={i}>{name || <span className="sr">{common.actions}</span>}</th>)}</tr></thead>
       <tbody>{children}</tbody>
     </table>
   </div>
@@ -70,7 +73,7 @@ export function bytes(n?: number) {
   return `${unit && n < 100 ? Number(n.toFixed(1)) : Math.round(n)} ${units[unit]}`
 }
 
-export function Details({ data, title = '詳細資料', open = false }: { data: unknown; title?: string; open?: boolean }) {
+export function Details({ data, title = t.details, open = false }: { data: unknown; title?: string; open?: boolean }) {
   return <details className="raw" open={open}>
     <summary>{title}</summary>
     <pre>{JSON.stringify(data, null, 2)}</pre>
@@ -92,7 +95,7 @@ export function useAction(base: string) {
     notify(null)
     try {
       const result = await task()
-      notify(result === undefined ? '已完成' : result)
+      notify(result === undefined ? live(() => t.done) : result)
       if (result !== null) await client.invalidateQueries({ queryKey: key(base) })
       return result !== null
     } catch (e) {
@@ -108,15 +111,15 @@ export function useAction(base: string) {
     fail(undefined)
     notify(null)
   }
-  const dismiss = <button type="button" className="plain dismiss" aria-label="關閉訊息" onClick={clear}><X size={16} aria-hidden="true" /></button>
+  const dismiss = <button type="button" className="plain dismiss" aria-label={t.dismissMessage} onClick={clear}><X size={16} aria-hidden="true" /></button>
   const status = error ? <div className="message bad" role="alert">
     <div>
       {explain(error)}
-      {error instanceof ApiError && error.details != null ? <Details title="錯誤位置" data={error.details} /> : null}
+      {error instanceof ApiError && error.details != null ? <Details title={t.errorLocation} data={error.details} /> : null}
     </div>
     {dismiss}
   </div> : note ? <div className="message ok" role="status"><div>{note}</div>{dismiss}</div>
-    : pending ? <div className="message" role="status">處理中…</div> : null
+    : pending ? <div className="message" role="status">{t.processing}</div> : null
   return { pending, error, status, act, clear }
 }
 
@@ -145,8 +148,8 @@ export function useAsk() {
         <input name={name} required pattern=".*\S.*" autoComplete="off" />
       </label>)}
       <footer>
-        <button type="button" onClick={closeDialog}>取消</button>
-        <button className="primary">{question.ok ?? '確認'}</button>
+        <button type="button" onClick={closeDialog}>{common.cancel}</button>
+        <button className="primary">{question.ok ?? t.confirm}</button>
       </footer>
     </form>
   </Dialog> : null
@@ -160,10 +163,10 @@ export function closeDialog(e: { currentTarget: Element } | FormEvent<HTMLFormEl
 export async function changeState(
   ask: ReturnType<typeof useAsk>['ask'], title: string, path: string, revision: number, extra = {},
 ) {
-  const answer = await ask({ title, fields: [{ name: 'reason', label: '操作原因' }] })
+  const answer = await ask({ title, fields: [{ name: 'reason', label: t.reason }] })
   if (!answer) return null
   await write(path, { expectedRevision: revision, reason: answer.reason, ...extra }, path.endsWith('/lock') ? 'PUT' : 'POST')
-  return '已完成'
+  return live(() => t.done)
 }
 
 export function ParameterInput({ name, parameter: p, value, disabled, optional, onChange }: {
@@ -179,8 +182,8 @@ export function ParameterInput({ name, parameter: p, value, disabled, optional, 
     const options = p.type === 'boolean' ? ['true', 'false'] : (p.choices ?? [])
     return <select aria-label={label} disabled={disabled} value={String(value ?? '')}
       onChange={(e) => onChange(p.type === 'boolean' ? e.target.value === 'true' : e.target.value)}>
-      {value === undefined ? <option value="" disabled>請選擇</option> : null}
-      {options.map((x) => <option key={x} value={x}>{p.type === 'boolean' ? (x === 'true' ? '是' : '否') : x}</option>)}
+      {value === undefined ? <option value="" disabled>{common.selectOption}</option> : null}
+      {options.map((x) => <option key={x} value={x}>{p.type === 'boolean' ? (x === 'true' ? t.yes : t.no) : x}</option>)}
     </select>
   }
   const number = p.type === 'integer'
@@ -190,7 +193,7 @@ export function ParameterInput({ name, parameter: p, value, disabled, optional, 
 }
 
 export const shown = (value: Values[string] | undefined) =>
-  value === undefined || value === '' ? '未設定' : value === true ? '是' : value === false ? '否' : String(value)
+  value === undefined || value === '' ? t.notSet : value === true ? t.yes : value === false ? t.no : String(value)
 
 export function Fields({ schema, values, change, defaults = {}, preview = false }: {
   schema?: Schema
@@ -202,28 +205,28 @@ export function Fields({ schema, values, change, defaults = {}, preview = false 
   return <>{Object.entries(schema?.parameters ?? {}).map(([k, p]) => {
     const own = Object.hasOwn(values, k)
     const locked = !preview && !p.overridable
-    const fallback = Object.hasOwn(defaults, k) ? '看板預設 ' + shown(defaults[k]) : '範本預設 ' + shown(p.default)
+    const fallback = Object.hasOwn(defaults, k) ? t.boardDefaultValue(shown(defaults[k])) : t.templateDefaultValue(shown(p.default))
     return <div className="field" key={k}>
       <label>{p.label || k}
         <ParameterInput name={k} parameter={p} disabled={locked} value={effectiveValue(schema, k, values, defaults)}
           onChange={(v) => change({ ...values, [k]: v })} />
       </label>
       {preview ? null : <div className="row">
-        <small>{locked ? '範本鎖定' : fallback}</small>
-        {own && !locked ? <button type="button" className="plain" aria-label={'還原' + (p.label || k)} onClick={() => {
+        <small>{locked ? t.lockedByTemplate : fallback}</small>
+        {own && !locked ? <button type="button" className="plain" aria-label={t.restoreValue(p.label || k)} onClick={() => {
           const next = { ...values }
           delete next[k]
           change(next)
-        }}>還原</button> : <small>{locked ? '' : '繼承'}</small>}
+        }}>{t.restore}</button> : <small>{locked ? '' : t.inherited}</small>}
       </div>}
     </div>
   })}</>
 }
 
 export function checkText(r: { check?: string; score?: number | null; threshold?: number | null }) {
-  const verdict = r.check && (states[r.check] || r.check)
+  const verdict = r.check && (states()[r.check] || r.check)
   if (r.score == null) return verdict || '—'
-  return `${r.score} 分${verdict ? ' · ' + verdict : ''}${r.threshold == null ? '' : `（門檻 ${r.threshold}）`}`
+  return t.score(r.score, verdict ? ' · ' + verdict : '', r.threshold == null ? '' : t.threshold(r.threshold))
 }
 
 export function TestResult({ base, id }: { base: string; id: string }) {
@@ -231,15 +234,15 @@ export function TestResult({ base, id }: { base: string; id: string }) {
   const versions = useList<Version>(base, '/templates')
   const run = q.data
   return <div className="test-result">
-    <strong>隔離試跑 #{shortId(id)}</strong>{' '}
-    {run ? <Pill tone={runTone(run.execution, run.check)}>{states[run.execution] || run.execution}</Pill> : null}
+    <strong>{t.isolatedTestRun(shortId(id))}</strong>{' '}
+    {run ? <Pill tone={runTone(run.execution, run.check)}>{states()[run.execution] || run.execution}</Pill> : null}
     {q.error ? <p>{explain(q.error)}</p> : null}
     <ul>{run?.steps?.map((s) => <li key={s.id}>
-      <span>{versions.data?.find((v) => v.versionId === s.versionId)?.displayName ?? '草稿元件'}</span>
-      <Pill tone={runTone(s.execution, s.check)}>{states[s.execution] || s.execution}</Pill>
+      <span>{versions.data?.find((v) => v.versionId === s.versionId)?.displayName ?? t.draftComponent}</span>
+      <Pill tone={runTone(s.execution, s.check)}>{states()[s.execution] || s.execution}</Pill>
       <small>{checkText(s)}{s.reason ? ' · ' + (explainCode(s.reason) ?? s.reason) : ''}</small>
     </li>)}</ul>
-    {run ? <Details title="原始試跑資料" data={run} /> : null}
+    {run ? <Details title={t.rawTestRunData} data={run} /> : null}
   </div>
 }
 

@@ -5,6 +5,7 @@ import type { RollbackHold } from './governanceContracts'
 import { queries } from './queries'
 import { rollbackUrl } from './routes'
 import { Notice, Sha } from './ui'
+import { shell as t } from './i18n/shell'
 
 interface Scope {
   workspaceId: string
@@ -15,14 +16,14 @@ interface Scope {
 export function RollbackEntry({ workspaceId, boardId }: Scope) {
   const versions = useQuery(queries.rollbackVersions(workspaceId, boardId))
   return versions.data?.enabled
-    ? <Link className="button" to={rollbackUrl(workspaceId, boardId)}><Undo2 size={16} aria-hidden="true" />退版</Link>
+    ? <Link className="button" to={rollbackUrl(workspaceId, boardId)}><Undo2 size={16} aria-hidden="true" />{t.rollBack}</Link>
     : null
 }
 
 function holdSummary({ rollbackStatus }: RollbackHold) {
-  if (rollbackStatus === 'succeeded') return '已退版至'
-  if (rollbackStatus === 'failed') return '版本可能已變動，退版未完成：目標'
-  return '正在退版至'
+  if (rollbackStatus === 'succeeded') return t.rolledBackTo
+  if (rollbackStatus === 'failed') return t.versionMayHaveChangedAnd
+  return t.rollingBackTo
 }
 
 /** 退版保留期間，在服務看板各頁標示正式環境落後 main。 */
@@ -31,15 +32,15 @@ export function RollbackHoldNotice({ workspaceId, boardId }: Scope) {
   const holds = policy.data?.rollbackHolds ?? []
   const versions = useQuery({ ...queries.rollbackVersions(workspaceId, boardId), enabled: holds.length > 0 })
   if (!holds.length) return null
-  return <div className="rollback-hold" role="status" aria-label="退版保留">
+  return <div className="rollback-hold" role="status" aria-label={t.rollbackHold}>
     <Notice tone="warning">
-      <strong>正式環境落後 main</strong>
+      <strong>{t.productionIsBehindMain}</strong>
       {holds.map((hold) => <p key={hold.id}>
-        <code>{hold.targetEnvironment}</code> {holdSummary(hold)} release/{hold.releaseKey}（<Sha value={hold.sha} />）。原因：{hold.requestReason}
+        <code>{hold.targetEnvironment}</code>{t.release(holdSummary(hold), hold.releaseKey)}<Sha value={hold.sha} />{t.reason(hold.requestReason)}
       </p>)}
-      <p>下一次正式發版須重新核准並填寫退版處理說明，部署成功後解除。</p>
+      <p>{t.nextProductionReleaseNeedsNew}</p>
       {versions.data?.enabled
-        ? <Link className="inline-link" to={rollbackUrl(workspaceId, boardId)}>查看退版紀錄</Link> : null}
+        ? <Link className="inline-link" to={rollbackUrl(workspaceId, boardId)}>{t.viewRollbackHistory}</Link> : null}
     </Notice>
   </div>
 }

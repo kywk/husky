@@ -3,6 +3,8 @@ import { useId, useRef, useState } from 'react'
 import type { BoardSettings } from './contracts'
 import type { DeploymentTopology, DeploymentStage } from './deploymentLineContracts'
 import './settings-fields.css'
+import { common } from './i18n/common'
+import { settings as t } from './i18n/settings'
 
 function inputValues(data: FormData, name: string) {
   return data.getAll(name).map((value) => String(value).trim())
@@ -27,11 +29,11 @@ export function BranchPatternFields({ patterns }: { patterns: string[] }) {
   }
 
   return <div className="settings-repeatable full-field" role="group" aria-labelledby={title}>
-    <div className="settings-field-heading" id={title}><GitBranch size={16} aria-hidden="true" focusable="false" />分支比對規則</div>
-    <p className="muted" id={hint}>符合任一規則的分支都會追蹤，例如 <code>ticket/*</code> 或 <code>hotfix/*</code>。</p>
+    <div className="settings-field-heading" id={title}><GitBranch size={16} aria-hidden="true" focusable="false" />{t.branchPatterns}</div>
+    <p className="muted" id={hint}>{t.branchesMatchingAnyPatternAre}<code>ticket/*</code>{t.or}<code>hotfix/*</code>{t.period}</p>
     {rows.map(({ id, value }, index) => <div className="settings-input-row" key={id}>
-      <label>{rows.length === 1 ? '比對樣式' : `規則 ${index + 1}`}
-        <input name="ticketBranchPatterns" required defaultValue={value} placeholder="例如 ticket/*"
+      <label>{rows.length === 1 ? t.pattern : t.pattern2(index + 1)}
+        <input name="ticketBranchPatterns" required defaultValue={value} placeholder={t.eGTicket}
           aria-describedby={hint} spellCheck={false} autoCapitalize="none" autoCorrect="off"
           ref={(node) => {
             if (node && pendingFocus.current === id) {
@@ -41,13 +43,13 @@ export function BranchPatternFields({ patterns }: { patterns: string[] }) {
           }} />
       </label>
       {rows.length > 1 ? <button className="icon-button settings-remove" type="button"
-        title="移除規則" aria-label={`移除規則 ${index + 1}`} onClick={() => {
+        title={t.removePattern} aria-label={t.removePattern2(index + 1)} onClick={() => {
           setRows((current) => current.filter((row) => row.id !== id))
           addButton.current?.focus()
         }}><Trash2 size={16} aria-hidden="true" focusable="false" /></button> : null}
     </div>)}
     <button className="button settings-add" type="button" ref={addButton} onClick={add}>
-      <Plus size={16} aria-hidden="true" focusable="false" />新增規則
+      <Plus size={16} aria-hidden="true" focusable="false" />{t.addPattern}
     </button>
   </div>
 }
@@ -108,29 +110,29 @@ export function EnvironmentMappingFields({ disabled }: { disabled: boolean }) {
   }
 
   return <fieldset disabled={disabled} className="settings-mapping" aria-describedby={hint}>
-    <legend><span className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />GitLab 環境映射</span></legend>
+    <legend><span className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />{t.gitlabEnvironmentMapping}</span></legend>
     <div className="settings-repeatable">
-      <p className="muted" id={hint}>階段名稱顯示在看板，GitLab 環境須與 CI/CD 的環境名稱一致。</p>
-      {rows.length === 0 ? <p className="muted">目前會以追蹤階段開始。</p> : null}
+      <p className="muted" id={hint}>{t.stageNamesAppearOnBoard}</p>
+      {rows.length === 0 ? <p className="muted">{t.boardWillStartWithTracking}</p> : null}
       {rows.map(({ id, name, environment }, index) => <div className="settings-input-row environment-mapping-row" key={id}>
         <input type="hidden" name="environmentRowId" value={id} />
-        <label>階段名稱<input name="stageName" required defaultValue={name} placeholder="例如 驗收"
+        <label>{common.stageName}<input name="stageName" required defaultValue={name} placeholder={t.eGAcceptance}
           ref={(node) => {
             if (node && pendingFocus.current === id) {
               pendingFocus.current = ''
               node.focus()
             }
           }} /></label>
-        <label>GitLab 環境<input name="gitlabEnvironment" required defaultValue={environment} placeholder="例如 staging"
+        <label>{common.gitlabEnvironment}<input name="gitlabEnvironment" required defaultValue={environment} placeholder={t.eGStaging}
           spellCheck={false} autoCapitalize="none" autoCorrect="off" /></label>
-        <button className="icon-button settings-remove" type="button" title="移除環境"
-          aria-label={`移除環境 ${index + 1}`} onClick={() => {
+        <button className="icon-button settings-remove" type="button" title={t.removeEnvironment}
+          aria-label={t.removeEnvironment2(index + 1)} onClick={() => {
             setRows((current) => current.filter((row) => row.id !== id))
             addButton.current?.focus()
           }}><Trash2 size={16} aria-hidden="true" focusable="false" /></button>
       </div>)}
       <button className="button settings-add" type="button" ref={addButton} onClick={add}>
-        <Plus size={16} aria-hidden="true" focusable="false" />新增環境
+        <Plus size={16} aria-hidden="true" focusable="false" />{t.addEnvironment}
       </button>
     </div>
   </fieldset>

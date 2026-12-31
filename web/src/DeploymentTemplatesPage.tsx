@@ -2,7 +2,7 @@ import { compactId, shortName } from './displayText'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
 import type { ApplyDeploymentTemplate, DeploymentTemplateDraft, DeploymentTemplateVersion } from './deploymentTemplateContracts'
@@ -13,6 +13,9 @@ import { BranchPatternFields, readBranchPatterns } from './SettingsFields'
 import { TemplateTopologyFields, editTopology, readTopology } from './TemplateTopologyFields'
 import { Badge, Dialog, Empty, LoadError, Loading, Notice, Time } from './ui'
 import './deployment-templates.css'
+import { live } from './i18n'
+import { common } from './i18n/common'
+import { lines as t } from './i18n/lines'
 
 const initialDraft: DeploymentTemplateDraft = {
   name: '',
@@ -38,7 +41,7 @@ export function DeploymentTemplatesPage() {
   const catalog = useQuery(options)
   const [selectedId, setSelectedId] = useState('')
   const [editor, setEditor] = useState<{ version?: DeploymentTemplateVersion }>()
-  const [saved, setSaved] = useState('')
+  const [saved, setSaved] = useState<ReactNode>()
   const selected = catalog.data?.templates.find(({ templateId }) => templateId === selectedId) ?? catalog.data?.templates[0]
 
   async function refresh() {
@@ -47,41 +50,41 @@ export function DeploymentTemplatesPage() {
 
   return <section className="page-stack templates-page">
     <header className="ds-head">
-      <h1 className="ds-title">部署樣板</h1>
+      <h1 className="ds-title">{t.deploymentTemplates}</h1>
       {catalog.isSuccess && !editor ? <button className="button primary" type="button" onClick={() => {
-        setSaved('')
+        setSaved(undefined)
         setEditor({})
-      }}><Plus size={17} aria-hidden="true" />新增樣板</button> : null}
-      <p className="ds-lead">管理 {workspace.name} 的接入預設與部署設定版本。</p>
+      }}><Plus size={17} aria-hidden="true" />{t.addTemplate}</button> : null}
+      <p className="ds-lead">{t.manageConnectionDefaultsAndDeployment(workspace.name)}</p>
     </header>
     <div role="status" className="template-feedback">{saved ? <Notice tone="success">{saved}</Notice> : null}</div>
-    {catalog.isPending ? <Loading label="讀取部署樣板…" /> : null}
+    {catalog.isPending ? <Loading label={t.loadingDeploymentTemplates} /> : null}
     {catalog.isError ? <LoadError error={catalog.error} retry={() => void catalog.refetch()} /> : null}
     {editor && !isUnavailable(catalog.error) ? <TemplateEditor workspaceId={workspace.id} version={editor.version}
       cancel={() => setEditor(undefined)} refresh={refresh} saved={async (version) => {
         await refresh()
         setSelectedId(version.templateId)
         setEditor(undefined)
-        setSaved(`已儲存 ${version.name} v${version.version}。`)
+        setSaved(live(() => t.savedV(version.name, version.version)))
       }} /> : null}
     {catalog.isSuccess && !editor ? (selected ? <>
       <div className="form template-selector">
-        <label htmlFor="deployment-template">工作區樣板</label>
+        <label htmlFor="deployment-template">{t.workspaceTemplate}</label>
         <select name="template" id="deployment-template" value={selected.templateId} onChange={(event) => {
           setSelectedId(event.target.value)
-          setSaved('')
+          setSaved(undefined)
         }}>
           {catalog.data.templates.map(({ templateId, name }) => <option key={templateId} value={templateId} title={name}>
-            {compactId(name)}{catalog.data.defaultTemplateId === templateId ? '（接入預設）' : ''}
+            {compactId(name)}{catalog.data.defaultTemplateId === templateId ? t.connectionDefault : ''}
           </option>)}
         </select>
       </div>
       <TemplateDetails key={selected.templateId} latest={selected}
         isDefault={catalog.data.defaultTemplateId === selected.templateId} refresh={refresh} edit={() => {
-          setSaved('')
+          setSaved(undefined)
           setEditor({ version: selected })
         }} />
-    </> : <Empty title="尚未建立部署樣板">建立第一份樣板即可為新服務設定接入預設。</Empty>) : null}
+    </> : <Empty title={t.noDeploymentTemplates}>{t.createFirstTemplateToSet}</Empty>) : null}
   </section>
 }
 
@@ -103,30 +106,30 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
   return <>
     <section className="surface form template-details">
       <div className="section-heading template-heading">
-        <div className="button-row"><h2 title={latest.name}>{shortName(latest.name)}</h2>{isDefault ? <Badge tone="info">接入預設</Badge> : null}</div>
+        <div className="button-row"><h2 title={latest.name}>{shortName(latest.name)}</h2>{isDefault ? <Badge tone="info">{t.connectionDefault2}</Badge> : null}</div>
         <div className="button-row">
           <button className="button" type="button" disabled={makeDefault.isPending}
             onClick={() => makeDefault.mutate(isDefault ? null : latest.templateId)}>
-            {isDefault ? '清除接入預設' : '設為接入預設'}
+            {isDefault ? t.clearConnectionDefault : t.setAsConnectionDefault}
           </button>
-          <button className="button" type="button" onClick={edit}><Pencil size={15} aria-hidden="true" />編輯最新版</button>
+          <button className="button" type="button" onClick={edit}><Pencil size={15} aria-hidden="true" />{t.editLatestVersion}</button>
         </div>
       </div>
       <div role="status" className="template-feedback">{makeDefault.isSuccess ? <Notice tone="success">
-        {isDefault ? '已設為新服務的接入預設。' : '已清除接入預設。'}
+        {isDefault ? t.setAsConnectionDefaultFor : t.connectionDefaultCleared}
       </Notice> : null}</div>
       {makeDefault.isError ? <Notice tone="danger">{makeDefault.error.message}</Notice> : null}
       <div className="template-version-row">
-        <label>版本歷史<select name="version" value={versionNumber ?? ''} onChange={(event) => {
+        <label>{t.versionHistory}<select name="version" value={versionNumber ?? ''} onChange={(event) => {
           setVersionNumber(event.target.value === '' ? undefined : Number(event.target.value))
         }}>
-          <option value="">v{latest.version}（最新版）</option>
+          <option value="">{t.vLatest(latest.version)}</option>
           {history.map(({ version, name }) => <option key={version} value={version}>v{version} · {name}</option>)}
-          {versionNumber !== undefined && !selected ? <option value={versionNumber}>v{versionNumber}（暫時無法讀取）</option> : null}
+          {versionNumber !== undefined && !selected ? <option value={versionNumber}>{t.vTemporarilyUnavailable(versionNumber)}</option> : null}
         </select></label>
         {selected ? <p className="muted"><Time value={selected.createdAt} /> · {shortName(selected.createdBy)}</p> : null}
       </div>
-      {result.isPending ? <Loading label="讀取舊版本…" /> : null}
+      {result.isPending ? <Loading label={t.loadingPreviousVersion} /> : null}
       {result.isError ? <LoadError error={result.error} retry={() => void result.refetch()} /> : null}
       {selected ? <TemplatePreview version={selected} /> : null}
     </section>
@@ -140,8 +143,8 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
   const unusedTargets = version.targets.filter(({ id }) => !usedTargets.has(id))
   return <>
     <dl className="facts template-facts">
-      <div><dt>基底分支</dt><dd><code>{version.baseBranch}</code></dd></div>
-      <div><dt>工單分支比對規則</dt><dd className="template-branch-patterns">
+      <div><dt>{common.baseBranch}</dt><dd><code>{version.baseBranch}</code></dd></div>
+      <div><dt>{t.ticketBranchPatterns}</dt><dd className="template-branch-patterns">
         {(version.ticketBranchPatterns ?? [version.ticketBranchPattern]).map((pattern, index) => <code key={index}>{pattern}</code>)}
       </dd></div>
     </dl>
@@ -155,12 +158,12 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
             <strong title={stage.name}>{shortName(stage.name)}</strong>
             {target ? <span>{target.name} · <code>{target.environment}</code>
               {target.successBranch ? <> → <code>{target.successBranch}</code></> : null}</span> : null}
-            {upstream ? <span className="muted">繼承 {upstream.name}</span> : null}
+            {upstream ? <span className="muted">{t.inherits(upstream.name)}</span> : null}
           </li>
         })}
       </ol>
     </div>)}
-    {unusedTargets.length ? <details><summary>未綁定階段的目標</summary><ul>{unusedTargets.map((target) => <li key={target.id}>
+    {unusedTargets.length ? <details><summary>{t.targetsWithNoStages}</summary><ul>{unusedTargets.map((target) => <li key={target.id}>
         {target.name} · <code>{target.environment}</code>{target.successBranch ? <> → <code>{target.successBranch}</code></> : null}
       </li>)}</ul></details> : null}
   </>
@@ -203,14 +206,14 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
 
   return <form aria-labelledby="template-editor-title" className="surface form line-settings template-editor" onSubmit={submit}>
     <div className="section-heading template-heading">
-      <h2 id="template-editor-title">{version ? `編輯 ${version.name} v${version.version}` : '新增部署樣板'}</h2>
-      <button className="button" type="button" disabled={save.isPending} onClick={cancel}>取消編輯</button>
+      <h2 id="template-editor-title">{version ? t.editV(version.name, version.version) : t.addDeploymentTemplate}</h2>
+      <button className="button" type="button" disabled={save.isPending} onClick={cancel}>{t.cancelEditing}</button>
     </div>
     <fieldset disabled={save.isPending}>
-      <legend>樣板與分支</legend>
+      <legend>{t.templateAndBranches}</legend>
       <div className="field-grid">
-        <label className="full-field">樣板名稱<input name="name" required maxLength={200} defaultValue={base.name} /></label>
-        <label>基底分支<input name="baseBranch" required defaultValue={base.baseBranch} spellCheck={false} /></label>
+        <label className="full-field">{t.templateName}<input name="name" required maxLength={200} defaultValue={base.name} /></label>
+        <label>{common.baseBranch}<input name="baseBranch" required defaultValue={base.baseBranch} spellCheck={false} /></label>
         <BranchPatternFields patterns={base.ticketBranchPatterns ?? [base.ticketBranchPattern]} />
       </div>
     </fieldset>
@@ -220,11 +223,11 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
         if (branchOverlap) save.reset()
       }} />
     {save.error && !branchOverlap ? <Notice tone="danger">{conflict
-      ? '另一位管理者已儲存新版本。請保留需要的草稿內容，再取消編輯並開啟最新版。'
+      ? t.anotherAdminSavedNewVersion
       : save.error.message}</Notice> : null}
     <div className="form-actions">
       <button className="button primary" type="submit" disabled={save.isPending || conflict}>
-        {save.isPending ? '儲存中…' : version ? '儲存新版本' : '建立樣板'}
+        {save.isPending ? common.saving : version ? t.saveNewVersion : t.createTemplate}
       </button>
     </div>
   </form>
@@ -237,7 +240,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
   const board = boards.find(({ id }) => id === boardId)
   const boardName = board?.name || board?.repository.path || board?.repository.projectId
   const [confirmation, setConfirmation] = useState<ApplyDeploymentTemplate>()
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<ReactNode>()
   const query = queries.boardTemplate(workspace.id, board?.id ?? '')
   const state = useQuery(query)
   const apply = useMutation({
@@ -245,7 +248,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
     onSuccess: (updated) => {
       client.setQueryData(query.queryKey, updated)
       void client.invalidateQueries({ queryKey: queries.board(workspace.id, boardId).queryKey })
-      setStatus(`已將 ${version.name} v${version.version} 套用至 ${boardName}。`)
+      setStatus(live(() => t.appliedVTo(version.name, version.version, boardName ?? '')))
       setConfirmation(undefined)
     },
     onError: (error) => {
@@ -257,46 +260,44 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
   const branchOverlap = describeSuccessBranchOverlap(apply.error, version.targets)
 
   return <section className="surface form template-details">
-    <h2>套用到既有看板</h2>
-    {boards.length === 0 ? <p className="muted">此工作區尚無可套用的服務看板。</p> : <>
+    <h2>{t.applyToExistingBoard}</h2>
+    {boards.length === 0 ? <p className="muted">{t.thisWorkspaceHasNoService}</p> : <>
       <div className="template-version-row">
-        <label>服務看板<select name="board" value={board?.id ?? ''} onChange={(event) => {
+        <label>{common.serviceBoard}<select name="board" value={board?.id ?? ''} onChange={(event) => {
           setBoardId(event.target.value)
-          setStatus('')
+          setStatus(undefined)
         }}>
-          <option value="">選擇服務</option>
+          <option value="">{t.selectService}</option>
           {boards.map(({ id, name, repository }) => <option value={id} key={id} title={name || repository.path || repository.projectId}>{compactId(name || repository.path || repository.projectId)}</option>)}
         </select></label>
         <button className="button primary" type="button" disabled={!board || !state.isSuccess || state.isFetching}
           onClick={() => {
             if (!state.data) return
             apply.reset()
-            setStatus('')
+            setStatus(undefined)
             setConfirmation({ templateId: version.templateId, version: version.version, expectedRevision: state.data.revision })
-          }}>檢視並套用 v{version.version}</button>
+          }}>{t.reviewAndApplyV(version.version)}</button>
       </div>
-      {board && state.isPending ? <Loading label="讀取看板修訂…" /> : null}
+      {board && state.isPending ? <Loading label={t.loadingBoardRevision} /> : null}
       {board && state.isError ? <LoadError error={state.error} retry={() => void state.refetch()} /> : null}
-      {board && state.isSuccess ? <p className="muted">最近套用
-        {state.data.source ? ` ${state.data.source.name} v${state.data.source.version}` : ' 無樣板紀錄'}
-        {' · '}<Link to={`${boardUrl(workspace.id, board.id)}/lines/settings`}>查看目前部署線</Link>
+      {board && state.isSuccess ? <p className="muted">{t.lastApplied(state.data.source ? ` ${state.data.source.name} v${state.data.source.version}` : t.noTemplateRecord)}<Link to={`${boardUrl(workspace.id, board.id)}/lines/settings`}>{t.viewCurrentReleaseLines}</Link>
       </p> : null}
     </>}
     <div role="status" className="template-feedback">{status ? <Notice tone="success">{status}</Notice> : null}</div>
-    {confirmation ? <Dialog title="確認套用部署樣板" busy={apply.isPending} onClose={() => setConfirmation(undefined)}>
+    {confirmation ? <Dialog title={t.confirmTemplate} busy={apply.isPending} onClose={() => setConfirmation(undefined)}>
       <div className="form">
-        <p>將 <strong>{version.name} v{confirmation.version}</strong> 套用到 <strong>{boardName}</strong>。</p>
-        <p>這會取代該看板的部署線、實體部署目標、成功部署分支、基底分支與工單分支比對規則。</p>
-        <p className="muted">看板修訂 {confirmation.expectedRevision}</p>
-        {apply.error ? <Notice tone="danger">{stale ? '看板設定或指派已更新。請返回檢視最新設定後再套用。'
-          : activeAssignments ? '仍有活動指派或發版批次使用將變更的階段。請先處理該階段再套用。'
+        <p>{t.apply}<strong>{version.name} v{confirmation.version}</strong>{t.to}<strong>{boardName}</strong>{t.period}</p>
+        <p>{t.thisReplacesBoardsReleaseLines}</p>
+        <p className="muted">{t.boardRevision(confirmation.expectedRevision)}</p>
+        {apply.error ? <Notice tone="danger">{stale ? t.boardSettingsOrAssignmentsHave
+          : activeAssignments ? t.activeAssignmentsOrReleaseBatchesStill
           : branchOverlap?.message ?? apply.error.message}</Notice> : null}
         <div className="form-actions">
           <button className="button" type="button" disabled={apply.isPending} onClick={() => setConfirmation(undefined)}>
-            {stale ? '返回檢視' : '取消'}
+            {stale ? t.backToReview : common.cancel}
           </button>
           <button className="button primary" type="button" disabled={apply.isPending || stale || activeAssignments}
-            onClick={() => apply.mutate(confirmation)}>{apply.isPending ? '套用中…' : '確認套用'}</button>
+            onClick={() => apply.mutate(confirmation)}>{apply.isPending ? t.applying : t.applyTemplate}</button>
         </div>
       </div>
     </Dialog> : null}

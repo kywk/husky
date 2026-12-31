@@ -12,13 +12,16 @@ import type { BoardSummary } from './contracts'
 import { runUrl, ticketUrl } from './routes'
 import { TabList, TabPanel } from './Tabs'
 import { Badge, Dialog, LoadError, Loading, Notice, Sha, Time } from './ui'
+import { localError } from './i18n'
+import { common } from './i18n/common'
+import { tickets as t } from './i18n/tickets'
 
 type DetailScope = { board: BoardSummary; cardId: string; session: ReturnType<typeof apiSessionScope> }
 
 const detailTabs = [
-  { id: 'overview', title: '概要', Icon: Info },
-  { id: 'merge-requests', title: '合併請求', Icon: GitPullRequest },
-  { id: 'discussion', title: '討論串', Icon: MessageSquare },
+  { id: 'overview', get title() { return t.overview }, Icon: Info },
+  { id: 'merge-requests', get title() { return t.mergeRequests }, Icon: GitPullRequest },
+  { id: 'discussion', get title() { return t.discussion }, Icon: MessageSquare },
 ] as const
 
 type DetailTab = (typeof detailTabs)[number]['id']
@@ -33,7 +36,7 @@ function cardQueryKey({ board, cardId, session }: DetailScope, resource: string)
 
 function scoped<T extends CardScope>(data: T, { board, cardId }: DetailScope): T {
   if (data.boardId !== board.id || data.cardId.toLowerCase() !== cardId.toLowerCase()) {
-    throw new Error('API 回應與目前工單卡片不符。')
+    throw localError(() => t.apiResponseDoesntMatchThis)
   }
   return data
 }
@@ -64,22 +67,22 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
   const [tab, setTab] = useState<DetailTab>('overview')
   const runHref = (runId: string) => runUrl(board.workspaceId, board.id, runId)
 
-  return <Dialog title={heading && !unavailable ? `工單詳情 · ${heading}` : '工單詳情'} onClose={onClose}>
+  return <Dialog title={heading && !unavailable ? t.ticketDetails(heading) : t.ticketDetails2} onClose={onClose}>
     <div className="card-detail">
       {unavailable ? <LoadError error={detail.error!} /> : <>
-      <TabList uid={tabsId} label="工單詳情" tabs={detailTabs} active={tab} onSelect={setTab} follow />
+      <TabList uid={tabsId} label={t.ticketDetails2} tabs={detailTabs} active={tab} onSelect={setTab} follow />
       <TabPanel uid={tabsId} id="overview" active={tab}>
-      {detail.isPending ? <Loading label="讀取工單詳情…" /> : null}
+      {detail.isPending ? <Loading label={t.loadingTicketDetails} /> : null}
       {detail.isError && !card
         ? <LoadError error={detail.error} retry={() => void detail.refetch()} /> : null}
       {card ? <>
         <dl className="card-detail-facts ds-facts">
-          <dt>服務</dt><dd>{service}{card.archived ? <Badge>已封存</Badge> : null}</dd>
-          <dt>GitLab 專案</dt><dd><code>{card.repository.path || card.repository.projectId}</code></dd>
-          <dt>主單號</dt><dd><code>{card.ticketKey || '待辨識'}</code></dd>
-          <dt>工單分支</dt><dd><GitBranch size={15} aria-hidden="true" /><code>{card.branchRef}</code></dd>
-          <dt>規劃位置</dt><dd><PlannedPositions card={card} /></dd>
-          <dt>已部署環境</dt><dd>{card.positions.length ? <ul>
+          <dt>{common.service}</dt><dd>{service}{card.archived ? <Badge>{common.archived}</Badge> : null}</dd>
+          <dt>{t.gitlabProject}</dt><dd><code>{card.repository.path || card.repository.projectId}</code></dd>
+          <dt>{t.ticketNumber}</dt><dd><code>{card.ticketKey || common.unidentified}</code></dd>
+          <dt>{t.ticketBranch}</dt><dd><GitBranch size={15} aria-hidden="true" /><code>{card.branchRef}</code></dd>
+          <dt>{t.plannedPosition}</dt><dd><PlannedPositions card={card} /></dd>
+          <dt>{t.deployedTo}</dt><dd>{card.positions.length ? <ul>
             {card.positions.map(({ columnId, targetId, version }) => {
               const environment = columnId.replace(/^(role|env):/, '')
               const name = environment.toLowerCase() === targetId.toLowerCase() ? environment : `${environment} · ${targetId}`
@@ -87,29 +90,29 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
                 <Link to={runHref(version.runId)}>{name}</Link> {' '}<Sha value={version.sha} />
               </li>
             })}
-          </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd>
+          </ul> : <span className="muted">{t.noVerifiedCurrentDeployment}</span>}</dd>
         </dl>
         {!card.archived ? <>
           <div ref={actionsRef} />
           <OrphanArchive board={board} cardId={cardId} close={onClose} />
         </> : null}
         {card.ticketKey ? <TicketInfo key={card.ticketKey} workspaceId={board.workspaceId} ticketKey={card.ticketKey} fields={card} /> : null}
-        {card.ticketKey ? <Link to={ticketUrl(board.workspaceId, card.ticketKey)}>查看工單的部署進度</Link> : null}
+        {card.ticketKey ? <Link to={ticketUrl(board.workspaceId, card.ticketKey)}>{t.viewDeploymentProgress}</Link> : null}
         <section aria-labelledby={conflictTitle} className="card-detail-section">
-          <h2 id={conflictTitle}>合併衝突</h2>
+          <h2 id={conflictTitle}>{t.mergeConflicts}</h2>
           {conflicts.length ? <ol className="card-detail-list">
             {conflicts.map((step) => <li className="card-detail-conflict" key={`${step.runId}:${step.stepOrdinal}`}>
-              <strong><Link to={runHref(step.runId)}>組版 #{step.runId}</Link> · 步驟 {step.stepOrdinal + 1}</strong>
+              <strong><Link to={runHref(step.runId)}>{common.build2(step.runId)}</Link>{t.step(step.stepOrdinal + 1)}</strong>
               <p className="muted">{[step.lineId, step.stageId].filter(Boolean).join(' / ')} <Sha value={step.inputSha} /></p>
               {step.conflictFiles.length ? <ul>{step.conflictFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
-                : <p>這個步驟沒有保存檔案清單。</p>}
+                : <p>{t.noFileListWasSaved}</p>}
             </li>)}
-          </ol> : <p className="muted">目前沒有此卡片的合併衝突紀錄。</p>}
+          </ol> : <p className="muted">{t.noMergeConflictsRecordedFor}</p>}
           {detail.isError ? <LoadError error={detail.error} retry={() => {
             if (invalidCursor(detail.error)) void client.resetQueries({ queryKey, exact: true })
             else void (detail.isFetchNextPageError ? detail.fetchNextPage() : detail.refetch())
           }} /> : null}
-          {detail.hasNextPage && !detail.isError ? <MoreButton label="更多衝突" busy={detail.isFetching}
+          {detail.hasNextPage && !detail.isError ? <MoreButton label={t.moreConflicts} busy={detail.isFetching}
             load={() => void detail.fetchNextPage()} /> : null}
         </section>
       </> : null}
@@ -122,7 +125,7 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
 }
 
 function PlannedPositions({ card }: { card: CardDetail }) {
-  if (card.archived) return <>已封存</>
+  if (card.archived) return <>{common.archived}</>
   if (!card.assignments.length) return <>LOCAL</>
   return <ul>{card.assignments.map((assignment) => <li key={assignment.id}>
     {assignment.lineName} / {assignment.stageName}{assignment.releaseKey ? ` / ${assignment.releaseKey}` : ''}
@@ -130,12 +133,10 @@ function PlannedPositions({ card }: { card: CardDetail }) {
 }
 
 function MoreButton({ label, busy, load }: { label: string; busy: boolean; load: () => void }) {
-  return <button className="button" type="button" disabled={busy} onClick={load}>{busy ? '讀取中…' : label}</button>
+  return <button className="button" type="button" disabled={busy} onClick={load}>{busy ? common.loading : label}</button>
 }
 
-const mergeRequestStatus: Record<string, string> = {
-  opened: '審查中', merged: '已合併', closed: '已關閉', locked: '已鎖定',
-}
+const mergeRequestStatus = (): Record<string, string> => t.mergeRequestStatus
 
 function MergeRequestRow({ item }: { item: CardMergeRequest }) {
   const title = <> <code>!{item.iid}</code> {item.title}</>
@@ -150,7 +151,7 @@ function MergeRequestRow({ item }: { item: CardMergeRequest }) {
     <div className="card-mr-title">
       {link ? <a href={link.href} target="_blank" rel="noreferrer">{title} <ArrowUpRight size={15} aria-hidden="true" /></a>
         : <strong>{title}</strong>}
-      <Badge tone={item.state === 'merged' ? 'success' : 'neutral'}>{mergeRequestStatus[item.state] ?? item.state}</Badge>
+      <Badge tone={item.state === 'merged' ? 'success' : 'neutral'}>{mergeRequestStatus()[item.state] ?? item.state}</Badge>
     </div>
     <p className="muted">
       <code>{item.source.repository.path || item.source.repository.projectId} · {item.source.branchRef.replace(/^refs\/heads\//, '')}</code>
@@ -175,23 +176,23 @@ function MergeRequests({ scope, branchRef }: { scope: DetailScope; branchRef?: s
   const pages = denied || expired || isUnavailable(query.error) ? [] : query.data?.pages ?? []
   const items = pages.flatMap((page) => page.items)
   const stale = pages.find((page) => page.state === 'stale')
-  const message = denied ? 'GitLab 拒絕存取這個合併請求清單。'
-    : expired ? '合併請求清單已過期，請重新整理。'
-    : code === 'mr_unavailable' ? '暫時無法從 GitLab 取得合併請求。' : query.error?.message
+  const message = denied ? t.gitlabDeniedAccessToThis
+    : expired ? t.mergeRequestListHasExpired
+    : code === 'mr_unavailable' ? t.mergeRequestsAreTemporarilyUnavailable : query.error?.message
   return <section className="card-detail-section" aria-labelledby={titleId}>
-    <h2 id={titleId}>合併請求</h2>
-    {branchRef ? <p className="muted">GitLab 目標分支 <code>{branchRef.replace(/^refs\/heads\//, '')}</code></p> : null}
-    {query.isPending ? <Loading label="查詢 GitLab 合併請求…" /> : null}
+    <h2 id={titleId}>{t.mergeRequests}</h2>
+    {branchRef ? <p className="muted">{t.gitlabTargetBranch}<code>{branchRef.replace(/^refs\/heads\//, '')}</code></p> : null}
+    {query.isPending ? <Loading label={t.loadingGitlabMergeRequests} /> : null}
     {query.isError ? <Notice tone="danger"><p>{message}</p></Notice> : null}
-    {stale ? <div role="status"><Notice tone="warning">GitLab 暫時無法更新，顯示 <Time value={stale.fetchedAt} /> 的查詢結果。</Notice></div> : null}
+    {stale ? <div role="status"><Notice tone="warning">{t.gitlabCantBeRefreshedRight}<Time value={stale.fetchedAt} />{t.staleResultSuffix}</Notice></div> : null}
     {items.length ? <ul className="card-detail-list">{items.map((item) => <MergeRequestRow key={item.id} item={item} />)}</ul> : null}
     {pages.length && !items.length && !query.isError
-      ? <p className="muted">{stale ? '上次查詢沒有合併請求。' : '目前沒有以此分支為目標的合併請求。'}</p> : null}
+      ? <p className="muted">{stale ? t.lastQueryReturnedNoMerge : t.noMergeRequestsTargetThis}</p> : null}
     <div className="card-detail-actions">
-      {query.hasNextPage && !query.isError ? <MoreButton label="更多合併請求" busy={query.isFetching}
+      {query.hasNextPage && !query.isError ? <MoreButton label={t.moreMergeRequests} busy={query.isFetching}
         load={() => void query.fetchNextPage()} /> : null}
       {!query.isPending ? <button className="button" type="button" disabled={query.isFetching}
-        onClick={() => void client.resetQueries({ queryKey, exact: true })}>重新整理合併請求</button> : null}
+        onClick={() => void client.resetQueries({ queryKey, exact: true })}>{t.refreshMergeRequests}</button> : null}
     </div>
   </section>
 }
@@ -239,49 +240,49 @@ function Discussion({ scope }: { scope: DetailScope }) {
   const unavailable = isUnavailable(query.error)
   const items = unavailable ? [] : query.data?.pages.flatMap((page) => page.items) ?? []
   return <section className="card-detail-section" aria-labelledby={titleId}>
-    <h2 id={titleId}>討論串</h2>
-    {query.isPending ? <Loading label="讀取留言…" /> : null}
+    <h2 id={titleId}>{t.discussion}</h2>
+    {query.isPending ? <Loading label={t.loadingComments} /> : null}
     {query.isError ? <LoadError error={query.error} retry={() => {
       if (invalidCursor(query.error)) void client.resetQueries({ queryKey, exact: true })
       else void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())
     }} /> : null}
-    {query.isSuccess && !items.length ? <p className="muted">還沒有留言。</p> : null}
+    {query.isSuccess && !items.length ? <p className="muted">{t.noCommentsYet}</p> : null}
     {items.length ? <ol className="card-detail-list card-discussion">{items.map((comment) => <li key={comment.id}>
       <p className="card-comment-by"><strong>{comment.author.displayName}</strong><Time value={comment.createdAt} /></p>
-      {comment.updatedAt ? <p className="muted">已編輯 <Time value={comment.updatedAt} /></p> : null}
+      {comment.updatedAt ? <p className="muted">{t.edited}<Time value={comment.updatedAt} /></p> : null}
       <p className="card-comment-body">{comment.body}</p>
       {scope.session.named && scope.session.userId === comment.author.id
         ? <CommentActions scope={scope} comment={comment} /> : null}
     </li>)}</ol> : null}
-    {query.hasNextPage && !query.isError ? <MoreButton label="更多留言" busy={query.isFetching}
+    {query.hasNextPage && !query.isError ? <MoreButton label={t.moreComments} busy={query.isFetching}
       load={() => void query.fetchNextPage()} /> : null}
     {!unavailable && scope.session.named ? <form className="card-comment-form form" method="post" onSubmit={send}>
-      <label htmlFor={fieldId}>新增留言</label>
+      <label htmlFor={fieldId}>{t.addComment}</label>
       <textarea ref={textarea} id={fieldId} name="body" rows={3} required value={body} disabled={submit.isPending}
         aria-invalid={Boolean(validation)} aria-describedby={`${fieldId}-limit`}
         onBlur={(event) => {
           if (event.currentTarget.value) setValidation(commentIssue(event.currentTarget.value.trim()))
         }}
-        placeholder="留下進度或交接事項" onChange={(event) => {
+        placeholder={t.shareProgressOrHandoverNotes} onChange={(event) => {
           setBody(event.target.value)
           if (validation && !commentIssue(event.target.value.trim())) setValidation(undefined)
           if (submit.isError || submit.isSuccess) submit.reset()
         }} />
       <p id={`${fieldId}-limit`} className="muted" aria-live="polite">
-        {validation ?? '最多 4,000 字。'}
+        {validation ?? t.upTo4000Characters}
       </p>
-      {submit.isError ? <Notice tone="danger">留言送出失敗。{submit.error.message}</Notice> : null}
-      {submit.isSuccess ? <p role="status">已送出留言。</p> : null}
+      {submit.isError ? <Notice tone="danger">{t.commentNotSent(submit.error.message)}</Notice> : null}
+      {submit.isSuccess ? <p role="status">{t.commentSent}</p> : null}
       <button className="button primary" type="submit" disabled={submit.isPending}>
-        {submit.isPending ? '送出中…' : '送出留言'}
+        {submit.isPending ? t.sending : t.sendComment}
       </button>
-    </form> : !unavailable ? <p className="muted">具名登入後即可留言。</p> : null}
+    </form> : !unavailable ? <p className="muted">{t.signInWithNamedAccount}</p> : null}
   </section>
 }
 
 function commentIssue(body: string) {
-  if (!body) return '請輸入留言內容。'
-  if (Array.from(body).length > 4000) return '留言超過 4,000 字。'
+  if (!body) return t.enterComment
+  if (Array.from(body).length > 4000) return t.commentIsLongerThan4
 }
 
 function OrphanArchive({ board, cardId, close }: Pick<DetailScope, 'board' | 'cardId'> & { close: () => void }) {
@@ -299,14 +300,14 @@ function OrphanArchive({ board, cardId, close }: Pick<DetailScope, 'board' | 'ca
   })
   const conflict = archive.error instanceof ApiError && archive.error.code === 'revision_conflict'
   return <>
-    {archive.error ? <Notice tone="danger">{conflict ? '看板已更新，請確認重新載入的卡片後再封存。' : archive.error.message}</Notice> : null}
+    {archive.error ? <Notice tone="danger">{conflict ? t.boardHasChangedCheckReloaded : archive.error.message}</Notice> : null}
     {card?.branchPresent === false ? <form className="form" onSubmit={event => {
       event.preventDefault()
       if (reason.trim() && current.data) archive.mutate(current.data.revision, { onSuccess: close })
     }}>
-      <label>封存原因（分支已刪除）<input required maxLength={500} value={reason}
+      <label>{t.archiveReasonBranchDeleted}<input required maxLength={500} value={reason}
         disabled={archive.isPending} onChange={event => setReason(event.target.value)} /></label>
-      <button className="button" disabled={!reason.trim() || current.isError || archive.isPending}>封存孤兒卡</button>
+      <button className="button" disabled={!reason.trim() || current.isError || archive.isPending}>{t.archiveOrphanCard}</button>
     </form> : null}
   </>
 }
@@ -327,19 +328,19 @@ function CommentActions({ scope, comment }: { scope: DetailScope; comment: CardC
     },
   })
   if (!mode) return <div className="button-row">
-    <button className="button" onClick={() => { setBody(comment.body); setMode('edit') }}>編輯留言</button>
-    <button className="button" onClick={() => setMode('delete')}>刪除留言</button>
+    <button className="button" onClick={() => { setBody(comment.body); setMode('edit') }}>{t.editComment}</button>
+    <button className="button" onClick={() => setMode('delete')}>{t.deleteComment}</button>
   </div>
   const issue = mode === 'edit' && commentIssue(body.trim())
   return <form className="form" onSubmit={event => { event.preventDefault(); change.mutate() }}>
-    {mode === 'edit' ? <label>修改留言<textarea rows={3} required value={body} disabled={change.isPending}
-      onChange={event => setBody(event.target.value)} /></label> : <p>確定要刪除這則留言嗎？</p>}
+    {mode === 'edit' ? <label>{t.editYourComment}<textarea rows={3} required value={body} disabled={change.isPending}
+      onChange={event => setBody(event.target.value)} /></label> : <p>{t.deleteThisComment}</p>}
     {issue || change.error ? <Notice tone="danger">{issue || change.error?.message}</Notice> : null}
     <div className="button-row">
       <button className="button" type="button" disabled={change.isPending}
-        onClick={() => { change.reset(); setMode(undefined) }}>取消</button>
+        onClick={() => { change.reset(); setMode(undefined) }}>{common.cancel}</button>
       <button className="button primary" disabled={Boolean(issue) || change.isPending}>
-        {mode === 'edit' ? '儲存留言' : '確認刪除'}
+        {mode === 'edit' ? t.saveComment : t.confirmDeletion}
       </button>
     </div>
   </form>

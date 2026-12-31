@@ -11,6 +11,7 @@ import { hasCode, isValidOperation, releaseCandidates, sameCandidate } from './r
 import { boardUrl, useBoard } from './routes'
 import { Empty, HotfixBadge, LoadError, Loading, Notice, listName } from './ui'
 import { useReleaseActions } from './useReleaseActions'
+import { releases as t } from './i18n/releases'
 
 export function ReleasePage() {
   const { board, stale } = useBoard()
@@ -36,8 +37,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   })
   const actions = useReleaseActions({ board, releaseId, onPublished: (publish) => setSearch({ publish }, { replace: true }) })
   const base = boardUrl(board.workspaceId, board.id)
-  if (!release && !id) return <Empty title="Release 無法開啟">
-    <Link to={`${base}/archives`}>查看發版封存</Link>
+  if (!release && !id) return <Empty title={t.releaseUnavailable}>
+    <Link to={`${base}/archives`}>{t.viewReleaseArchive}</Link>
   </Empty>
 
   const { operation, priority } = actions
@@ -63,21 +64,21 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
 
   return <section className="page-stack" aria-labelledby="release-heading">
     <Link className="inline-link back-link" to={releaseScope ? `${base}?line=${encodeURIComponent(releaseScope.lineId)}` : base}>
-      <ArrowLeft size={16} aria-hidden="true" />回到看板
+      <ArrowLeft size={16} aria-hidden="true" />{t.backToBoard}
     </Link>
     <div className="section-heading">
-      <div><h2 id="release-heading">{release ? listName(release) : '發版工作'}</h2>
-        {release ? <p>欄位修訂版 {release.revision} {hotfix ? <HotfixBadge /> : null}</p> : null}</div>
+      <div><h2 id="release-heading">{release ? listName(release) : t.releaseJob}</h2>
+        {release ? <p>{t.columnRevision(release.revision)}{hotfix ? <HotfixBadge /> : null}</p> : null}</div>
       {release ? <button className="button" type="button"
         disabled={locked || priority.isPending || jobBusy || work?.status === 'retryable'}
-        onClick={() => priority.mutate(hotfix ? 'normal' : 'hotfix')}>{hotfix ? '取消 Hotfix' : '標為 Hotfix'}</button> : null}
+        onClick={() => priority.mutate(hotfix ? 'normal' : 'hotfix')}>{hotfix ? t.removeHotfix : t.markAsHotfix}</button> : null}
     </div>
     {priority.error ? <Notice tone="danger">
-      {hasCode(priority.error, 'release_publishing') ? '此批次仍有發版工作，無法變更優先權。'
-        : hasCode(priority.error, 'revision_conflict') ? '看板內容已有更新，請確認後再試一次。'
+      {hasCode(priority.error, 'release_publishing') ? t.thisBatchStillHasRelease
+        : hasCode(priority.error, 'revision_conflict') ? t.boardHasChangedCheckIt
         : priority.error.message}
     </Notice> : null}
-    {hotfix ? <p className="muted">Hotfix 批次在部署佇列優先，仍須部署 {verification} 並核准。進行中的部署不會中斷。</p> : null}
+    {hotfix ? <p className="muted">{t.hotfixBatchesGoFirstIn(verification)}</p> : null}
     {release ? <>
       <ReleaseApproval {...section} scoped={scoped} confirmed={confirmed} current={current} />
       <RelatedServices workspaceId={board.workspaceId} boardId={board.id} releaseId={releaseId} revision={release.revision} />
@@ -86,9 +87,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         finishing={jobBusy && isUnavailable(candidateQuery.error)}
         mayStart={mayStart} freeze={freeze} hotfix={hotfix} secondApprover={secondApprover} />
     </> : null}
-    {id && job.isPending ? <Loading label="讀取發版工作…" /> : null}
+    {id && job.isPending ? <Loading label={t.loadingReleaseJob} /> : null}
     {job.isError ? <LoadError error={job.error} retry={() => void job.refetch()} /> : null}
-    {job.data && !job.isError && !work ? <Notice tone="danger">此發版工作無法開啟。</Notice> : null}
+    {job.data && !job.isError && !work ? <Notice tone="danger">{t.thisReleaseJobIsUnavailable}</Notice> : null}
     {work ? <PublishJobDetails {...section} work={work} busy={jobBusy} canRollback={Boolean(rollback.data?.enabled)} /> : null}
     {operation ? <ReleaseOperationDialog operation={operation} board={board} policy={policy.data} work={work} actions={actions}
       valid={!stale && isValidOperation(operation, { current, work, candidates, mayStart })}

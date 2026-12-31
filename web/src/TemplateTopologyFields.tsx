@@ -4,6 +4,8 @@ import type { DeploymentStage, DeploymentTarget, StageKind } from './deploymentL
 import type { DeploymentTemplateDraft } from './deploymentTemplateContracts'
 import type { SuccessBranchOverlap } from './successBranchOverlap'
 import { Notice } from './ui'
+import { common } from './i18n/common'
+import { lines as t } from './i18n/lines'
 
 type Topology = Pick<DeploymentTemplateDraft, 'lines' | 'targets'>
 type TargetRow = DeploymentTarget & { key: string }
@@ -19,7 +21,7 @@ interface TopologyDraft {
   lines: LineRow[]
 }
 
-const kinds: Record<StageKind, string> = { tracking: '追蹤', deploy: '部署', release: '正式發版' }
+const kinds = (): Record<StageKind, string> => t.kinds
 
 export function editTopology(topology: Topology): TopologyDraft {
   const targets = topology.targets.map((target) => ({ ...target, key: `target:${target.id}` }))
@@ -79,10 +81,10 @@ export function TemplateTopologyFields({ value, change, disabled, branchOverlap 
   return <>
     <section className="form">
       <div className="settings-group-heading">
-        <h3>實體部署目標</h3>
+        <h3>{t.physicalDeploymentTargets}</h3>
         <button className="button" type="button" disabled={disabled} onClick={() => change({
           ...value, targets: [...value.targets, { key: nextKey(), id: '', name: '', environment: '' }],
-        })}><Plus size={16} aria-hidden="true" />新增目標</button>
+        })}><Plus size={16} aria-hidden="true" />{t.addTarget}</button>
       </div>
       {errorMessage ? <div id={errorId} ref={errorSummary} tabIndex={-1}>
         <Notice tone="danger">{errorMessage}</Notice>
@@ -92,45 +94,45 @@ export function TemplateTopologyFields({ value, change, disabled, branchOverlap 
           stage.targetKey === target.key || stage.upstreamKey === target.key))
         const branchInvalid = branchOverlap?.targetIds.includes(target.id)
         return <fieldset disabled={disabled} key={target.key}>
-          <legend>{target.name || '新部署目標'}</legend>
+          <legend>{target.name || t.newTarget}</legend>
           <div className="field-grid">
-            <Identifier label="目標識別碼" value={target.id} change={(id) => updateTarget({ ...target, id })} />
-            <label>目標名稱<input required name="targetName" value={target.name}
+            <Identifier label={common.targetId} value={target.id} change={(id) => updateTarget({ ...target, id })} />
+            <label>{t.targetName}<input required name="targetName" value={target.name}
               onChange={(event) => updateTarget({ ...target, name: event.target.value })} /></label>
-            <label>GitLab 環境<input required name="environment" value={target.environment} spellCheck={false}
+            <label>{common.gitlabEnvironment}<input required name="environment" value={target.environment} spellCheck={false}
               onChange={(event) => updateTarget({ ...target, environment: event.target.value })} /></label>
-            <label>成功部署分支<input name="successBranch" value={target.successBranch ?? ''} spellCheck={false}
+            <label>{t.successfulDeploymentBranch}<input name="successBranch" value={target.successBranch ?? ''} spellCheck={false}
               autoCorrect="off" autoCapitalize="none" placeholder="deploy/staging"
               aria-invalid={branchInvalid || undefined}
               aria-describedby={branchInvalid ? errorId : undefined}
               onChange={(event) => updateTarget({ ...target, successBranch: event.target.value })} /></label>
           </div>
           <div className="settings-row-actions">
-            <RemoveRow label={`移除目標 ${target.name || target.id || '新目標'}`} disabled={used}
+            <RemoveRow label={t.removeTarget(target.name || target.id || t.newTarget2)} disabled={used}
               remove={() => change({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) })} />
-            {used ? <span className="muted">已有階段使用</span> : null}
+            {used ? <span className="muted">{t.usedByStages}</span> : null}
           </div>
         </fieldset>
       })}
     </section>
     <section className="form">
       <div className="settings-group-heading">
-        <h3>部署線與階段</h3>
+        <h3>{t.releaseLinesAndStages}</h3>
         <button className="button" type="button" disabled={disabled} onClick={() => change({
           ...value, lines: [...value.lines, { key: nextKey(), id: '', name: '', stages: [newStage()] }],
-        })}><Plus size={16} aria-hidden="true" />新增部署線</button>
+        })}><Plus size={16} aria-hidden="true" />{t.addReleaseLine}</button>
       </div>
       {value.lines.map((line, index) => <fieldset disabled={disabled} className="line-settings-group" key={line.key}>
-        <legend>{line.name || '新部署線'}</legend>
+        <legend>{line.name || t.newReleaseLine}</legend>
         <div className="field-grid">
-          <Identifier label="部署線識別碼" value={line.id} change={(id) => updateLine({ ...line, id })} />
-          <label>部署線名稱<input required name="lineName" value={line.name}
+          <Identifier label={t.releaseLineId} value={line.id} change={(id) => updateLine({ ...line, id })} />
+          <label>{t.releaseLineName}<input required name="lineName" value={line.name}
             onChange={(event) => updateLine({ ...line, name: event.target.value })} /></label>
         </div>
         <div className="settings-row-actions">
-          <RowOrder label={line.name || '新部署線'} index={index} length={value.lines.length}
+          <RowOrder label={line.name || t.newReleaseLine} index={index} length={value.lines.length}
             move={(offset) => change({ ...value, lines: moveRow(value.lines, index, offset) })} />
-          <RemoveRow label={`移除部署線 ${line.name || line.id || '新部署線'}`} disabled={value.lines.length === 1}
+          <RemoveRow label={t.removeReleaseLine(line.name || line.id || t.newReleaseLine)} disabled={value.lines.length === 1}
             remove={() => change({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) })} />
         </div>
         <ol className="stage-settings-list" role="list">
@@ -142,7 +144,7 @@ export function TemplateTopologyFields({ value, change, disabled, branchOverlap 
           </li>)}
         </ol>
         <button className="button" type="button" onClick={() => updateLine({ ...line, stages: [...line.stages, newStage()] })}>
-          <Plus size={16} aria-hidden="true" />新增階段
+          <Plus size={16} aria-hidden="true" />{t.addStage}
         </button>
       </fieldset>)}
     </section>
@@ -158,31 +160,31 @@ function StageFields({ stage, targets, index, length, change, move, remove }: {
   move: (offset: number) => void
   remove: () => void
 }) {
-  const name = stage.name || stage.id || '新階段'
-  const options = targets.map(({ key, id, name }) => <option key={key} value={key}>{name || id || '新部署目標'}</option>)
+  const name = stage.name || stage.id || t.newStage
+  const options = targets.map(({ key, id, name }) => <option key={key} value={key}>{name || id || t.newTarget}</option>)
   return <fieldset className="stage-settings">
     <legend>{name}</legend>
     <div className="field-grid">
-      <Identifier label="階段識別碼" value={stage.id} change={(id) => change({ ...stage, id })} />
-      <label>階段名稱<input required name="stageName" value={stage.name}
+      <Identifier label={t.stageId} value={stage.id} change={(id) => change({ ...stage, id })} />
+      <label>{common.stageName}<input required name="stageName" value={stage.name}
         onChange={(event) => change({ ...stage, name: event.target.value })} /></label>
-      <label>階段用途<select name="kind" value={stage.kind} onChange={(event) => change({
+      <label>{t.stagePurpose}<select name="kind" value={stage.kind} onChange={(event) => change({
         ...stage, kind: event.target.value as StageKind, targetKey: undefined, upstreamKey: undefined,
       })}>
-        {Object.entries(kinds).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+        {Object.entries(kinds()).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
       </select></label>
-      {stage.kind !== 'tracking' ? <label>部署目標<select name="target" value={stage.targetKey ?? ''}
+      {stage.kind !== 'tracking' ? <label>{common.deploymentTarget}<select name="target" value={stage.targetKey ?? ''}
         required={stage.kind === 'deploy'} onChange={(event) => change({ ...stage, targetKey: event.target.value })}>
-        <option value="">{stage.kind === 'deploy' ? '選擇目標' : '無部署目標'}</option>{options}
+        <option value="">{stage.kind === 'deploy' ? t.selectTarget2 : t.noDeploymentTarget2}</option>{options}
       </select></label> : null}
-      {stage.kind === 'deploy' ? <label>組版來源<select name="upstream" value={stage.upstreamKey ?? ''}
+      {stage.kind === 'deploy' ? <label>{t.buildSources}<select name="upstream" value={stage.upstreamKey ?? ''}
         onChange={(event) => change({ ...stage, upstreamKey: event.target.value })}>
-        <option value="">基底分支</option>{options}
+        <option value="">{common.baseBranch}</option>{options}
       </select></label> : null}
     </div>
     <div className="settings-row-actions">
       <RowOrder label={name} index={index} length={length} move={move} />
-      <RemoveRow label={`移除階段 ${name}`} disabled={length === 1} remove={remove} />
+      <RemoveRow label={t.removeStage(name)} disabled={length === 1} remove={remove} />
     </div>
   </fieldset>
 }
@@ -194,9 +196,9 @@ function Identifier({ label, value, change }: { label: string; value: string; ch
 
 function RowOrder({ label, index, length, move }: { label: string; index: number; length: number; move: (n: number) => void }) {
   return <>
-    <button className="icon-button" type="button" aria-label={`上移 ${label}`} title="上移" disabled={index === 0}
+    <button className="icon-button" type="button" aria-label={common.moveUp(label)} title={common.moveUp2} disabled={index === 0}
       onClick={() => move(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
-    <button className="icon-button" type="button" aria-label={`下移 ${label}`} title="下移" disabled={index === length - 1}
+    <button className="icon-button" type="button" aria-label={common.moveDown(label)} title={common.moveDown2} disabled={index === length - 1}
       onClick={() => move(1)}><ArrowDown size={16} aria-hidden="true" /></button>
   </>
 }

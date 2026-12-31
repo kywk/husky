@@ -13,6 +13,9 @@ import { brokenReference, categoryOf, firstIncomplete, latestVersions, placeStep
 import { closeDialog, Details, Failure, Pill, SearchBox, TestResult, Tile, useAction } from './Shared'
 import { StepInspector, type Defaults } from './StepInspector'
 import { draftKey, flowPath, triggers } from './Summary'
+import { live } from '../i18n'
+import { common } from '../i18n/common'
+import { flows as t } from '../i18n/flows'
 
 export function Editor(props: PanelProps) {
   const { workspace, board, base } = props
@@ -28,7 +31,7 @@ export function Editor(props: PanelProps) {
   const flows = useList<Flow>(base, '/flows')
   const versions = useList<Version>(scope(workspace), '/templates')
   if (lines.error || versions.error) return <Failure error={lines.error || versions.error} />
-  if (lines.isPending || versions.isPending) return <Loading label="讀取流程…" />
+  if (lines.isPending || versions.isPending) return <Loading label={t.loadingFlow} />
 
   // 計數與畫布一致，尚未儲存的草稿也計入。
   const count = (id: string, current?: Flow) => {
@@ -40,25 +43,25 @@ export function Editor(props: PanelProps) {
   const head = ({ pill, actions, current }: HeadSlots) => <header className="editor-head">
     <div className="row">
       <div className="actions">
-        <h2>後續流程</h2>
-        <select aria-label="發佈線" value={line?.id ?? ''} onChange={(e) => set({ line: e.target.value })}>
-          {line ? null : <option value="" disabled>選擇發佈線</option>}
+        <h2>{t.followUpFlow2}</h2>
+        <select aria-label={t.releaseLine} value={line?.id ?? ''} onChange={(e) => set({ line: e.target.value })}>
+          {line ? null : <option value="" disabled>{t.selectReleaseLine}</option>}
           {options.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
         {pill}
       </div>
       <div className="actions">{actions}</div>
     </div>
-    <div className="stages ds-switch" role="group" aria-label="部署階段">
+    <div className="stages ds-switch" role="group" aria-label={t.deploymentStage}>
       {stages.map((s) => <button className="ds-option" type="button" aria-pressed={s === stage} key={s.id} onClick={() => set({ line: line!.id, stage: s.id })}>
-        {s.name}<b className="ds-tab-count" aria-label={`${count(s.id, s === stage ? current : undefined)} 個元件`}>{count(s.id, s === stage ? current : undefined)}</b>
+        {s.name}<b className="ds-tab-count" aria-label={t.componentCount2(count(s.id, s === stage ? current : undefined))}>{count(s.id, s === stage ? current : undefined)}</b>
       </button>)}
     </div>
   </header>
 
-  if (!stage) return <>{head({})}<p className="empty-note">請選擇可部署階段。</p></>
+  if (!stage) return <>{head({})}<p className="empty-note">{t.selectStageThatDeploys}</p></>
   if (q.error) return <>{head({})}<Failure error={q.error} /></>
-  if (!q.data) return <>{head({})}<Loading label="讀取流程…" /></>
+  if (!q.data) return <>{head({})}<Loading label={t.loadingFlow} /></>
   return <Workbench key={path} {...props} path={path} stage={stage} saved={q.data} versions={versions.data} head={head} />
 }
 
@@ -84,7 +87,7 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
   const [params, route] = useSearchParams()
   const [selected, select] = useState('')
   const [search, filter] = useState('')
-  const [warning, warn] = useState('')
+  const [warning, warn] = useState<ReactNode>()
   const [panel, open] = useState<Panel>()
   const inspector = useRef<HTMLElement>(null)
   const action = useAction(base)
@@ -118,16 +121,16 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
   const reset = () => {
     setLocal(undefined)
     client.removeQueries({ queryKey: draft, exact: true })
-    warn('')
+    warn(undefined)
     action.clear()
   }
   function arrange(next: Flow['groups']) {
     const broken = brokenReference(next, find)
     if (broken) {
-      warn(`「${find(broken)?.displayName ?? '下游元件'}」仍引用這個輸出，請先取消引用。`)
+      warn(live(() => t.stillUsesThisOutputRemove(find(broken)?.displayName ?? t.laterComponent)))
       return false
     }
-    warn('')
+    warn(undefined)
     update({ groups: next })
     return true
   }
@@ -143,15 +146,15 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
     if (window.matchMedia('(max-width: 960px)').matches) inspector.current?.scrollIntoView({ block: 'start' })
   }
   function submit(command: '' | '/validate' | '/test') {
-    warn('')
+    warn(undefined)
     const invalid = inspector.current?.querySelector<HTMLInputElement>(':is(input, select):invalid')
     if (invalid) return void invalid.reportValidity()
-    if (command === '/test' && !steps.some((s) => s.enabled)) return warn('請先加入並啟用至少一個元件。')
+    if (command === '/test' && !steps.some((s) => s.enabled)) return warn(live(() => t.addAndEnableAtLeast))
     const incomplete = firstIncomplete(groups, find)
     if (incomplete) {
       action.clear()
       choose(incomplete.step.id)
-      return warn(`「${find(incomplete.step)?.displayName}」缺少必要輸入 ${incomplete.inputs.join('、')}。請在元件設定指定前組輸出。`)
+      return warn(live(() => t.isMissingRequiredInputChoose(find(incomplete.step)?.displayName ?? '', incomplete.inputs.join(common.comma))))
     }
     void action.act(async () => {
       const { source, artifacts, trigger, enabled, topologyRevision, defaultsRevision, revision } = flow
@@ -167,12 +170,12 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
         })),
       }
       const res = await write<{ testRunId?: string; errors?: unknown[] }>(base + path + command, payload, command ? 'POST' : 'PUT')
-      if (res.errors?.length) return <Details open title="請修正流程" data={res.errors} />
+      if (res.errors?.length) return <Details open title={t.fixFlow} data={res.errors} />
       if (res.testRunId) return <TestResult base={scope(workspace)} id={res.testRunId} />
-      if (command) return '檢查通過，可以儲存。'
+      if (command) return live(() => t.checkPassedYouCanSave)
       setLocal(undefined)
       client.removeQueries({ queryKey: draft, exact: true })
-      return '已儲存。新設定只套用於後續事件。'
+      return live(() => t.savedNewSettingsApplyTo)
     })
   }
   const conflict = action.error instanceof ApiError && action.error.code === 'revision_conflict'
@@ -180,45 +183,45 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
   return <>
     {head({
       current: flow,
-      pill: caps.edit ? dirty ? <Pill tone="warn">未儲存</Pill> : null : <Pill>唯讀</Pill>,
+      pill: caps.edit ? dirty ? <Pill tone="warn">{t.unsaved}</Pill> : null : <Pill>{t.readOnly}</Pill>,
       actions: caps.edit ? <fieldset className="actions" disabled={action.pending}>
-        <label className="inline"><input type="checkbox" checked={!!flow.enabled} onChange={(e) => update({ enabled: e.target.checked })} />啟用流程</label>
-        {dirty ? <button type="button" aria-label="捨棄未儲存草稿" onClick={reset}>捨棄</button> : null}
-        <button type="button" onClick={() => submit('/validate')}>檢查</button>
-        <button type="button" title="不外送通知，也不影響部署" onClick={() => submit('/test')}><Play size={16} aria-hidden="true" />隔離試跑</button>
-        <button type="button" className="primary" onClick={() => submit('')}>儲存流程</button>
-      </fieldset> : <Pill tone={flow.enabled ? 'ok' : undefined}>{flow.enabled ? '已啟用' : '已停用'}</Pill>,
+        <label className="inline"><input type="checkbox" checked={!!flow.enabled} onChange={(e) => update({ enabled: e.target.checked })} />{t.enableFlow}</label>
+        {dirty ? <button type="button" aria-label={t.discardUnsavedDraft} onClick={reset}>{t.discard}</button> : null}
+        <button type="button" onClick={() => submit('/validate')}>{t.check}</button>
+        <button type="button" title={t.sendsNoNotificationsAndDoesnt} onClick={() => submit('/test')}><Play size={16} aria-hidden="true" />{t.isolatedTestRun2}</button>
+        <button type="button" className="primary" onClick={() => submit('')}>{t.saveFlow}</button>
+      </fieldset> : <Pill tone={flow.enabled ? 'ok' : undefined}>{flow.enabled ? common.enabled : t.disabled}</Pill>,
     })}
     <div className="editor-messages">
       {requested ? <div className="message" role="status">
-        <div>將 {requested.displayName} {requested.version} 加到 {stage.name} 的草稿？</div>
+        <div>{t.addToDraft(requested.displayName, requested.version, stage.name)}</div>
         <button type="button" className="primary" disabled={action.pending} onClick={() => {
           add(requested.versionId)
           params.delete('version')
           route(params, { replace: true })
-        }}>確認加入</button>
+        }}>{t.addComponent}</button>
       </div> : null}
       {warning ? <p className="message warn" role="alert">{warning}</p> : null}
       {action.status}
       {conflict ? <div className="message warn conflict">
         <div className="actions">
-          <button type="button" onClick={() => client.invalidateQueries({ queryKey: draft.slice(1) })}>重讀目前設定</button>
+          <button type="button" onClick={() => client.invalidateQueries({ queryKey: draft.slice(1) })}>{t.reloadCurrentSettings}</button>
           <button type="button" onClick={() => {
             update({ revision: saved.revision, topologyRevision: saved.topologyRevision, defaultsRevision: saved.defaultsRevision })
             action.clear()
-          }}>保留草稿，採用最新修訂</button>
+          }}>{t.keepDraftOnLatestRevision}</button>
         </div>
-        <Details title="伺服器版本" data={saved} />
-        <Details title="我的草稿" data={flow} />
+        <Details title={t.serverVersion} data={saved} />
+        <Details title={t.myDraft} data={flow} />
       </div> : null}
     </div>
     <div className={'editor' + (caps.edit ? '' : ' viewer')}>
-      {caps.edit ? <section className="palette" aria-label="元件庫">
-        <h3 className="panel-title">元件庫</h3>
-        <SearchBox label="搜尋元件" value={search} onChange={filter} />
+      {caps.edit ? <section className="palette" aria-label={t.componentLibrary}>
+        <h3 className="panel-title">{t.componentLibrary}</h3>
+        <SearchBox label={t.searchComponents} value={search} onChange={filter} />
         {templates.filter((v) => (v.displayName + v.category + categoryOf(v.category).label).toLowerCase().includes(search.toLowerCase()))
           .map((v) => <button type="button" className="item" key={v.versionId} disabled={action.pending} draggable
-            aria-label={`加入 ${v.displayName}，${categoryOf(v.category).label}，版本 ${v.version}`} title="拖到流程中，或按一下加在最後一組之後"
+            aria-label={t.addVersion(v.displayName, categoryOf(v.category).label, v.version)} title={t.dragIntoFlowOrSelect}
             onDragStart={(e) => {
               e.dataTransfer.setData('version', v.versionId)
               e.dataTransfer.effectAllowed = 'copy'
@@ -227,8 +230,8 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
             <Tile category={v.category} /><span>{v.displayName}<small>{categoryOf(v.category).label}</small></span>
             <Plus size={17} aria-hidden="true" />
           </button>)}
-        {templates.length ? <p>拖到流程中，或按 ＋ 加在最後一組之後。</p> : <p>尚無已發布的元件。</p>}
-        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>管理元件庫<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        {templates.length ? <p>{t.dragIntoFlowOrSelectTo}</p> : <p>{t.noPublishedComponents}</p>}
+        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>{t.manageComponentLibrary}<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </section> : null}
       <FlowCanvas stage={stage.name} flow={flow} find={find} selected={step?.id} disabled={action.pending} readOnly={!caps.edit}
         defaults={new Map(used.map((id) => [id, defaultsOf(id)?.data?.overrides ?? {}]))}
@@ -238,16 +241,16 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
           if (moved && caps.edit && !action.pending) place(moved, target)
         }}
         onDropVersion={add} onTrigger={() => open({ kind: 'trigger' })} onSource={() => open({ kind: 'source' })} />
-      <section className="inspector" aria-label="元件設定" ref={inspector}>
+      <section className="inspector" aria-label={t.componentSettings} ref={inspector}>
         {step ? <StepInspector key={step.id} base={base} step={step} index={index} groups={groups} versions={versions}
           defaults={defaultsOf(step.versionId)?.data} defaultsError={defaultsOf(step.versionId)?.error ?? null}
           disabled={action.pending} readOnly={!caps.edit} onPlace={place}
           onReorder={(to) => arrange(swapGroups(groups, index, to))} onCopy={() => place({ ...step, id: newId() }, index)}
           onDefaults={(delta) => { if (dirty) update({ defaultsRevision: flow.defaultsRevision + delta }) }} />
-          : <><h3 className="panel-title">元件設定</h3><p>從元件庫選取一個動作，開始編排流程。</p></>}
+          : <><h3 className="panel-title">{t.componentSettings}</h3><p>{t.selectActionFromComponentLibrary}</p></>}
       </section>
     </div>
-    {panel?.kind === 'choose' ? <Dialog title={panel.target === groups.length ? '新增下一組' : `平行加入第 ${panel.target + 1} 組`} onClose={() => open(undefined)}>
+    {panel?.kind === 'choose' ? <Dialog title={panel.target === groups.length ? t.addNextGroup : t.addToGroupInParallel(panel.target + 1)} onClose={() => open(undefined)}>
       {templates.map((v) => <button type="button" className="item" key={v.versionId} onClick={(e) => {
         add(v.versionId, panel.target)
         closeDialog(e)
@@ -255,19 +258,19 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
         <Tile category={v.category} /><span>{v.displayName}<small>{categoryOf(v.category).label} · {v.version}</small></span>
         <Plus size={17} aria-hidden="true" />
       </button>)}
-      {templates.length ? null : <p>尚無已發布的元件。</p>}
+      {templates.length ? null : <p>{t.noPublishedComponents}</p>}
     </Dialog> : null}
-    {panel?.kind === 'trigger' ? <Dialog title="何時啟動後續流程" onClose={() => open(undefined)}>
+    {panel?.kind === 'trigger' ? <Dialog title={t.whenFollowUpFlowStarts} onClose={() => open(undefined)}>
       <form onSubmit={(e) => {
         e.preventDefault()
         update({ trigger: String(new FormData(e.currentTarget).get('trigger')) })
         closeDialog(e)
       }}>
         <fieldset disabled={!caps.edit}>
-          <label>階段事件<select name="trigger" defaultValue={flow.trigger}>
-            {Object.entries(triggers).map(([v, t]) => <option value={v} key={v}>{t}</option>)}
+          <label>{t.stageEvent}<select name="trigger" defaultValue={flow.trigger}>
+            {Object.entries(triggers()).map(([v, t]) => <option value={v} key={v}>{t}</option>)}
           </select></label>
-          <p>由 Husky 接收並核對事件，不必修改原專案。</p>
+          <p>{t.huskyReceivesAndVerifiesEvent}</p>
           <DialogActions editable={caps.edit} />
         </fieldset>
       </form>
@@ -278,8 +281,8 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
 
 function DialogActions({ editable }: { editable: boolean }) {
   return editable ? <footer>
-    <button type="button" onClick={closeDialog}>取消</button>
-    <button className="primary">套用</button>
+    <button type="button" onClick={closeDialog}>{t.canceled}</button>
+    <button className="primary">{common.apply}</button>
   </footer> : null
 }
 
@@ -291,7 +294,7 @@ function SourceDialog({ flow, scripts, editable, onApply, onClose }: {
   onClose: () => void
 }) {
   const [mode, setMode] = useState(flow.source?.mode ?? 'sha')
-  return <Dialog title="原始碼設定" onClose={onClose}>
+  return <Dialog title={t.sourceCodeSettings} onClose={onClose}>
     <form onSubmit={(e) => {
       e.preventDefault()
       const data = new FormData(e.currentTarget)
@@ -303,21 +306,21 @@ function SourceDialog({ flow, scripts, editable, onApply, onClose }: {
       closeDialog(e)
     }}>
       <fieldset disabled={!editable}>
-        <label>取得方式<select value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="sha">依版本自動取得</option>
-          <option value="prepared">核准的準備腳本</option>
-          <option value="none">不取得原始碼</option>
+        <label>{t.sourceMethod}<select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <option value="sha">{t.getAutomaticallyByVersion}</option>
+          <option value="prepared">{t.approvedPreparationScript}</option>
+          <option value="none">{t.dontGetSourceCode}</option>
         </select></label>
-        {mode === 'prepared' ? <label>準備腳本版本
+        {mode === 'prepared' ? <label>{t.preparationScriptVersion}
           <select name="script" required defaultValue={flow.source?.scriptVersionId ?? ''}>
-            <option value="" disabled>請選擇</option>
+            <option value="" disabled>{common.selectOption}</option>
             {scripts.map((v) => <option key={v.versionId} value={v.versionId}>{v.displayName} · {v.version}</option>)}
           </select>
         </label> : null}
-        <p>固定使用此次 Commit SHA，隔離準備後唯讀提供給元件。</p>
+        <p>{t.pinnedToThisCommitSha}</p>
         <hr />
-        <label>最終產物 Job<input name="job" defaultValue={flow.artifacts?.job ?? ''} autoComplete="off" /></label>
-        <label>產物路徑（每行一條）<textarea name="paths" rows={3} spellCheck={false} defaultValue={flow.artifacts?.paths?.join('\n') ?? ''} /></label>
+        <label>{t.finalArtifactJob}<input name="job" defaultValue={flow.artifacts?.job ?? ''} autoComplete="off" /></label>
+        <label>{t.artifactPathsOnePerLine}<textarea name="paths" rows={3} spellCheck={false} defaultValue={flow.artifacts?.paths?.join('\n') ?? ''} /></label>
         <DialogActions editable={editable} />
       </fieldset>
     </form>
