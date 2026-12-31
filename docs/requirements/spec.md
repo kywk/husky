@@ -1,6 +1,8 @@
 # Husky 產品規格
 
-Husky 讓團隊在自架 GitLab 上安排工單、核對環境版本並發版。一張主工單代表一個業務專案。同工作區的服務沿用同一主單號，各 repo 獨立組版、核准與發版。[產品用語](../../PRODUCT.md) · [介面設計](../../DESIGN.md) · [系統架構](../architecture/overview.md) · [API 契約](../api/README.md)
+[English](../en/requirements/spec.md) | 繁體中文
+
+Husky 讓團隊在自架 GitLab 上安排工單、核對環境版本並發版。一張主工單代表一個業務專案。同工作區的服務沿用同一主單號，各 repo 獨立組版、核准與發版。[產品用語](../../PRODUCT.md) · [介面設計](../../DESIGN.md) · [系統架構](../architecture/overview.md) · [API 契約](../api/README.zh-TW.md)
 
 ## 端到端驗收
 

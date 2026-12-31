@@ -35,8 +35,10 @@ RUN export CGO_ENABLED=0 \
 FROM ${RUNTIME_IMAGE} AS runner
 RUN apk add --no-cache ca-certificates docker-cli tzdata
 COPY --from=build /out/husky-plugin-runner /usr/local/bin/
+COPY LICENSE NOTICE /usr/share/licenses/husky/
 ARG HUSKY_REVISION=unknown
 LABEL org.opencontainers.image.title="husky-runner" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="$HUSKY_REVISION"
 ENTRYPOINT ["husky-plugin-runner"]
 
@@ -49,10 +51,12 @@ RUN apk add --no-cache ca-certificates git tzdata \
     && install -d -o husky -g husky -m 0700 /var/lib/husky/artifacts /var/lib/husky/git-cache /var/lib/husky/plugin-scratch
 COPY --from=build /out/husky-api /out/husky-worker /out/husky-plugin-worker /out/husky-session /out/husky-config /usr/local/bin/
 COPY --from=web /src/web/dist /srv/husky/web
+COPY LICENSE NOTICE /usr/share/licenses/husky/
 ENV HUSKY_API_ADDR=:8080 \
     HUSKY_BUNDLED_WEB_DIR=/srv/husky/web
 ARG HUSKY_REVISION=unknown
 LABEL org.opencontainers.image.title="husky" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.revision="$HUSKY_REVISION"
 USER 10001:10001
 WORKDIR /var/lib/husky

@@ -1,5 +1,7 @@
 # Workspace 部署樣板與 repo 分支
 
+[English](../en/api/deployment-templates.md) | 繁體中文
+
 ## 管理樣板
 
 | 方法與路徑 | 成功回應 |

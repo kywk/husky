@@ -50,6 +50,8 @@
   "qs.step2Title": "2. Check and start",
   "qs.copy": "Copy",
   "qs.doc1Title": "Deployment Guide",
+  "qs.doc1Href": "https://github.com/kywk/husky/blob/main/deploy/README.md",
+  "qs.doc2Href": "https://github.com/kywk/husky/blob/main/docs/en/guides/user-guide.md",
   "qs.doc2Title": "User Guide",
   "qs.doc3Title": "Product Spec",
   "qs.doc4Title": "Design Spec",

@@ -1,5 +1,7 @@
 # 部署線與發版批次交接
 
+[English](../en/api/release-batch-scope.md) | 繁體中文
+
 同一看板內的批次沿用 board_lists 的 release 列表 UUID 與 release key。新建自訂線的批次時綁定 lineId、作為驗收來源的 deploy stageId，以及要執行核准、快轉與封存的 releaseStageId。舊版批次固定對應預設線的 uat、release；不得被第二條線以相同 UUID 接管。
 
 | 模組 | 責任 |

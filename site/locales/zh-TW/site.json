@@ -50,6 +50,8 @@
   "qs.step2Title": "2. 預檢並啟動",
   "qs.copy": "複製指令",
   "qs.doc1Title": "部署手冊",
+  "qs.doc1Href": "https://github.com/kywk/husky/blob/main/deploy/README.zh-TW.md",
+  "qs.doc2Href": "https://github.com/kywk/husky/blob/main/docs/guides/user-guide.md",
   "qs.doc2Title": "操作指南",
   "qs.doc3Title": "產品規格",
   "qs.doc4Title": "設計規範",

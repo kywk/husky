@@ -1,8 +1,10 @@
 # Husky 開發與驗證
 
+[English](../en/guides/development.md) | 繁體中文
+
 ## 本機開發
 
-後端需要 Go 1.27 以上、Git 與 PostgreSQL。前端使用 Node.js 22.22 以上（CI 使用 26 LTS）及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](../../lab/README.md) 啟動服務。Husky API 與 worker 使用同一份資料庫。單機模式下兩者啟動時各自套用 migration。啟用[高可用](../architecture/service-ha.md)時只指定一個副本設為 `HUSKY_HA_MIGRATION_OWNER=true`。
+後端需要 Go 1.27 以上、Git 與 PostgreSQL。前端使用 Node.js 22.22 以上（CI 使用 26 LTS）及 npm。若使用專案附的隔離 GitLab 與 Runner，先照 [驗收環境手冊](../../lab/README.zh-TW.md) 啟動服務。Husky API 與 worker 使用同一份資料庫。單機模式下兩者啟動時各自套用 migration。啟用[高可用](../architecture/service-ha.md)時只指定一個副本設為 `HUSKY_HA_MIGRATION_OWNER=true`。
 
 1. 在開發用終端設定 `HUSKY_AUTH_MODE=development`、`HUSKY_DATABASE_URL`、`HUSKY_DEV_ADMIN_ENABLED=true` 與 `HUSKY_DEV_ADMIN_TOKEN`。管理員 token 使用自行產生的隨機值。將各看板指定的 GitLab API／Git 寫入憑證、webhook 驗證值設為環境變數，建立看板時填入對應的 `env:NAME`。另在 API 與 worker 設定白名單，未設定時一律拒絕：`HUSKY_ALLOWED_SECRET_REFS` 列出可引用的變數名稱，`HUSKY_GITLAB_ALLOWED_HOSTS` 列出可連線的 GitLab `host[:port]`，兩者皆以逗號分隔。例如 `HUSKY_ALLOWED_SECRET_REFS=PAYMENTS_GITLAB_TOKEN,PAYMENTS_GITLAB_HOOK_SECRET` 與 `HUSKY_GITLAB_ALLOWED_HOSTS=gitlab.example`。升級既有安裝前，先以相同設定執行 `go run ./cmd/husky-config check`。
 2. 使用相同設定，分別執行 `go run ./cmd/api` 與 `go run ./cmd/worker`。API 預設監聽 `127.0.0.1:8080`，可由 `GET /healthz` 確認資料庫連線。
@@ -17,7 +19,7 @@
 | 腳本 | 內容 | 需要 |
 | --- | --- | --- |
 | `scripts/ci/go.sh` | gofmt、vet、全部 Go 測試 | `HUSKY_TEST_DATABASE_URL` 指向拋棄式 PostgreSQL。未設定，或測試非預期略過時失敗。 |
-| `scripts/ci/web.sh` | Vitest 單元測試、型別檢查與建置 | Node.js 22.22 以上（CI 使用 26 LTS） |
+| `scripts/ci/web.sh` | 文件連結、Vitest 單元測試、型別檢查與建置 | Node.js 22.22 以上（CI 使用 26 LTS） |
 | `scripts/ci/e2e.sh` | Playwright 瀏覽器測試 | 在 web/ 執行 `npm ci` 與 `npx playwright install chromium --only-shell` |
 
 在 `web/` 可分別執行 `npm run test:unit`（只探索 `unit/*.test.ts`）與 `npm test`（Playwright）。macOS 使用系統 Chrome 時曾在三個 worker 跑完後卡住。遇到相同情況，取消設定 `PLAYWRIGHT_CHROMIUM_CHANNEL` 並用配套 Chromium 重跑，確認命令正常退出。詳見 [RF02 診斷](../tracking/devlog/RF02.md)。
@@ -42,6 +44,10 @@ cd web && npm run typecheck
 1. 執行 `HUSKY_UPDATE_CONTRACTS=1 go test ./internal/message`，更新 `web/tests/contracts/server-codes.json`。
 2. 在 `web/locales/en/server.json` 補上同名譯文，參數名稱須相同。
 3. 流程只用代碼判斷，不比對中文。已使用的代碼不改名。
+
+### 文件語言
+
+所有 `README.md` 使用英文，旁邊放 `README.zh-TW.md`。其他重要文件的英文版放在 `docs/en/` 對應路徑，同一次修改一起更新。`node scripts/ci/docs.mjs` 檢查連結、標題與語言版本是否成對，`web.sh` 會執行。
 
 `scripts/ci/go.sh` 依序執行各套件，因為 PostgreSQL 整合測試共用同一個資料庫，平行執行時資料庫層級的操作會互相干擾。要在本機分批平行執行，為每一批準備獨立的資料庫，並核對各批合計涵蓋全部測試。
 

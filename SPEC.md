@@ -14,8 +14,8 @@
 - **執行狀態**：組版與派送狀態見[部署執行](docs/api/deployment-line-runtime.md)，發版與退版的轉移圖見[治理架構](docs/architecture/hardening-and-governance.md)。
 - **資料結構**：以依序套用的 [migration](internal/store/migrations/) 為準，新建資料庫也由此產生。
 - **回應欄位**：以[契約樣本](web/tests/contracts/)逐欄比對，欄位省略與 null 的差異也算在內。
-- **CI 整合**：Job 收到的變數與回報檔見[設定快照](docs/api/deployment-line-runtime.md#ci-設定快照)，檔案上傳見[產物上傳](docs/api/README.md#ci-產物上傳)。
-- **設定**：環境變數與預設值見[正式安裝](deploy/README.md)與[設定範例](deploy/husky.env.example)。
+- **CI 整合**：Job 收到的變數與回報檔見[設定快照](docs/api/deployment-line-runtime.md#ci-設定快照)，檔案上傳見[產物上傳](docs/api/README.zh-TW.md#ci-產物上傳)。
+- **設定**：環境變數與預設值見[正式安裝](deploy/README.zh-TW.md)與[設定範例](deploy/husky.env.example)。
 
 重製時最容易偏離的語意如下，任一項不符即視為行為落差。
 

@@ -1,7 +1,9 @@
-# GitLab 契約 fixtures
+# GitLab contract fixtures
 
-依 GitLab REST API v4 與 Webhook 文件的回應形狀手寫，**未經實機錄製**。內容皆為虛構值，主機固定使用 `gitlab.example`。
+English | [繁體中文](README.zh-TW.md)
 
-取得可用的 GitLab 實例後，以錄製結果逐檔替換；提交前移除主機名稱、使用者資料與權杖。保留欄位名稱與巢狀結構，識別值改回 `contract_test.go` 使用的值。
+These files are written by hand to match the response shapes in the GitLab REST API v4 and webhook documentation. **They were not recorded from a live instance.** All values are fictional, and the host is always `gitlab.example`.
 
-`deployment_evidence.json` 是 CI 工作輸出的 `husky-deployment.json`，格式由 Husky 定義。
+When a GitLab instance is available, replace each file with a recording. Before you commit, remove host names, user data and tokens. Keep the field names and nesting, and change identifiers back to the values that `contract_test.go` uses.
+
+`deployment_evidence.json` is the `husky-deployment.json` that a CI job outputs. Husky defines its format.

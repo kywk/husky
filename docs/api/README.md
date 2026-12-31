@@ -1,100 +1,102 @@
-# Husky v1 API 範例
+# Husky v1 API
 
-[控制中心畫面與資料來源](control-center.md) · [工單與 LDAP](ticket-ux-ldap.md) · [外掛 API 與 YAML](plugin-pipelines.md) · [高可用與機器通道](service-ha.md)
+English | [繁體中文](README.zh-TW.md)
 
-初版路徑使用 `/api/v1` 前綴。ID 與 Git ref 使用字串，ref 採完整名稱，修訂版使用正整數，時間採 RFC 3339。
+[Control center screens and data sources](../en/api/control-center.md) · [Tickets and LDAP](../en/api/ticket-ux-ldap.md) · [Plugin API and YAML](../en/api/plugin-pipelines.md) · [High availability and the machine channel](../en/api/service-ha.md)
 
-[組版摘要與歷史 API](run-queries.md) · [UAT、正式發版與封存 API](releases.md) · [部署線設定與指派 API](deployment-lines.md) · [部署樣板 API](deployment-templates.md) · [上線強化與發版治理](governance.md)
+Paths start with `/api/v1`. IDs and Git refs are strings, refs use their full names, revisions are positive integers and times follow RFC 3339.
 
-| 請求 | HTTP | JSON 範例 |
+[Build summary and history](../en/api/run-queries.md) · [UAT, production releases and archives](../en/api/releases.md) · [Release line settings and assignments](../en/api/deployment-lines.md) · [Deployment templates](../en/api/deployment-templates.md) · [Hardening and release governance](../en/api/governance.md)
+
+| Request | HTTP | JSON example |
 | --- | --- | --- |
-| `GET /api/v1/session` | 200 / 401 | [具名工作階段契約](session.md) · [登入回應](session.json) |
-| `GET /api/v1/boards/payments` | 200 | [UAT 部署中](board-uat-deploying.json) · [UAT 狀態待確認](board-uat-unknown.json) |
-| `POST /api/v1/boards/payments/releases` | 201 | 請求 `{"releaseKey":"20261219"}`，回傳更新後的 Board |
-| `GET /api/v1/boards/payments/runs/summary` | 200 | 每個活動傳統列表的最近組版與相符卡片步驟。 |
-| `GET /api/v1/boards/payments/runs/history` | 200 | 傳統及配置部署線的組版摘要，依游標分頁。 |
-| `GET /api/v1/boards/payments/runs` | 200 | 相容介面，依時間回傳傳統組版的完整 Run 陣列。 |
-| `GET /api/v1/runs/2` | 200 | [第二張卡片合併衝突](run-conflict.json) |
-| `PATCH /api/v1/boards/payments/cards/card-pay-124` | 409 | [移卡請求](move-card.json) · [修訂版衝突回應](revision-conflict.json) |
-| `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | 工單摘要列陣列 |
-| `GET /api/v1/boards/payments/archives` | 200 | 封存快照陣列，最近發版者優先 |
+| `GET /api/v1/session` | 200 / 401 | [Named session contract](../en/api/session.md) · [Sign-in response](session.json) |
+| `GET /api/v1/boards/payments` | 200 | [UAT deploying](board-uat-deploying.json) · [UAT unverified](board-uat-unknown.json) |
+| `POST /api/v1/boards/payments/releases` | 201 | Send `{"releaseKey":"20261219"}`. Returns the updated Board |
+| `GET /api/v1/boards/payments/runs/summary` | 200 | The latest build of each active legacy list, with the steps that match its cards. |
+| `GET /api/v1/boards/payments/runs/history` | 200 | Build summaries for legacy lists and configured release lines, paged by cursor. |
+| `GET /api/v1/boards/payments/runs` | 200 | Kept for compatibility. Returns the full Run array of legacy builds, ordered by time. |
+| `GET /api/v1/runs/2` | 200 | [Merge conflict on the second card](run-conflict.json) |
+| `PATCH /api/v1/boards/payments/cards/card-pay-124` | 409 | [Move request](move-card.json) · [Revision conflict response](revision-conflict.json) |
+| `GET /api/v1/workspaces/commerce/tickets/PAY-123` | 200 | Array of ticket summary rows |
+| `GET /api/v1/boards/payments/archives` | 200 | Array of archived snapshots, latest release first |
 
-## 工作區 GitLab
+## Workspace GitLab
 
-- `GET /api/v1/workspaces/{id}/gitlab` 回傳工作區連線。初始 `revision` 為 0，`baseUrl` 為空字串。回應提供驗證方式與參照，Access Token 欄位只接受寫入。
-- `PUT /api/v1/workspaces/{id}/gitlab` 儲存設定，例如 `{"expectedRevision":0,"baseUrl":"https://gitlab.example","groupIdentifier":"team/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:GITLAB_TOKEN","webhookSecretRef":"env:GITLAB_HOOK"}`。驗證方式也可填 `none`（公開存取）或 `token`（另傳 `accessToken`，沿用同一實例已儲存的權杖時可省略）。設定更新後回傳新 `revision`。
-- 工作區設定與手動接入看板時，GitLab 主機及 `env:` 參照須通過部署端白名單，否則回 400 `gitlab_host_not_allowed` 或 `secret_ref_not_allowed` 且不儲存。列出專案時也會重新檢查。見[啟動設定](governance.md#啟動設定)。
-- HTTPS GitLab 連線的 `skipTlsVerify` 預設為 `false`。設為 `true` 會略過該連線的伺服器憑證及名稱驗證。更新同一網址時省略此欄會沿用原值。
-- `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` 回傳 `items` 及選填的 `nextCursor`。可傳 `search`，下一頁另傳 `cursor`。專案的 `id` 是字串，`registered` 表示已接入。只有看板屬於當前工作區時才附上 `boardId`。
-- `GET /api/v1/workspaces/{id}/boards` 回傳該工作區可見看板的摘要陣列。
-- `POST /api/v1/workspaces/{id}/boards` 傳入 `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}`，即可使用工作區連線建立看板。原有的手動 `gitlab` 格式仍可使用。修訂過期回傳 409 `workspace_gitlab_changed`，已接入的專案回傳 409 `repository_already_registered`。
-- 接入時可用 `settings.ticketBranchPatterns` 設定多組 glob，並用 `topology` 設定自訂部署線和 GitLab 環境。看板設定 GET 回傳完整規則，PATCH 傳陣列可替換整組。相容的 `ticketBranchPattern` 讀寫第一筆。[接入拓撲與樣板](deployment-templates.md#接入新-repo)
+- `GET /api/v1/workspaces/{id}/gitlab` returns the workspace’s connection. Initially `revision` is 0 and `baseUrl` is empty. The response shows the authentication method and references. The access token can only be written.
+- `PUT /api/v1/workspaces/{id}/gitlab` saves the settings, for example `{"expectedRevision":0,"baseUrl":"https://gitlab.example","groupIdentifier":"team/platform","includeSubgroups":true,"authentication":"environment","credentialRef":"env:GITLAB_TOKEN","webhookSecretRef":"env:GITLAB_HOOK"}`. The method can also be `none` (public access) or `token`, which takes `accessToken`. Omit `accessToken` to keep the token already stored for the same instance. The response has the new `revision`.
+- When you save workspace settings or connect a board by hand, the GitLab host and the `env:` references must be on the deployment’s allowlists. Otherwise the API returns 400 `gitlab_host_not_allowed` or `secret_ref_not_allowed` and saves nothing. Listing projects checks them again. See [startup settings](../en/api/governance.md#startup-settings).
+- `skipTlsVerify` defaults to `false` for HTTPS GitLab connections. `true` skips certificate and host name verification for that connection. If you update the same URL without this field, its value is kept.
+- `GET /api/v1/workspaces/{id}/gitlab/projects?revision=1` returns `items` and an optional `nextCursor`. You can pass `search`, and `cursor` for the next page. A project’s `id` is a string, and `registered` means that it is already connected. `boardId` appears only when the board belongs to the current workspace.
+- `GET /api/v1/workspaces/{id}/boards` returns summaries of the visible boards in the workspace.
+- `POST /api/v1/workspaces/{id}/boards` with `{"name":"Payments","workspaceGitLab":{"projectId":"123","revision":1}}` creates a board on the workspace connection. The older manual `gitlab` format still works. An outdated revision returns 409 `workspace_gitlab_changed`, and a project that is already connected returns 409 `repository_already_registered`.
+- When you connect a repo, `settings.ticketBranchPatterns` sets one or more globs and `topology` sets custom release lines and GitLab environments. GET on the board settings returns all patterns, and PATCH with an array replaces the whole set. The compatible `ticketBranchPattern` reads and writes the first one. See [topology and templates for a new repo](../en/api/deployment-templates.md#connect-a-new-repo).
 
-## 看板與移卡
+## Boards and moving cards
 
-- `GET /api/v1/boards/{id}`、`GET /api/v1/boards/{id}/lines` 與 `GET /api/v1/boards/{id}/runs/summary` 回應帶弱 `ETag`。以 `If-None-Match` 帶回且內容未變時回 304、不含 body；授權每次照常檢查。回應仍為 `Cache-Control: no-store`，標籤與內容由用戶端自行保存。
-- 用戶端送 `Accept-Encoding: gzip` 時，1 KiB 以上的 JSON 與文字回應以 gzip 傳輸。附件下載維持原內容。
-- `lists` 依 local、dev、sit、release 排列，各列表的 `cards` 依畫面順序排列。只有 release 列表提供 `releaseKey`。各 repo 以 `provider`、`instance`、`projectId` 辨識。`path` 用於顯示。
-- `revision` 是看板列表與卡片位置的樂觀鎖。`lists[].revision` 表示該列表的組版內容版本，來源 SHA 或分支存在狀態改變時也會遞增。移卡與受影響列表的修訂版及重算意圖在同一交易更新。
-- `beforeCardId` 指定目的列表中的下一張卡。移卡時先從舊位置移除該卡，再定位相鄰卡。省略位置表示移至末尾。成功回傳 HTTP 200 與更新後的看板。遇到 `revision_conflict` 時重新讀取看板。
-- 新 release 接在既有列表之後，使用可作為單一 Git ref 路徑片段的 `releaseKey`。同一看板內重複使用已登記的 key 回傳 HTTP 409 `release_exists`。
-- 看板與 run 的 workspace 由服務端依資源查得。授權以服務端政策判定。現行具名登入採全域管理政策，工作區與 repo 仍限定資料查詢範圍。詳見[工作階段契約](session.md)。
+- `GET /api/v1/boards/{id}`, `GET /api/v1/boards/{id}/lines` and `GET /api/v1/boards/{id}/runs/summary` return a weak `ETag`. Send it back in `If-None-Match` to get 304 without a body when nothing has changed. Authorization is checked every time. Responses still have `Cache-Control: no-store`, so the client keeps the tag and content itself.
+- With `Accept-Encoding: gzip`, JSON and text responses of 1 KiB or more are compressed. File downloads are sent as they are.
+- `lists` is ordered local, dev, sit, release, and each list’s `cards` are in display order. Only release lists have `releaseKey`. A repo is identified by `provider`, `instance` and `projectId`. `path` is for display.
+- `revision` is the optimistic lock for the board’s lists and card positions. `lists[].revision` is the version of a list’s build contents. It also increases when a source SHA changes or a branch appears or disappears. A move updates the revisions of the affected lists and the intent to rebuild in one transaction.
+- `beforeCardId` names the card that should follow in the destination list. A move takes the card out of its old position first, then looks up the neighbor. Without a position, the card goes to the end. Success returns HTTP 200 with the updated board. On `revision_conflict`, read the board again.
+- A new release is added after the existing lists. Its `releaseKey` must be usable as a single segment of a Git ref path. Reusing a registered key on the same board returns HTTP 409 `release_exists`.
+- The server finds the workspace of a board or run from the resource itself and authorizes by its own policy. Named sign-in currently uses the global management policy, while workspace and repo still limit what a query returns. See the [session contract](../en/api/session.md).
 
-## 組版與部署
+## Builds and deployments
 
-- run 以 `snapshot.listRevision`、`baseSha`、上游成功部署及排序後的卡片 SHA 固定組版輸入。release 從基底起步。SIT 與 DEV 只有在確認上游從未部署時才可省略 `upstream`。遇到衝突時，run 為 `blocked`，衝突步驟列出 `conflictFiles`，後續步驟保持 `pending`。空的 `deployments` 代表尚無部署嘗試。
-- `environments` 以 DEV、SIT、UAT 為鍵。兩份看板範例描述同一次 B 部署。部署中保留先前確認的 A 為 `current`，同時顯示 B 為 `active`。B 結果待核對時，`current` 為 `null`，`lastSuccessful` 繼續指向 A，並保留 B 和排隊項目。經證實回滾時，`current` 可指向比 `lastSuccessful` 更早的版本。
-- `queue` 依排程順序列出待組版列表及修訂版。`readyAt` 是最早可排程時間，仍受上游與目標環境的執行限制。空集合皆以 JSON 陣列 `[]` 回傳。
-- 部署嘗試保存 `operationId`。復原時先依該識別碼查證外部操作，核對 SHA、環境及產物後才能更新成功紀錄。run 為 `ref_sync_pending` 時，已保存成功證據，重試只補寫固定 ref。更早的回報須通過執行順序檢查才可更新現行版本。
+- A run fixes its input with `snapshot.listRevision`, `baseSha`, the upstream’s successful deployment and the ordered card SHAs. A release starts from the base. SIT and DEV may omit `upstream` only when the upstream is confirmed never to have been deployed. On a conflict the run is `blocked`, the step lists `conflictFiles` and later steps stay `pending`. An empty `deployments` means that no deployment has been attempted.
+- `environments` is keyed by DEV, SIT and UAT. The two board examples describe the same deployment of B. While it is deploying, A stays `current` and B is `active`. When the result of B is unverified, `current` is `null`, `lastSuccessful` still points to A, and B and the queue are kept. After a confirmed rollback, `current` can point to an older version than `lastSuccessful`.
+- `queue` lists the lists waiting to build and their revisions, in schedule order. `readyAt` is the earliest time a build can be scheduled. The upstream and the target environment can still hold it back. Empty collections are always the JSON array `[]`.
+- A deployment attempt stores `operationId`. Recovery first looks up the external operation by this ID, and updates the successful record only after it has checked the SHA, environment and artifact. When a run is `ref_sync_pending`, the evidence of success is already stored and a retry only writes the fixed ref. An older report must pass the ordering check before it can change the current version.
 
-- `POST /api/v1/boards/{id}/environments/{env}/reconcile` 要求立即核對環境現況，`env` 為 `DEV`、`SIT` 或 `UAT`，不需本文。回 202，由 worker 核對，不會重新派送。其他環境名稱回 400。
+- `POST /api/v1/boards/{id}/environments/{env}/reconcile` asks for an immediate check of the environment. `env` is `DEV`, `SIT` or `UAT`, and there is no body. It returns 202. The worker does the check and never dispatches again. Other environment names return 400.
 
-## CI 產物上傳
+## Upload CI artifacts
 
-部署 Job 以 `PUT /api/v1/internal/deployments/{operationId}/artifacts/{uploadId}?path=<相對路徑>` 上傳檔案，不使用瀏覽器工作階段。`uploadId` 是 Job 產生的 UUID，重送時沿用。
+A deployment job uploads a file with `PUT /api/v1/internal/deployments/{operationId}/artifacts/{uploadId}?path=<relative path>`. This doesn’t use a browser session. `uploadId` is a UUID that the job generates and reuses when it sends the file again.
 
-| 項目 | 規則 |
+| Item | Rule |
 | --- | --- |
-| 標頭 | `Authorization: Bearer <GitLab ID token>`、`Content-Type: application/octet-stream`、`X-Artifact-SHA256`（64 位小寫十六進位）與 `Content-Length` |
-| 身分 | ID token 的專案、ref、SHA、環境與 pipeline 須符合該次部署，且 Job 為目標設定的部署 Job |
-| 路徑 | 須與目標設定的 `ci.artifactPaths` 其中一筆完全相同。拒絕絕對路徑、`..`、反斜線與控制字元 |
-| 成功 | 首次 201，同 `uploadId` 且內容相同的重送 200，回傳檔案紀錄 |
+| Headers | `Authorization: Bearer <GitLab ID token>`, `Content-Type: application/octet-stream`, `X-Artifact-SHA256` (64 lowercase hex digits) and `Content-Length` |
+| Identity | The project, ref, SHA, environment and pipeline in the ID token must match the deployment, and the job must be the target’s deployment job |
+| Path | Must be identical to one entry of the target’s `ci.artifactPaths`. Absolute paths, `..`, backslashes and control characters are refused |
+| Success | 201 the first time, 200 when the same `uploadId` and content are sent again. Returns the file record |
 
-| 錯誤 | 意義與處理 |
+| Error | Meaning and what to do |
 | --- | --- |
-| 409 `artifact_operation_pending` | 部署尚未登錄 pipeline，依 `Retry-After` 重試 |
-| 409 `artifact_content_conflict` | 已收過不同內容 |
-| 413 `artifact_too_large`、422 `artifact_checksum_mismatch` | 超過 `HUSKY_ARTIFACT_MAX_BYTES`，或長度與摘要不符 |
-| 503 `artifact_storage_unavailable`、`artifact_platform_unavailable` | 儲存空間或 GitLab 暫時無法使用，可重試 |
+| 409 `artifact_operation_pending` | The deployment has no registered pipeline yet. Retry after `Retry-After` |
+| 409 `artifact_content_conflict` | Different content was already received |
+| 413 `artifact_too_large`, 422 `artifact_checksum_mismatch` | The file exceeds `HUSKY_ARTIFACT_MAX_BYTES`, or its length or digest doesn’t match |
+| 503 `artifact_storage_unavailable`, `artifact_platform_unavailable` | Storage or GitLab is temporarily unavailable. Retry |
 
-使用者以 `GET /api/v1/boards/{id}/runs/{runId}/artifacts` 列出（可傳 `targetId`、`limit`、`cursor`），再以 `…/artifacts/{artifactId}/download` 下載。每次下載重查授權，過期檔案回 410 `artifact_expired`。
+Users list files with `GET /api/v1/boards/{id}/runs/{runId}/artifacts` (optional `targetId`, `limit` and `cursor`) and download them from `…/artifacts/{artifactId}/download`. Authorization is checked on every download. An expired file returns 410 `artifact_expired`.
 
-## 介面文字的代碼
+## Codes for interface text
 
-固定的中文句另附代碼與參數，供其他語言翻譯。中文欄位、HTTP 狀態與原有代碼不變，新欄位只在有內容時出現。
+Fixed Chinese sentences also carry a code and parameters so that other languages can translate them. The Chinese fields, HTTP status and existing codes stay the same. The new fields appear only when they have a value.
 
-| 位置 | 原有欄位 | 新增欄位 |
+| Where | Existing fields | Added fields |
 | --- | --- | --- |
-| 錯誤回應 | `code`、`message`、`details` | `reason`（比 `code` 更細的句子代碼）、`params` |
-| 組版、部署嘗試、發版、退版、失敗摘要 | `reason` | `reasonCode`、`reasonParams` |
-| 環境的等待說明 | `waitingReason` | `waitingReasonCode`、`waitingReasonParams` |
-| 跨服務總覽的固定目標名稱 | `name` | `nameCode` |
+| Error responses | `code`, `message`, `details` | `reason` (a more specific code for the sentence than `code`), `params` |
+| Builds, deployment attempts, releases, rollbacks and failure summaries | `reason` | `reasonCode`, `reasonParams` |
+| Why an environment is waiting | `waitingReason` | `waitingReasonCode`, `waitingReasonParams` |
+| Fixed target names in the cross-service overview | `name` | `nameCode` |
 
-- `params` 的值都是字串，只含中文句已寫出的內容。
-- 錯誤回應先查 `reason`，沒有時查 `code`，再沒有就顯示 `message`。登入與權限錯誤只有 `code`。
-- 升級前保存的資料與外部系統回傳的內容沒有代碼，直接顯示原文。
-- 完整代碼見 [server-codes.json](../../web/tests/contracts/server-codes.json)。聊天室通知、CLI 與日誌不附代碼。
+- Values in `params` are always strings, and contain only what the Chinese sentence already says.
+- For an error, look up `reason` first, then `code`, then show `message`. Sign-in and permission errors have only `code`.
+- Data stored before the upgrade and text from external systems have no code. Show the original text.
+- For all codes, see [server-codes.json](../../web/tests/contracts/server-codes.json). Chat notifications, the CLI and logs have no codes.
 
-## 工單摘要與封存
+## Ticket summaries and archives
 
-- 工單摘要依可讀的 repo 與分支分列。每列包含 `boardId`、`repository`、`branchRef` 及 `archives`（`id`、`releaseKey`）。有活動卡時包含 `cardId`、`listKind`，release 卡片另含 `releaseKey`。最近一次包含該卡的 run 可提供 `runId`、`runStatus`、`stepStatus`、`failedStep`、`deploymentStatus`、`pipeline` 與 `reason`。只出現在封存中的分支也會列出。
-- `assignments` 依部署線與階段列出每個指派，包含 `id`、`lineId`、`lineName`、`stageId`、`stageName`，並依設定附上目標及批次。`latestRun` 提供該指派最近組版、合併步驟、失敗原因及 pipeline。`current` 提供實體目標上可確認屬於此指派的證據，包含 `runId`、工單 `cardSha`、候選 `sha`、不可變 `artifactId`、部署與 pipeline 識別。狀態待核對或目標已切換時，仍可在 `lastConfirmed` 找到此指派自己的最近確認紀錄。
-- 封存陣列回傳當次發版的不可變快照，包含 `id`、`releaseKey`、`runId`、依序排列的 `cards`、`baseSha`、`candidateSha`、`mainSha`、`artifactId`、`approval`、`publishedBy`、`publishedAt` 和可查得的部署證據。
-- 可讀範圍內沒有符合項目時回傳 `[]`。摘要與直接查詢皆以服務端解析的 workspace 與 repo 權限為準。
+- A ticket summary has one row for each readable repo and branch. Each row has `boardId`, `repository`, `branchRef` and `archives` (`id`, `releaseKey`). With an active card it also has `cardId` and `listKind`, plus `releaseKey` for a release card. The latest run that includes the card can supply `runId`, `runStatus`, `stepStatus`, `failedStep`, `deploymentStatus`, `pipeline` and `reason`. Branches that exist only in archives are listed too.
+- `assignments` lists every assignment by release line and stage, with `id`, `lineId`, `lineName`, `stageId` and `stageName`, plus the target and batch when they are set. `latestRun` has the assignment’s latest build, merge steps, failure reason and pipeline. `current` has the evidence on the target that is confirmed to belong to this assignment: `runId`, the ticket’s `cardSha`, the candidate `sha`, the immutable `artifactId`, and the deployment and pipeline IDs. When the state is unverified or the target has moved on, `lastConfirmed` still has this assignment’s own last confirmed record.
+- The archive array returns the immutable snapshot of each release: `id`, `releaseKey`, `runId`, the ordered `cards`, `baseSha`, `candidateSha`, `mainSha`, `artifactId`, `approval`, `publishedBy`, `publishedAt` and any deployment evidence that can be found.
+- When nothing readable matches, the response is `[]`. Summaries and direct lookups both follow the workspace and repo permissions that the server resolves.
 
-### A/B 路由觀測
+### Observe A/B routing
 
-部署 job 若能從流量控制器讀回套用後的路由設定，可在已驗證的 `husky-deployment.json` 加入選填的 `routing`。以下範例表示部署時控制器回報此槽的設定權重為 12.5%。保留控制器回條或設定版本以供追查。
+If a deployment job can read the applied routing back from the traffic controller, it can add the optional `routing` to the verified `husky-deployment.json`. This example says that the controller reported a configured weight of 12.5% for the slot at deployment time. Keep the controller’s receipt or configuration version for later investigation.
 
 ```json
 {
@@ -109,6 +111,6 @@
 }
 ```
 
-Husky 比對部署目標、候選 SHA、pipeline 時間範圍與權重（0 至 10000 基點）。符合條件時，部署證據附帶 `routing.controller`、`receiptId`、`observedAt`、`weightBps`。來源為該 GitLab job 的產物；CI 整合負責向控制器讀回資料。這筆數值描述觀測時間點的路由設定。部署之後的調整及實際請求量須向控制器或監控系統查詢。
+Husky checks the deployment target, candidate SHA, pipeline time range and weight (0 to 10000 basis points). If they are valid, the deployment evidence includes `routing.controller`, `receiptId`, `observedAt` and `weightBps`. The source is the artifact of that GitLab job, and the CI integration is responsible for reading the data back from the controller. The value describes the routing settings at the observation time. For later changes and actual request volume, ask the controller or your monitoring system.
 
-發版復原原因碼、封存分頁與明細、設定錯誤及工作區查詢介面見[改善契約](recovery-and-reads.md)。
+For release recovery reason codes, archive paging and details, settings errors and workspace queries, see [release recovery and read contracts](../en/api/recovery-and-reads.md).

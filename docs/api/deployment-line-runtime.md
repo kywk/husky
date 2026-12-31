@@ -1,5 +1,7 @@
 # 部署線執行 API（DL3 與 DL4 介面）
 
+[English](../en/api/deployment-line-runtime.md) | 繁體中文
+
 路徑前綴為 `/api/v1/boards/{boardID}/deployment-lines`。讀取沿用看板與 repo 的存取權限，寫入需要[全域管理權](session.md)。跨看板識別碼回傳 `404`，設定修訂或執行狀態衝突回傳 `409`。`expectedRevision` 對應 DL1 回應的 `revision`。
 
 工作台的組版紀錄使用 [游標分頁介面](run-queries.md)。本頁的 `GET /runs` 提供完整陣列及原有篩選欄位。
@@ -12,7 +14,7 @@
 | POST | `/candidates/{candidateID}/deployments` | `202` 與 `{"runs":[…]}`。送出 `{"expectedRevision":4,"targetIds":["uat-internal","qa-internal"]}` |
 | POST | `/runs/{runID}/retry` | `202`。重試指定 run 的目標 |
 
-`Run` 沿用既有執行欄位，另提供 `lineId`、`stageId`、`targetId`、`targetEnvironment`、`configurationRevision`、`candidateId`、`artifactId`。一筆 run 對應一個實體目標，`deployments` 依嘗試順序記錄各次操作。`snapshot.upstream` 固定組版當時所採用的成功版本。`candidateId` 是原始組版 run 的 ID，派送到不同目標時沿用同一 ID。`artifactId` 於核對成功後提供，重試和派送都沿用固定的產物識別碼。`lineId`、`stageId` 識別候選來源，`targetId` 識別此次派送的目的地。目標派送可看到 `queued`、`merging`、`deploying`、`awaiting_reconciliation`、`ref_sync_pending`、`succeeded`、`blocked`、`failed`、`superseded`。 [既有執行欄位](README.md)
+`Run` 沿用既有執行欄位，另提供 `lineId`、`stageId`、`targetId`、`targetEnvironment`、`configurationRevision`、`candidateId`、`artifactId`。一筆 run 對應一個實體目標，`deployments` 依嘗試順序記錄各次操作。`snapshot.upstream` 固定組版當時所採用的成功版本。`candidateId` 是原始組版 run 的 ID，派送到不同目標時沿用同一 ID。`artifactId` 於核對成功後提供，重試和派送都沿用固定的產物識別碼。`lineId`、`stageId` 識別候選來源，`targetId` 識別此次派送的目的地。目標派送可看到 `queued`、`merging`、`deploying`、`awaiting_reconciliation`、`ref_sync_pending`、`succeeded`、`blocked`、`failed`、`superseded`。 [既有執行欄位](README.zh-TW.md)
 
 `TargetRuntime` 提供 `targetId`、`targetEnvironment`、`state`、`current`、`active`、`latest`、`queue`。`current` 可省略，存在時含 `runId`、`candidateId`、`sha`、`artifactId`、`pipeline`、`deploymentId`、`deployedAt` 及來源 `lineId`、`stageId`。`active` 為目前操作所在的 run 摘要，`latest` 為最近執行摘要，`queue` 依排程優先順序提供待執行摘要。成功回報核對後才替換 `current`。
 

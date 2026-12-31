@@ -1,8 +1,10 @@
 # HA｜服務、資料與機器通道契約
 
+[English](../en/api/service-ha.md) | 繁體中文
+
 [規格](../requirements/service-ha.md) · [流程圖](../architecture/service-ha.md) · [PL 整合版](plugin-pipelines.md#本機整合版契約差異)
 
-以 `59d1ed1` 為盤點基準。標示「新增」的行為已由 HA02～HA09 實作，逐項證據見各批紀錄與[整合交接](../tracking/handoff/HA-integration.md)，部署設定見[部署手冊](../../deploy/README.md#選配的服務高可用ha)。保留現行瀏覽器路徑、權限、機器訊息與單機預設。
+以 `59d1ed1` 為盤點基準。標示「新增」的行為已由 HA02～HA09 實作，逐項證據見各批紀錄與[整合交接](../tracking/handoff/HA-integration.md)，部署設定見[部署手冊](../../deploy/README.zh-TW.md#選配的服務高可用ha)。保留現行瀏覽器路徑、權限、機器訊息與單機預設。
 
 ## 既有事件與識別
 

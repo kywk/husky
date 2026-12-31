@@ -1,5 +1,7 @@
 # 具名工作階段與企業 LDAP 認證契約
 
+[English](../en/api/session.md) | 繁體中文
+
 瀏覽器以 `GET /api/v1/session` 還原登入狀態。部署在 `/husky/` 時，瀏覽器使用 `/husky/api/v1/session`。
 
 本專案自 TW 期起全面採用**企業 LDAP／AD 直接驗證**，移除 OIDC 相關路由（`/auth/callback`）與相依套件，僅保留 `ldap` 與開發環境專用的 `development` 兩種模式。

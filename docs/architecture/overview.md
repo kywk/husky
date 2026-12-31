@@ -1,6 +1,8 @@
 # Husky 架構
 
-每個 repo 對應一個看板。PostgreSQL 保存看板意圖、組版快照及部署紀錄；確認環境版本時，以指定 pipeline 的部署結果與產物識別碼為依據。行為見[產品規格](../requirements/spec.md)，介面見 [API 契約](../api/README.md)。
+[English](../en/architecture/overview.md) | 繁體中文
+
+每個 repo 對應一個看板。PostgreSQL 保存看板意圖、組版快照及部署紀錄；確認環境版本時，以指定 pipeline 的部署結果與產物識別碼為依據。行為見[產品規格](../requirements/spec.md)，介面見 [API 契約](../api/README.zh-TW.md)。
 
 - 核心流程見[部署線](deployment-lines.md)、[發版治理](hardening-and-governance.md)與[工單及登入](ticket-ux-ldap.md)。
 - 選配功能見[外掛執行](plugin-pipelines.md)與[高可用及故障復原](service-ha.md)。

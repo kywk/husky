@@ -30,20 +30,21 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 - 色彩一律寫成 `light-dark(淺色, 深色)`，底色、文字、邊框的深色值引用 `--ds-dark-*`，狀態色引用 `--ds-success`、`--ds-warning`、`--ds-danger`。品牌色為 #86b9e3，主色實心按鈕用深色文字。
 - 側欄固定 #0e1a25，比面板暗，右側以細線分隔。輸入框邊框用 `--field`，深色時對比至少 3:1。
-- 登入頁左側的插畫區在兩種主題都用固定淺底 `--ds-art-ground`（#eff3f6），插畫不調色。README 的 `docs/assets/brand/hero.png` 由同一張插畫產生。
+- 登入頁左側的插畫區在兩種主題都用固定淺底 `--ds-art-ground`（#eff3f6），插畫不調色，產品名稱固定用 #17324d。README 的 `docs/assets/brand/hero.png` 由同一張插畫產生。
 - 元件類型色、環境圓點、服務標記與儲存用量圖各有深色值，色相與淺色相同。程式碼區在兩種主題都是深底。
 - 官網維持淺色，內嵌展示以 `?theme=light` 固定。`lab/` 原型只有淺色。
 - `theme.js` 檔名不含雜湊，API 以 `Cache-Control: no-cache` 提供，升級後立即換版。
 
 ### 中英文介面
 
-介面提供繁體中文與英文，預設繁體中文，在主題列下方切換，規則與共用譯法依 DogStack 的「中英文介面」。
+介面提供繁體中文與英文，預設繁體中文，在主題列下方切換，規則與共用譯法依 DogStack 的 DESIGN.md，語言包架構依其 [ARCHITECTURE.md](https://github.com/kywk/DogStack/blob/main/ARCHITECTURE.md)。
 
 - 文字放在語言包 [web/locales](web/locales)，每種語言一個資料夾，依功能分成多個 JSON，只放純資料。新增語言只需加資料夾並登記在 `manifest.json`，不改程式。中文隨主程式載入，其他語言選用時才下載；下載失敗時顯示提示與「重試」，畫面保留原本的語言。
 - 元件在渲染時讀取文字，不存進常數或 state；必須存進 state 的訊息用 `live`，錯誤用 `localError`。
 - `memo` 元件、依賴文字的 effect 與 `useMemo` 要自行呼叫 `useLocale`。
 - 環境、分支、release、代號、階段與發佈線名稱、外掛 manifest 內容照原文。新看板與樣板的預設名稱（預設、正式發版、追蹤）會送往後端，兩種語言都保留中文。
 - 後端固定句附代碼與參數，中文顯示原句，其他語言以 `server.json` 翻譯。沒有代碼的舊資料、外部系統回傳的內容與使用者填寫的原因顯示原文。
+- 使用者文件的英文版沿用語言包的介面名稱與下表譯法。改介面名稱時一併更新[操作指南](docs/guides/user-guide.md)中英兩份。
 - 英文導覽名稱可比頁標題短，例如分頁 Builds 對應 Build history，讓 1440px 寬度容得下全部分頁。
 
 | 中文 | English | 中文 | English |

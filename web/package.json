@@ -2,12 +2,14 @@
   "name": "husky-web",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": "^22.22.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --config vite.demo.config.ts",
     "typecheck": "tsc --noEmit",
     "check:locales": "node scripts/dogstack-i18n-check.mjs locales --html index.html --html demo/index.html --codes tests/contracts/server-codes.json",
     "check:site-locales": "node scripts/dogstack-i18n-check.mjs ../site/locales",

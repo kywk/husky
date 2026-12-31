@@ -1,5 +1,7 @@
 # 工單增強、介面精進與企業 LDAP API 契約
 
+[English](../en/api/ticket-ux-ldap.md) | 繁體中文
+
 本契約對應[產品規格](../requirements/spec.md#工單增強介面精進與企業-ldap-規格) `TW-AC01`～`TW-AC14` 與[架構](../architecture/ticket-ux-ldap.md)。具名認證與工作階段端點見[工作階段契約](session.md)。
 
 ## 1. PostgreSQL Migration 佔號

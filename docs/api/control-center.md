@@ -1,6 +1,8 @@
 # 發佈總控制中心功能對接
 
-畫面與資料來源對照如下。實際路徑與欄位見 [React API client](../../web/src/api.ts)、[Go HTTP 入口](../../internal/server/server.go)與[各資源契約](README.md)。
+[English](../en/api/control-center.md) | 繁體中文
+
+畫面與資料來源對照如下。實際路徑與欄位見 [React API client](../../web/src/api.ts)、[Go HTTP 入口](../../internal/server/server.go)與[各資源契約](README.zh-TW.md)。
 
 ## 畫面與資料來源
 

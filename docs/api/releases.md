@@ -1,5 +1,7 @@
 # UAT、正式發版與封存 API
 
+[English](../en/api/releases.md) | 繁體中文
+
 所有路徑使用 `/api/v1` 前綴。`{releaseListId}` 是看板回應中 release 列表的 `id`。發版命令限已啟用的開發管理員使用，查詢發版與封存沿用所屬看板的可見權限。
 
 自訂線以 `POST /boards/{boardId}/releases` 建立批次，傳入 `releaseKey`、`lineId`、`stageId`、`releaseStageId` 及部署線的 `expectedRevision`。`stageId` 指定同一線上、位於正式發版階段之前的驗收部署欄位。回應使用原本的 Board 結構，配置的批次附帶 `releaseScope`。預設線建立批次可沿用 `releaseKey`。

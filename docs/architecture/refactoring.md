@@ -19,7 +19,7 @@ flowchart LR
     R -->|隔離步驟| D["Docker"]
 ```
 
-原部署與核准不等待外掛結果。沿用 [PL 契約](../api/plugin-pipelines.md)與[既有 API](../api/README.md)。本期無新增服務、端點、資料表或 migration。
+原部署與核准不等待外掛結果。沿用 [PL 契約](../api/plugin-pipelines.md)與[既有 API](../api/README.zh-TW.md)。本期無新增服務、端點、資料表或 migration。
 
 ## 切割設計
 

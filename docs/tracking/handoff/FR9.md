@@ -37,7 +37,7 @@ macOS arm64，Node 22.23.3、npm 10.9.9、Playwright 1.59.1、Chrome 158.0.8127.
 | 範圍 | 操作與證據 |
 | --- | --- |
 | RR-01、AC-09 真實發版 | **PASS**。`ed44545`、project 12，拒絕原因為 `workflow_filtered`。操作 `publish-3fc48567-615f-4ec3-bcaa-fe8b329cc9af-1` 在拒絕後結束；重啟 worker 並續作兩次只派送 `-2`。Runner 7、pipeline 8、deployment 8 核對核准 SHA `980cfb133766be3e937d318340240475d8458e42` 與產物 SHA-256 `f23e59d48b40eaa42d7b0b48d138f0e18f50469091877a9bb985281ad985c4a5`。同批唯一封存，下一批亦完成。 [FR1 實機步驟](FR1.md#最終整合實機) |
-| RR-03、RR-06 實機走查 | **PASS**。巡檢恢復後以新修訂移卡成功。Chrome 由三服務工單摘要直達固定快照，回清單後按需展開。 [最終實機結果](T11.md#最終實機結果) [巡檢共用情境](T11.md#ac-12-共用巡檢情境) · [瀏覽器走查](../../../scripts/qa/README.md#情境與證據) |
+| RR-03、RR-06 實機走查 | **PASS**。巡檢恢復後以新修訂移卡成功。Chrome 由三服務工單摘要直達固定快照，回清單後按需展開。 [最終實機結果](T11.md#最終實機結果) [巡檢共用情境](T11.md#ac-12-共用巡檢情境) · [瀏覽器走查](../../../scripts/qa/README.zh-TW.md#情境與證據) |
 | RR-08 真實 GitLab 專案目錄 | **PASS**。專案 4、5 與隔離 PostgreSQL schema 完成驗收（66.91 秒）。以 `HUSKY_TEST_GITLAB_CATALOG_QA_STATE` 指向共用 QA，執行 `go test -count=1 -v ./internal/server -run '^TestWorkspaceProjectCatalogGitLabQA$'`。兩頁結果、專案移轉、舊修訂拒絕及最終建板結果均符合預期。 [FR8 實機步驟](../devlog/workspace-project-catalog.md#在共用-qa-重跑) |
 
 真實巡檢、分支清查與移卡（RR-03、AC-10）通過。受控無效憑證使真實 GitLab 回 401；恢復後僅標記遠端已刪分支，舊修訂回 409，新修訂成功移卡。另在 smoke project 執行實際 GitLab 與替身共用的巡檢案例，兩者均建一張 local 卡、零重算意圖。[巡檢與移卡實機證據](../devlog/fr2-board-sync.md)

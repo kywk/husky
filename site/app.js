@@ -23,6 +23,7 @@ function applyLocale() {
 
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+  document.querySelectorAll('[data-i18n-href]').forEach((el) => el.setAttribute('href', t(el.dataset.i18nHref)));
   document.querySelectorAll('[data-i18n-alt]').forEach((el) => el.setAttribute('alt', t(el.dataset.i18nAlt)));
   document.querySelectorAll('.locale-btn').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.locale === i18n.locale)));
   // The full demo opens in the language shown here.

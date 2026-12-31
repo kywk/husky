@@ -1,5 +1,7 @@
 # Husky 初版操作指南
 
+[English](../en/guides/user-guide.md) | 繁體中文
+
 ## 官網線上展示
 
 [完整展示](https://kywk.github.io/husky/demo/)不需要帳號或密碼，請勿輸入真實資料。選「唯讀」查看部署證據，選「開發」試改主單、移卡、建立發版批次或編輯外掛流程，選「管理」查看管理入口。從頂端「切換身分」或「更多功能」的「登出」回到選擇頁。重新整理會保留目前分頁的身分與網址，清除所有合成變更。
@@ -8,7 +10,7 @@
 
 ## 正式工作區
 
-本指南適用於自架 GitLab 的開發與驗收環境。具名登入由Go API 連接企業目錄驗證，獲准成員以自己的身分管理工作區與部署。開發管理員 Token 供明確啟用的本機開發環境使用。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.md)。
+本指南適用於自架 GitLab 的開發與驗收環境。具名登入由Go API 連接企業目錄驗證，獲准成員以自己的身分管理工作區與部署。開發管理員 Token 供明確啟用的本機開發環境使用。本機隔離環境的入口、憑證位置與維運指令見 [GitLab 與 Runner 手冊](../../lab/README.zh-TW.md)。
 
 部署在子路徑時，請從該路徑登入。以 `/husky/` 為例，健康檢查為 `GET /husky/healthz`，下文所有 `/api/v1/` 路徑均須加上 `/husky` 前綴。看板設定頁會顯示含前綴的 webhook 路徑。
 
@@ -46,9 +48,9 @@
 
 更新分支規則後，webhook 與巡檢依新規則建立卡片。既有活動卡片仍會更新 SHA，也會反映分支刪除或恢復。巡檢須讀完所有分頁並確認分支缺失，才會標記刪除。可從 `GET /api/v1/boards/{id}/sync` 查看同步錯誤與最近一次成功巡檢時間。
 
-以 Docker Compose 部署時，安裝、備份、升級與回切步驟見[部署手冊](../../deploy/README.md)。
+以 Docker Compose 部署時，安裝、備份、升級與回切步驟見[部署手冊](../../deploy/README.zh-TW.md)。
 
-升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.md)更新。
+升級既有安裝時，先暫停舊版 API 與 worker，再啟動新版，讓兩個程序使用同一版資料庫結構。升級會更新邏輯階段與 API 欄位，沿用既有 GitLab 實體環境映射、歷史 pipeline 與部署目標。新接入的服務預設使用 DEV、SIT、UAT。整合程式請依[新版 API 範例](../api/README.zh-TW.md)更新。
 
 需要正式部署 job 的 repo 可設定 `{"productionEnvironment":"production"}`，填入實際 GitLab 環境名稱。正式 job 須使用核准時的產物並回報證據。空字串表示完成 main 快轉即可封存。
 

@@ -1,5 +1,7 @@
 # 部署線 API（DL1）
 
+[English](../en/api/deployment-lines.md) | 繁體中文
+
 `GET /api/v1/boards/{boardID}/lines` 回傳 HTTP 200 與下列資料。PUT、PATCH 成功也回傳同一份結構。所有陣列在空集合時回傳 `[]`。
 
 ```json
