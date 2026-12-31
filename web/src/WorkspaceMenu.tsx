@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { BoardSummary, Workspace } from './contracts'
+import { DisplayPrefs } from './DisplayPrefs'
 import { lineSettingsUrl, workspaceUrl } from './routes'
 
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
@@ -97,6 +98,7 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
         </Link> : null}
       </div>}
       <p className="utility-personal">個人</p>
+      <DisplayPrefs />
       {account}
     </>}
   </RailMenu>

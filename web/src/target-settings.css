@@ -18,7 +18,7 @@ dialog:has(.target-settings) { inline-size: min(56rem, calc(100% - 2rem)); }
   font-family: var(--mono);
 }
 .target-settings input[aria-invalid="true"], .target-field textarea[aria-invalid="true"] {
-  border-color: #a53636;
+  border-color: light-dark(#a53636, var(--ds-danger));
 }
 .target-settings .form-actions { align-items: center; }
 .target-settings output { margin-inline-end: auto; }

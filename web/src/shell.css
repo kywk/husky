@@ -12,6 +12,7 @@
   block-size: 100dvh;
   padding: 0 var(--rail-inset) var(--utility-bottom);
   overflow: visible;
+  box-shadow: inset -1px 0 light-dark(transparent, var(--ds-dark-line));
 }
 .workspace-rail :focus-visible { outline-color: var(--sidebar-focus); }
 .rail-brand { min-block-size: var(--header-height); display: flex; align-items: center; justify-content: space-between; }
@@ -22,8 +23,8 @@
 .workspace-rail .side-nav { align-content: start; flex: 1; min-block-size: 0; overflow: auto; padding: .125rem; }
 .workspace-rail .rail-label { color: var(--sidebar-muted); font-size: .75rem; font-weight: 600; padding: .9rem .7rem .3rem; }
 .workspace-rail .side-link { border-radius: var(--radius-sm); font-size: .9375rem; }
-.workspace-rail .side-link:hover, .workspace-rail .utility-trigger:hover { color: var(--surface); background: var(--sidebar-hover); }
-.workspace-rail .side-link[aria-current="page"] { color: var(--surface); background: var(--sidebar-active); font-weight: 600; }
+.workspace-rail .side-link:hover, .workspace-rail .utility-trigger:hover { color: #fff; background: var(--sidebar-hover); }
+.workspace-rail .side-link[aria-current="page"] { color: #fff; background: var(--sidebar-active); font-weight: 600; }
 .workspace-rail .side-link:focus-visible { outline-offset: -2px; }
 .workspace-rail .side-hint { color: var(--sidebar-muted); }
 .workspace-tools { margin-block-start: auto; }
@@ -42,7 +43,7 @@
   text-align: start;
   text-decoration: none;
 }
-.utility-trigger { color: var(--surface); }
+.utility-trigger { color: #fff; }
 .utility-trigger svg:last-child { margin-inline-start: auto; }
 .utility-panel {
   position: fixed;
@@ -60,7 +61,7 @@
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  box-shadow: 0 8px 24px #0f1f3326;
+  box-shadow: 0 8px 24px light-dark(#0f1f3326, #0009);
   color: var(--ink);
 }
 /* 自製清單的外觀比照共用下拉選單。 */
@@ -83,7 +84,7 @@
   padding: .65rem 20px;
 }
 .workspace-heading, .workspace-heading .board-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .65rem; }
-.workspace-divider { color: #a3b6c3; }
+.workspace-divider { color: light-dark(#a3b6c3, var(--ds-dark-muted)); }
 .workspace-name { overflow-wrap: anywhere; }
 .workspace-heading h1, .workspace-page-title { font-size: 1.5rem; color: var(--ink); font-weight: 700; }
 .workspace-heading .board-title code { font-size: .75rem; color: var(--muted); }
@@ -131,7 +132,7 @@
   padding: .375rem .75rem;
   border-radius: var(--radius-sm);
   background: var(--ink);
-  color: white;
+  color: light-dark(#fff, var(--ds-dark-ground));
   font-size: .875rem;
   font-weight: 400;
   pointer-events: none;

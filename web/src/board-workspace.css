@@ -4,18 +4,18 @@
 .ds-toolbar .line-scope .ds-option { padding: 0 .25rem; border: 0; background: none; color: var(--ink); font-weight: 600; }
 
 .board-uat-state { padding-inline-start: .45rem; border-inline-start: 1px solid var(--border); color: var(--muted); font-weight: 600; }
-.board-uat-state[data-state="confirmed"] { color: #20644f; }
+.board-uat-state[data-state="confirmed"] { color: light-dark(#20644f, var(--ds-success)); }
 .board-uat-state[data-state="deploying"] { color: var(--accent); }
-.board-uat-state[data-state="unknown"] { color: #81520e; }
+.board-uat-state[data-state="unknown"] { color: light-dark(#81520e, var(--ds-warning)); }
 
 /* 自製清單的外觀比照共用下拉選單。 */
 .lane-directory { position: relative; max-inline-size: 100%; }
 .lane-directory summary { display: flex; align-items: center; gap: .375rem; min-block-size: 2.25rem; padding-inline: .625rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; }
 .lane-directory summary::-webkit-details-marker { display: none; }
 .lane-directory summary:hover { border-color: var(--accent-border); }
-.lane-directory ul { position: absolute; z-index: 3; inset-inline-end: 0; inline-size: min(18rem, 75vw); max-block-size: 21rem; margin: 4px 0 0; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px #0f1f3326; list-style: none; }
+.lane-directory ul { position: absolute; z-index: 3; inset-inline-end: 0; inline-size: min(18rem, 75vw); max-block-size: 21rem; margin: 4px 0 0; padding: 4px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px light-dark(#0f1f3326, #0009); list-style: none; }
 .ds-toolbar .lane-directory li button { display: flex; align-items: center; justify-content: space-between; gap: .75rem; inline-size: 100%; block-size: auto; min-block-size: 34px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: .875rem; text-align: start; }
-.ds-toolbar .lane-directory li button:hover { background: #f1f4f8; }
+.ds-toolbar .lane-directory li button:hover { background: light-dark(#f1f4f8, var(--ds-dark-hover)); }
 .lane-directory li button:focus-visible { outline-offset: -2px; }
 .lane-directory li button span:first-child { overflow-wrap: anywhere; }
 .lane-directory li button span:last-child { color: var(--muted); font-size: .75rem; white-space: nowrap; }
@@ -38,7 +38,7 @@
 .lane-flow { display: inline-flex; align-items: center; gap: .375rem; padding-block: .25rem; color: var(--accent); font-size: .8125rem; font-weight: 600; text-decoration: none; }
 a.lane-flow:hover, .lane-result:hover { text-decoration: underline; }
 .lane-result { display: inline-flex; align-items: center; color: var(--accent); font-size: .8125rem; font-weight: 600; text-decoration: none; }
-.lane-result:is([data-check="advisory"], [data-check="failed"], [data-check="timed_out"]) { color: #925000; }
+.lane-result:is([data-check="advisory"], [data-check="failed"], [data-check="timed_out"]) { color: light-dark(#925000, var(--ds-warning)); }
 .lane-steps { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .375rem; font-size: .8125rem; overflow-wrap: anywhere; }
 .lane-steps small { flex-basis: 100%; color: var(--muted); font-size: .75rem; }
 .lane-steps svg { margin-inline-end: .375rem; color: var(--muted); vertical-align: -.125em; }
@@ -55,10 +55,10 @@ a.lane-flow:hover, .lane-result:hover { text-decoration: underline; }
   max-inline-size: calc(100vw - 2rem);
   padding: .6rem .9rem;
   border-radius: .6rem;
-  background: var(--sidebar);
-  color: var(--surface);
+  background: light-dark(var(--sidebar), var(--ds-dark-neutral));
+  color: #fff;
   font-size: .875rem;
-  box-shadow: 0 8px 24px #0f1f3326;
+  box-shadow: 0 8px 24px light-dark(#0f1f3326, #0009);
   pointer-events: none;
   animation: appear .16s;
 }

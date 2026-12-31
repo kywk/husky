@@ -1,6 +1,6 @@
 .board-environments :is(.button, select) { min-block-size: 40px; }
 .environment-filter select { inline-size: 14rem; max-inline-size: 100%; }
-.environment-record-body { padding: 1rem 1.375rem 1.25rem; background: #f3f8fa; }
+.environment-record-body { padding: 1rem 1.375rem 1.25rem; background: light-dark(#f3f8fa, var(--ds-dark-lane)); }
 .environment-record-body :is(p, dd, code) { overflow-wrap: anywhere; }
 .environment-record-body :is(.target-details, .uat-panel) { inline-size: 100%; }
 .environment-record-body .target-details .button-row { align-items: center; }

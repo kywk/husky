@@ -2,6 +2,7 @@ import './login.css'
 import { LockKeyhole, UserRound, ArrowRight } from 'lucide-react'
 import { ApiError, loginBrowserSession } from './api'
 import type { NamedSession } from './api'
+import { DisplayPrefsButton } from './DisplayPrefs'
 import { Notice } from './ui'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -11,8 +12,9 @@ export function LoginPage({ description, children }: { description: string; chil
   useEffect(() => { document.title = '登入工作區 · Husky' }, [])
 
   return <main className="brand-login">
+    <DisplayPrefsButton />
     <div className="brand-login-layout">
-      <div className="brand-login-visual">
+      <div className="brand-login-visual ds-art">
         <img className="brand-login-art" src={illustration} width={1216} height={790} alt="" />
         <div className="brand-login-name">Husky</div>
         <p className="brand-login-caption">部署與發佈管理</p>

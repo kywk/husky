@@ -24,7 +24,7 @@ dialog:has(.card-detail) .dialog-header .icon-button { min-inline-size: 40px; }
 .card-detail-section p { margin: 0; }
 .card-detail-section > .button { justify-self: start; }
 .card-detail-list > li + li { margin-block-start: .55rem; }
-.card-detail-conflict { padding: .65rem .8rem; border-radius: var(--radius-sm); background: #fce7ec; color: #7a2438; }
+.card-detail-conflict { padding: .65rem .8rem; border-radius: var(--radius-sm); background: light-dark(#fce7ec, var(--ds-danger-soft)); color: light-dark(#7a2438, var(--ds-danger)); }
 .card-detail-conflict ul { padding-inline-start: 1.15rem; margin-block: .25rem 0; }
 .card-mr-row, .card-discussion > li { border-block-end: 1px solid var(--border); padding-block-end: .55rem; }
 .card-mr-title, .card-comment-by, .card-detail-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; }
@@ -40,5 +40,5 @@ dialog:has(.card-detail) .dialog-header .icon-button { min-inline-size: 40px; }
   font-size: max(1rem, 1em);
 }
 .card-comment-form textarea::placeholder { color: var(--muted); }
-.card-comment-form textarea[aria-invalid="true"] { border-color: #a23f32; }
+.card-comment-form textarea[aria-invalid="true"] { border-color: light-dark(#a23f32, var(--ds-danger)); }
 .card-comment-form .button { justify-self: end; }

@@ -6,6 +6,7 @@ const demo = (file: string) => fileURLToPath(new URL('./demo/' + file, import.me
 
 export default defineConfig({
   root: demo(''),
+  publicDir: '../public',
   base: './',
   define: { 'import.meta.env.VITE_SIDEBAR_KEY': JSON.stringify('husky.demo.sidebar') },
   plugins: [react()],

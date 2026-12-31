@@ -16,7 +16,7 @@ func TestBundledWebTransferHeaders(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"index.html": "<!doctype html>", "assets/app-1a2b.js": strings.Repeat("let a;", 500)} {
+	for name, body := range map[string]string{"index.html": "<!doctype html>", "theme.js": strings.Repeat("let t;", 500), "assets/app-1a2b.js": strings.Repeat("let a;", 500)} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -36,6 +36,7 @@ func TestBundledWebTransferHeaders(t *testing.T) {
 		{"/assets/app-1a2b.js", "public, max-age=31536000, immutable", "gzip", http.StatusOK},
 		{"/assets/app-gone.js", "", "", http.StatusNotFound},
 		{"/assets/", "", "", http.StatusNotFound},
+		{"/theme.js", "no-cache", "gzip", http.StatusOK},
 		{"/workspaces/demo", "no-store", "", http.StatusOK},
 	} {
 		request := httptest.NewRequest(http.MethodGet, test.path, nil)

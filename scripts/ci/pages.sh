@@ -29,6 +29,7 @@ required=(
   "assets/brand/logo.webp"
   "assets/brand/login-art.webp"
   "demo/index.html"
+  "demo/theme.js"
 )
 
 for rel in "${required[@]}"; do

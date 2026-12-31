@@ -130,6 +130,11 @@ func bundledWeb(srv *server.Server, webDir string) (http.Handler, error) {
 		mux.Handle(prefix, srv)
 	}
 	mux.Handle("GET /assets/", server.Compress(hashedAssets(webDir)))
+	// 檔名沒有雜湊，每次載入都重新驗證，升級後立即換版。
+	mux.Handle("GET /theme.js", server.Compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join(webDir, "theme.js"))
+	})))
 	mux.Handle("/", server.Compress(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

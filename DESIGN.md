@@ -1,11 +1,11 @@
 ---
-design-version: 1.6.0
+design-version: 1.7.0
 navigation-pattern: sidebar
 ---
 
 # Husky 部署工作台
 
-> **共用設計以 [DogStack](https://github.com/kywk/DogStack) 為準。** 任何介面、版型或樣式工作開始前，必須先讀 DogStack 的 [DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機位於 `~/workspace/DogStack`）。嚴格共用層與本檔衝突時，以 DogStack 為準。本專案的 `web/src/dogstack.css` 由 DogStack 同步，禁止直接修改；共用元件的異動先改 DogStack，再同步回來。主色由本專案的 `--color-brand-*` 覆寫。
+> **共用設計以 [DogStack](https://github.com/kywk/DogStack) 為準。** 任何介面、版型或樣式工作開始前，必須先讀 DogStack 的 [DESIGN.md](https://github.com/kywk/DogStack/blob/main/DESIGN.md)（本機位於 `~/workspace/DogStack`）。嚴格共用層與本檔衝突時，以 DogStack 為準。本專案的 `web/src/dogstack.css` 與 `web/public/theme.js` 由 DogStack 同步，禁止直接修改；共用元件的異動先改 DogStack，再同步回來。主色由本專案的 `--color-brand-*` 覆寫。
 
 Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為界，從環境現況查到跨服務主單、分支、組版與部署證據。
 
@@ -24,6 +24,17 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 跨全產品變更涵蓋共用色票、字級、間距、回饋與無障礙，須逐產品核對。側欄與抽屜互動變更同步檢查 Whippet、Husky、Corgi、Charlotte、Collie。部署矩陣、發佈線與看板僅在 Husky 調整，特例在對應章節註明操作理由。重大不相容變動升主版，向下相容新增升次版，修正升修訂版。每次同步更新版本、受影響的規範、介面與回歸案例。
 
+### 深色主題
+
+預設跟隨系統，也可在「更多功能」選「系統、淺色、深色」。登入頁由右上角「顯示設定」切換。選單與切換方式依 DogStack 的「主題與語言選單」，內容集中在 [DisplayPrefs.tsx](web/src/DisplayPrefs.tsx)。
+
+- 色彩一律寫成 `light-dark(淺色, 深色)`，底色、文字、邊框的深色值引用 `--ds-dark-*`，狀態色引用 `--ds-success`、`--ds-warning`、`--ds-danger`。品牌色為 #86b9e3，主色實心按鈕用深色文字。
+- 側欄固定 #0e1a25，比面板暗，右側以細線分隔。輸入框邊框用 `--field`，深色時對比至少 3:1。
+- 登入插畫底色用共用的 `--ds-dark-art`，讓深色線條維持可見。
+- 元件類型色、環境圓點、服務標記與儲存用量圖各有深色值，色相與淺色相同。程式碼區在兩種主題都是深底。
+- 官網維持淺色，內嵌展示以 `?theme=light` 固定。`lab/` 原型只有淺色。
+- `theme.js` 檔名不含雜湊，API 以 `Cache-Control: no-cache` 提供，升級後立即換版。
+
 保留的產品差異：
 
 | 項目 | 理由 |
@@ -40,7 +51,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 ## 工作區與進入點
 
 - 左上角 Husky 圖示與標題共用一個操作入口，點選回到目前工作區首頁。側欄依序呈現「工作區首頁」、「跨服務開發進度」與服務看板清單。
-- 左下角「更多功能」向上展開（收合時向右上），依工作區、管理、個人身分與登出分組，列出登入者可進入的所有工作區，逐列顯示名稱，目前項目有勾選。工作區 GitLab、發佈線設定與登出也從這裡進入。切換後回到該區首頁，重新確認記住的工作區仍可存取。
+- 左下角「更多功能」向上展開（收合時向右上），依工作區、管理、個人（主題、身分與登出）分組，列出登入者可進入的所有工作區，逐列顯示名稱，目前項目有勾選。工作區 GitLab、發佈線設定與登出也從這裡進入。切換後回到該區首頁，重新確認記住的工作區仍可存取。
 - 頂列顯示目前工作區與頁名，服務頁改用實際看板名稱與 repo 路徑。發佈線設定可切換正在設定的服務。
 - 登入頁使用[看板與部署流程插畫](web/src/brand/login-art.webp)，[主品牌圖](web/src/brand/logo.webp)只用於官網，首頁採一般頁首，導覽與 [favicon](web/src/brand/favicon.svg) 共用[核准版圖示](web/src/brand/mark.svg)（#326894），應用內深色側欄直接呈現 SVG，不加白底或外框；專案官網頂列因採用 `--color-brand-primary`（#326894）滿版底色，為維持圖示邊界對比，採 `box-shadow: 0 0 0 1.5px rgb(255 255 255 / 70%); border-radius: 10px` 細線描邊例外（仍維持不加白底）。正式登入頁提供企業 LDAP 帳號與密碼表單，驗證成功後直接返回原頁。
 

@@ -245,7 +245,7 @@ function initWorkbenchTabs() {
     const hash = '#' + paths[tabs.indexOf(tab)];
     // Set the hash synchronously once mounted, even for rapid keyboard navigation.
     if (frame.contentWindow.location.search === '?preview') frame.contentWindow.location.hash = hash;
-    else frame.src = './demo/?preview' + hash;
+    else frame.src = './demo/?preview&theme=light' + hash;
   }
 
   window.addEventListener('message', event => {
