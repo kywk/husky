@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type LineRunFilter struct {
@@ -50,9 +51,9 @@ type TargetRun struct {
 	ListID       string           `json:"listId,omitempty"`
 	Status       domain.RunStatus `json:"status"`
 	CandidateSHA string           `json:"candidateSha,omitempty"`
-	Reason       string           `json:"reason,omitempty"`
-	ReadyAt      *time.Time       `json:"readyAt,omitempty"`
-	Pipeline     *domain.Pipeline `json:"pipeline,omitempty"`
+	message.Message
+	ReadyAt  *time.Time       `json:"readyAt,omitempty"`
+	Pipeline *domain.Pipeline `json:"pipeline,omitempty"`
 }
 
 type TargetRuntime struct {
@@ -96,9 +97,9 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		                 'stageId', CASE WHEN p.operation_id IS NOT NULL THEN COALESCE(batch.release_stage_id, 'release')
 		                                 ELSE COALESCE(active_run.stage_id, lower(active_run.environment)) END,
 		                 'status', CASE WHEN p.operation_id IS NOT NULL THEN 'deploying' ELSE active_run.status END,
-		                 'candidateSha', active_run.candidate_sha, 'reason', active_run.reason,
+		                 'candidateSha', active_run.candidate_sha,
 		                 'pipeline', CASE WHEN active_attempt.pipeline_id <> '' THEN
-		                     jsonb_build_object('id', active_attempt.pipeline_id, 'url', active_attempt.pipeline_url) END) END,
+		                     jsonb_build_object('id', active_attempt.pipeline_id, 'url', active_attempt.pipeline_url) END) || reason_fields(active_run.reason, active_run.reason_message) END,
 		       latest.run, COALESCE(queue.items, '[]'::jsonb)
 		  FROM boards b JOIN orchestration_line_target_names t ON t.board_id = b.id AND t.config_revision = b.lines_config_revision
 		  `+targetStateJoins+`
@@ -117,9 +118,9 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		  LEFT JOIN LATERAL (
 	      SELECT jsonb_build_object('runId', r.id, 'lineId', COALESCE(r.line_id, 'default'),
 		                 'stageId', COALESCE(r.stage_id, lower(r.environment)), 'listId', r.list_id,
-		                 'status', r.status, 'candidateSha', r.candidate_sha, 'reason', r.reason,
+		                 'status', r.status, 'candidateSha', r.candidate_sha,
 		                 'pipeline', CASE WHEN attempt.pipeline_id <> '' THEN
-		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) AS run
+		                     jsonb_build_object('id', attempt.pipeline_id, 'url', attempt.pipeline_url) END) || reason_fields(r.reason, r.reason_message) AS run
 		        FROM orchestration_runs r
 		        LEFT JOIN LATERAL (SELECT d.pipeline_id, d.pipeline_url, d.started_at FROM orchestration_dispatches a
 		            JOIN orchestration_deployments d USING (operation_id)
@@ -130,8 +131,8 @@ func (q *Queries) TargetRuntime(ctx context.Context, boardID, targetID string) (
 		  ) latest ON true
 		  LEFT JOIN LATERAL (
 		      SELECT jsonb_agg(jsonb_build_object('runId', CASE WHEN w.kind = 'run' THEN w.work_id END,
-		          'lineId', w.line_id, 'stageId', w.stage_id, 'listId', w.list_id, 'status', 'queued', 'readyAt', w.ready_at,
-		          'reason', w.reason)
+		          'lineId', w.line_id, 'stageId', w.stage_id, 'listId', w.list_id, 'status', 'queued', 'readyAt', w.ready_at)
+		          || w.reason_message
 		          ORDER BY w.queue_position) AS items
 		        FROM orchestration_physical_queue w WHERE w.board_id = b.id AND w.target_environment = t.target_environment
 		  ) queue ON true

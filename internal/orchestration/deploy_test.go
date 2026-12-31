@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 	"husky/internal/server"
 )
@@ -304,8 +305,16 @@ func TestPostgresDeploymentFailuresKeepObservedVersion(t *testing.T) {
 		result, env := f.run(failed.ID), f.environments()
 		if result.Status != domain.RunFailed || result.Deployments[0].Status != status ||
 			env[domain.EnvUAT].Current == nil || env[domain.EnvUAT].Current.RunID != first.ID ||
-			env[domain.EnvSIT].WaitingReason != "等待 UAT" || git.fixedWrites != 1 {
+			env[domain.EnvSIT].WaitingReason != "等待 UAT" ||
+			env[domain.EnvSIT].WaitingReasonCode != "upstream_busy" || env[domain.EnvSIT].WaitingReasonParams["target"] != "UAT" || git.fixedWrites != 1 {
 			t.Fatalf("failure changed the confirmed release or published a fixed branch: %+v", result)
+		}
+		want := message.CIFailed
+		if status == domain.DeploymentFailed {
+			want = message.DeploymentFailed
+		}
+		if !reflect.DeepEqual(result.Message, want) || !reflect.DeepEqual(result.Deployments[0].Message, want) {
+			t.Fatalf("saved reasons = %+v, %+v, want %+v", result.Message, result.Deployments[0].Message, want)
 		}
 		var recorded string
 		check(t, f.db.Pool().QueryRow(f.ctx, `SELECT payload->>'status' FROM deployment_webhook_events

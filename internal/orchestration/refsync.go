@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 )
 
@@ -29,7 +30,7 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	}
 	if !locked {
 		now := w.now()
-		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "等待固定分支同步")
+		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), message.FixedRefWaiting)
 	}
 	defer unlockRef(conn, lockKey)
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
@@ -43,7 +44,7 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	head, found, readErr := w.repository.LookupRef(call, run.repo, ref)
 	if readErr != nil || (found && head == "") {
 		now := w.now()
-		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "已部署，等待讀取固定分支")
+		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), message.FixedRefLookupPending)
 	}
 	if found && head == run.candidate {
 		return completeRefSync(ctx, conn, run, w.now())
@@ -66,18 +67,18 @@ func (w *Worker) syncRef(ctx context.Context, run runLease) error {
 	}
 	if head != *run.fixedExpected {
 		now := w.now()
-		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "固定分支已變更，請核對後重試同步")
+		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), message.FixedRefChanged)
 	}
 	if err := w.git.CompareAndSwapRef(call, run.repo, provider.RefUpdate{
 		Ref: ref, ExpectedSHA: *run.fixedExpected, NewSHA: run.candidate, SuccessRunID: run.id,
 	}); err != nil {
 		now := w.now()
-		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "已部署，固定分支待同步")
+		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), message.FixedRefSyncPending)
 	}
 	head, found, readErr = w.repository.LookupRef(call, run.repo, ref)
 	if readErr != nil || !found || head != run.candidate {
 		now := w.now()
-		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), "已部署，等待核對固定分支 SHA")
+		return deferRefSync(ctx, conn, run, now, now.Add(w.retry), message.FixedRefCheckPending)
 	}
 	return completeRefSync(ctx, conn, run, w.now())
 }
@@ -104,14 +105,14 @@ func unlockRef(conn *pgxpool.Conn, key string) {
 	}
 }
 
-func deferRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now, next time.Time, reason string) error {
+func deferRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now, next time.Time, reason message.Message) error {
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		if err := updateLeased(ctx, tx, run, now); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			UPDATE orchestration_runs SET reason = $2, next_action_at = $3, lease_until = NULL WHERE id = $1
-		`, run.id, reason, next)
+			UPDATE orchestration_runs SET reason = $2, reason_message = $4, next_action_at = $3, lease_until = NULL WHERE id = $1
+		`, run.id, reason.Reason, next, reason)
 		return err
 	})
 }
@@ -129,7 +130,7 @@ func completeLineRefSync(ctx context.Context, tx pgx.Tx, run runLease, now time.
 		return err
 	}
 	// Retain the preview as the Git pin for future fan-out of this exact candidate.
-	return stopRun(ctx, tx, run, domain.RunSucceeded, "", nil)
+	return stopRun(ctx, tx, run, domain.RunSucceeded, message.Message{}, nil)
 }
 
 func completeRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now time.Time) error {
@@ -160,7 +161,7 @@ func completeRefSync(ctx context.Context, conn *pgxpool.Conn, run runLease, now 
 		if err := releasePhysicalRun(ctx, tx, run); err != nil {
 			return err
 		}
-		return setRunStatus(ctx, tx, run.id, domain.RunSucceeded, "", &now)
+		return setRunStatus(ctx, tx, run.id, domain.RunSucceeded, message.Message{}, &now)
 	})
 }
 

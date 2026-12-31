@@ -1,7 +1,6 @@
-import { SlidersHorizontal } from 'lucide-react'
-import { useId, useSyncExternalStore } from 'react'
-import { useLocale } from './i18n'
-import { shell as t } from './i18n/shell'
+import { RotateCw, SlidersHorizontal } from 'lucide-react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { i18n, switchLanguage, t, useFailedLanguage, useLocale } from './i18n'
 
 type ThemeChoice = 'system' | 'light' | 'dark'
 
@@ -12,9 +11,7 @@ declare global {
   }
 }
 
-const themes = [['system', () => t.system], ['light', () => t.light], ['dark', () => t.dark]] as const
-/** 各以自己的語言顯示，不翻譯。 */
-const languages = [['zh-TW', '繁體中文'], ['en', 'English']] as const
+const themes = [['system', () => t('shell.system')], ['light', () => t('shell.light')], ['dark', () => t('shell.dark')]] as const
 
 function subscribe(onChange: () => void) {
   window.addEventListener('dogstack:theme', onChange)
@@ -28,18 +25,22 @@ export function DisplayPrefs() {
   const choice = useSyncExternalStore(subscribe, () => window.dogstackTheme?.choice ?? 'system')
   return <>
     <div className="ds-pref">
-      <span id={id}>{t.theme}</span>
+      <span id={id}>{t('shell.theme')}</span>
       <div className="ds-switch" role="group" aria-labelledby={id}>
         {themes.map(([value, label]) => <button className="ds-option" type="button" key={value}
           aria-pressed={choice === value} onClick={() => window.dogstackTheme?.set(value)}>{label()}</button>)}
       </div>
     </div>
     <div className="ds-pref">
-      <span id={`${id}-language`}>{t.language}</span>
-      <div className="ds-switch" role="group" aria-labelledby={`${id}-language`}>
-        {languages.map(([value, label]) => <button className="ds-option" type="button" key={value} lang={value}
-          aria-pressed={language === value} onClick={() => window.dogstackLocale?.set(value)}>{label}</button>)}
-      </div>
+      <span id={`${id}-language`}>{t('shell.language')}</span>
+      {i18n.locales.length > 3
+        ? <select aria-labelledby={`${id}-language`} value={language} onChange={event => switchLanguage(event.target.value)}>
+          {i18n.locales.map(({ tag, name }) => <option key={tag} value={tag} lang={tag}>{name}</option>)}
+        </select>
+        : <div className="ds-switch" role="group" aria-labelledby={`${id}-language`}>
+            {i18n.locales.map(({ tag, name }) => <button className="ds-option" type="button" key={tag} lang={tag}
+              aria-pressed={language === tag} onClick={() => switchLanguage(tag)}>{name}</button>)}
+          </div>}
     </div>
   </>
 }
@@ -49,8 +50,22 @@ export function DisplayPrefsButton() {
   const id = useId()
   return <>
     <button className="ds-prefs-button" type="button" popoverTarget={id}>
-      <SlidersHorizontal aria-hidden="true" />{t.display}
+      <SlidersHorizontal aria-hidden="true" />{t('shell.display')}
     </button>
     <div className="ds-prefs" id={id} popover="auto"><DisplayPrefs /></div>
   </>
+}
+
+/** 語言包載入失敗的提示。放在最上層，選單開啟時仍看得到。 */
+export function LanguageNotice() {
+  const tag = useFailedLanguage()
+  const notice = useRef<HTMLDivElement>(null)
+  useEffect(() => { notice.current?.showPopover() }, [tag])
+  if (!tag) return null
+  return <div ref={notice} className="notice notice-warning language-notice" role="alert" popover="manual">
+    <p>{t('shell.languageNotLoaded')}</p>
+    <button className="button" type="button" onClick={() => switchLanguage(tag)}>
+      <RotateCw size={15} aria-hidden="true" />{t('shell.tryAgain')}
+    </button>
+  </div>
 }

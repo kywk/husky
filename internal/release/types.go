@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type Selection struct {
@@ -87,21 +88,21 @@ const (
 )
 
 type Publish struct {
-	ID            string           `json:"id"`
-	ReleaseListID string           `json:"releaseListId"`
-	BoardID       string           `json:"boardId"`
-	RunID         string           `json:"runId"`
-	ArtifactID    string           `json:"artifactId"`
-	ApprovalID    string           `json:"approvalId"`
-	Status        PublishStatus    `json:"status"`
-	Code          string           `json:"code,omitempty"`
-	Reason        string           `json:"reason,omitempty"`
-	MainSHA       string           `json:"mainSha,omitempty"`
-	ArchiveID     string           `json:"archiveId,omitempty"`
-	Pipeline      *domain.Pipeline `json:"pipeline,omitempty"`
-	RequestedBy   string           `json:"requestedBy"`
-	RequestedAt   time.Time        `json:"requestedAt"`
-	Policy        *Policy          `json:"policy,omitempty"`
+	ID            string        `json:"id"`
+	ReleaseListID string        `json:"releaseListId"`
+	BoardID       string        `json:"boardId"`
+	RunID         string        `json:"runId"`
+	ArtifactID    string        `json:"artifactId"`
+	ApprovalID    string        `json:"approvalId"`
+	Status        PublishStatus `json:"status"`
+	Code          string        `json:"code,omitempty"`
+	message.Message
+	MainSHA     string           `json:"mainSha,omitempty"`
+	ArchiveID   string           `json:"archiveId,omitempty"`
+	Pipeline    *domain.Pipeline `json:"pipeline,omitempty"`
+	RequestedBy string           `json:"requestedBy"`
+	RequestedAt time.Time        `json:"requestedAt"`
+	Policy      *Policy          `json:"policy,omitempty"`
 	// Abandonable 表示目前可放棄這次正式部署。
 	Abandonable bool `json:"abandonable,omitempty"`
 }
@@ -127,25 +128,26 @@ type Archive struct {
 	Policy               *Policy                    `json:"policy,omitempty"`
 }
 
+// problem 是可預期的操作錯誤，也會成為發版工作停下的原因。
 type problem struct {
-	Code   string
-	Reason string
+	Code string
+	message.Message
 }
+
+func newProblem(m message.Message) *problem { return &problem{m.ReasonCode, m} }
 
 func (e *problem) Error() string { return e.Reason }
 
 var (
-	errLeaseLost        = errors.New("publish job lease lost")
-	errCandidateChanged = &problem{"candidate_changed", "Release 內容已變更，請重新組版、部署 UAT 並核准。"}
-	errMainChanged      = &problem{"main_changed", "基底分支已變更，請重新組版、部署 UAT 並核准。"}
-	errUATNotCurrent    = &problem{"uat_not_current", "UAT 目前無法確認這個候選及產物。"}
-	errApprovalRequired = &problem{"approval_required", "找不到這個候選及產物的 UAT 核准。"}
-	errPublishing       = &problem{"release_publishing", "此 repo 仍有發版工作，請先完成該工作。"}
-	errArchived         = &problem{"release_archived", "這個 release 已封存。"}
-	errSecondApprover   = &problem{"second_approver_required",
-		"此看板要求核准者與發版者不同。你是這個候選的核准者，請由另一位成員發版或續作，或由另一位成員核准後再發版。"}
-	errOverrideSecondApprover = &problem{"second_approver_required",
-		"凍結期覆寫要求核准者與發版者不同。你是這個候選的核准者，請由另一位成員發版或續作，或由另一位成員核准後再發版。"}
+	errLeaseLost              = errors.New("publish job lease lost")
+	errCandidateChanged       = newProblem(message.CandidateChanged)
+	errMainChanged            = newProblem(message.MainChanged)
+	errUATNotCurrent          = newProblem(message.UATNotCurrent)
+	errApprovalRequired       = newProblem(message.ApprovalRequired)
+	errPublishing             = newProblem(message.ReleasePublishing)
+	errArchived               = newProblem(message.ReleaseArchived)
+	errSecondApprover         = newProblem(message.SecondApproverRequired)
+	errOverrideSecondApprover = &problem{"second_approver_required", message.FreezeSecondApprover}
 )
 
 type phase string

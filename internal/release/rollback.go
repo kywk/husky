@@ -15,6 +15,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/governance"
+	"husky/internal/message"
 	"husky/internal/store"
 )
 
@@ -39,23 +40,23 @@ type RollbackRequest struct {
 
 // Rollback 重新部署一個封存版本的既有產物。
 type Rollback struct {
-	ID                string           `json:"id"`
-	BoardID           string           `json:"boardId"`
-	ArchiveID         string           `json:"archiveId"`
-	ReleaseKey        string           `json:"releaseKey"`
-	TargetEnvironment string           `json:"targetEnvironment"`
-	SHA               string           `json:"sha"`
-	ArtifactID        string           `json:"artifactId"`
-	Status            RollbackStatus   `json:"status"`
-	Code              string           `json:"code,omitempty"`
-	Reason            string           `json:"reason,omitempty"`
-	Pipeline          *domain.Pipeline `json:"pipeline,omitempty"`
-	RequestedBy       string           `json:"requestedBy"`
-	RequestedAt       time.Time        `json:"requestedAt"`
-	RequestReason     string           `json:"requestReason"`
-	AbandonedAt       *time.Time       `json:"abandonedAt,omitempty"`
-	AbandonedBy       string           `json:"abandonedBy,omitempty"`
-	AbandonedReason   string           `json:"abandonedReason,omitempty"`
+	ID                string         `json:"id"`
+	BoardID           string         `json:"boardId"`
+	ArchiveID         string         `json:"archiveId"`
+	ReleaseKey        string         `json:"releaseKey"`
+	TargetEnvironment string         `json:"targetEnvironment"`
+	SHA               string         `json:"sha"`
+	ArtifactID        string         `json:"artifactId"`
+	Status            RollbackStatus `json:"status"`
+	Code              string         `json:"code,omitempty"`
+	message.Message
+	Pipeline        *domain.Pipeline `json:"pipeline,omitempty"`
+	RequestedBy     string           `json:"requestedBy"`
+	RequestedAt     time.Time        `json:"requestedAt"`
+	RequestReason   string           `json:"requestReason"`
+	AbandonedAt     *time.Time       `json:"abandonedAt,omitempty"`
+	AbandonedBy     string           `json:"abandonedBy,omitempty"`
+	AbandonedReason string           `json:"abandonedReason,omitempty"`
 	// Retryable 表示目前可對這筆失敗的退版要求重試。
 	Retryable bool `json:"retryable,omitempty"`
 }
@@ -104,12 +105,11 @@ const (
 )
 
 var (
-	errRollbackDisabled   = &problem{"rollback_disabled", "這個部署尚未啟用退版。"}
-	errRollbackInProgress = &problem{"rollback_in_progress", "此看板仍有未結束的退版，請等它完成。"}
-	errRollbackVersion    = &problem{"rollback_version_unavailable",
-		"這個封存版本不符退版條件：需為目前正式目標上成功部署過、且與現行版本不同的版本。"}
-	errRollbackTargetBusy   = &problem{"rollback_target_busy", "正式目標有進行中或尚未核對的部署，請稍後再試。"}
-	errRollbackNotRetryable = &problem{"rollback_not_retryable", "只有最近一次失敗的退版可以重試。"}
+	errRollbackDisabled     = newProblem(message.RollbackDisabled)
+	errRollbackInProgress   = newProblem(message.RollbackInProgress)
+	errRollbackVersion      = newProblem(message.RollbackVersionUnavailable)
+	errRollbackTargetBusy   = newProblem(message.RollbackTargetBusy)
+	errRollbackNotRetryable = newProblem(message.RollbackNotRetryable)
 )
 
 // RollbackEnabledFromEnvironment 讀取 HUSKY_ROLLBACK_ENABLED，未設定時停用。
@@ -307,7 +307,7 @@ func recordRollback(ctx context.Context, tx pgx.Tx, r Rollback, actor string, ac
 }
 
 const rollbackSelect = `SELECT r.id::text, r.board_id::text, r.archive_id::text, a.snapshot->>'releaseKey',
-	       r.target_environment, r.sha, r.artifact_id, r.phase, r.code, r.reason,
+	       r.target_environment, r.sha, r.artifact_id, r.phase, r.code, reason_fields(r.reason, r.reason_message),
 	       COALESCE(d.pipeline_id, ''), COALESCE(d.pipeline_url, ''), r.requested_by, r.requested_at, r.request_reason,
 	       r.abandoned_at, COALESCE(r.abandoned_by,''), COALESCE(r.abandoned_reason,''),
 	       r.phase = 'failed'
@@ -323,7 +323,7 @@ func (s *Store) scanRollback(row pgx.Row) (Rollback, error) {
 	var r Rollback
 	var pipeline domain.Pipeline
 	err := row.Scan(&r.ID, &r.BoardID, &r.ArchiveID, &r.ReleaseKey, &r.TargetEnvironment, &r.SHA, &r.ArtifactID,
-		&r.Status, &r.Code, &r.Reason, &pipeline.ID, &pipeline.URL, &r.RequestedBy, &r.RequestedAt, &r.RequestReason,
+		&r.Status, &r.Code, &r.Message, &pipeline.ID, &pipeline.URL, &r.RequestedBy, &r.RequestedAt, &r.RequestReason,
 		&r.AbandonedAt, &r.AbandonedBy, &r.AbandonedReason, &r.Retryable)
 	if pipeline.ID != "" {
 		r.Pipeline = &pipeline
@@ -359,7 +359,7 @@ func decodeCursor(scope, value string) (*pageCursor, error) {
 	if value == "" {
 		return nil, nil
 	}
-	invalid := &problem{"invalid_cursor", "分頁游標無效。"}
+	invalid := newProblem(message.InvalidCursor)
 	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
 	parts := strings.Split(string(decoded), "|")
 	if len(value) > 200 || err != nil || len(parts) != 3 || parts[0] != scope || !resourceID.MatchString(parts[2]) {
@@ -494,7 +494,7 @@ func (s *Store) abandonRollback(ctx context.Context, boardID, id, actor, reason 
 			    generation=generation+1, lease_until=NULL, next_attempt_at=clock_timestamp(), code='', reason=''
 			WHERE board_id=$1 AND id=$2 AND phase='unknown' RETURNING operation_id`, boardID, id, actor, reason).Scan(&operationID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return &problem{"rollback_not_abandonable", "只有部署結果未知的退版可以放棄。"}
+			return newProblem(message.RollbackNotAbandonable)
 		}
 		if err != nil {
 			return err

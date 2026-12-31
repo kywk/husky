@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+
+	"husky/internal/message"
 )
 
 type TriggerMode string
@@ -62,7 +64,7 @@ func (ci *TargetCI) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if value.DeploymentJob == nil || value.ArtifactPaths == nil {
-		return errors.New("CI 設定必須提供觸發時機、部署 Job 與產物路徑")
+		return message.CIFieldsRequired.Err()
 	}
 	var job *string
 	if err := json.Unmarshal(value.DeploymentJob, &job); err != nil {
@@ -84,23 +86,23 @@ func (ci TargetCI) validateFields() error {
 	switch ci.TriggerMode {
 	case TriggerAfterMerge, TriggerManual, TriggerApprovalOnly:
 	default:
-		return errors.New("CI 觸發時機無效")
+		return message.CITriggerInvalid.Err()
 	}
 	if ci.DeploymentJob != nil {
 		job := *ci.DeploymentJob
 		if job == "" || strings.TrimSpace(job) != job || strings.ContainsFunc(job, unicode.IsControl) {
-			return errors.New("請填寫 GitLab 部署 Job 的完整名稱")
+			return message.CIJobInvalid.Err()
 		}
 	} else if len(ci.ArtifactPaths) > 0 {
-		return errors.New("設定產物收集路徑時須填寫部署 Job")
+		return message.CIPathsNeedJob.Err()
 	}
 	if ci.ArtifactPaths == nil {
-		return errors.New("產物路徑須為陣列")
+		return message.CIPathsNotList.Err()
 	}
 	for _, path := range ci.ArtifactPaths {
 		if path == "." || !fs.ValidPath(path) || strings.TrimSpace(path) != path ||
 			strings.ContainsAny(path, `\:*?[]`) || strings.ContainsFunc(path, unicode.IsControl) {
-			return fmt.Errorf("產物路徑 %q 須為 repo 相對檔案路徑", path)
+			return message.CIPathInvalid.With("path", strconv.Quote(path)).Err()
 		}
 	}
 	return nil
@@ -130,10 +132,14 @@ func (t DeploymentTopology) ValidateTargetCI(productionEnvironment string) error
 			continue
 		}
 		if err := target.CI.validateFields(); err != nil {
-			return fmt.Errorf("部署目標 %q：%w", target.ID, err)
+			var problem message.Error
+			if errors.As(err, &problem) {
+				return message.InTarget(strconv.Quote(target.ID), problem.Message).Err()
+			}
+			return err
 		}
 		if (target.CI.TriggerMode == TriggerApprovalOnly) != formal[target.ID] {
-			return fmt.Errorf("部署目標 %q 的 CI 觸發時機與發版用途不符", target.ID)
+			return message.CITriggerMismatch.With("target", strconv.Quote(target.ID)).Err()
 		}
 	}
 	return nil

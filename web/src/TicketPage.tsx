@@ -13,8 +13,7 @@ import {
 } from './ui'
 import { TicketInfo, TicketSearch } from './TicketTools'
 import './TicketPage.css'
-import { common } from './i18n/common'
-import { tickets as t } from './i18n/tickets'
+import { serverText, t } from './i18n'
 
 export function TicketPage() {
   const { workspace } = useWorkspace()
@@ -23,17 +22,17 @@ export function TicketPage() {
 
   return <section className="page-stack ticket-lookup" aria-labelledby="ticket-heading">
     <header className="ds-head">
-      <h1 className="ds-title" id="ticket-heading">{t.ticketSummary}</h1>
-      <p className="ds-lead">{t.lookUpCardsBuildsAnd}</p>
+      <h1 className="ds-title" id="ticket-heading">{t('tickets.ticketSummary')}</h1>
+      <p className="ds-lead">{t('tickets.lookUpCardsBuildsAnd')}</p>
     </header>
     <search><TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} /></search>
-    {ticketKey ? query.isPending ? <Loading label={t.searchingTickets} />
+    {ticketKey ? query.isPending ? <Loading label={t('tickets.searchingTickets')} />
       : query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} />
       : query.data?.length ? <>
         <TicketInfo key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} fields={query.data[0]} />
         <TicketResults workspaceId={workspace.id} rows={query.data} />
       </>
-      : <Empty title={t.noMatchingTickets}>{t.checkTicketNumberOrChoose}</Empty> : null}
+      : <Empty title={t('tickets.noMatchingTickets')}>{t('tickets.checkTicketNumberOrChoose')}</Empty> : null}
   </section>
 }
 
@@ -41,9 +40,9 @@ function TicketResults({ workspaceId, rows }: { workspaceId: string; rows: Ticke
   const captionId = useId()
   return <div className="table-wrap ticket-results" role="region" aria-labelledby={captionId} tabIndex={0}>
     <table>
-      <caption id={captionId}>{t.serviceBranchCountInTotal(rows.length)}</caption>
-      <thead><tr><th scope="col">{t.serviceAndBranch}</th><th scope="col">{t.releaseLineAndProgress}</th>
-        <th scope="col">{common.productionRelease}</th></tr></thead>
+      <caption id={captionId}>{t('tickets.serviceBranchCountInTotal', { count: rows.length })}</caption>
+      <thead><tr><th scope="col">{t('tickets.serviceAndBranch')}</th><th scope="col">{t('tickets.releaseLineAndProgress')}</th>
+        <th scope="col">{t('common.productionRelease')}</th></tr></thead>
       <tbody>{rows.map((row) => {
         const board = boardUrl(workspaceId, row.boardId)
         const card = row.cardId ? cardDetailUrl(workspaceId, row.boardId, row.cardId) : board
@@ -84,14 +83,14 @@ function TicketAssignmentProgress({ assignment, board, cardId, runHref }: {
   }
   const { current, lastConfirmed, latestRun } = assignment
   return <li className="cell-stack">
-    <strong><Link to={`${board}?${location}`}>{t.assignmentPath(assignment.lineName, assignment.stageName, assignment.releaseKey ? ` · release/${assignment.releaseKey}` : '')}</Link></strong>
+    <strong><Link to={`${board}?${location}`}>{t('tickets.assignmentPath', { lineName: assignment.lineName, stageName: assignment.stageName, detail: assignment.releaseKey ? ` · release/${assignment.releaseKey}` : '' })}</Link></strong>
     {assignment.targetName && assignment.targetName !== assignment.stageName
-      ? <span className="muted">{t.target(assignment.targetName)}</span> : null}
-    {assignment.targetState === 'unknown' ? <StatusBadge value={[t.targetStatusUnverified, 'warning']} /> : null}
+      ? <span className="muted">{t('tickets.target', { targetName: assignment.targetName })}</span> : null}
+    {assignment.targetState === 'unknown' ? <StatusBadge value={[t('tickets.targetStatusUnverified'), 'warning']} /> : null}
     {current ? <CandidateProof candidate={current} runHref={runHref}
-      label={assignment.targetState === 'deploying' ? t.previouslyVerifiedVersion : common.currentVersion} /> : null}
+      label={assignment.targetState === 'deploying' ? t('tickets.previouslyVerifiedVersion') : t('common.currentVersion')} /> : null}
     {lastConfirmed && lastConfirmed.deploymentId !== current?.deploymentId
-      ? <CandidateProof label={t.lastVerifiedVersionForThis} candidate={lastConfirmed} runHref={runHref} /> : null}
+      ? <CandidateProof label={t('tickets.lastVerifiedVersionForThis')} candidate={lastConfirmed} runHref={runHref} /> : null}
     {assignment.pending ? <StatusBadge value={runStatuses().queued} /> : null}
     {latestRun || assignment.targetId
       ? <RunProgress run={latestRun} cardId={cardId} runHref={runHref}
@@ -105,13 +104,13 @@ function CandidateProof({ label, candidate, runHref }: {
   runHref: (id: string) => string
 }) {
   return <div className="cell-stack">
-    <strong>{label} · <Link to={runHref(candidate.runId)}>{common.build2(compactId(candidate.runId))}</Link></strong>
+    <strong>{label} · <Link to={runHref(candidate.runId)}>{t('common.build2', { runId: compactId(candidate.runId) })}</Link></strong>
     <dl className="facts">
-      <div><dt>{common.candidateSha}</dt><dd><Sha value={candidate.sha} full /></dd></div>
-      <div><dt>{t.ticketSha}</dt><dd><Sha value={candidate.cardSha} full /></dd></div>
-      <div><dt>{common.artifact}</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
-      <div><dt>{common.deployedAt}</dt><dd><Time value={candidate.deployedAt} /></dd></div>
-      <div><dt>{t.deploymentRecord}</dt><dd><code title={candidate.deploymentId}>{compactId(candidate.deploymentId)}</code></dd></div>
+      <div><dt>{t('common.candidateSha')}</dt><dd><Sha value={candidate.sha} full /></dd></div>
+      <div><dt>{t('tickets.ticketSha')}</dt><dd><Sha value={candidate.cardSha} full /></dd></div>
+      <div><dt>{t('common.artifact')}</dt><dd><code title={candidate.artifactId}>{compactId(candidate.artifactId)}</code></dd></div>
+      <div><dt>{t('common.deployedAt')}</dt><dd><Time value={candidate.deployedAt} /></dd></div>
+      <div><dt>{t('tickets.deploymentRecord')}</dt><dd><code title={candidate.deploymentId}>{compactId(candidate.deploymentId)}</code></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={candidate.pipeline} /></dd></div>
       {candidate.routing ? <RoutingReading reading={candidate.routing} /> : null}
     </dl>
@@ -124,20 +123,20 @@ function RunProgress({ run, cardId, runHref, showCandidateSHA }: {
   runHref: (id: string) => string
   showCandidateSHA?: boolean
 }) {
-  if (!run?.runId) return <span className="muted">{t.noBuilds}</span>
+  if (!run?.runId) return <span className="muted">{t('tickets.noBuilds')}</span>
   const failure = run.failedStep
   const failedHere = failure?.kind === 'card' && failure.cardId === cardId
   return <div className="cell-stack">
     <div className="heading-with-state">
-      <Link to={runHref(run.runId)}>{common.build2(compactId(run.runId))}</Link>
+      <Link to={runHref(run.runId)}>{t('common.build2', { runId: compactId(run.runId) })}</Link>
       {run.runStatus ? <StatusBadge value={runStatuses()[run.runStatus]} /> : null}
     </div>
-    {showCandidateSHA && run.candidateSha ? <span>{t.candidateSha}<Sha value={run.candidateSha} /></span> : null}
+    {showCandidateSHA && run.candidateSha ? <span>{t('tickets.candidateSha')}<Sha value={run.candidateSha} /></span> : null}
     {run.stepStatus && (!failedHere || failure.status !== run.stepStatus)
       ? <StatusBadge value={stepStatuses()[run.stepStatus]} /> : null}
     {failure ? <div>
       <div className="heading-with-state">
-        <span>{failure.kind === 'upstream' ? t.upstreamStep : failedHere ? t.thisCard : t.otherCard}</span>
+        <span>{failure.kind === 'upstream' ? t('tickets.upstreamStep') : failedHere ? t('tickets.thisCard') : t('tickets.otherCard')}</span>
         <StatusBadge value={stepStatuses()[failure.status]} />
       </div>
       {failure.conflictFiles?.length ? <ul className="conflict-files">
@@ -146,7 +145,7 @@ function RunProgress({ run, cardId, runHref, showCandidateSHA }: {
     </div> : null}
     {run.deploymentStatus && run.deploymentStatus !== run.runStatus
       ? <StatusBadge value={deploymentStatuses()[run.deploymentStatus]} /> : null}
-    {run.reason ? <p>{run.reason}</p> : null}
+    {run.reason ? <p>{serverText(run)}</p> : null}
     {run.pipeline ? <PipelineLink pipeline={run.pipeline} /> : null}
   </div>
 }

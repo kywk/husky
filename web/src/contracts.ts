@@ -138,6 +138,8 @@ export interface EnvironmentStatus {
   active: ActiveDeployment | null
   queue: QueuedRebuild[]
   waitingReason?: string
+  waitingReasonCode?: string
+  waitingReasonParams?: Record<string, string>
 }
 
 export interface Board extends BoardSummary {
@@ -194,7 +196,14 @@ export interface MergeStep {
   conflictFiles?: string[]
 }
 
-export interface DeploymentAttempt {
+/** 後端固定句。中文介面直接顯示 reason，其他語言以代碼與參數翻譯。舊資料沒有代碼。 */
+export interface ServerMessage {
+  reason?: string
+  reasonCode?: string
+  reasonParams?: Record<string, string>
+}
+
+export interface DeploymentAttempt extends ServerMessage {
   operationId: string
   status: DeploymentStatus
   pipeline?: Pipeline
@@ -202,10 +211,9 @@ export interface DeploymentAttempt {
   startedAt: string
   finishedAt?: string
   evidence?: DeploymentEvidence
-  reason?: string
 }
 
-export interface Run {
+export interface Run extends ServerMessage {
   lineId?: string
   stageId?: string
   targetId?: string
@@ -227,7 +235,6 @@ export interface Run {
   status: RunStatus
   steps: MergeStep[]
   deployments: DeploymentAttempt[]
-  reason?: string
 }
 
 export interface BoardRunSummary {
@@ -267,9 +274,8 @@ export interface EnvironmentRunFailure {
     runId: string
     status: 'ci_failed' | 'deployment_failed'
     at: string
-    reason?: string
     pipeline?: Pipeline
-  }
+  } & ServerMessage
 }
 
 export interface BoardSettings {
@@ -318,7 +324,7 @@ export type ConnectBoard = {
   workspaceGitLab: { projectId: string; revision: number }
 })
 
-export interface TicketRunProgress {
+export interface TicketRunProgress extends ServerMessage {
   runId?: string
   runStatus?: RunStatus
   candidateSha?: string
@@ -326,7 +332,6 @@ export interface TicketRunProgress {
   failedStep?: MergeStep
   deploymentStatus?: DeploymentStatus
   pipeline?: Pipeline
-  reason?: string
 }
 
 interface TicketCandidateProof extends DeploymentEvidence {
@@ -424,14 +429,13 @@ export interface PublishInput extends Candidate {
 
 export type PublishStatus = 'queued' | 'publishing' | 'retryable' | 'revalidation_required' | 'succeeded' | 'abandoned'
 
-export interface PublishJob extends Candidate {
+export interface PublishJob extends Candidate, ServerMessage {
   id: string
   boardId: string
   releaseListId: string
   status: PublishStatus
   approvalId?: string
   code?: string
-  reason?: string
   mainSha?: string
   pipeline?: Pipeline
   archiveId?: string
@@ -443,7 +447,7 @@ export interface PublishJob extends Candidate {
 
 export type RollbackStatus = 'unknown' | 'abandoned' | 'queued' | 'preparing' | 'deploying' | 'succeeded' | 'failed'
 
-export interface Rollback {
+export interface Rollback extends ServerMessage {
   id: string
   boardId: string
   archiveId: string
@@ -456,7 +460,6 @@ export interface Rollback {
   abandonedBy?: string
   abandonedReason?: string
   code?: string
-  reason?: string
   pipeline?: Pipeline
   requestedBy: string
   requestedAt: string

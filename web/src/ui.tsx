@@ -3,41 +3,38 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { isUnavailable } from './api'
 import type { BoardList, DeploymentStatus, MergeStepStatus, Pipeline, RunStatus } from './contracts'
-import { useLocale } from './i18n'
-import type { Locale } from './i18n'
-import { common } from './i18n/common'
-import { shell as t } from './i18n/shell'
+import { i18n, t, useLocale } from './i18n'
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 type Status = [text: string, tone: Tone]
 
 export const runStatuses = (): Record<RunStatus, Status> => ({
-  queued: [t.waitingToBuild, 'info'],
-  merging: [t.building, 'info'],
-  blocked: [t.buildBlocked, 'danger'],
-  deploying: [common.deploying, 'info'],
-  awaiting_reconciliation: [t.deploymentUnverified, 'warning'],
-  ref_sync_pending: [t.deployedBranchSyncPending, 'warning'],
-  succeeded: [common.deployed, 'success'],
-  failed: [t.runFailed, 'danger'],
-  superseded: [t.superseded, 'neutral'],
+  queued: [t('shell.waitingToBuild'), 'info'],
+  merging: [t('shell.building'), 'info'],
+  blocked: [t('shell.buildBlocked'), 'danger'],
+  deploying: [t('common.deploying'), 'info'],
+  awaiting_reconciliation: [t('shell.deploymentUnverified'), 'warning'],
+  ref_sync_pending: [t('shell.deployedBranchSyncPending'), 'warning'],
+  succeeded: [t('common.deployed'), 'success'],
+  failed: [t('shell.runFailed'), 'danger'],
+  superseded: [t('shell.superseded'), 'neutral'],
 })
 
 export const stepStatuses = (): Record<MergeStepStatus, Status> => ({
-  pending: [t.notProcessed, 'neutral'],
-  merged: [t.merged, 'success'],
-  conflict: [t.mergeConflict, 'danger'],
-  missing_branch: [t.branchDeleted, 'danger'],
-  failed: [t.mergeFailed, 'danger'],
+  pending: [t('shell.notProcessed'), 'neutral'],
+  merged: [t('shell.merged'), 'success'],
+  conflict: [t('shell.mergeConflict'), 'danger'],
+  missing_branch: [t('shell.branchDeleted'), 'danger'],
+  failed: [t('shell.mergeFailed'), 'danger'],
 })
 
 export const deploymentStatuses = (): Record<DeploymentStatus, Status> => ({
-  pending: [t.waitingToDeploy, 'info'],
-  deploying: [common.deploying, 'info'],
-  succeeded: [common.deployed, 'success'],
-  ci_failed: [t.ciFailed, 'danger'],
-  deployment_failed: [common.deploymentFailed, 'danger'],
-  unknown: [t.deploymentResultUnverified, 'warning'],
+  pending: [t('shell.waitingToDeploy'), 'info'],
+  deploying: [t('common.deploying'), 'info'],
+  succeeded: [t('common.deployed'), 'success'],
+  ci_failed: [t('shell.ciFailed'), 'danger'],
+  deployment_failed: [t('common.deploymentFailed'), 'danger'],
+  unknown: [t('shell.deploymentResultUnverified'), 'warning'],
 })
 
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
@@ -49,7 +46,7 @@ export function HotfixBadge() {
 }
 
 export function StatusBadge({ value }: { value?: Status }) {
-  return <Badge tone={value?.[1]}>{value?.[0] ?? t.statusUnidentified}</Badge>
+  return <Badge tone={value?.[1]}>{value?.[0] ?? t('shell.statusUnidentified')}</Badge>
 }
 
 export function listName(list: Pick<BoardList, 'kind' | 'releaseKey'>) {
@@ -57,19 +54,14 @@ export function listName(list: Pick<BoardList, 'kind' | 'releaseKey'>) {
   return list.kind === 'local' ? 'local' : list.kind.toUpperCase()
 }
 
-const formats = (locale: Locale) => ({
-  dateTime: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
-  shortTime: new Intl.DateTimeFormat(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
-})
-const timeFormats: Record<Locale, ReturnType<typeof formats>> = { 'zh-TW': formats('zh-TW'), en: formats('en') }
+const dateTime = { dateStyle: 'medium', timeStyle: 'short' } as const
+const shortTime = { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const
 
 export function Time({ value, short = false }: { value?: string; short?: boolean }) {
-  const locale = useLocale()
+  useLocale()
   if (!value || !Number.isFinite(Date.parse(value)) || value.startsWith('0001-')) return <>—</>
-  const date = new Date(value)
-  const { dateTime, shortTime } = timeFormats[locale]
-  return short ? <time dateTime={value} title={dateTime.format(date)}>{shortTime.format(date)}</time>
-    : <time dateTime={value}>{dateTime.format(date)}</time>
+  return short ? <time dateTime={value} title={i18n.date(value, dateTime)}>{i18n.date(value, shortTime)}</time>
+    : <time dateTime={value}>{i18n.date(value, dateTime)}</time>
 }
 
 export function Sha({ value, full = false }: { value?: string; full?: boolean }) {
@@ -121,15 +113,15 @@ export function Empty({ title, page, children }: { title: string; page?: boolean
   </section>
 }
 
-export function Loading({ label = common.loading }: { label?: string }) {
+export function Loading({ label = t('common.loading') }: { label?: string }) {
   return <div className="loading" aria-busy="true">{label}</div>
 }
 
 export function LoadError({ error, retry }: { error: Error; retry?: () => void }) {
   const unavailable = isUnavailable(error)
   return <Notice tone="danger">
-    <p>{unavailable ? t.thisItemDoesntExistOr : error.message}</p>
-    {retry ? <button className="button" type="button" onClick={retry}><RotateCw size={15} aria-hidden="true" />{common.reload}</button> : null}
+    <p>{unavailable ? t('shell.thisItemDoesntExistOr') : error.message}</p>
+    {retry ? <button className="button" type="button" onClick={retry}><RotateCw size={15} aria-hidden="true" />{t('common.reload')}</button> : null}
   </Notice>
 }
 
@@ -186,7 +178,7 @@ export function Dialog({ title, children, busy, onClose }: {
   >
     <div className="dialog-header">
       <h1 id={titleId}>{title}</h1>
-      <button className="icon-button" type="button" aria-label={common.close} disabled={busy}
+      <button className="icon-button" type="button" aria-label={t('common.close')} disabled={busy}
         onClick={dismiss}><X size={19} aria-hidden="true" /></button>
     </div>
     {children}

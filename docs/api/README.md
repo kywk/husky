@@ -69,6 +69,22 @@
 
 使用者以 `GET /api/v1/boards/{id}/runs/{runId}/artifacts` 列出（可傳 `targetId`、`limit`、`cursor`），再以 `…/artifacts/{artifactId}/download` 下載。每次下載重查授權，過期檔案回 410 `artifact_expired`。
 
+## 介面文字的代碼
+
+固定的中文句另附代碼與參數，供其他語言翻譯。中文欄位、HTTP 狀態與原有代碼不變，新欄位只在有內容時出現。
+
+| 位置 | 原有欄位 | 新增欄位 |
+| --- | --- | --- |
+| 錯誤回應 | `code`、`message`、`details` | `reason`（比 `code` 更細的句子代碼）、`params` |
+| 組版、部署嘗試、發版、退版、失敗摘要 | `reason` | `reasonCode`、`reasonParams` |
+| 環境的等待說明 | `waitingReason` | `waitingReasonCode`、`waitingReasonParams` |
+| 跨服務總覽的固定目標名稱 | `name` | `nameCode` |
+
+- `params` 的值都是字串，只含中文句已寫出的內容。
+- 錯誤回應先查 `reason`，沒有時查 `code`，再沒有就顯示 `message`。登入與權限錯誤只有 `code`。
+- 升級前保存的資料與外部系統回傳的內容沒有代碼，直接顯示原文。
+- 完整代碼見 [server-codes.json](../../web/tests/contracts/server-codes.json)。聊天室通知、CLI 與日誌不附代碼。
+
 ## 工單摘要與封存
 
 - 工單摘要依可讀的 repo 與分支分列。每列包含 `boardId`、`repository`、`branchRef` 及 `archives`（`id`、`releaseKey`）。有活動卡時包含 `cardId`、`listKind`，release 卡片另含 `releaseKey`。最近一次包含該卡的 run 可提供 `runId`、`runStatus`、`stepStatus`、`failedStep`、`deploymentStatus`、`pipeline` 與 `reason`。只出現在封存中的分支也會列出。

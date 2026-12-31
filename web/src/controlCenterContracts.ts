@@ -1,4 +1,4 @@
-import type { Repository } from './contracts'
+import type { Repository, ServerMessage } from './contracts'
 
 export interface TicketRef {
   notes?: string
@@ -29,17 +29,18 @@ export interface Version {
   label?: string
 }
 
-export interface Failure {
+export interface Failure extends ServerMessage {
   runId: string
   operationId: string
   status: 'ci_failed' | 'deployment_failed'
   at: string
-  reason?: string
 }
 
 export interface Target {
   targetId: string
   name: string
+  /** name 是 Husky 的固定名稱時提供。 */
+  nameCode?: string
   environment: string
   state: 'empty' | 'confirmed' | 'deploying' | 'unknown'
   current: Version | null

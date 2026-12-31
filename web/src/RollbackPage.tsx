@@ -9,17 +9,16 @@ import './operations.css'
 import { queries, rollbackActive } from './queries'
 import { boardUrl, rollbackUrl, useBoardSummary } from './routes'
 import { Dialog, Empty, LoadError, Loading, Notice, PipelineLink, Sha, StatusBadge, Time } from './ui'
-import { common } from './i18n/common'
-import { releases as t } from './i18n/releases'
+import { serverText, t } from './i18n'
 
 const rollbackStatuses = (): Record<RollbackStatus, Parameters<typeof StatusBadge>[0]['value']> => ({
-  queued: [t.rollbackQueued, 'info'],
-  preparing: [t.preparingRollback, 'info'],
-  deploying: [t.rollingBack, 'info'],
-  succeeded: [t.rolledBack, 'success'],
-  unknown: [t.rollbackDeploymentUnverified, 'warning'],
-  abandoned: [t.rollbackAbandoned, 'neutral'],
-  failed: [t.rollbackFailed, 'danger'],
+  queued: [t('releases.rollbackQueued'), 'info'],
+  preparing: [t('releases.preparingRollback'), 'info'],
+  deploying: [t('releases.rollingBack'), 'info'],
+  succeeded: [t('releases.rolledBack'), 'success'],
+  unknown: [t('releases.rollbackDeploymentUnverified'), 'warning'],
+  abandoned: [t('releases.rollbackAbandoned'), 'neutral'],
+  failed: [t('releases.rollbackFailed'), 'danger'],
 })
 
 type Operation = { kind: 'create'; version: RollbackVersion } | { kind: 'retry'; rollback: Rollback } | { kind: 'abandon'; rollback: Rollback }
@@ -99,30 +98,30 @@ export function RollbackPage() {
     : !active && enabled && (!creating || (Boolean(reason.trim()) && acknowledged && !(abandonId && stuck.isPending)))
 
   return <section className="page-stack" aria-labelledby="rollback-heading">
-    <Link className="inline-link back-link" to={`${base}/archives`}><ArrowLeft size={16} aria-hidden="true" />{t.backToReleaseArchive}</Link>
+    <Link className="inline-link back-link" to={`${base}/archives`}><ArrowLeft size={16} aria-hidden="true" />{t('releases.backToReleaseArchive')}</Link>
     <div className="section-heading">
-      <div><h2 id="rollback-heading">{t.rollback}</h2><p>{t.redeployArtifactThatPreviouslyRan}</p></div>
+      <div><h2 id="rollback-heading">{t('releases.rollback')}</h2><p>{t('releases.redeployArtifactThatPreviouslyRan')}</p></div>
     </div>
-    {versions.data && !enabled ? <Notice tone="info">{t.rollbackIsntEnabledForThis}</Notice> : null}
+    {versions.data && !enabled ? <Notice tone="info">{t('releases.rollbackIsntEnabledForThis')}</Notice> : null}
     {abandoning ? <Notice tone="warning">
-      {t.submittingRollbackAlsoAbandonsRelease(compactId(abandoning.id))}
-      <p><Link to={rollbackUrl(board.workspaceId, board.id)}>{t.keepThatJob}</Link></p>
+      {t('releases.submittingRollbackAlsoAbandonsRelease', { id: compactId(abandoning.id) })}
+      <p><Link to={rollbackUrl(board.workspaceId, board.id)}>{t('releases.keepThatJob')}</Link></p>
     </Notice> : abandonId && !stuck.isPending ? <Notice tone="warning">
-      {t.selectedReleaseJobCantBe}
+      {t('releases.selectedReleaseJobCantBe')}
     </Notice> : null}
-    {active ? <Notice tone="info">{t.rollbackOfReleaseIsIn(active.releaseKey)}</Notice> : null}
+    {active ? <Notice tone="info">{t('releases.rollbackOfReleaseIsIn', { releaseKey: active.releaseKey })}</Notice> : null}
 
-    {versions.isPending ? <Loading label={t.loadingAvailableVersions} />
+    {versions.isPending ? <Loading label={t('releases.loadingAvailableVersions')} />
       : versions.isError ? <LoadError error={versions.error} retry={() => void versions.refetch()} />
       : enabled ? <>
         <CurrentVersions data={versions.data} />
         <section className="page-stack" aria-labelledby="versions-heading">
-          <h3 id="versions-heading">{t.availableVersions}</h3>
-          {versions.data.items.length ? <div className="table-wrap run-register" role="region" aria-label={t.availableVersionsTable} tabIndex={0}>
+          <h3 id="versions-heading">{t('releases.availableVersions')}</h3>
+          {versions.data.items.length ? <div className="table-wrap run-register" role="region" aria-label={t('releases.availableVersionsTable')} tabIndex={0}>
             <table>
               <thead><tr>
-                <th scope="col">{t.version}</th><th scope="col">{t.releasedAtAndBy}</th><th scope="col">{t.productionTarget}</th>
-                <th scope="col">{t.shaAndArtifact}</th><th scope="col">{common.actions}</th>
+                <th scope="col">{t('releases.version')}</th><th scope="col">{t('releases.releasedAtAndBy')}</th><th scope="col">{t('releases.productionTarget')}</th>
+                <th scope="col">{t('releases.shaAndArtifact')}</th><th scope="col">{t('common.actions')}</th>
               </tr></thead>
               <tbody>{versions.data.items.map((version) => <tr key={version.archiveId}>
                 <th scope="row"><Link to={`${base}/archives?archive=${encodeURIComponent(version.archiveId)}`}>release/{version.releaseKey}</Link></th>
@@ -130,28 +129,28 @@ export function RollbackPage() {
                 <td><code>{version.targetEnvironment}</code></td>
                 <td><div className="cell-stack"><Sha value={version.sha} /><code title={version.artifactId}>{compactId(version.artifactId)}</code></div></td>
                 <td><button className="button" type="button" disabled={Boolean(active) || submit.isPending}
-                  onClick={() => begin({ kind: 'create', version })}>{t.rollBackToThisVersion}</button></td>
+                  onClick={() => begin({ kind: 'create', version })}>{t('releases.rollBackToThisVersion')}</button></td>
               </tr>)}</tbody>
             </table>
           </div> : <p className="muted">{versions.data.targets.length
-            ? t.noVersionsAreAvailableRollback
-            : t.thisBoardHasNoProduction}</p>}
-          {versionCursor || versions.data.nextCursor ? <nav className="button-row" aria-label={t.availableVersionsPages}>
-            {versionCursor ? <Link className="button" to={pageLink('versions')}>{t.backToLatestVersions}</Link> : null}
-            {versions.data.nextCursor ? <Link className="button" to={pageLink('versions', versions.data.nextCursor)}>{t.olderVersions}</Link> : null}
+            ? t('releases.noVersionsAreAvailableRollback')
+            : t('releases.thisBoardHasNoProduction')}</p>}
+          {versionCursor || versions.data.nextCursor ? <nav className="button-row" aria-label={t('releases.availableVersionsPages')}>
+            {versionCursor ? <Link className="button" to={pageLink('versions')}>{t('releases.backToLatestVersions')}</Link> : null}
+            {versions.data.nextCursor ? <Link className="button" to={pageLink('versions', versions.data.nextCursor)}>{t('releases.olderVersions')}</Link> : null}
           </nav> : null}
         </section>
       </> : null}
 
     <section className="page-stack" aria-labelledby="rollback-history-heading">
-      <h3 id="rollback-history-heading">{t.rollbackHistory}</h3>
-      {history.isPending ? <Loading label={t.loadingRollbackHistory} />
+      <h3 id="rollback-history-heading">{t('releases.rollbackHistory')}</h3>
+      {history.isPending ? <Loading label={t('releases.loadingRollbackHistory')} />
         : history.isError ? <LoadError error={history.error} retry={() => void history.refetch()} />
-        : history.data.items.length ? <div className="table-wrap run-register" role="region" aria-label={t.rollbackHistoryTable} tabIndex={0}>
+        : history.data.items.length ? <div className="table-wrap run-register" role="region" aria-label={t('releases.rollbackHistoryTable')} tabIndex={0}>
           <table>
             <thead><tr>
-              <th scope="col">{t.requestedAtAndBy}</th><th scope="col">{t.versionAndTarget}</th><th scope="col">{t.progress}</th>
-              <th scope="col">{t.reasonAndResult}</th><th scope="col">{common.actions}</th>
+              <th scope="col">{t('releases.requestedAtAndBy')}</th><th scope="col">{t('releases.versionAndTarget')}</th><th scope="col">{t('releases.progress')}</th>
+              <th scope="col">{t('releases.reasonAndResult')}</th><th scope="col">{t('common.actions')}</th>
             </tr></thead>
             <tbody>{history.data.items.map((item) => <tr key={item.id}>
               <th scope="row"><div className="cell-stack"><Time value={item.requestedAt} /><span className="muted">{compactId(item.requestedBy)}</span></div></th>
@@ -161,59 +160,59 @@ export function RollbackPage() {
               <td><span role={item.id === latest?.id ? 'status' : undefined}><StatusBadge
                 value={rollbackStatuses()[item.status]} /></span></td>
               <td><div className="cell-stack">
-                <span>{t.reason2(item.requestReason)}</span>
-                {item.reason ? <span className="muted">{item.reason}</span> : null}
-                {item.abandonedReason ? <span>{t.abandonmentReason2(item.abandonedReason)}</span> : null}
+                <span>{t('releases.reason2', { requestReason: item.requestReason })}</span>
+                {item.reason ? <span className="muted">{serverText(item)}</span> : null}
+                {item.abandonedReason ? <span>{t('releases.abandonmentReason2', { abandonedReason: item.abandonedReason })}</span> : null}
                 {item.abandonedAt ? <span className="muted"><Time value={item.abandonedAt} /> · {item.abandonedBy}</span> : null}
                 {item.pipeline ? <PipelineLink pipeline={item.pipeline} /> : null}
               </div></td>
               <td>{item.status === 'unknown' ? <button className="button" type="button" disabled={submit.isPending}
-                onClick={() => begin({ kind: 'abandon', rollback: item })}>{t.abandonRollback}</button> : null}
+                onClick={() => begin({ kind: 'abandon', rollback: item })}>{t('releases.abandonRollback')}</button> : null}
                 {item.retryable && enabled ? <button className="button" type="button" disabled={Boolean(active) || submit.isPending}
-                onClick={() => begin({ kind: 'retry', rollback: item })}>{t.retryRollback}</button> : null}</td>
+                onClick={() => begin({ kind: 'retry', rollback: item })}>{t('releases.retryRollback')}</button> : null}</td>
             </tr>)}</tbody>
           </table>
-        </div> : <Empty title={t.noRollbackHistory} />}
-      {historyCursor || history.data?.nextCursor ? <nav className="button-row" aria-label={t.rollbackHistoryPages}>
-        {historyCursor ? <Link className="button" to={pageLink('history')}>{common.backToLatest}</Link> : null}
-        {history.data?.nextCursor ? <Link className="button" to={pageLink('history', history.data.nextCursor)}>{common.nextPage}</Link> : null}
+        </div> : <Empty title={t('releases.noRollbackHistory')} />}
+      {historyCursor || history.data?.nextCursor ? <nav className="button-row" aria-label={t('releases.rollbackHistoryPages')}>
+        {historyCursor ? <Link className="button" to={pageLink('history')}>{t('common.backToLatest')}</Link> : null}
+        {history.data?.nextCursor ? <Link className="button" to={pageLink('history', history.data.nextCursor)}>{t('common.nextPage')}</Link> : null}
       </nav> : null}
     </section>
 
-    {operation ? <Dialog title={givingUp ? t.abandonRollback : creating ? t.confirmRollback : t.retryRollback} busy={submit.isPending} onClose={() => setOperation(undefined)}>
+    {operation ? <Dialog title={givingUp ? t('releases.abandonRollback') : creating ? t('releases.confirmRollback') : t('releases.retryRollback')} busy={submit.isPending} onClose={() => setOperation(undefined)}>
       <form className="form" onSubmit={(event) => {
         event.preventDefault()
         if (ready && !submit.isPending) submit.mutate(operation)
       }}>
         <VersionFacts version={operation.kind === 'create' ? operation.version : operation.rollback} />
         {operation.kind === 'create' ? <>
-          <p>{t.rollbackOnlyRedeploysThisVersions}</p>
-          {abandoning ? <p>{t.releaseJobWillAlsoBe(compactId(abandoning.id))}</p> : null}
-          <label>{t.rollbackReason}
+          <p>{t('releases.rollbackOnlyRedeploysThisVersions')}</p>
+          {abandoning ? <p>{t('releases.releaseJobWillAlsoBe', { id: compactId(abandoning.id) })}</p> : null}
+          <label>{t('releases.rollbackReason')}
             <textarea required maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
           <label className="checkbox-label">
             <input type="checkbox" required checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-            {t.iveCheckedThatOldVersion}
+            {t('releases.iveCheckedThatOldVersion')}
           </label>
         </> : givingUp ? <>
-          <p>{t.checkProductionManuallyFirstAbandoning}</p>
-          <label>{t.abandonmentReason1500Characters}
+          <p>{t('releases.checkProductionManuallyFirstAbandoning')}</p>
+          <label>{t('releases.abandonmentReason1500Characters')}
             <textarea required rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
           </label>
-          {reasonLength > 500 ? <Notice tone="danger">{t.abandonmentReasonIsLongerThan}</Notice> : null}
+          {reasonLength > 500 ? <Notice tone="danger">{t('releases.abandonmentReasonIsLongerThan')}</Notice> : null}
           {active?.status !== 'unknown' || active.id !== operation.rollback.id
-            ? <Notice tone="warning">{t.rollbackStatusHasChangedClose}</Notice> : null}
-        </> : <p>{t.startNewDeploymentAttemptWith}</p>}
+            ? <Notice tone="warning">{t('releases.rollbackStatusHasChangedClose')}</Notice> : null}
+        </> : <p>{t('releases.startNewDeploymentAttemptWith')}</p>}
         {submit.error ? <Notice tone="danger">
           {submit.error.message}
           {submit.error instanceof ApiError && submit.error.code === 'release_publishing'
-            ? t.resolveItOnBatchsRelease : null}
+            ? t('releases.resolveItOnBatchsRelease') : null}
         </Notice> : null}
         <div className="form-actions">
-          <button className="button" type="button" autoFocus disabled={submit.isPending} onClick={() => setOperation(undefined)}>{common.cancel}</button>
+          <button className="button" type="button" autoFocus disabled={submit.isPending} onClick={() => setOperation(undefined)}>{t('common.cancel')}</button>
           <button className="button primary" disabled={!ready || submit.isPending}>
-            {submit.isPending ? common.submitting : givingUp ? t.confirmAbandonment2 : creating ? t.confirmRollback : t.confirmRetry}
+            {submit.isPending ? t('common.submitting') : givingUp ? t('releases.confirmAbandonment2') : creating ? t('releases.confirmRollback') : t('releases.confirmRetry')}
           </button>
         </div>
       </form>
@@ -224,24 +223,24 @@ export function RollbackPage() {
 function CurrentVersions({ data }: { data: RollbackVersions }) {
   if (!data.targets.length) return null
   return <section className="surface section-stack" aria-labelledby="current-heading">
-    <h3 id="current-heading">{t.currentProductionVersion}</h3>
+    <h3 id="current-heading">{t('releases.currentProductionVersion')}</h3>
     {data.targets.map(({ targetEnvironment, current }) => <dl className="facts" key={targetEnvironment}>
-      <div><dt>{t.productionTarget}</dt><dd><code>{targetEnvironment}</code></dd></div>
+      <div><dt>{t('releases.productionTarget')}</dt><dd><code>{targetEnvironment}</code></dd></div>
       {current ? <>
-        <div><dt>{t.version}</dt><dd>release/{current.releaseKey}</dd></div>
+        <div><dt>{t('releases.version')}</dt><dd>release/{current.releaseKey}</dd></div>
         <div><dt>SHA</dt><dd><Sha value={current.sha} /></dd></div>
-        <div><dt>{common.artifact}</dt><dd><code title={current.artifactId}>{compactId(current.artifactId)}</code></dd></div>
-        <div><dt>{common.deployedAt}</dt><dd><Time value={current.deployedAt} /></dd></div>
-      </> : <div><dt>{t.version}</dt><dd>{t.cantBeVerifiedNowLast}</dd></div>}
+        <div><dt>{t('common.artifact')}</dt><dd><code title={current.artifactId}>{compactId(current.artifactId)}</code></dd></div>
+        <div><dt>{t('common.deployedAt')}</dt><dd><Time value={current.deployedAt} /></dd></div>
+      </> : <div><dt>{t('releases.version')}</dt><dd>{t('releases.cantBeVerifiedNowLast')}</dd></div>}
     </dl>)}
   </section>
 }
 
 function VersionFacts({ version }: { version: Pick<RollbackVersion, 'releaseKey' | 'targetEnvironment' | 'sha' | 'artifactId'> }) {
   return <dl className="facts">
-    <div><dt>{t.version}</dt><dd>release/{version.releaseKey}</dd></div>
-    <div><dt>{t.productionTarget}</dt><dd><code>{version.targetEnvironment}</code></dd></div>
+    <div><dt>{t('releases.version')}</dt><dd>release/{version.releaseKey}</dd></div>
+    <div><dt>{t('releases.productionTarget')}</dt><dd><code>{version.targetEnvironment}</code></dd></div>
     <div><dt>SHA</dt><dd><Sha value={version.sha} full /></dd></div>
-    <div><dt>{common.artifact}</dt><dd><code title={version.artifactId}>{compactId(version.artifactId)}</code></dd></div>
+    <div><dt>{t('common.artifact')}</dt><dd><code title={version.artifactId}>{compactId(version.artifactId)}</code></dd></div>
   </dl>
 }

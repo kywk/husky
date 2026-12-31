@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type archiveReference struct {
@@ -56,14 +57,14 @@ type ticketRunProgress struct {
 	FailedStep       *domain.MergeStep       `json:"failedStep,omitempty"`
 	DeploymentStatus domain.DeploymentStatus `json:"deploymentStatus,omitempty"`
 	Pipeline         *domain.Pipeline        `json:"pipeline,omitempty"`
-	Reason           string                  `json:"reason,omitempty"`
+	message.Message
 }
 
 func (entry *ticketRunProgress) setRun(cardID string, run domain.Run) {
 	entry.RunID = run.ID
 	entry.RunStatus = run.Status
 	entry.CandidateSHA = run.CandidateSHA
-	entry.Reason = run.Reason
+	entry.Message = run.Message
 	for index, step := range run.Steps {
 		if step.Kind == domain.StepCard && step.CardID == cardID {
 			entry.StepStatus = step.Status
@@ -85,7 +86,7 @@ func (entry *ticketRunProgress) setRun(cardID string, run domain.Run) {
 		entry.Pipeline = &attempt.Evidence.Pipeline
 	}
 	if entry.Reason == "" {
-		entry.Reason = attempt.Reason
+		entry.Message = attempt.Message
 	}
 }
 

@@ -2,7 +2,7 @@ import type {
   DeploymentLineSettings, DeploymentLines, DeploymentStage, DeploymentTarget, ReleaseBatch, StageKind,
 } from './deploymentLineContracts'
 import { batchScope } from './lineBoard'
-import { lines as t } from './i18n/lines'
+import { labels, t } from './i18n'
 
 export interface DraftRow { key: string; isNew?: true }
 export type StageDraft = Omit<DeploymentStage, 'targetId' | 'upstreamTargetId'> & DraftRow & {
@@ -13,7 +13,7 @@ export type TargetDraft = DeploymentTarget & DraftRow
 export type LineDraft = { id: string; name: string; stages: StageDraft[] } & DraftRow
 export interface Draft { expectedRevision: number; lines: LineDraft[]; targets: TargetDraft[] }
 
-export const stageKinds = (): Record<StageKind, string> => t.stageKinds
+export const stageKinds = (): Record<StageKind, string> => labels('lines.stageKinds')
 export const defaultKinds = new Map<string, StageKind>([['dev', 'deploy'], ['sit', 'deploy'], ['uat', 'deploy'], ['release', 'release']])
 export const idPattern = '[a-z0-9][a-z0-9_\\-]{0,63}'
 const savedTargetPrefix = 'target-'
@@ -73,30 +73,30 @@ function duplicate(values: string[]) {
 export function validate({ lines, targets }: DeploymentLineSettings, batches: ReleaseBatch[]) {
   const validId = /^[a-z0-9][a-z0-9_-]{0,63}$/
   for (const item of [...targets, ...lines, ...lines.flatMap(line => line.stages)]) {
-    if (!validId.test(item.id)) return t.enterValidIdForLowercase(item.name || t.newItem)
+    if (!validId.test(item.id)) return t('lines.enterValidIdForLowercase', { name: item.name || t('lines.newItem') })
   }
   const lineId = duplicate(lines.map(({ id }) => id))
-  if (lineId) return t.duplicateReleaseLineId(lineId)
+  if (lineId) return t('lines.duplicateReleaseLineId', { lineId })
   const targetId = duplicate(targets.map(({ id }) => id))
-  if (targetId) return t.duplicateTargetId(targetId)
+  if (targetId) return t('lines.duplicateTargetId', { targetId })
   const environment = duplicate(targets.map((target) => target.environment))
-  if (environment) return t.duplicateGitlabEnvironmentLinkStages(environment)
-  if (targets.some((target) => !target.name || !target.environment)) return t.enterNameAndGitlabEnvironment
+  if (environment) return t('lines.duplicateGitlabEnvironmentLinkStages', { environment })
+  if (targets.some((target) => !target.name || !target.environment)) return t('lines.enterNameAndGitlabEnvironment')
 
   const edges = new Map(targets.map(({ id }) => [id, new Set<string>()]))
   for (const line of lines) {
-    if (!line.name) return t.enterNameForEveryRelease
+    if (!line.name) return t('lines.enterNameForEveryRelease')
     const stageId = duplicate(line.stages.map(({ id }) => id))
-    if (stageId) return t.duplicateStageIdIn(line.name, stageId)
+    if (stageId) return t('lines.duplicateStageIdIn', { name: line.name, stageId })
     for (const stage of line.stages) {
-      if (!stage.name) return t.enterNameForEveryStage(line.name)
+      if (!stage.name) return t('lines.enterNameForEveryStage', { name: line.name })
       const fixedKind = line.id === 'default' ? defaultKinds.get(stage.id) : undefined
-      if (fixedKind && stage.kind !== fixedKind) return t.onDefaultLineMustHave(stage.id, stageKinds()[fixedKind])
+      if (fixedKind && stage.kind !== fixedKind) return t('lines.onDefaultLineMustHave', { id: stage.id, value: stageKinds()[fixedKind] })
       if ((stage.kind === 'deploy' && !stage.targetId) || (stage.targetId && !edges.has(stage.targetId))) {
-        return t.selectValidDeploymentTargetFor(line.name, stage.name)
+        return t('lines.selectValidDeploymentTargetFor', { name: line.name, name2: stage.name })
       }
       if (stage.targetId && stage.upstreamTargetId) {
-        if (!edges.has(stage.upstreamTargetId)) return t.selectValidBuildSourceFor(line.name, stage.name)
+        if (!edges.has(stage.upstreamTargetId)) return t('lines.selectValidBuildSourceFor', { name: line.name, name2: stage.name })
         edges.get(stage.targetId)?.add(stage.upstreamTargetId)
       }
     }
@@ -108,7 +108,7 @@ export function validate({ lines, targets }: DeploymentLineSettings, batches: Re
     const stages = byLine.get(scope.lineId) ?? []
     const source = stages.findIndex(({ id, kind }) => id === scope.stageId && kind === 'deploy')
     const release = stages.findIndex(({ id, kind }) => id === scope.releaseStageId && kind === 'release')
-    if (source < 0 || release <= source) return t.acceptanceStageOfReleaseMust(batch.releaseKey)
+    if (source < 0 || release <= source) return t('lines.acceptanceStageOfReleaseMust', { releaseKey: batch.releaseKey })
   }
   const visiting = new Set<string>()
   const visited = new Set<string>()
@@ -121,5 +121,5 @@ export function validate({ lines, targets }: DeploymentLineSettings, batches: Re
     visited.add(id)
     return false
   }
-  if (targets.some(({ id }) => hasCycle(id))) return t.buildSourcesFormLoopChange
+  if (targets.some(({ id }) => hasCycle(id))) return t('lines.buildSourcesFormLoopChange')
 }

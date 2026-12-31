@@ -10,9 +10,7 @@ import { placementsByColumn } from './ticketPlacements'
 import type { Placement } from './ticketPlacements'
 import { cardDetailUrl, ticketUrl, useWorkspace } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
-import { useLocale } from './i18n'
-import { common } from './i18n/common'
-import { overview as t } from './i18n/overview'
+import { t, useLocale } from './i18n'
 
 export function CrossServiceProgressPage() {
   const { workspace, boards } = useWorkspace()
@@ -44,34 +42,34 @@ function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; ser
 
   return <section className="cc-page" aria-labelledby="cc-progress-title">
     <header className="ds-head">
-      <h1 className="ds-title" id="cc-progress-title">{t.crossServiceProgress}</h1>
-      <search className="ds-actions" aria-label={t.searchAllTickets}><TicketSearch workspaceId={workspaceId} /></search>
-      <p className="ds-lead">{t.eachServiceIsMarkedAt}</p>
+      <h1 className="ds-title" id="cc-progress-title">{t('overview.crossServiceProgress')}</h1>
+      <search className="ds-actions" aria-label={t('overview.searchAllTickets')}><TicketSearch workspaceId={workspaceId} /></search>
+      <p className="ds-lead">{t('overview.eachServiceIsMarkedAt')}</p>
     </header>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">
         {first ? <>
-          <span><b>{services}</b>{t.serviceUnit(services)}</span>
-          <span role="status"><b>{first.totalTickets}</b>{t.ticketUnit(first.totalTickets)}</span>
-          <span><b>{environments}</b>{t.environmentUnit(environments)}</span>
+          <span><b>{services}</b>{t('overview.serviceUnit', { count: services })}</span>
+          <span role="status"><b>{first.totalTickets}</b>{t('overview.ticketUnit', { count: first.totalTickets })}</span>
+          <span><b>{environments}</b>{t('overview.environmentUnit', { count: environments })}</span>
         </> : null}
         <div className="cc-progress-controls">
-          {first ? <SnapshotTime asOf={first.asOf} reloadLabel={t.reloadTickets} /> : null}
+          {first ? <SnapshotTime asOf={first.asOf} reloadLabel={t('overview.reloadTickets')} /> : null}
           <label className="cc-filter">
             <input type="checkbox" checked={differentOnly} onChange={(event) => setDifferentOnly(event.target.checked)} />
-            {t.onlyShowDifferences}
+            {t('overview.onlyShowDifferences')}
           </label>
-          <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>{t.reloadTickets}</MatrixRefresh>
+          <MatrixRefresh ref={refresh} busy={query.isFetching} onClick={reload}>{t('overview.reloadTickets')}</MatrixRefresh>
         </div>
       </div>
-      {query.isPending ? <Loading label={t.loadingCrossServiceProgress} /> : null}
+      {query.isPending ? <Loading label={t('overview.loadingCrossServiceProgress')} /> : null}
       {issue ? <Notice tone="warning">{issue}</Notice>
         : query.isError ? <LoadError error={query.error} retry={first ? next : undefined} /> : null}
-      {first ? rows.length ? <MatrixTable label={t.crossServiceProgressMatrix} variant="progress" rowLabel={t.ticket2} columns={first.columns}>
+      {first ? rows.length ? <MatrixTable label={t('overview.crossServiceProgressMatrix')} variant="progress" rowLabel={t('overview.ticket2')} columns={first.columns}>
         {rows.map((row) => <ProgressRow key={row.ticketKey} row={row} columns={first.columns} workspaceId={workspaceId} />)}
-      </MatrixTable> : <Empty title={differentOnly ? t.noTicketsWithDifferentProgress : t.noTicketsInThisWorkspace} /> : null}
+      </MatrixTable> : <Empty title={differentOnly ? t('overview.noTicketsWithDifferentProgress') : t('overview.noTicketsInThisWorkspace')} /> : null}
       {first && (query.hasNextPage || rows.length > first.items.length)
-        ? <MatrixPagination shown={rows.length} total={first.totalTickets} noun={t.tickets3}
+        ? <MatrixPagination shown={rows.length} total={first.totalTickets} noun={t('overview.tickets3')}
           hasNext={query.hasNextPage} busy={query.isFetching} onNext={next} />
         : null}
     </div>
@@ -124,7 +122,7 @@ function ProgressService({ slot, scope }: { slot: Placement; scope: TicketScope 
   }
   return <details className="cc-service-branches">
     <summary className="cc-service-chip" data-tone={tone} title={repo}>{label}{target ? <> {target}</> : null}{' '}
-      <small>{t.branchCount(branches.length)}</small>
+      <small>{t('overview.branchCount', { count: branches.length })}</small>
     </summary>
     <ul className="cc-branch-links">
       {branches.map((branch) => <li key={branch.cardId || branch.branchRef}>
@@ -143,12 +141,12 @@ function OtherBranches({ services, scope }: { services: ServiceProgress[]; scope
   const history = entries.length - unknown
   return <details className="cc-other-branches">
     <summary>
-      {unknown ? <span className="cc-evidence-pending">{t.unverified(unknown)}</span> : null}
-      {history ? <span>{t.pastBranches(history)}</span> : null}
+      {unknown ? <span className="cc-evidence-pending">{t('overview.unverified', { unknown })}</span> : null}
+      {history ? <span>{t('overview.pastBranches', { history })}</span> : null}
     </summary>
     <ul className="cc-branch-links">
       {entries.map(({ service, branch }) => <li key={JSON.stringify([service.boardId, branch.cardId || branch.branchRef])}>
-        <small>{serviceName(service)} · {branch.state === 'unknown' ? common.unverified : t.notInCurrentVersion}</small>
+        <small>{serviceName(service)} · {branch.state === 'unknown' ? t('common.unverified') : t('overview.notInCurrentVersion')}</small>
         <Link to={branchUrl(scope, service, branch)} title={branch.branchRef}><code>{branchName(branch)}</code></Link>
       </li>)}
     </ul>

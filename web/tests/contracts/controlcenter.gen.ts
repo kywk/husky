@@ -49,6 +49,7 @@ export const overview = {
             {
               "targetId": "sample",
               "name": "sample",
+              "nameCode": "sample",
               "environment": "sample",
               "state": "confirmed",
               "current": {
@@ -82,7 +83,11 @@ export const overview = {
                 "operationId": "sample",
                 "status": "ci_failed",
                 "at": "2026-01-02T03:04:05Z",
-                "reason": "sample"
+                "reason": "sample",
+                "reasonCode": "sample",
+                "reasonParams": {
+                  "sample": "sample"
+                }
               }
             }
           ]

@@ -8,9 +8,7 @@ import type { RunArtifact, RunArtifactPage } from './artifactContracts'
 import type { BoardSummary } from './contracts'
 import { Badge, LoadError, Loading, Notice, Sha, Time } from './ui'
 import './run-artifacts.css'
-import { live, localError, number } from './i18n'
-import { common } from './i18n/common'
-import { runs as t } from './i18n/runs'
+import { i18n, live, localError, t } from './i18n'
 
 type ArtifactScope = {
   board: Pick<BoardSummary, 'id' | 'workspaceId'>
@@ -21,7 +19,7 @@ type ArtifactScope = {
 export function RunArtifactSection(props: ArtifactScope) {
   const [open, setOpen] = useState(false)
   return <details className="surface artifact-disclosure" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>{t.artifactDownloads}</summary>
+    <summary>{t('runs.artifactDownloads')}</summary>
     {open ? <RunArtifactPanel {...props} /> : null}
   </details>
 }
@@ -39,7 +37,7 @@ export function RunArtifactPanel({ board, runId, targetId }: ArtifactScope) {
       const data = await api.runArtifacts(board.id, runId, targetId, pageParam, signal)
       if (data.boardId !== board.id || data.runId !== runId || data.items.some((item) =>
         item.boardId !== board.id || item.runId !== runId || (targetId && item.targetId !== targetId))) {
-        throw localError(() => t.attachmentDataDoesntMatchThis)
+        throw localError(() => t('runs.attachmentDataDoesntMatchThis'))
       }
       return data
     },
@@ -50,13 +48,13 @@ export function RunArtifactPanel({ board, runId, targetId }: ArtifactScope) {
     void query.refetch()
   }
 
-  if (query.isPending) return <Loading label={t.loadingAttachments} />
+  if (query.isPending) return <Loading label={t('runs.loadingAttachments')} />
   if (query.isError && !query.isFetchNextPageError) return <LoadError error={query.error} retry={refresh} />
   return <div className="artifact-section">
     <div className="artifact-toolbar">
-      {items.length ? <h3>{t.ciReceipts}</h3> : <p className="muted" role="status">{t.thisRunHasNoAttachments}</p>}
+      {items.length ? <h3>{t('runs.ciReceipts')}</h3> : <p className="muted" role="status">{t('runs.thisRunHasNoAttachments')}</p>}
       <button className="button" type="button" disabled={query.isFetching} onClick={refresh}>
-        <RotateCw size={15} aria-hidden="true" />{t.refreshAttachments}
+        <RotateCw size={15} aria-hidden="true" />{t('runs.refreshAttachments')}
       </button>
     </div>
     {items.length ? <ul className="artifact-list">
@@ -64,7 +62,7 @@ export function RunArtifactPanel({ board, runId, targetId }: ArtifactScope) {
     </ul> : null}
     {query.isFetchNextPageError && query.error ? <LoadError error={query.error} retry={() => void query.fetchNextPage()} /> : null}
     {query.hasNextPage && !query.isFetchNextPageError ? <button className="button" type="button" disabled={query.isFetching}
-      onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? common.loading : t.loadMoreAttachments}</button> : null}
+      onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? t('common.loading') : t('runs.loadMoreAttachments')}</button> : null}
   </div>
 }
 
@@ -85,14 +83,14 @@ function ArtifactRow({ item, onExpired }: { item: RunArtifact; onExpired: () => 
       const { response, ensureActive } = await api.downloadArtifact(item.boardId, item.runId, item.id, request.signal)
       if (response.headers.get('x-artifact-sha256') !== item.sha256 ||
           response.headers.get('content-type')?.split(';', 1)[0] !== 'application/octet-stream') {
-        throw localError(() => t.downloadsFormatOrDigestDoesnt)
+        throw localError(() => t('runs.downloadsFormatOrDigestDoesnt'))
       }
       const body = await response.blob()
-      if (body.size !== item.sizeBytes) throw localError(() => t.downloadsLengthDoesntMatchReceipt)
+      if (body.size !== item.sizeBytes) throw localError(() => t('runs.downloadsLengthDoesntMatchReceipt'))
       if (globalThis.crypto?.subtle) {
         const digest = await crypto.subtle.digest('SHA-256', await body.arrayBuffer())
         const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
-        if (hex !== item.sha256) throw localError(() => t.downloadedFilesSha256Doesnt)
+        if (hex !== item.sha256) throw localError(() => t('runs.downloadedFilesSha256Doesnt'))
       }
       if (request.signal.aborted) return
       ensureActive()
@@ -110,7 +108,7 @@ function ArtifactRow({ item, onExpired }: { item: RunArtifact; onExpired: () => 
         setExpired(true)
         onExpired()
       } else {
-        setError(live(() => cause instanceof Error ? cause.message : t.downloadFailedTryAgainLater))
+        setError(live(() => cause instanceof Error ? cause.message : t('runs.downloadFailedTryAgainLater')))
       }
     } finally {
       download.current = null
@@ -122,17 +120,17 @@ function ArtifactRow({ item, onExpired }: { item: RunArtifact; onExpired: () => 
   return <li className="artifact-row">
     <div className="artifact-toolbar">
       <div><strong>{item.filename}</strong><div className="muted artifact-path"><code>{item.path}</code></div></div>
-      {available ? <button className="button" type="button" aria-label={t.download(item.filename)} disabled={pending}
-        onClick={() => void save()}><Download size={16} aria-hidden="true" />{pending ? t.downloading : t.download2}</button>
-        : <Badge tone="warning">{t.attachmentExpired}</Badge>}
+      {available ? <button className="button" type="button" aria-label={t('runs.download', { filename: item.filename })} disabled={pending}
+        onClick={() => void save()}><Download size={16} aria-hidden="true" />{pending ? t('runs.downloading') : t('runs.download2')}</button>
+        : <Badge tone="warning">{t('runs.attachmentExpired')}</Badge>}
     </div>
     <dl className="artifact-facts">
-      <div><dt>{t.target}</dt><dd>{item.targetId}</dd></div>
-      <div><dt>{common.candidateSha}</dt><dd><Sha value={item.candidateSha} /></dd></div>
+      <div><dt>{t('runs.target')}</dt><dd>{item.targetId}</dd></div>
+      <div><dt>{t('common.candidateSha')}</dt><dd><Sha value={item.candidateSha} /></dd></div>
       <div><dt>Pipeline / Job</dt><dd><code>{item.pipelineId} / {item.jobId}</code></dd></div>
-      <div><dt>{t.size}</dt><dd>{number(item.sizeBytes)} B</dd></div>
-      <div><dt>{t.receivedAt}</dt><dd><Time value={item.receivedAt} /></dd></div>
-      <div><dt>{t.keptUntil}</dt><dd><Time value={item.expiresAt} /></dd></div>
+      <div><dt>{t('runs.size')}</dt><dd>{i18n.number(item.sizeBytes)} B</dd></div>
+      <div><dt>{t('runs.receivedAt')}</dt><dd><Time value={item.receivedAt} /></dd></div>
+      <div><dt>{t('runs.keptUntil')}</dt><dd><Time value={item.expiresAt} /></dd></div>
       <div className="artifact-digest"><dt>SHA-256</dt><dd><code>{item.sha256}</code></dd></div>
     </dl>
     {error ? <Notice tone="danger">{error}</Notice> : null}

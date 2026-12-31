@@ -9,7 +9,9 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build",
+    "check:locales": "node scripts/dogstack-i18n-check.mjs locales --html index.html --html demo/index.html --codes tests/contracts/server-codes.json",
+    "check:site-locales": "node scripts/dogstack-i18n-check.mjs ../site/locales",
+    "build": "npm run typecheck && npm run check:locales && vite build",
     "build:demo": "tsc -p tsconfig.demo.json && vite build --config vite.demo.config.ts",
     "preview": "vite preview",
     "test": "playwright test",

@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/orchestration"
 )
 
@@ -37,7 +38,7 @@ func readBoards(ctx context.Context, db orchestration.Queryer, workspace string,
 const targetsSQL = `
 	WITH failures AS MATERIALIZED (
 	    SELECT DISTINCT ON (a.board_id, a.target_environment, a.publication)
-	           a.board_id, a.target_environment, a.publication, a.run_id, a.operation_id, a.status, a.activity_at, a.reason, a.attempt_order
+	           a.board_id, a.target_environment, a.publication, a.run_id, a.operation_id, a.status, a.activity_at, a.reason, a.reason_message, a.attempt_order
 	      FROM control_center_deployment_attempts a
 	     WHERE a.board_id = ANY($1::text[]::uuid[]) AND a.status IN ('ci_failed','deployment_failed')
 	     ORDER BY a.board_id, a.target_environment, a.publication, a.activity_at DESC, a.attempt_order DESC, a.operation_id DESC
@@ -54,7 +55,8 @@ const targetsSQL = `
 	       latest.version,
 	       CASE WHEN failure.operation_id IS NOT NULL THEN jsonb_build_object(
 	            'runId', failure.run_id, 'operationId', failure.operation_id, 'status', failure.status,
-	            'at', failure.activity_at, 'reason', NULLIF(failure.reason, '')) END,
+	            'at', failure.activity_at, 'reason', NULLIF(failure.reason, ''))
+	            || CASE WHEN failure.reason <> '' THEN failure.reason_message ELSE '{}'::jsonb END END,
 	       COALESCE(run.line_id, 'default'),
 	       CASE WHEN current.publication THEN COALESCE(batch.release_stage_id, 'release')
 	            ELSE COALESCE(run.stage_id, lower(run.environment), '') END,
@@ -90,7 +92,7 @@ const targetsSQL = `
 	      SELECT v.version FROM control_center_verified_deployments v WHERE v.operation_id = success.operation_id LIMIT 1
 	  ) latest ON true
 	  LEFT JOIN LATERAL (
-	      SELECT a.run_id, a.operation_id, a.status, a.activity_at, a.reason
+	      SELECT a.run_id, a.operation_id, a.status, a.activity_at, a.reason, a.reason_message
 	        FROM failures a
 	       WHERE (a.board_id, a.target_environment) = (t.board_id, t.target_environment)
 	         AND (NOT t.production OR a.publication)
@@ -140,7 +142,8 @@ func readTargets(ctx context.Context, db orchestration.Queryer, ids []string, bo
 			}
 		}
 		if target := targets[targetScope{board.BoardID, legacyProduction}]; target != nil {
-			target.Name, target.Column = "正式環境", columns[legacyProduction]
+			target.Name, target.NameCode = message.ProductionEnvironment.Reason, message.ProductionEnvironment.ReasonCode
+			target.Column = columns[legacyProduction]
 			target.stages = board.targetStages(legacyProduction)
 		}
 	}

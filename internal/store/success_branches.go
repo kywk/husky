@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/branchref"
+	"husky/internal/message"
 	"husky/internal/provider"
 )
 
@@ -27,8 +28,12 @@ type SuccessBranchOverlapError struct {
 }
 
 func (e *SuccessBranchOverlapError) Error() string {
-	return fmt.Sprintf("部署目標「%s」的成功部署分支「%s」與「%s」的分支「%s」衝突。請改用不同路徑的分支名稱。",
-		e.TargetID, e.Branch, e.OtherTargetID, e.OtherBranch)
+	return e.Message().Reason
+}
+
+func (e *SuccessBranchOverlapError) Message() message.Message {
+	return message.SuccessBranchOverlap.With("target", e.TargetID).With("branch", e.Branch).
+		With("otherTarget", e.OtherTargetID).With("otherBranch", e.OtherBranch)
 }
 
 func (e *SuccessBranchOverlapError) Unwrap() error { return ErrInvalid }

@@ -17,8 +17,7 @@ import { ControlCenterHomePage } from './ControlCenterHomePage'
 import { CrossServiceProgressPage } from './CrossServiceProgressPage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
 import { WorkspaceDataBoundary, WorkspaceShell } from './WorkspaceShell'
-import { common } from './i18n/common'
-import { shell as t } from './i18n/shell'
+import { t } from './i18n'
 
 const PluginPage = lazy(pages.plugins)
 const ArchivePage = lazy(() => pages.archives().then((module) => ({ default: module.ArchivePage })))
@@ -70,7 +69,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
       </Route>
     </Route>
     <Route path="*" element={<main className="standalone section-stack">
-      <Empty page title={t.pageNotFound}><Link to="/">{t.backToHusky}</Link></Empty>
+      <Empty page title={t('shell.pageNotFound')}><Link to="/">{t('shell.backToHusky')}</Link></Empty>
       {account}
     </main>} />
   </Routes>
@@ -78,7 +77,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
 
 function WorkspacesBoundary({ account }: { account: ReactNode }) {
   const workspaces = useQuery(queries.workspaces())
-  if (workspaces.isPending) return <main className="standalone"><Loading label={t.loadingWorkspaces} /></main>
+  if (workspaces.isPending) return <main className="standalone"><Loading label={t('shell.loadingWorkspaces')} /></main>
   if (workspaces.isError) return <main className="standalone section-stack">
     <LoadError error={workspaces.error} retry={() => void workspaces.refetch()} />
     {account}
@@ -93,10 +92,10 @@ function WorkspaceStart({ account, userId }: { account: ReactNode; userId?: stri
   const workspace = workspaces.find(({ id }) => id === remembered) ?? workspaces[0]
   if (workspace) return <Navigate replace to={workspaceUrl(workspace.id)} />
   return <main className="standalone section-stack">
-    <Empty page title={t.noVisibleWorkspaces}>
+    <Empty page title={t('shell.noVisibleWorkspaces')}>
       <button className="button primary" type="button" aria-haspopup="dialog"
         onClick={(event) => { event.currentTarget.focus(); setCreating(true) }}>
-        <Plus size={17} aria-hidden="true" />{t.addWorkspace}
+        <Plus size={17} aria-hidden="true" />{t('shell.addWorkspace')}
       </button>
     </Empty>
     {account}
@@ -137,7 +136,7 @@ function WorkspaceEntry({ workspace, workspaces, account, userId }: {
 
 function WorkspacePageNotFound() {
   const { workspace } = useWorkspace()
-  return <Empty page title={t.pageNotFound}><Link to={workspaceUrl(workspace.id)}>{t.backToWorkspaceHome}</Link></Empty>
+  return <Empty page title={t('shell.pageNotFound')}><Link to={workspaceUrl(workspace.id)}>{t('shell.backToWorkspaceHome')}</Link></Empty>
 }
 
 function BoardLayout() {
@@ -151,7 +150,7 @@ function BoardLayout() {
   const cardId = search.get('detail') === '1' && closedAt !== locationKey ? search.get('card') : null
   const summary = boards.find((board) => board.id === boardId && board.workspaceId === workspace.id)
   if (!summary) {
-    return <Empty page title={t.boardUnavailable}><Link to={workspaceUrl(workspace.id)}>{t.backToWorkspaceHome}</Link></Empty>
+    return <Empty page title={t('shell.boardUnavailable')}><Link to={workspaceUrl(workspace.id)}>{t('shell.backToWorkspaceHome')}</Link></Empty>
   }
 
   const closeCard = () => {
@@ -169,7 +168,7 @@ function BoardLayout() {
         <Outlet context={{ board: summary, workspace, detailActions } satisfies BoardRouteScope} />
       </Suspense>
     </PageErrorBoundary>
-    {cardId ? <PageErrorBoundary key={cardId} dialog={{ title: t.ticketDetails, onClose: closeCard }}>
+    {cardId ? <PageErrorBoundary key={cardId} dialog={{ title: t('shell.ticketDetails'), onClose: closeCard }}>
       <Suspense fallback={null}>
         <CardDetailPanel key={cardId} board={summary} cardId={cardId} actionsRef={setDetailActions} onClose={closeCard} />
       </Suspense>
@@ -189,11 +188,11 @@ function BoardDataBoundary({ preloadBoard = false }: { preloadBoard?: boolean })
   }, [client, preloadBoard, workspaceId, boardId])
   const query = useQuery(queries.board(workspaceId, boardId))
   const board = query.data
-  if (query.isPending) return <Loading label={t.loadingBoard} />
+  if (query.isPending) return <Loading label={t('shell.loadingBoard')} />
   if (query.isError && (!board || isUnavailable(query.error))) {
     return <LoadError error={query.error} retry={() => void query.refetch()} />
   }
-  if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title={t.boardUnavailable} />
+  if (!board || board.workspaceId !== workspaceId || board.id !== boardId) return <Empty title={t('shell.boardUnavailable')} />
   return <>
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
     <Outlet context={{ board, detailActions, stale: query.isError } satisfies BoardScope} />
@@ -224,15 +223,15 @@ function CreateWorkspaceDialog({ onClose }: { onClose: () => void }) {
     })
   }
 
-  return <Dialog title={t.addWorkspace} busy={create.isPending} onClose={onClose}>
+  return <Dialog title={t('shell.addWorkspace')} busy={create.isPending} onClose={onClose}>
     <form className="form" onSubmit={submit}>
-      <label>{t.workspaceName}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label>{t('shell.workspaceName')}<input autoFocus required value={name} onChange={(event) => setName(event.target.value)} /></label>
       {create.error ? <Notice tone="danger">{create.error.message}</Notice> : null}
       <div className="form-actions">
         <button className="button" type="button" onClick={(event) => event.currentTarget.closest('dialog')?.close()}
-          disabled={create.isPending}>{common.cancel}</button>
+          disabled={create.isPending}>{t('common.cancel')}</button>
         <button className="button primary" disabled={!name.trim() || create.isPending}>
-          {create.isPending ? common.creating : t.createWorkspace}
+          {create.isPending ? t('common.creating') : t('shell.createWorkspace')}
         </button>
       </div>
     </form>

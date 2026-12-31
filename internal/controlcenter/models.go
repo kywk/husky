@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type TicketRef struct {
@@ -38,12 +39,14 @@ type Failure struct {
 	OperationID string                  `json:"operationId"`
 	Status      domain.DeploymentStatus `json:"status"`
 	At          time.Time               `json:"at"`
-	Reason      string                  `json:"reason,omitempty"`
+	message.Message
 }
 
 type Target struct {
-	TargetID       string                  `json:"targetId"`
-	Name           string                  `json:"name"`
+	TargetID string `json:"targetId"`
+	Name     string `json:"name"`
+	// NameCode 只在 Name 是 Husky 的固定名稱時提供。
+	NameCode       string                  `json:"nameCode,omitempty"`
 	Environment    string                  `json:"environment"`
 	State          domain.EnvironmentState `json:"state"`
 	Current        *Version                `json:"current"`

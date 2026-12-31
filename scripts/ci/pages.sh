@@ -13,6 +13,7 @@ cp "$ROOT_DIR/web/src/brand/favicon.svg" \
    "$ROOT_DIR/web/src/brand/logo.webp" \
    "$ROOT_DIR/web/src/brand/login-art.webp" \
    "$OUT_DIR/assets/brand/"
+cp "$ROOT_DIR/web/src/i18n/dogstack-i18n.js" "$OUT_DIR/"
 OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 npm --prefix "$ROOT_DIR/web" run build:demo -- --outDir "$OUT_DIR/demo"
 touch "$OUT_DIR/.nojekyll"
@@ -23,6 +24,10 @@ required=(
   "styles.css"
   "frame.css"
   "app.js"
+  "dogstack-i18n.js"
+  "locales/manifest.json"
+  "locales/en/site.json"
+  "locales/zh-TW/site.json"
   ".nojekyll"
   "assets/brand/favicon.svg"
   "assets/brand/mark.svg"

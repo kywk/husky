@@ -24,8 +24,7 @@ import { useBoard } from './routes'
 import { DeploymentInfoDialog } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { LoadError, Loading, Notice } from './ui'
-import { common } from './i18n/common'
-import { board as t } from './i18n/board'
+import { t } from './i18n'
 
 const compactBoard = '(max-width: 47rem)'
 
@@ -114,13 +113,13 @@ function BoardWorkspace() {
   // 輸入框立即更新，篩選結果以較低優先序重繪，大型看板打字時不會卡住。
   const term = useDeferredValue(filter).trim().toLowerCase()
 
-  if (lines.isPending) return <Loading label={t.loadingReleaseLines} />
+  if (lines.isPending) return <Loading label={t('board.loadingReleaseLines')} />
   if (lines.isError && (!lines.data || isUnavailable(lines.error))) {
     return <LoadError error={lines.error} retry={() => void lines.refetch()} />
   }
   if (!placements || !data) return null
   const { local, byLine } = placements
-  if (!activeLine) return <Notice tone="warning">{t.thisBoardHasNoRelease}</Notice>
+  if (!activeLine) return <Notice tone="warning">{t('board.thisBoardHasNoRelease')}</Notice>
 
   const filtering = Boolean(term || abnormal)
   const columns = filtering ? filterColumns(allColumns, { term, abnormal, runs: latest }) : allColumns
@@ -189,45 +188,45 @@ function BoardWorkspace() {
           const line = data.lines.find(line => line.id === column.location?.lineId)
           return <button key={entryId(selected.entry)} className="button" disabled={locked} aria-haspopup="dialog"
             onClick={() => openCardAction('move', selected)}>
-            {t.moveCard(positions.length > 1 ? ` · ${line?.name} / ${column.name}` : '')}
+            {t('board.moveCard', { detail: positions.length > 1 ? ` · ${line?.name} / ${column.name}` : '' })}
           </button>
         })}
         {hasDestinations ? <button className="button" disabled={locked} aria-haspopup="dialog"
-          onClick={() => openCardAction('add', positions[0].selected)}>{t.deployToMultiple}</button> : null}
+          onClick={() => openCardAction('add', positions[0].selected)}>{t('board.deployToMultiple')}</button> : null}
       </div>
       {feedback ? <p role="status">{feedback.text}</p> : null}
     </>, detailActions) : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void refresh()} /> : null}
     {runSummary.isError ? <LoadError error={runSummary.error} retry={() => void runSummary.refetch()} /> : null}
     <section aria-labelledby="kanban-heading">
-      <h2 className="visually-hidden" id="kanban-heading">{t.ticketBoard}</h2>
+      <h2 className="visually-hidden" id="kanban-heading">{t('board.ticketBoard')}</h2>
       <div role="status">
         {feedback && !feedback.error && !feedback.transient ? <Notice tone="info">{feedback.text}</Notice> : null}
-        {place.isPending ? <p className="board-toast">{t.savingPositionOrReloading}</p>
+        {place.isPending ? <p className="board-toast">{t('board.savingPositionOrReloading')}</p>
           : feedback?.transient ? <p className="board-toast" data-tone="success"><CircleCheck size={17} aria-hidden="true" />{feedback.text}</p> : null}
       </div>
       {feedback?.error && !action ? <Notice tone="danger">{feedback.text}</Notice> : null}
       {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
-        ? <Notice tone="warning">{t.thisCardIsNoLonger}</Notice> : null}
+        ? <Notice tone="warning">{t('board.thisCardIsNoLonger')}</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine} tools={
         <div className="lane-tools ds-toolbar-end">
-          <input ref={filterInput} type="search" aria-label={t.searchTicketOrBranch} placeholder={t.searchTicketOrBranch} value={filter}
+          <input ref={filterInput} type="search" aria-label={t('board.searchTicketOrBranch')} placeholder={t('board.searchTicketOrBranch')} value={filter}
             onChange={event => setFilter(event.target.value)} />
-          <label className="ds-check" title={t.mergeConflictOrDeletedBranch}>
-            <input type="checkbox" aria-label={t.onlyShowIssuesConflictsOr} checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
-            {t.issuesOnly}
+          <label className="ds-check" title={t('board.mergeConflictOrDeletedBranch')}>
+            <input type="checkbox" aria-label={t('board.onlyShowIssuesConflictsOr')} checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
+            {t('board.issuesOnly')}
           </label>
           {filtering ? <>
-            <span role="status">{t.ofMatch(countCards(columns), countCards(allColumns))}</span>
+            <span role="status">{t('board.ofMatch', { countCards: countCards(columns), countCards2: countCards(allColumns) })}</span>
             <button className="button" onClick={() => {
               setFilter('')
               setAbnormal(false)
               filterInput.current?.focus()
-            }}>{t.clearFilters}</button>
+            }}>{t('board.clearFilters')}</button>
           </> : null}
           {occupiedLanes > 0 ? <label className="ds-check">
             <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
-            {t.hideEmpty}
+            {t('board.hideEmpty')}
           </label> : null}
           <details className="lane-directory" onKeyDown={(event) => {
             if (event.key === 'Escape' && event.currentTarget.open) {
@@ -235,7 +234,7 @@ function BoardWorkspace() {
               event.currentTarget.querySelector('summary')?.focus()
             }
           }}>
-            <summary><Layers size={16} aria-hidden="true" />{t.goToColumn}<ChevronDown size={14} aria-hidden="true" /></summary>
+            <summary><Layers size={16} aria-hidden="true" />{t('board.goToColumn')}<ChevronDown size={14} aria-hidden="true" /></summary>
             <ul>{columns.map((column, index) => <li key={column.id}>
               <button type="button" onClick={(event) => {
                 const lane = laneRegion.current?.children[index]
@@ -248,18 +247,18 @@ function BoardWorkspace() {
                   lane.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                 })
               }}><span>{compactId(column.name)}</span><span>{column.releaseBatches
-                ? t.batchCount(column.releaseBatches.length) : t.ticketCount(column.entries.length)}</span></button>
+                ? t('board.batchCount', { count: column.releaseBatches.length }) : t('board.ticketCount', { count: column.entries.length })}</span></button>
             </li>)}</ul>
           </details>
         <div className="button-row">
           {uatTarget ? <button className="button" type="button" aria-haspopup="dialog"
-            onClick={() => setTargetDialog({ id: uatTarget.id, get title() { return t.uatDeploymentDetails } })}>
+            onClick={() => setTargetDialog({ id: uatTarget.id, get title() { return t('board.uatDeploymentDetails') } })}>
             <RadioTower size={16} aria-hidden="true" />UAT{' '}
             {uatState ? <span className="board-uat-state" data-state={uatState}>
-              {{ empty: common.noDeployment, confirmed: common.deploymentVerified, deploying: common.deploying, unknown: common.unverified }[uatState]}
-            </span> : null}{' '}<span className={uatState ? 'visually-hidden' : undefined}>{t.deploymentDetails}</span>
+              {{ empty: t('common.noDeployment'), confirmed: t('common.deploymentVerified'), deploying: t('common.deploying'), unknown: t('common.unverified') }[uatState]}
+            </span> : null}{' '}<span className={uatState ? 'visually-hidden' : undefined}>{t('board.deploymentDetails')}</span>
           </button> : null}
-          <button className="button" type="button" aria-label={t.refresh} title={t.refresh} disabled={place.isPending || create.isPending} onClick={() => {
+          <button className="button" type="button" aria-label={t('board.refresh')} title={t('board.refresh')} disabled={place.isPending || create.isPending} onClick={() => {
             void refresh()
             void runSummary.refetch()
             void client.refetchQueries({ queryKey: queries.boardSync(board.workspaceId, board.id).queryKey, exact: true })
@@ -270,13 +269,13 @@ function BoardWorkspace() {
               create.reset()
               setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
             }}>
-            <Plus size={16} aria-hidden="true" />{t.addRelease}
+            <Plus size={16} aria-hidden="true" />{t('board.addRelease')}
           </button> : null}
         </div>
         </div>
       }>
-        {filtering && !occupiedLanes ? <p className="muted">{t.noMatchingTicketsChangeKeyword}</p> : null}
-        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban ds-board" role="region" aria-label={t.ticketColumns} tabIndex={0}>
+        {filtering && !occupiedLanes ? <p className="muted">{t('board.noMatchingTicketsChangeKeyword')}</p> : null}
+        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban ds-board" role="region" aria-label={t('board.ticketColumns')} tabIndex={0}>
           {columns.map((column, index) => <KanbanColumn key={column.id} titleId={`list-title-${index}`} column={column} localColumn={column.id === local.id} board={board}
             lineId={activeLine.id} target={column.stage?.targetId ? targets.get(column.stage.targetId) : undefined}
             run={column.legacyList && latest.get(column.legacyList.id)} locked={locked} dragging={dragging}

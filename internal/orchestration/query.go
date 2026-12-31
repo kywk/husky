@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type Queryer interface {
@@ -54,7 +55,7 @@ const runOriginProjection = `
 
 const runProjection = `
 	SELECT r.id::text, r.board_id::text, COALESCE(r.list_id::text, ''), r.release_key, r.environment,
-	       r.created_at, r.snapshot, r.preview_ref, r.success_ref, r.candidate_sha, r.status, r.reason,
+	       r.created_at, r.snapshot, r.preview_ref, r.success_ref, r.candidate_sha, r.status, reason_fields(r.reason, r.reason_message),
 	       COALESCE((
 	           SELECT jsonb_agg(jsonb_build_object(
 	               'kind', m.kind, 'cardId', m.card_id, 'inputSha', m.input_sha,
@@ -68,8 +69,8 @@ const runProjection = `
 	               'pipeline', CASE WHEN d.pipeline_id <> '' THEN
 	                   jsonb_build_object('id', d.pipeline_id, 'url', d.pipeline_url) END,
 	               'deploymentId', d.deployment_id, 'startedAt', d.started_at,
-	               'finishedAt', d.finished_at, 'evidence', d.evidence, 'reason', d.reason
-	           ) ORDER BY d.attempt_order)
+	               'finishedAt', d.finished_at, 'evidence', d.evidence
+	           ) || reason_fields(d.reason, d.reason_message) ORDER BY d.attempt_order)
 	             FROM orchestration_dispatches request
 	             JOIN orchestration_deployments d USING (operation_id)
 	            WHERE request.run_id = r.id AND NOT request.publication
@@ -87,7 +88,7 @@ const runProjection = `
 func scanRun(row pgx.Row) (domain.Run, error) {
 	var run domain.Run
 	err := row.Scan(&run.ID, &run.BoardID, &run.ListID, &run.ReleaseKey, &run.Environment,
-		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.SuccessRef, &run.CandidateSHA, &run.Status, &run.Reason,
+		&run.CreatedAt, &run.Snapshot, &run.PreviewRef, &run.SuccessRef, &run.CandidateSHA, &run.Status, &run.Message,
 		&run.Steps, &run.Deployments, &run.LineID, &run.StageID, &run.TargetID,
 		&run.TargetEnvironment, &run.ConfigurationRevision, &run.CandidateID, &run.ArtifactID, &run.TargetConfig)
 	return run, err
@@ -147,7 +148,10 @@ func (q *Queries) LatestCardRun(ctx context.Context, boardID, cardID string) (do
 	`, board, card))
 }
 
-const environmentsProjection = `
+var environmentCheckPending = `jsonb_build_object('reason', '` + message.EnvironmentCheckPending.Reason +
+	`', 'reasonCode', '` + message.EnvironmentCheckPending.ReasonCode + `')`
+
+var environmentsProjection = `
 	WITH targets AS MATERIALIZED (SELECT * FROM orchestration_targets WHERE board_id = $1)
 	SELECT t.environment, jsonb_build_object(
 	    'state', CASE WHEN p.board_id IS NOT NULL AND p.run_id IS DISTINCT FROM t.active_run_id THEN 'deploying'
@@ -162,13 +166,8 @@ const environmentsProjection = `
 	            jsonb_build_object('id', d.pipeline_id, 'url', d.pipeline_url) END
 	    ) END,
 	    'queue', COALESCE(queue.items, '[]'::jsonb),
-	    'waitingReason', CASE
-	        WHEN t.state = 'unknown' THEN COALESCE(NULLIF(t.observation_reason, ''), '等待環境核對')
-	        WHEN t.observation_at IS NOT NULL AND t.active_run_id IS NULL THEN '等待環境核對'
-	        WHEN t.upstream_wait <> '' AND t.has_queue THEN t.upstream_wait
-	        ELSE COALESCE(CASE WHEN t.has_queue THEN NULLIF(orchestration_physical_upstream_wait(t.board_id, upstream.target_environment), '') END,
-	            CASE WHEN t.active_run_id IS NULL THEN t.scheduler_reason END, '')
-	    END
+	    'waitingReason', waiting.message->>'reason', 'waitingReasonCode', waiting.message->>'reasonCode',
+	    'waitingReasonParams', waiting.message->'reasonParams'
 	)
 	  FROM targets t
 	  LEFT JOIN targets upstream ON upstream.board_id = t.board_id AND upstream.environment = t.upstream
@@ -187,6 +186,13 @@ const environmentsProjection = `
 	      ) ORDER BY i.queue_position) AS items
 	        FROM orchestration_queue i WHERE i.board_id = t.board_id AND i.environment = t.environment
 	  ) queue ON true
+	  CROSS JOIN LATERAL (SELECT CASE
+	      WHEN t.state = 'unknown' AND t.observation_reason <> '' THEN reason_fields(t.observation_reason, t.observation_message)
+	      WHEN t.state = 'unknown' OR (t.observation_at IS NOT NULL AND t.active_run_id IS NULL) THEN ` + environmentCheckPending + `
+	      WHEN t.upstream_wait <> '' AND t.has_queue THEN t.upstream_message
+	      ELSE COALESCE(CASE WHEN t.has_queue THEN orchestration_physical_upstream_message(t.board_id, upstream.target_environment) END,
+	          CASE WHEN t.active_run_id IS NULL THEN reason_fields(t.scheduler_reason, t.scheduler_message) END)
+	  END AS message) waiting
 	 WHERE t.board_id = $1
 `
 

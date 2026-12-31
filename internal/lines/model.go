@@ -112,7 +112,7 @@ func ValidateTopology(t Topology) error {
 
 func validateTargetCI(t Topology, production string) error {
 	if err := domain.DeploymentTopology(t).ValidateTargetCI(production); err != nil {
-		return invalid("%v", err)
+		return fmt.Errorf("%w: %w", store.ErrInvalid, err)
 	}
 	return nil
 }

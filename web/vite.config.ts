@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
+import { localeChunk } from './vite.locales.ts'
 
 export default defineConfig(({ mode }) => {
   const { HUSKY_API_PROXY_TARGET } = loadEnv(mode, process.cwd(), 'HUSKY_')
@@ -11,7 +12,7 @@ export default defineConfig(({ mode }) => {
         output: {
           // 框架版本少變動，獨立成檔後每次發版只需重新下載應用程式碼。
           codeSplitting: {
-            groups: [{ name: 'vendor', test: /node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack)[\\/]/ }],
+            groups: [localeChunk, { name: 'vendor', test: /node_modules[\\/](react|react-dom|react-router|scheduler|@tanstack)[\\/]/ }],
           },
         },
       },

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 	"husky/internal/store"
 )
@@ -95,9 +96,7 @@ func (s *Server) workspaceProjectScope(w http.ResponseWriter, r *http.Request, r
 		return config, provider.ProjectScope{}, false
 	}
 	if s.projectCatalog == nil {
-		WriteJSON(w, http.StatusServiceUnavailable, errorResponse{
-			Code: "gitlab_projects_unavailable", Message: "伺服器尚未設定 GitLab 專案目錄。",
-		})
+		WriteProblem(w, http.StatusServiceUnavailable, "gitlab_projects_unavailable", message.GitLabCatalogMissing)
 		return config, provider.ProjectScope{}, false
 	}
 	token, err := config.ResolveToken()
@@ -128,7 +127,7 @@ func (s *Server) listWorkspaceGitLabProjects(w http.ResponseWriter, r *http.Requ
 	revision, err := strconv.ParseInt(params.Get("revision"), 10, 64)
 	search, cursor := strings.TrimSpace(params.Get("search")), params.Get("cursor")
 	if err != nil || revision <= 0 || len(search) > 256 || len(cursor) > 19 {
-		WriteError(w, fmt.Errorf("%w: GitLab 專案查詢參數無效", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabQueryInvalid.Err()))
 		return
 	}
 	config, scope, ok := s.workspaceProjectScope(w, r, domain.Revision(revision))
@@ -173,7 +172,7 @@ type workspaceGitLabProject struct {
 func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selection workspaceGitLabProject) (store.GitLabBinding, bool) {
 	id, err := strconv.ParseInt(selection.ProjectID, 10, 64)
 	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != selection.ProjectID || selection.Revision <= 0 {
-		WriteError(w, fmt.Errorf("%w: GitLab 專案 ID 或設定版本無效", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabProjectInvalid.Err()))
 		return store.GitLabBinding{}, false
 	}
 	config, scope, ok := s.workspaceProjectScope(w, r, selection.Revision)
@@ -188,7 +187,7 @@ func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selectio
 		return store.GitLabBinding{}, false
 	}
 	if project.Archived {
-		WriteError(w, fmt.Errorf("%w: GitLab 專案已封存", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabProjectArchived.Err()))
 		return store.GitLabBinding{}, false
 	}
 	return store.GitLabBinding{
@@ -199,26 +198,26 @@ func (s *Server) projectBinding(w http.ResponseWriter, r *http.Request, selectio
 
 func writeGitLabProjectError(w http.ResponseWriter, err error) {
 	status := http.StatusBadGateway
-	var message string
+	var problem message.Message
 	var certError *tls.CertificateVerificationError
 	switch {
 	case errors.Is(err, provider.ErrProjectCursor):
-		WriteError(w, fmt.Errorf("%w: GitLab 專案分頁參數無效", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabCursorInvalid.Err()))
 		return
 	case errors.Is(err, provider.ErrProjectOutsideGroup):
-		WriteError(w, fmt.Errorf("%w: 此 GitLab 專案已不在設定的群組範圍內", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabProjectOutsideGroup.Err()))
 		return
 	case errors.Is(err, provider.ErrProjectAccessDenied):
-		message = "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"
+		problem = message.GitLabAccessDenied
 	case errors.Is(err, provider.ErrProjectNotFound):
-		message = "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。"
+		problem = message.GitLabNotFound
 	case errors.Is(err, provider.ErrProjectRateLimited):
 		status = http.StatusServiceUnavailable
-		message = "GitLab 暫時限制查詢頻率，請稍後重試。"
+		problem = message.GitLabRateLimited
 	case errors.As(err, &certError):
-		message = "GitLab 的 TLS 憑證驗證失敗。請確認憑證信任設定，或在受信任的內網連線啟用忽略驗證。"
+		problem = message.GitLabTLSFailed
 	default:
-		message = "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"
+		problem = message.GitLabUnavailable
 	}
-	WriteJSON(w, status, errorResponse{Code: "gitlab_projects_unavailable", Message: message})
+	WriteProblem(w, status, "gitlab_projects_unavailable", problem)
 }

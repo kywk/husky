@@ -6,9 +6,7 @@ import type { Card, MergeStepStatus } from './contracts'
 import { shortName } from './displayText'
 import { ExternalTicket } from './TicketTools'
 import { Badge, Sha, StatusBadge, stepStatuses, Time } from './ui'
-import { useLocale } from './i18n'
-import { common } from './i18n/common'
-import { board as t } from './i18n/board'
+import { t, useLocale } from './i18n'
 
 export type CardHandler = (kind: 'move' | 'add' | 'details' | 'dragstart' | 'dragend', columnId: string, id: string, event?: DragEvent) => void
 
@@ -56,18 +54,18 @@ export const BoardCard = memo(function BoardCard({ id, card, columnId, focused, 
     }}
     data-focused={focused} data-dragging={dragging} data-saving={saving || undefined}>
     <div className="ds-card-top">
-      <span className="card-key ds-card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? common.unidentified)}</span></span>
+      <span className="card-key ds-card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? t('common.unidentified'))}</span></span>
       <div className="ds-card-actions">
         <button className="ds-icon-button" data-move-card type="button" disabled={disabled} onClick={() => onCard('move', columnId, id)}
-          aria-label={t.move(name)} aria-haspopup="dialog" aria-describedby={branchId} title={t.moveCard2(name)}>
+          aria-label={t('board.move', { name })} aria-haspopup="dialog" aria-describedby={branchId} title={t('board.moveCard2', { name })}>
           <ArrowRightLeft size={16} aria-hidden="true" />
         </button>
         {canAdd ? <button className="ds-icon-button" type="button" disabled={disabled} onClick={() => onCard('add', columnId, id)}
-          aria-label={t.deployToMultipleColumns(name)} aria-haspopup="dialog" aria-describedby={branchId} title={t.deployToMultipleColumns(name)}>
+          aria-label={t('board.deployToMultipleColumns', { name })} aria-haspopup="dialog" aria-describedby={branchId} title={t('board.deployToMultipleColumns', { name })}>
           <Plus size={16} aria-hidden="true" />
         </button> : null}
         <button ref={detailButton} className="ds-icon-button" type="button" onClick={openDetails}
-          aria-label={t.openDetails(name)} aria-describedby={branchId} aria-haspopup="dialog" title={t.openDetails(name)}>
+          aria-label={t('board.openDetails', { name })} aria-describedby={branchId} aria-haspopup="dialog" title={t('board.openDetails', { name })}>
           <MoreHorizontal size={16} aria-hidden="true" />
         </button>
       </div>
@@ -78,7 +76,7 @@ export const BoardCard = memo(function BoardCard({ id, card, columnId, focused, 
     <p id={branchId} className="branch ds-card-note" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
     <footer className="card-meta ds-card-meta">
       {!card.branchPresent || status ? <div className="ds-card-status">
-        {!card.branchPresent ? <Badge tone="danger">{t.branchDeleted}</Badge> : null}
+        {!card.branchPresent ? <Badge tone="danger">{t('board.branchDeleted')}</Badge> : null}
         {status && runHref ? <Link to={runHref}><StatusBadge value={stepStatuses()[status]} /></Link> : null}
       </div> : null}
       <Sha value={card.sha} /><Time value={card.updatedAt} short />

@@ -7,8 +7,7 @@ import type { GovernancePolicy } from './governanceContracts'
 import { queries } from './queries'
 import { useBoardSummary } from './routes'
 import { LoadError, Loading, Notice } from './ui'
-import { common } from './i18n/common'
-import { settings as t } from './i18n/settings'
+import { t } from './i18n'
 
 export function BoardGovernanceSettings() {
   const board = useBoardSummary()
@@ -16,9 +15,9 @@ export function BoardGovernanceSettings() {
 
   return <section className="surface settings-form section-stack" aria-labelledby="governance-settings-heading">
     <h3 id="governance-settings-heading" className="settings-field-heading">
-      <ShieldCheck size={16} aria-hidden="true" focusable="false" />{t.releaseGovernance}
+      <ShieldCheck size={16} aria-hidden="true" focusable="false" />{t('settings.releaseGovernance')}
     </h3>
-    {policy.isPending ? <Loading label={t.loadingGovernancePolicy} />
+    {policy.isPending ? <Loading label={t('settings.loadingGovernancePolicy')} />
       : policy.isError ? <LoadError error={policy.error} retry={() => void policy.refetch()} />
       : <SecondApproverForm policy={policy.data} />}
     <FreezeSettings />
@@ -50,21 +49,21 @@ function SecondApproverForm({ policy }: { policy: GovernancePolicy }) {
       <input type="checkbox" checked={checked} disabled={policy.secondApproverForced || save.isPending}
         aria-describedby="second-approver-hint"
         onChange={(event) => { save.reset(); setDraft(event.target.checked) }} />
-      {t.approverCantAlsoRelease}
+      {t('settings.approverCantAlsoRelease')}
     </label>
     <p id="second-approver-hint" className="muted">
       {policy.secondApproverForced
-        ? t.deploymentRequiresTwoPersonRule
-        : t.whenEnabledSomeoneOtherThan}
+        ? t('settings.deploymentRequiresTwoPersonRule')
+        : t('settings.whenEnabledSomeoneOtherThan')}
     </p>
     {save.error ? <Notice tone="danger">
       {save.error instanceof ApiError && save.error.code === 'revision_conflict'
-        ? t.someoneElseUpdatedGovernancePolicy : save.error.message}
+        ? t('settings.someoneElseUpdatedGovernancePolicy') : save.error.message}
     </Notice> : null}
-    {save.isSuccess ? <div role="status"><Notice tone="success">{t.releaseGovernanceSettingsSaved}</Notice></div> : null}
+    {save.isSuccess ? <div role="status"><Notice tone="success">{t('settings.releaseGovernanceSettingsSaved')}</Notice></div> : null}
     {policy.secondApproverForced ? null : <div className="form-actions">
       <button className="button primary" disabled={save.isPending || checked === policy.requireSecondApprover}>
-        {save.isPending ? common.saving : t.saveGovernanceSettings}
+        {save.isPending ? t('common.saving') : t('settings.saveGovernanceSettings')}
       </button>
     </div>}
   </form>

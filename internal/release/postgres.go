@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 	"husky/internal/store"
 	"husky/internal/webhooks"
@@ -38,14 +39,14 @@ func NewWorker(state *Store, refs RefLookup, git Git, ci provider.CI, options Wo
 }
 
 const jobFields = `id, board_id, list_id, approval_id, run_id, artifact_id, requested_by,
-	requested_at, candidate, deployments, phase, main_sha, code, reason, next_attempt_at, generation`
+	requested_at, candidate, deployments, phase, main_sha, code, reason_fields(reason, reason_message), next_attempt_at, generation`
 
 var resourceID = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
 func scanJob(row pgx.Row) (job, error) {
 	var j job
 	err := row.Scan(&j.ID, &j.BoardID, &j.ReleaseListID, &j.ApprovalID, &j.RunID, &j.ArtifactID, &j.RequestedBy,
-		&j.RequestedAt, &j.candidate, &j.deployments, &j.phase, &j.MainSHA, &j.Code, &j.Reason, &j.nextAttempt, &j.generation)
+		&j.RequestedAt, &j.candidate, &j.deployments, &j.phase, &j.MainSHA, &j.Code, &j.Message, &j.nextAttempt, &j.generation)
 	return j, err
 }
 
@@ -152,7 +153,7 @@ func (s *Store) prepareMain(ctx context.Context, j job) error {
 func (s *Store) markMainApplied(ctx context.Context, j job) error {
 	now := time.Now()
 	j.phase, j.MainSHA, j.nextAttempt = phaseMainApplied, j.candidate.Approval.SHA, &now
-	j.Code, j.Reason = "", ""
+	j.Code, j.Message = "", message.Message{}
 	return s.withBoard(ctx, j.BoardID, func(tx pgx.Tx) error {
 		if err := saveJob(ctx, tx, j); err != nil {
 			return err
@@ -165,7 +166,7 @@ func (s *Store) markMainApplied(ctx context.Context, j job) error {
 }
 
 func (s *Store) revalidate(ctx context.Context, j job, issue *problem) error {
-	j.phase, j.nextAttempt, j.Code, j.Reason = phaseRevalidation, nil, issue.Code, issue.Reason
+	j.phase, j.nextAttempt, j.Code, j.Message = phaseRevalidation, nil, issue.Code, issue.Message
 	return s.withBoard(ctx, j.BoardID, func(tx pgx.Tx) error {
 		if err := saveJob(ctx, tx, j); err != nil {
 			return err
@@ -216,7 +217,7 @@ func (s *Store) registerDeployment(ctx context.Context, j job, request provider.
 	j.deployments = append(j.deployments, domain.DeploymentAttempt{
 		OperationID: request.OperationID, Status: domain.DeploymentPending, StartedAt: now,
 	})
-	j.phase, j.nextAttempt, j.Code, j.Reason = phaseDeploying, &now, "", ""
+	j.phase, j.nextAttempt, j.Code, j.Message = phaseDeploying, &now, "", message.Message{}
 	return pgx.BeginFunc(ctx, s.db.Pool(), func(tx pgx.Tx) error {
 		if err := s.ledger.RegisterDispatch(ctx, tx, j.BoardID, request); err != nil {
 			return err
@@ -268,9 +269,9 @@ func saveJob(ctx context.Context, db execution, j job) error {
 		deployments = []domain.DeploymentAttempt{}
 	}
 	tag, err := db.Exec(ctx, `UPDATE release_publish_jobs
-		SET phase=$3, main_sha=$4, deployments=$5, code=$6, reason=$7, next_attempt_at=$8, lease_until=NULL
+		SET phase=$3, main_sha=$4, deployments=$5, code=$6, reason=$7, reason_message=$9, next_attempt_at=$8, lease_until=NULL
 		WHERE id=$1 AND generation=$2 AND lease_until>clock_timestamp()`,
-		j.ID, j.generation, j.phase, j.MainSHA, deployments, j.Code, j.Reason, j.nextAttempt)
+		j.ID, j.generation, j.phase, j.MainSHA, deployments, j.Code, j.Reason, j.nextAttempt, j.Message)
 	return checkLease(tag.RowsAffected(), err)
 }
 
@@ -299,7 +300,7 @@ func (s *Store) finishArchive(ctx context.Context, j job, evidence *domain.Deplo
 	return s.withBoard(ctx, j.BoardID, func(tx pgx.Tx) error {
 		at := time.Now().UTC().Truncate(time.Microsecond)
 		snapshot := j.archive(at, evidence)
-		j.phase, j.nextAttempt, j.Code, j.Reason = phaseComplete, nil, "", ""
+		j.phase, j.nextAttempt, j.Code, j.Message = phaseComplete, nil, "", message.Message{}
 		if err := saveJob(ctx, tx, j); err != nil {
 			return err
 		}

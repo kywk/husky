@@ -1,6 +1,6 @@
 import { fixtureOverview, fixtureStaffPage, fixtureIndex, staff, devColumnId } from '../tests/control-center-pages-fixture'
 import { assignments, place, boards, boardView, flow, historyFor, plans, ticket, ticketFields, versions, workspaces } from './data'
-import { demo as t } from './text'
+import { t } from '../src/i18n'
 
 export const roles = ['唯讀', '開發', '管理'] as const
 type Role = typeof roles[number]
@@ -142,7 +142,7 @@ export async function sendRequest(path: string, options: RequestInit) {
   if (!role || (!reading && !develop)) return Response.json({}, { status: 403 })
   const data = path.startsWith('api/v1/') ? reading ? read(url) : write(url, options) : undefined
   if (data === undefined) return Response.json({
-    message: t.thisActionIsntAvailableIn,
+    message: t('demo.thisActionIsntAvailableIn'),
   }, { status: 422 })
   // Keep synthetic pipeline IDs visible without creating outbound links.
   return new Response(JSON.stringify(data, (key, value) => key === 'url' ? '' : value),

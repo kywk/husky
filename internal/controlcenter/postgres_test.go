@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/orchestration"
 	"husky/internal/provider"
 )
@@ -217,11 +219,19 @@ func TestPostgresControlCenterFailureAndRollback(t *testing.T) {
 	assertCurrent(domain.EnvironmentDeploying, "staff-dev-01", "staff-dev-01")
 	ccExec(t, f.db, `UPDATE orchestration_deployments SET status = 'unknown' WHERE operation_id = 'staff-next'`)
 	assertCurrent(domain.EnvironmentUnknown, "", "staff-dev-01")
-	ccExec(t, f.db, `UPDATE orchestration_deployments SET status = 'ci_failed', reason = 'CI 未執行部署', finished_at = $1
-		WHERE operation_id = 'staff-next'`, at)
+	ccExec(t, f.db, `UPDATE orchestration_deployments SET status = 'ci_failed', reason = $2, reason_message = $3, finished_at = $1
+		WHERE operation_id = 'staff-next'`, at, message.CIFailed.Reason, message.CIFailed)
 	assertCurrent(domain.EnvironmentConfirmed, "staff-dev-01", "staff-dev-01")
 	if failure := getTarget().LatestFailure; failure == nil || failure.OperationID != "staff-next" || failure.Status != domain.DeploymentCIFailed {
 		t.Fatalf("latest failure: %+v", failure)
+	}
+	if failure := getTarget().LatestFailure; !reflect.DeepEqual(failure.Message, message.CIFailed) {
+		t.Fatalf("latest failure reason: %+v", failure.Message)
+	}
+	// 舊版程式只更新文字欄，保存的代碼不再相符，只顯示原句。
+	ccExec(t, f.db, `UPDATE orchestration_deployments SET reason = 'CI 未執行部署' WHERE operation_id = 'staff-next'`)
+	if failure := getTarget().LatestFailure; !reflect.DeepEqual(failure.Message, message.Message{Reason: "CI 未執行部署"}) {
+		t.Fatalf("outdated failure code: %+v", failure.Message)
 	}
 	ccExec(t, f.db, `DELETE FROM orchestration_target_reservations WHERE run_id = $1`, next)
 	at = at.Add(time.Minute)

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type DeploymentRequest struct {
@@ -40,14 +41,17 @@ func (r DispatchRejection) Valid() bool {
 	return r == DispatchRejectedByWorkflow || r == DispatchRejectedByJobRules
 }
 
-func (r DispatchRejection) Error() string {
+func (r DispatchRejection) Error() string { return r.Message().Reason }
+
+// Message 回傳可翻譯的說明。
+func (r DispatchRejection) Message() message.Message {
 	switch r {
 	case DispatchRejectedByWorkflow:
-		return "CI 的 workflow 規則阻止建立 pipeline"
+		return message.WorkflowFiltered
 	case DispatchRejectedByJobRules:
-		return "CI 規則未留下可執行的 job，無法建立 pipeline"
+		return message.JobsFiltered
 	default:
-		return "CI 拒絕建立 pipeline"
+		return message.DispatchRejected
 	}
 }
 

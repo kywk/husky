@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/orchestration"
 	"husky/internal/provider"
 	"husky/internal/webhooks"
@@ -19,11 +20,12 @@ type rollbackJob struct {
 	sha, artifactID                                   string
 	targetConfig                                      *domain.TargetConfig
 	status                                            RollbackStatus
-	code, reason                                      string
-	attempts                                          int
-	operationID                                       string
-	nextAttempt                                       *time.Time
-	generation                                        int64
+	code                                              string
+	message.Message
+	attempts    int
+	operationID string
+	nextAttempt *time.Time
+	generation  int64
 }
 
 func (j rollbackJob) pinRef() string { return "refs/heads/preview/production/rollback-" + j.id }
@@ -44,9 +46,9 @@ func (s *Store) claimRollback(ctx context.Context, lease time.Duration) (*rollba
 			WHERE next_attempt_at <= clock_timestamp() AND (lease_until IS NULL OR lease_until <= clock_timestamp())
 			ORDER BY next_attempt_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
 		RETURNING id::text,board_id::text,run_id::text,environment,target_environment,target_id,sha,artifact_id,
-			target_config,phase,code,reason,attempts,COALESCE(operation_id,''),next_attempt_at,generation`, lease.Seconds()).
+			target_config,phase,code,reason_fields(reason,reason_message),attempts,COALESCE(operation_id,''),next_attempt_at,generation`, lease.Seconds()).
 		Scan(&j.id, &j.boardID, &j.runID, &j.environment, &j.target, &j.targetID, &j.sha, &j.artifactID,
-			&j.targetConfig, &j.status, &j.code, &j.reason, &j.attempts, &j.operationID, &j.nextAttempt, &j.generation)
+			&j.targetConfig, &j.status, &j.code, &j.Message, &j.attempts, &j.operationID, &j.nextAttempt, &j.generation)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -55,16 +57,16 @@ func (s *Store) claimRollback(ctx context.Context, lease time.Duration) (*rollba
 
 func saveRollback(ctx context.Context, db execution, j rollbackJob) error {
 	tag, err := db.Exec(ctx, `UPDATE release_rollbacks
-		SET phase=$3, code=$4, reason=$5, attempts=$6, operation_id=NULLIF($7,''), next_attempt_at=$8, lease_until=NULL
+		SET phase=$3, code=$4, reason=$5, reason_message=$9, attempts=$6, operation_id=NULLIF($7,''), next_attempt_at=$8, lease_until=NULL
 		WHERE id=$1 AND generation=$2 AND lease_until>clock_timestamp()`,
-		j.id, j.generation, j.status, j.code, j.reason, j.attempts, j.operationID, j.nextAttempt)
+		j.id, j.generation, j.status, j.code, j.Reason, j.attempts, j.operationID, j.nextAttempt, j.Message)
 	return checkLease(tag.RowsAffected(), err)
 }
 
 // registerRollback 在同一交易建立派送、取得正式目標席位並寫入 pending 嘗試。
 func (s *Store) registerRollback(ctx context.Context, j rollbackJob) error {
 	now := time.Now()
-	j.status, j.code, j.reason, j.nextAttempt = RollbackDeploying, "", "", &now
+	j.status, j.code, j.Message, j.nextAttempt = RollbackDeploying, "", message.Message{}, &now
 	return pgx.BeginFunc(ctx, s.db.Pool(), func(tx pgx.Tx) error {
 		if err := s.ledger.RegisterDispatch(ctx, tx, j.boardID, j.request()); err != nil {
 			return err
@@ -155,35 +157,35 @@ func (w *Worker) pinRollback(ctx context.Context, repo domain.RepositoryID, j ro
 func (w *Worker) prepareRollback(ctx context.Context, repo domain.RepositoryID, j rollbackJob) error {
 	j.status = RollbackPreparing
 	if !w.state.rollbackEnabled {
-		return w.stopRollback(ctx, j, errRollbackDisabled.Code, errRollbackDisabled.Reason)
+		return w.stopRollback(ctx, j, errRollbackDisabled.Code, errRollbackDisabled.Message)
 	}
 	err := w.pinRollback(ctx, repo, j)
 	if errors.Is(err, errRollbackRefChanged) {
-		return w.stopRollback(ctx, j, "production_ref_changed", "退版的候選分支已變更，請修正分支後重試。")
+		return w.stopRollback(ctx, j, "production_ref_changed", message.RollbackRefChanged)
 	}
 	if err != nil {
-		return w.waitRollback(ctx, j, "production_ref_pending", "等待建立退版的候選分支。")
+		return w.waitRollback(ctx, j, "production_ref_pending", message.RollbackRefCreatePending)
 	}
 	next := j
 	next.attempts++
 	next.operationID = fmt.Sprintf("rollback-%s-%d", j.id, next.attempts)
 	err = w.state.registerRollback(ctx, next)
 	if errors.Is(err, orchestration.ErrTargetBusy) {
-		return w.waitRollback(ctx, j, errRollbackTargetBusy.Code, "等待正式部署目標上的工作完成。")
+		return w.waitRollback(ctx, j, errRollbackTargetBusy.Code, message.ProductionTargetBusy)
 	}
 	return err
 }
 
 // stopRollback 結束尚未派送的退版。
-func (w *Worker) stopRollback(ctx context.Context, j rollbackJob, code, reason string) error {
+func (w *Worker) stopRollback(ctx context.Context, j rollbackJob, code string, reason message.Message) error {
 	now := time.Now()
-	j.status, j.code, j.reason, j.nextAttempt = RollbackFailed, code, reason, &now
+	j.status, j.code, j.Message, j.nextAttempt = RollbackFailed, code, reason, &now
 	return saveRollback(ctx, w.state.db.Pool(), j)
 }
 
-func (w *Worker) waitRollback(ctx context.Context, j rollbackJob, code, reason string) error {
+func (w *Worker) waitRollback(ctx context.Context, j rollbackJob, code string, reason message.Message) error {
 	next := time.Now().Add(pollDelay)
-	j.code, j.reason, j.nextAttempt = code, reason, &next
+	j.code, j.Message, j.nextAttempt = code, reason, &next
 	return saveRollback(ctx, w.state.db.Pool(), j)
 }
 
@@ -194,31 +196,31 @@ func (w *Worker) deployRollback(ctx context.Context, repo domain.RepositoryID, j
 	}
 	attempt, found, err := w.ci.LookupDeployment(ctx, repo, j.operationID)
 	if err != nil {
-		return w.rollbackDispatchOutcome(ctx, j, last, err, "等待查詢退版部署結果。")
+		return w.rollbackDispatchOutcome(ctx, j, last, err, message.RollbackResultPending)
 	}
 	if !found {
 		if last.Pipeline != nil || last.DeploymentID != "" {
-			return w.rollbackDispatchOutcome(ctx, j, last, nil, "等待核對已啟動的退版部署。")
+			return w.rollbackDispatchOutcome(ctx, j, last, nil, message.RollbackStartedPending)
 		}
 		if !w.state.rollbackEnabled {
-			last.Status, last.Reason = domain.DeploymentCIFailed, errRollbackDisabled.Reason
-			return w.finishRollback(ctx, j, last, errRollbackDisabled.Code, errRollbackDisabled.Reason)
+			last.Status, last.Message = domain.DeploymentCIFailed, errRollbackDisabled.Message
+			return w.finishRollback(ctx, j, last, errRollbackDisabled.Code, errRollbackDisabled.Message)
 		}
 		// 重試與前次清理可能交錯，派送前再確認候選分支。
 		if err := w.pinRollback(ctx, repo, j); err != nil {
-			return w.waitRollback(ctx, j, "production_ref_pending", "等待核對退版的候選分支。")
+			return w.waitRollback(ctx, j, "production_ref_pending", message.RollbackRefCheckPending)
 		}
 		pipeline, err := w.ci.StartDeployment(ctx, repo, j.request())
 		if err != nil || pipeline.ID == "" {
-			return w.rollbackDispatchOutcome(ctx, j, last, err, "等待核對 GitLab 是否已建立退版 pipeline。")
+			return w.rollbackDispatchOutcome(ctx, j, last, err, message.RollbackPipelinePending)
 		}
-		last.Status, last.Pipeline, last.Reason = domain.DeploymentDeploying, &pipeline, ""
+		last.Status, last.Pipeline, last.Message = domain.DeploymentDeploying, &pipeline, message.Message{}
 		return w.pollRollback(ctx, j, last)
 	}
 	if attempt.OperationID != last.OperationID ||
 		(last.Pipeline != nil && attempt.Pipeline != nil && last.Pipeline.ID != attempt.Pipeline.ID) ||
 		(last.DeploymentID != "" && attempt.DeploymentID != "" && last.DeploymentID != attempt.DeploymentID) {
-		return w.rollbackDispatchOutcome(ctx, j, last, nil, "GitLab 回報的操作或部署識別不符，等待核對退版部署。")
+		return w.rollbackDispatchOutcome(ctx, j, last, nil, message.RollbackOperationMismatch)
 	}
 	if attempt.Pipeline == nil {
 		attempt.Pipeline = last.Pipeline
@@ -232,61 +234,61 @@ func (w *Worker) deployRollback(ctx context.Context, repo domain.RepositoryID, j
 		if !matchesEvidence(attempt.Evidence, domain.Environment(j.environment), j.sha, j.artifactID) ||
 			(attempt.Pipeline != nil && attempt.Pipeline.ID != attempt.Evidence.Pipeline.ID) ||
 			(attempt.DeploymentID != "" && attempt.DeploymentID != attempt.Evidence.DeploymentID) {
-			const reason = "退版部署的版本或產物不符，請核對正式環境後再重試。"
-			attempt.Status, attempt.Evidence, attempt.Reason = domain.DeploymentFailed, nil, reason
+			reason := message.RollbackEvidenceMismatch
+			attempt.Status, attempt.Evidence, attempt.Message = domain.DeploymentFailed, nil, reason
 			return w.finishRollback(ctx, j, attempt, "production_evidence_mismatch", reason)
 		}
 		now := time.Now()
-		j.status, j.code, j.reason, j.nextAttempt = RollbackSucceeded, "", "", &now
+		j.status, j.code, j.Message, j.nextAttempt = RollbackSucceeded, "", message.Message{}, &now
 		return w.state.saveRollbackAttempt(ctx, j, attempt)
 	case domain.DeploymentCIFailed, domain.DeploymentFailed:
-		return w.finishRollback(ctx, j, attempt, "production_failed", "退版部署失敗，請處理 pipeline 問題後重試。")
+		return w.finishRollback(ctx, j, attempt, "production_failed", message.RollbackFailed)
 	case domain.DeploymentPending, domain.DeploymentDeploying:
 		attempt.Evidence = nil
 		return w.pollRollback(ctx, j, attempt)
 	default:
 		last.Pipeline, last.DeploymentID = attempt.Pipeline, attempt.DeploymentID
-		return w.rollbackDispatchOutcome(ctx, j, last, nil, "等待核對退版部署的環境、版本與產物。")
+		return w.rollbackDispatchOutcome(ctx, j, last, nil, message.RollbackEvidencePending)
 	}
 }
 
 func (w *Worker) pollRollback(ctx context.Context, j rollbackJob, attempt domain.DeploymentAttempt) error {
 	next := time.Now().Add(pollDelay)
-	j.status, j.code, j.reason, j.nextAttempt = RollbackDeploying, "", "", &next
+	j.status, j.code, j.Message, j.nextAttempt = RollbackDeploying, "", message.Message{}, &next
 	return w.state.saveRollbackAttempt(ctx, j, attempt)
 }
 
-func (w *Worker) finishRollback(ctx context.Context, j rollbackJob, attempt domain.DeploymentAttempt, code, reason string) error {
+func (w *Worker) finishRollback(ctx context.Context, j rollbackJob, attempt domain.DeploymentAttempt, code string, reason message.Message) error {
 	now := time.Now()
 	if attempt.FinishedAt == nil {
 		attempt.FinishedAt = &now
 	}
 	if attempt.Reason == "" {
-		attempt.Reason = reason
+		attempt.Message = reason
 	}
-	j.status, j.code, j.reason, j.nextAttempt = RollbackFailed, code, reason, &now
+	j.status, j.code, j.Message, j.nextAttempt = RollbackFailed, code, reason, &now
 	return w.state.saveRollbackAttempt(ctx, j, attempt)
 }
 
-func (w *Worker) rollbackDispatchOutcome(ctx context.Context, j rollbackJob, last domain.DeploymentAttempt, dispatchErr error, pending string) error {
+func (w *Worker) rollbackDispatchOutcome(ctx context.Context, j rollbackJob, last domain.DeploymentAttempt, dispatchErr error, pending message.Message) error {
 	var rejection provider.DispatchRejection
 	if errors.As(dispatchErr, &rejection) && rejection.Valid() && last.Pipeline == nil && last.DeploymentID == "" {
-		last.Status, last.Reason = domain.DeploymentCIFailed, rejection.Error()
+		last.Status, last.Message = domain.DeploymentCIFailed, rejection.Message()
 		return w.finishRollback(ctx, j, last, "production_dispatch_rejected",
-			"GitLab 回報："+rejection.Error()+"。請修正 CI 設定後重試。")
+			rejected(rejection, message.RollbackWorkflowFiltered, message.RollbackJobsFiltered))
 	}
-	last.Status, last.Reason = domain.DeploymentUnknown, pending
+	last.Status, last.Message = domain.DeploymentUnknown, pending
 	next := time.Now().Add(pollDelay)
-	j.status, j.code, j.reason, j.nextAttempt = RollbackUnknown, "production_lookup_pending", pending, &next
+	j.status, j.code, j.Message, j.nextAttempt = RollbackUnknown, "production_lookup_pending", pending, &next
 	return w.state.saveRollbackAttempt(ctx, j, last)
 }
 
 func (s *Store) rollbackAttempt(ctx context.Context, operationID string) (domain.DeploymentAttempt, error) {
 	attempt := domain.DeploymentAttempt{OperationID: operationID}
 	var pipeline domain.Pipeline
-	err := s.db.Pool().QueryRow(ctx, `SELECT status,started_at,pipeline_id,pipeline_url,deployment_id,reason
+	err := s.db.Pool().QueryRow(ctx, `SELECT status,started_at,pipeline_id,pipeline_url,deployment_id,reason_fields(reason,reason_message)
 		FROM orchestration_deployments WHERE operation_id=$1`, operationID).
-		Scan(&attempt.Status, &attempt.StartedAt, &pipeline.ID, &pipeline.URL, &attempt.DeploymentID, &attempt.Reason)
+		Scan(&attempt.Status, &attempt.StartedAt, &pipeline.ID, &pipeline.URL, &attempt.DeploymentID, &attempt.Message)
 	if pipeline.ID != "" {
 		attempt.Pipeline = &pipeline
 	}

@@ -11,8 +11,7 @@ import { LdapLoginForm, LoginPage } from './LoginPage'
 import { createQueryClient } from './queryClient'
 import { queries } from './queries'
 import { LoadError, Loading, Notice } from './ui'
-import { live } from './i18n'
-import { shell as t } from './i18n/shell'
+import { live, t } from './i18n'
 
 const sessionKey = ['browser-session'] as const
 
@@ -36,14 +35,14 @@ export function Session() {
   }
 
   if (session.isPending) return <SessionLoading />
-  if (session.isError) return <LoginPage description={t.yourSignInStatusCouldnt}>
+  if (session.isError) return <LoginPage description={t('shell.yourSignInStatusCouldnt')}>
     <LoadError error={session.error} retry={() => void session.refetch()} />
   </LoginPage>
   if (session.data.mode === 'development') return <DevelopmentSession />
   if (session.data.session) return <NamedWorkspace session={session.data.session} endSession={endSession} />
 
-  return <LoginPage description={t.signInWithYourCompany}>
-    {expired ? <Notice tone="warning">{t.yourSessionHasExpiredSign}</Notice> : null}
+  return <LoginPage description={t('shell.signInWithYourCompany')}>
+    {expired ? <Notice tone="warning">{t('shell.yourSessionHasExpiredSign')}</Notice> : null}
     <LdapLoginForm onLogin={startSession} />
   </LoginPage>
 }
@@ -85,7 +84,7 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
       endSession(false)
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) {
-        setError(live(() => error instanceof Error ? error.message : t.signOutFailedTryAgain))
+        setError(live(() => error instanceof Error ? error.message : t('shell.signOutFailedTryAgain')))
       }
     } finally {
       setPending(false)
@@ -96,7 +95,7 @@ function NamedWorkspace({ session, endSession }: { session: NamedSession; endSes
   const name = session.user.displayName || session.user.email || session.user.id
   return <QueryClientProvider client={active.client}>
     <App userId={session.user.id} account={<div className="session-account">
-      <span className="session-name" role="group" aria-label={t.signedInIdentity} title={name}>{compactId(name)}</span>
+      <span className="session-name" role="group" aria-label={t('shell.signedInIdentity')} title={name}>{compactId(name)}</span>
       <SignOutButton signOut={() => void signOut()} pending={pending} />
       {error ? <Notice tone="danger">{error}</Notice> : null}
     </div>} />
@@ -131,8 +130,8 @@ function DevelopmentSession() {
     } catch (error) {
       setBearerToken('')
       setError(live(() => error instanceof ApiError && [401, 403].includes(error.status)
-        ? t.tokenIsInvalidOrDevelopment
-        : error instanceof Error ? error.message : t.signInFailedTryAgainLater))
+        ? t('shell.tokenIsInvalidOrDevelopment')
+        : error instanceof Error ? error.message : t('shell.signInFailedTryAgainLater')))
     } finally {
       setPending(false)
     }
@@ -148,23 +147,23 @@ function DevelopmentSession() {
     <App account={<SignOutButton signOut={signOut} />} />
   </QueryClientProvider>
 
-  return <LoginPage description={t.useDevelopmentAdminTokenConfigured}>
+  return <LoginPage description={t('shell.useDevelopmentAdminTokenConfigured')}>
     <form className="form" onSubmit={(event) => void submit(event)}>
-      <label>{t.developmentAdminToken}<input type="password" name="token" required autoComplete="off" /></label>
+      <label>{t('shell.developmentAdminToken')}<input type="password" name="token" required autoComplete="off" /></label>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <button className="button primary" disabled={pending}>
-        <LockKeyhole size={16} aria-hidden="true" />{pending ? t.verifying : t.signIn}
+        <LockKeyhole size={16} aria-hidden="true" />{pending ? t('shell.verifying') : t('shell.signIn')}
       </button>
     </form>
   </LoginPage>
 }
 
 function SessionLoading() {
-  return <main className="standalone"><Loading label={t.checkingSignInStatus} /></main>
+  return <main className="standalone"><Loading label={t('shell.checkingSignInStatus')} /></main>
 }
 
 function SignOutButton({ signOut, pending = false }: { signOut: () => void; pending?: boolean }) {
   return <button className="button quiet" type="button" onClick={signOut} disabled={pending}>
-    <LogOut size={16} aria-hidden="true" />{pending ? t.signingOut : t.signOut}
+    <LogOut size={16} aria-hidden="true" />{pending ? t('shell.signingOut') : t('shell.signOut')}
   </button>
 }

@@ -30,7 +30,7 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 - 色彩一律寫成 `light-dark(淺色, 深色)`，底色、文字、邊框的深色值引用 `--ds-dark-*`，狀態色引用 `--ds-success`、`--ds-warning`、`--ds-danger`。品牌色為 #86b9e3，主色實心按鈕用深色文字。
 - 側欄固定 #0e1a25，比面板暗，右側以細線分隔。輸入框邊框用 `--field`，深色時對比至少 3:1。
-- 登入插畫底色用共用的 `--ds-dark-art`，讓深色線條維持可見。
+- 登入頁左側的插畫區在兩種主題都用固定淺底 `--ds-art-ground`（#eff3f6），插畫不調色。README 的 `docs/assets/brand/hero.png` 由同一張插畫產生。
 - 元件類型色、環境圓點、服務標記與儲存用量圖各有深色值，色相與淺色相同。程式碼區在兩種主題都是深底。
 - 官網維持淺色，內嵌展示以 `?theme=light` 固定。`lab/` 原型只有淺色。
 - `theme.js` 檔名不含雜湊，API 以 `Cache-Control: no-cache` 提供，升級後立即換版。
@@ -39,10 +39,11 @@ Husky 是自架 GitLab 團隊的部署與發佈管理工作台。以工作區為
 
 介面提供繁體中文與英文，預設繁體中文，在主題列下方切換，規則與共用譯法依 DogStack 的「中英文介面」。
 
-- 文字放在 [web/src/i18n](web/src/i18n)，依功能分檔並隨頁面載入。每檔有中英兩份，鍵由型別保證相同。元件在渲染時讀取，不存進常數或 state；必須存進 state 的訊息用 `live`，錯誤用 `localError`。
+- 文字放在語言包 [web/locales](web/locales)，每種語言一個資料夾，依功能分成多個 JSON，只放純資料。新增語言只需加資料夾並登記在 `manifest.json`，不改程式。中文隨主程式載入，其他語言選用時才下載；下載失敗時顯示提示與「重試」，畫面保留原本的語言。
+- 元件在渲染時讀取文字，不存進常數或 state；必須存進 state 的訊息用 `live`，錯誤用 `localError`。
 - `memo` 元件、依賴文字的 effect 與 `useMemo` 要自行呼叫 `useLocale`。
 - 環境、分支、release、代號、階段與發佈線名稱、外掛 manifest 內容照原文。新看板與樣板的預設名稱（預設、正式發版、追蹤）會送往後端，兩種語言都保留中文。
-- 後端錯誤以代碼對應英文，沒有對應的代碼顯示原文。
+- 後端固定句附代碼與參數，中文顯示原句，其他語言以 `server.json` 翻譯。沒有代碼的舊資料、外部系統回傳的內容與使用者填寫的原因顯示原文。
 - 英文導覽名稱可比頁標題短，例如分頁 Builds 對應 Build history，讓 1440px 寬度容得下全部分頁。
 
 | 中文 | English | 中文 | English |
@@ -232,8 +233,8 @@ All seven sites load the identical `frame.css` last. It owns the frame, header s
 ### 雙語與線上展示範圍 / Bilingual Scope & Live Demo
 
 - **預設英文與單頁雙語切換 / English Default & Client-Side Switcher**：首頁預設以英文載入（`<html lang="en">`），透過頂列 `EN` / `繁中` 按鈕即時切換全頁五段內容、導覽列、頁尾、預覽分頁與操作提示及 `<title>`；雙語改版範圍僅限官方網站（`site/`）與本設計文件（`DESIGN.md`），產品介面的語言見「中英文介面」。既有 `site/zh/index.html` 保留為設定 `localStorage` `'zh-TW'` 並導向 `../` 的輕量轉址入口。
-- 初始英文內容與 `app.js` 字典一致。切換語系時保留分頁與展開狀態。Initial English HTML must match the English dictionary. Switching languages preserves the active tab and open disclosures.
-- **合成資料展示 / Synthetic Live Demo**：`./demo/` 使用正式 React 的 App、工作區外殼與各頁面。沿用登入頁插畫與版型，改用唯讀、開發、管理三種合成身分，無帳密欄位。頂部說明資料限制並提供切換，登出回到身分選擇。官網同源 iframe 以開發身分直接開啟五個路由，保留正式頁面互動與草稿。內嵌展示以 `?lang=` 跟隨官網語言，切換語系時同步且不重新載入。靜態網址使用雜湊路由，重整保留身分與路徑，重設合成變更。Lab 原型僅供比對。
+- 初始英文內容與 `site/locales/en/site.json` 一致。切換語系時保留分頁與展開狀態。Initial English HTML must match `site/locales/en/site.json`. Switching languages preserves the active tab and open disclosures.
+- **合成資料展示 / Synthetic Live Demo**：`./demo/` 使用正式 React 的 App、工作區外殼與各頁面。沿用登入頁插畫與版型，改用唯讀、開發、管理三種合成身分，無帳密欄位。頂部說明資料限制並提供切換，登出回到身分選擇。官網同源 iframe 以開發身分直接開啟五個路由，保留正式頁面互動與草稿。內嵌展示與「完整展示」連結以 `?lang=` 帶入官網語言，切換語系時同步且不重新載入。靜態網址使用雜湊路由，重整保留身分與路徑，重設合成變更。Lab 原型僅供比對。
 
 ### 跨產品同步 / Cross-product synchronization
 

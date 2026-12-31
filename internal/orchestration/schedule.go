@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type intent struct {
@@ -54,16 +55,16 @@ func (s *Store) claimIntent(ctx context.Context, now, leaseUntil time.Time) (int
 	return i, err
 }
 
-func (s *Store) deferIntent(ctx context.Context, i intent, next time.Time, reason string) error {
+func (s *Store) deferIntent(ctx context.Context, i intent, next time.Time, reason message.Message) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockBoard(ctx, tx, i.boardID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE rebuild_intents SET scheduler_next_at = $3, scheduler_reason = CASE
-			    WHEN last_changed_at = $4 AND target_revision = $5 THEN $6 ELSE '' END
+			    WHEN last_changed_at = $4 AND target_revision = $5 THEN $6 ELSE '' END, scheduler_message = $7
 			 WHERE list_id = $1 AND scheduler_generation = $2
-		`, i.listID, i.generation, next, i.changedAt, i.revision, reason)
+		`, i.listID, i.generation, next, i.changedAt, i.revision, reason.Reason, reason)
 		return err
 	})
 }
@@ -203,11 +204,11 @@ func (w *Worker) Schedule(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return w.store.deferIntent(ctx, i, w.now().Add(w.retry), "等待讀取基底分支")
+		return w.store.deferIntent(ctx, i, w.now().Add(w.retry), message.BaseLookupPending)
 	}
 	err = w.store.createRun(ctx, i, sha, w.now())
 	if errors.Is(err, pgx.ErrNoRows) {
-		return w.store.deferIntent(ctx, i, w.now(), "")
+		return w.store.deferIntent(ctx, i, w.now(), message.Message{})
 	}
 	if err != nil {
 		return fmt.Errorf("create run for list %s: %w", i.listID, err)

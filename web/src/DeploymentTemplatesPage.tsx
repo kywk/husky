@@ -13,9 +13,7 @@ import { BranchPatternFields, readBranchPatterns } from './SettingsFields'
 import { TemplateTopologyFields, editTopology, readTopology } from './TemplateTopologyFields'
 import { Badge, Dialog, Empty, LoadError, Loading, Notice, Time } from './ui'
 import './deployment-templates.css'
-import { live } from './i18n'
-import { common } from './i18n/common'
-import { lines as t } from './i18n/lines'
+import { live, t } from './i18n'
 
 const initialDraft: DeploymentTemplateDraft = {
   name: '',
@@ -50,32 +48,32 @@ export function DeploymentTemplatesPage() {
 
   return <section className="page-stack templates-page">
     <header className="ds-head">
-      <h1 className="ds-title">{t.deploymentTemplates}</h1>
+      <h1 className="ds-title">{t('lines.deploymentTemplates')}</h1>
       {catalog.isSuccess && !editor ? <button className="button primary" type="button" onClick={() => {
         setSaved(undefined)
         setEditor({})
-      }}><Plus size={17} aria-hidden="true" />{t.addTemplate}</button> : null}
-      <p className="ds-lead">{t.manageConnectionDefaultsAndDeployment(workspace.name)}</p>
+      }}><Plus size={17} aria-hidden="true" />{t('lines.addTemplate')}</button> : null}
+      <p className="ds-lead">{t('lines.manageConnectionDefaultsAndDeployment', { name: workspace.name })}</p>
     </header>
     <div role="status" className="template-feedback">{saved ? <Notice tone="success">{saved}</Notice> : null}</div>
-    {catalog.isPending ? <Loading label={t.loadingDeploymentTemplates} /> : null}
+    {catalog.isPending ? <Loading label={t('lines.loadingDeploymentTemplates')} /> : null}
     {catalog.isError ? <LoadError error={catalog.error} retry={() => void catalog.refetch()} /> : null}
     {editor && !isUnavailable(catalog.error) ? <TemplateEditor workspaceId={workspace.id} version={editor.version}
       cancel={() => setEditor(undefined)} refresh={refresh} saved={async (version) => {
         await refresh()
         setSelectedId(version.templateId)
         setEditor(undefined)
-        setSaved(live(() => t.savedV(version.name, version.version)))
+        setSaved(live(() => t('lines.savedV', { name: version.name, version: version.version })))
       }} /> : null}
     {catalog.isSuccess && !editor ? (selected ? <>
       <div className="form template-selector">
-        <label htmlFor="deployment-template">{t.workspaceTemplate}</label>
+        <label htmlFor="deployment-template">{t('lines.workspaceTemplate')}</label>
         <select name="template" id="deployment-template" value={selected.templateId} onChange={(event) => {
           setSelectedId(event.target.value)
           setSaved(undefined)
         }}>
           {catalog.data.templates.map(({ templateId, name }) => <option key={templateId} value={templateId} title={name}>
-            {compactId(name)}{catalog.data.defaultTemplateId === templateId ? t.connectionDefault : ''}
+            {compactId(name)}{catalog.data.defaultTemplateId === templateId ? t('lines.connectionDefault') : ''}
           </option>)}
         </select>
       </div>
@@ -84,7 +82,7 @@ export function DeploymentTemplatesPage() {
           setSaved(undefined)
           setEditor({ version: selected })
         }} />
-    </> : <Empty title={t.noDeploymentTemplates}>{t.createFirstTemplateToSet}</Empty>) : null}
+    </> : <Empty title={t('lines.noDeploymentTemplates')}>{t('lines.createFirstTemplateToSet')}</Empty>) : null}
   </section>
 }
 
@@ -106,30 +104,30 @@ function TemplateDetails({ latest, isDefault, edit, refresh }: {
   return <>
     <section className="surface form template-details">
       <div className="section-heading template-heading">
-        <div className="button-row"><h2 title={latest.name}>{shortName(latest.name)}</h2>{isDefault ? <Badge tone="info">{t.connectionDefault2}</Badge> : null}</div>
+        <div className="button-row"><h2 title={latest.name}>{shortName(latest.name)}</h2>{isDefault ? <Badge tone="info">{t('lines.connectionDefault2')}</Badge> : null}</div>
         <div className="button-row">
           <button className="button" type="button" disabled={makeDefault.isPending}
             onClick={() => makeDefault.mutate(isDefault ? null : latest.templateId)}>
-            {isDefault ? t.clearConnectionDefault : t.setAsConnectionDefault}
+            {isDefault ? t('lines.clearConnectionDefault') : t('lines.setAsConnectionDefault')}
           </button>
-          <button className="button" type="button" onClick={edit}><Pencil size={15} aria-hidden="true" />{t.editLatestVersion}</button>
+          <button className="button" type="button" onClick={edit}><Pencil size={15} aria-hidden="true" />{t('lines.editLatestVersion')}</button>
         </div>
       </div>
       <div role="status" className="template-feedback">{makeDefault.isSuccess ? <Notice tone="success">
-        {isDefault ? t.setAsConnectionDefaultFor : t.connectionDefaultCleared}
+        {isDefault ? t('lines.setAsConnectionDefaultFor') : t('lines.connectionDefaultCleared')}
       </Notice> : null}</div>
       {makeDefault.isError ? <Notice tone="danger">{makeDefault.error.message}</Notice> : null}
       <div className="template-version-row">
-        <label>{t.versionHistory}<select name="version" value={versionNumber ?? ''} onChange={(event) => {
+        <label>{t('lines.versionHistory')}<select name="version" value={versionNumber ?? ''} onChange={(event) => {
           setVersionNumber(event.target.value === '' ? undefined : Number(event.target.value))
         }}>
-          <option value="">{t.vLatest(latest.version)}</option>
+          <option value="">{t('lines.vLatest', { version: latest.version })}</option>
           {history.map(({ version, name }) => <option key={version} value={version}>v{version} · {name}</option>)}
-          {versionNumber !== undefined && !selected ? <option value={versionNumber}>{t.vTemporarilyUnavailable(versionNumber)}</option> : null}
+          {versionNumber !== undefined && !selected ? <option value={versionNumber}>{t('lines.vTemporarilyUnavailable', { versionNumber })}</option> : null}
         </select></label>
         {selected ? <p className="muted"><Time value={selected.createdAt} /> · {shortName(selected.createdBy)}</p> : null}
       </div>
-      {result.isPending ? <Loading label={t.loadingPreviousVersion} /> : null}
+      {result.isPending ? <Loading label={t('lines.loadingPreviousVersion')} /> : null}
       {result.isError ? <LoadError error={result.error} retry={() => void result.refetch()} /> : null}
       {selected ? <TemplatePreview version={selected} /> : null}
     </section>
@@ -143,8 +141,8 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
   const unusedTargets = version.targets.filter(({ id }) => !usedTargets.has(id))
   return <>
     <dl className="facts template-facts">
-      <div><dt>{common.baseBranch}</dt><dd><code>{version.baseBranch}</code></dd></div>
-      <div><dt>{t.ticketBranchPatterns}</dt><dd className="template-branch-patterns">
+      <div><dt>{t('common.baseBranch')}</dt><dd><code>{version.baseBranch}</code></dd></div>
+      <div><dt>{t('lines.ticketBranchPatterns')}</dt><dd className="template-branch-patterns">
         {(version.ticketBranchPatterns ?? [version.ticketBranchPattern]).map((pattern, index) => <code key={index}>{pattern}</code>)}
       </dd></div>
     </dl>
@@ -158,12 +156,12 @@ function TemplatePreview({ version }: { version: DeploymentTemplateVersion }) {
             <strong title={stage.name}>{shortName(stage.name)}</strong>
             {target ? <span>{target.name} · <code>{target.environment}</code>
               {target.successBranch ? <> → <code>{target.successBranch}</code></> : null}</span> : null}
-            {upstream ? <span className="muted">{t.inherits(upstream.name)}</span> : null}
+            {upstream ? <span className="muted">{t('lines.inherits', { name: upstream.name })}</span> : null}
           </li>
         })}
       </ol>
     </div>)}
-    {unusedTargets.length ? <details><summary>{t.targetsWithNoStages}</summary><ul>{unusedTargets.map((target) => <li key={target.id}>
+    {unusedTargets.length ? <details><summary>{t('lines.targetsWithNoStages')}</summary><ul>{unusedTargets.map((target) => <li key={target.id}>
         {target.name} · <code>{target.environment}</code>{target.successBranch ? <> → <code>{target.successBranch}</code></> : null}
       </li>)}</ul></details> : null}
   </>
@@ -206,14 +204,14 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
 
   return <form aria-labelledby="template-editor-title" className="surface form line-settings template-editor" onSubmit={submit}>
     <div className="section-heading template-heading">
-      <h2 id="template-editor-title">{version ? t.editV(version.name, version.version) : t.addDeploymentTemplate}</h2>
-      <button className="button" type="button" disabled={save.isPending} onClick={cancel}>{t.cancelEditing}</button>
+      <h2 id="template-editor-title">{version ? t('lines.editV', { name: version.name, version: version.version }) : t('lines.addDeploymentTemplate')}</h2>
+      <button className="button" type="button" disabled={save.isPending} onClick={cancel}>{t('lines.cancelEditing')}</button>
     </div>
     <fieldset disabled={save.isPending}>
-      <legend>{t.templateAndBranches}</legend>
+      <legend>{t('lines.templateAndBranches')}</legend>
       <div className="field-grid">
-        <label className="full-field">{t.templateName}<input name="name" required maxLength={200} defaultValue={base.name} /></label>
-        <label>{common.baseBranch}<input name="baseBranch" required defaultValue={base.baseBranch} spellCheck={false} /></label>
+        <label className="full-field">{t('lines.templateName')}<input name="name" required maxLength={200} defaultValue={base.name} /></label>
+        <label>{t('common.baseBranch')}<input name="baseBranch" required defaultValue={base.baseBranch} spellCheck={false} /></label>
         <BranchPatternFields patterns={base.ticketBranchPatterns ?? [base.ticketBranchPattern]} />
       </div>
     </fieldset>
@@ -223,11 +221,11 @@ function TemplateEditor({ workspaceId, version, cancel, refresh, saved }: {
         if (branchOverlap) save.reset()
       }} />
     {save.error && !branchOverlap ? <Notice tone="danger">{conflict
-      ? t.anotherAdminSavedNewVersion
+      ? t('lines.anotherAdminSavedNewVersion')
       : save.error.message}</Notice> : null}
     <div className="form-actions">
       <button className="button primary" type="submit" disabled={save.isPending || conflict}>
-        {save.isPending ? common.saving : version ? t.saveNewVersion : t.createTemplate}
+        {save.isPending ? t('common.saving') : version ? t('lines.saveNewVersion') : t('lines.createTemplate')}
       </button>
     </div>
   </form>
@@ -248,7 +246,7 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
     onSuccess: (updated) => {
       client.setQueryData(query.queryKey, updated)
       void client.invalidateQueries({ queryKey: queries.board(workspace.id, boardId).queryKey })
-      setStatus(live(() => t.appliedVTo(version.name, version.version, boardName ?? '')))
+      setStatus(live(() => t('lines.appliedVTo', { name: version.name, version: version.version, boardName: boardName ?? '' })))
       setConfirmation(undefined)
     },
     onError: (error) => {
@@ -260,14 +258,14 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
   const branchOverlap = describeSuccessBranchOverlap(apply.error, version.targets)
 
   return <section className="surface form template-details">
-    <h2>{t.applyToExistingBoard}</h2>
-    {boards.length === 0 ? <p className="muted">{t.thisWorkspaceHasNoService}</p> : <>
+    <h2>{t('lines.applyToExistingBoard')}</h2>
+    {boards.length === 0 ? <p className="muted">{t('lines.thisWorkspaceHasNoService')}</p> : <>
       <div className="template-version-row">
-        <label>{common.serviceBoard}<select name="board" value={board?.id ?? ''} onChange={(event) => {
+        <label>{t('common.serviceBoard')}<select name="board" value={board?.id ?? ''} onChange={(event) => {
           setBoardId(event.target.value)
           setStatus(undefined)
         }}>
-          <option value="">{t.selectService}</option>
+          <option value="">{t('lines.selectService')}</option>
           {boards.map(({ id, name, repository }) => <option value={id} key={id} title={name || repository.path || repository.projectId}>{compactId(name || repository.path || repository.projectId)}</option>)}
         </select></label>
         <button className="button primary" type="button" disabled={!board || !state.isSuccess || state.isFetching}
@@ -276,28 +274,28 @@ function ApplyTemplate({ version }: { version: DeploymentTemplateVersion }) {
             apply.reset()
             setStatus(undefined)
             setConfirmation({ templateId: version.templateId, version: version.version, expectedRevision: state.data.revision })
-          }}>{t.reviewAndApplyV(version.version)}</button>
+          }}>{t('lines.reviewAndApplyV', { version: version.version })}</button>
       </div>
-      {board && state.isPending ? <Loading label={t.loadingBoardRevision} /> : null}
+      {board && state.isPending ? <Loading label={t('lines.loadingBoardRevision')} /> : null}
       {board && state.isError ? <LoadError error={state.error} retry={() => void state.refetch()} /> : null}
-      {board && state.isSuccess ? <p className="muted">{t.lastApplied(state.data.source ? ` ${state.data.source.name} v${state.data.source.version}` : t.noTemplateRecord)}<Link to={`${boardUrl(workspace.id, board.id)}/lines/settings`}>{t.viewCurrentReleaseLines}</Link>
+      {board && state.isSuccess ? <p className="muted">{t('lines.lastApplied', { detail: state.data.source ? ` ${state.data.source.name} v${state.data.source.version}` : t('lines.noTemplateRecord') })}<Link to={`${boardUrl(workspace.id, board.id)}/lines/settings`}>{t('lines.viewCurrentReleaseLines')}</Link>
       </p> : null}
     </>}
     <div role="status" className="template-feedback">{status ? <Notice tone="success">{status}</Notice> : null}</div>
-    {confirmation ? <Dialog title={t.confirmTemplate} busy={apply.isPending} onClose={() => setConfirmation(undefined)}>
+    {confirmation ? <Dialog title={t('lines.confirmTemplate')} busy={apply.isPending} onClose={() => setConfirmation(undefined)}>
       <div className="form">
-        <p>{t.apply}<strong>{version.name} v{confirmation.version}</strong>{t.to}<strong>{boardName}</strong>{t.period}</p>
-        <p>{t.thisReplacesBoardsReleaseLines}</p>
-        <p className="muted">{t.boardRevision(confirmation.expectedRevision)}</p>
-        {apply.error ? <Notice tone="danger">{stale ? t.boardSettingsOrAssignmentsHave
-          : activeAssignments ? t.activeAssignmentsOrReleaseBatchesStill
+        <p>{t('lines.apply')}<strong>{version.name} v{confirmation.version}</strong>{t('lines.to')}<strong>{boardName}</strong>{t('lines.period')}</p>
+        <p>{t('lines.thisReplacesBoardsReleaseLines')}</p>
+        <p className="muted">{t('lines.boardRevision', { expectedRevision: confirmation.expectedRevision })}</p>
+        {apply.error ? <Notice tone="danger">{stale ? t('lines.boardSettingsOrAssignmentsHave')
+          : activeAssignments ? t('lines.activeAssignmentsOrReleaseBatchesStill')
           : branchOverlap?.message ?? apply.error.message}</Notice> : null}
         <div className="form-actions">
           <button className="button" type="button" disabled={apply.isPending} onClick={() => setConfirmation(undefined)}>
-            {stale ? t.backToReview : common.cancel}
+            {stale ? t('lines.backToReview') : t('common.cancel')}
           </button>
           <button className="button primary" type="button" disabled={apply.isPending || stale || activeAssignments}
-            onClick={() => apply.mutate(confirmation)}>{apply.isPending ? t.applying : t.applyTemplate}</button>
+            onClick={() => apply.mutate(confirmation)}>{apply.isPending ? t('lines.applying') : t('lines.applyTemplate')}</button>
         </div>
       </div>
     </Dialog> : null}

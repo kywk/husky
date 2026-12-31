@@ -18,8 +18,7 @@ import { TargetWebhooks } from './TargetWebhooks'
 import { LoadError, Loading, Notice } from './ui'
 
 import './deployment-flow.css'
-import { common } from './i18n/common'
-import { lines as t } from './i18n/lines'
+import { t } from './i18n'
 
 function reorder<T>(items: T[], index: number, offset: number) {
   const next = index + offset
@@ -76,9 +75,9 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
     },
   })
   const data = config.data
-  if (config.isPending) return <Loading label={t.loadingReleaseLineSettings} />
+  if (config.isPending) return <Loading label={t('lines.loadingReleaseLineSettings')} />
   if (!data || (config.isError && isUnavailable(config.error))) {
-    if (!config.error) return <Loading label={t.loadingReleaseLineSettings} />
+    if (!config.error) return <Loading label={t('lines.loadingReleaseLineSettings')} />
     return <LoadError error={config.error} retry={() => void config.refetch()} />
   }
   const current = draft ?? snapshot(data)
@@ -185,71 +184,71 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
     <form className="surface form line-settings" aria-labelledby="line-settings-title" onSubmit={submit}>
       <div className="sheet-bar">
-        <h2 id="line-settings-title"><GitBranch size={18} aria-hidden="true" />{t.releaseLineSettings}</h2>
-        <small className="muted">{t.settingsVersion(data.configRevision)}</small>
+        <h2 id="line-settings-title"><GitBranch size={18} aria-hidden="true" />{t('lines.releaseLineSettings')}</h2>
+        <small className="muted">{t('lines.settingsVersion', { configRevision: data.configRevision })}</small>
         {workspace.canManageDeploymentTemplates ? <Link className="button" to={`${workspaceUrl(workspace.id)}/deployment-templates`}>
-          <PanelsTopLeft size={16} aria-hidden="true" />{t.workspaceTemplate}
+          <PanelsTopLeft size={16} aria-hidden="true" />{t('lines.workspaceTemplate')}
         </Link> : null}
       </div>
       <div id={errorId} ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
         {outdated ? <Notice tone="warning">
-          {t.releaseLinesOrAssignmentsOn}
+          {t('lines.releaseLinesOrAssignmentsOn')}
         </Notice> : null}
         {validationError ? <Notice tone="danger">{validationError}</Notice> : null}
         {save.error && !outdated ? <Notice tone="danger">{save.error instanceof ApiError && save.error.code === 'stage_in_use'
-          ? t.activeAssignmentsOrReleaseBatches : branchOverlap?.message ?? save.error.message}</Notice> : null}
-        {save.isSuccess ? <div role="status"><Notice tone="success">{t.releaseLineSettingsSaved}</Notice></div> : null}
+          ? t('lines.activeAssignmentsOrReleaseBatches') : branchOverlap?.message ?? save.error.message}</Notice> : null}
+        {save.isSuccess ? <div role="status"><Notice tone="success">{t('lines.releaseLineSettingsSaved')}</Notice></div> : null}
       </div>
       <section className="form flow-pane" aria-labelledby="flow-heading">
-        <h3 id="flow-heading">{t.deploymentFlow}</h3>
+        <h3 id="flow-heading">{t('lines.deploymentFlow')}</h3>
         <div className="settings-group-heading">
-          <label><span id="lines-heading">{t.releaseLine}</span><select aria-labelledby="lines-heading" value={activeLine?.key ?? ''} onChange={e => { setLineKey(e.target.value); setStageKey('') }}>
-            {current.lines.map(l => <option key={l.key} value={l.key}>{l.name || t.newReleaseLine}</option>)}
+          <label><span id="lines-heading">{t('lines.releaseLine')}</span><select aria-labelledby="lines-heading" value={activeLine?.key ?? ''} onChange={e => { setLineKey(e.target.value); setStageKey('') }}>
+            {current.lines.map(l => <option key={l.key} value={l.key}>{l.name || t('lines.newReleaseLine')}</option>)}
           </select></label>
           <button className="button" type="button" disabled={locked} onClick={() => {
             const next = { ...newRow(), id: '', name: '', stages: [newStage()] }
             setLineKey(next.key)
             setStageKey(next.stages[0].key)
             edit((value) => ({ ...value, lines: [...value.lines, next] }))
-          }}><Plus size={16} aria-hidden="true" />{t.addReleaseLine}</button>
+          }}><Plus size={16} aria-hidden="true" />{t('lines.addReleaseLine')}</button>
         </div>
         {current.lines.map((line, index) => {
           if (line.key !== activeLine?.key) return null
           const usesLine = line.stages.some((stage) => usage.has(`${line.id}/${stage.id}`))
           const hasBatch = line.stages.some((stage) => batchStages.has(`${line.id}/${stage.id}`))
           const changeLine = (patch: Partial<LineDraft>) => updateLine(line.key, (row) => ({ ...row, ...patch }))
-          const name = line.name || line.id || t.newReleaseLine
+          const name = line.name || line.id || t('lines.newReleaseLine')
           return <fieldset disabled={locked} className="line-settings-group" key={line.key}>
             <legend className="flow-sr">{name}</legend>
             <div className="flow-line-options">
             <div className="field-grid">
-              <Identifier label={t.releaseLineId} row={line} onChange={(id) => changeLine({ id })} />
-              <label>{t.releaseLineName}<input required name="line-name" value={line.name}
+              <Identifier label={t('lines.releaseLineId')} row={line} onChange={(id) => changeLine({ id })} />
+              <label>{t('lines.releaseLineName')}<input required name="line-name" value={line.name}
                 onChange={(event) => changeLine({ name: event.target.value })} /></label>
             </div>
             <div className="settings-row-actions">
-              {usesLine ? <span className="muted">{t.hasActiveAssignments}</span> : null}
-              {hasBatch ? <span className="muted">{t.hasReleaseBatches}</span> : null}
+              {usesLine ? <span className="muted">{t('lines.hasActiveAssignments')}</span> : null}
+              {hasBatch ? <span className="muted">{t('lines.hasReleaseBatches')}</span> : null}
               <OrderButtons name={name} index={index} length={current.lines.length} onMove={(offset) =>
                 edit((value) => ({ ...value, lines: reorder(value.lines, index, offset) }))} />
-              <RemoveButton label={t.removeReleaseLine(name)} disabled={usesLine || hasBatch || current.lines.length === 1}
+              <RemoveButton label={t('lines.removeReleaseLine', { name })} disabled={usesLine || hasBatch || current.lines.length === 1}
                 onClick={() => edit((value) => ({ ...value, lines: value.lines.filter(({ key }) => key !== line.key) }))} />
             </div>
             </div>
             <div className="pipeline-canvas">
-              <div className="pipeline-caption"><GitBranch size={16} aria-hidden="true" />{t.promotionOrder}</div>
-              <ol className="pipeline-track" ref={pipeline} aria-label={t.stagePromotionOrder}>
+              <div className="pipeline-caption"><GitBranch size={16} aria-hidden="true" />{t('lines.promotionOrder')}</div>
+              <ol className="pipeline-track" ref={pipeline} aria-label={t('lines.stagePromotionOrder')}>
                 {line.stages.map((stage, i) => {
                   const target = current.targets.find((item) => item.key === stage.targetKey)
                   const Icon = stage.kind === 'release' ? Flag : stage.kind === 'tracking' ? ListChecks : Box
-                  const binding = stage.kind === 'tracking' ? t.ticketTrackingOnly
-                    : target ? t.target(target.name || target.id || t.newTarget) : t.noDeploymentTarget
+                  const binding = stage.kind === 'tracking' ? t('lines.ticketTrackingOnly')
+                    : target ? t('lines.target', { name: target.name || target.id || t('lines.newTarget') }) : t('lines.noDeploymentTarget')
                   return <li key={stage.key}>
                     {i > 0 ? <ArrowRight className="flow-arrow" size={19} aria-hidden="true" /> : null}
                     <button type="button" className="pipeline-node" aria-pressed={stage.key === activeStage?.key}
-                      aria-label={t.editStage(stage.name || t.newStage, binding)}
+                      aria-label={t('lines.editStage', { name: stage.name || t('lines.newStage'), binding })}
                       onClick={() => setStageKey(stage.key)}>
-                      <span><Icon size={16} aria-hidden="true" />{stage.name || t.newStage}</span>
+                      <span><Icon size={16} aria-hidden="true" />{stage.name || t('lines.newStage')}</span>
                       <small>{binding}</small>
                     </button>
                   </li>
@@ -260,7 +259,7 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
                     setStageKey(stage.key)
                     updateLine(line.key, row => ({ ...row, stages: [...row.stages, stage] }))
                     requestAnimationFrame(() => pipeline.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus())
-                  }}><Plus size={16} aria-hidden="true" />{t.addStage}</button>
+                  }}><Plus size={16} aria-hidden="true" />{t('lines.addStage')}</button>
                 </li>
               </ol>
 
@@ -286,49 +285,49 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
             {activeStage?.targetKey && <button type="button" className="button" onClick={() => {
               setTargetKey(activeStage.targetKey ?? '')
               showTargets()
-            }}><Layers size={15} aria-hidden="true" />{t.editThisDeploymentTarget}</button>}
+            }}><Layers size={15} aria-hidden="true" />{t('lines.editThisDeploymentTarget')}</button>}
           </fieldset>
         })}
       </section>
       <section className="form flow-pane" aria-labelledby="targets-heading">
         <div className="settings-group-heading">
-          <div><h3 id="targets-heading" ref={targetsHeading} tabIndex={-1}>{t.physicalDeploymentTargets}</h3>
-            <p className="muted">{t.stagesThatDeployToSame}</p>
+          <div><h3 id="targets-heading" ref={targetsHeading} tabIndex={-1}>{t('lines.physicalDeploymentTargets')}</h3>
+            <p className="muted">{t('lines.stagesThatDeployToSame')}</p>
           </div>
           <button className="button" type="button" disabled={locked || outdated} aria-haspopup="dialog" onClick={(event) => {
             event.currentTarget.focus()
             setEditing({ ...newRow(), id: '', name: '', environment: '' })
-          }}><Plus size={16} aria-hidden="true" />{t.addTarget}</button>
+          }}><Plus size={16} aria-hidden="true" />{t('lines.addTarget')}</button>
         </div>
         {legacyProduction ? <div className="settings-group-heading">
-          <span>{t.productionDeployment}<code>{legacyProduction.name}</code></span>
+          <span>{t('lines.productionDeployment')}<code>{legacyProduction.name}</code></span>
           <button className="button" type="button" aria-haspopup="dialog" onClick={(event) => { event.currentTarget.focus(); setLegacyOpen(true) }}>
-            <Webhook size={16} aria-hidden="true" />{t.productionExternalWebhooks}
+            <Webhook size={16} aria-hidden="true" />{t('lines.productionExternalWebhooks')}
           </button>
         </div> : null}
-        <div className="flow-choices" role="group" aria-label={t.selectDeploymentTarget}>
+        <div className="flow-choices" role="group" aria-label={t('lines.selectDeploymentTarget')}>
           {current.targets.map((item) => <button type="button" key={item.key} aria-pressed={activeTarget?.key === item.key}
-            onClick={() => setTargetKey(item.key)}>{item.name || item.id || t.newTarget}</button>)}
+            onClick={() => setTargetKey(item.key)}>{item.name || item.id || t('lines.newTarget')}</button>)}
         </div>
-        {missingTarget ? <Notice tone="warning">{t.deploymentTargetNotFoundSelect}</Notice> : null}
+        {missingTarget ? <Notice tone="warning">{t('lines.deploymentTargetNotFoundSelect')}</Notice> : null}
         {current.targets.filter((item) => item.key === activeTarget?.key).map((target) => {
           const boundStages = current.lines.flatMap((line) => line.stages.filter(({ targetKey }) => targetKey === target.key)
             .map((stage) => `${line.name} / ${stage.name}`))
           const inUse = boundStages.length > 0 || current.lines.some((line) => line.stages.some(({ upstreamKey }) => upstreamKey === target.key))
           return <fieldset disabled={locked} key={target.key}>
             <legend>{target.name}</legend>
-            <p>{t.targetId}<code>{target.id}</code>{t.gitlabEnvironment}<code>{target.environment}</code></p>
+            <p>{t('lines.targetId')}<code>{target.id}</code>{t('lines.gitlabEnvironment')}<code>{target.environment}</code></p>
             <div className="settings-row-actions">
               <button className="button" type="button" disabled={outdated} aria-haspopup="dialog"
                 onClick={(event) => { event.currentTarget.focus(); setEditing(target) }}>
-                <Settings2 size={16} aria-hidden="true" />{t.targetSettings}
+                <Settings2 size={16} aria-hidden="true" />{t('lines.targetSettings')}
               </button>
-              <span className="muted">{boundStages.length ? boundStages.join(common.comma) : t.noStagesAssigned}</span>
+              <span className="muted">{boundStages.length ? boundStages.join(t('common.comma')) : t('lines.noStagesAssigned')}</span>
               {!target.isNew ? <Link className="button" to={boardEnvironmentsUrl(board.workspaceId, board.id, target.id)}>
-                {t.viewEnvironment}
+                {t('lines.viewEnvironment')}
               </Link> : null}
-              {inUse ? <span className="muted">{t.usedByStages}</span> : null}
-              <RemoveButton label={t.removeTarget(target.name || target.id || t.newTarget)} disabled={inUse}
+              {inUse ? <span className="muted">{t('lines.usedByStages')}</span> : null}
+              <RemoveButton label={t('lines.removeTarget', { name: target.name || target.id || t('lines.newTarget') })} disabled={inUse}
                 onClick={() => edit((value) => ({ ...value, targets: value.targets.filter(({ key }) => key !== target.key) }))} />
             </div>
           </fieldset>
@@ -336,10 +335,10 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
       </section>
       <div className="form-actions">
         {outdated ? <button className="button" type="button" disabled={busy}
-          onClick={() => void reload()}>{reloading ? t.loading : t.loadLatestAndDiscardDraft}</button>
-          : draft ? <button className="button" type="button" disabled={busy} onClick={clearDraft}>{t.discardDraft}</button> : null}
+          onClick={() => void reload()}>{reloading ? t('lines.loading') : t('lines.loadLatestAndDiscardDraft')}</button>
+          : draft ? <button className="button" type="button" disabled={busy} onClick={clearDraft}>{t('lines.discardDraft')}</button> : null}
         <button className="button primary" type="submit" disabled={locked || !draft || outdated}>
-          {save.isPending ? common.saving : t.saveReleaseLineSettings}
+          {save.isPending ? t('common.saving') : t('lines.saveReleaseLineSettings')}
         </button>
       </div>
     </form>
@@ -350,10 +349,10 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
         branchError: branchOverlap?.targetIds.includes(editing.id) ? branchOverlap.message : undefined,
         apply: (value) => applyTarget(editing, value),
       }} /> : null}
-    {legacyOpen && legacyProduction ? <TargetDialog title={t.deploymentTarget(legacyProduction.name)} initial="webhooks"
+    {legacyOpen && legacyProduction ? <TargetDialog title={t('lines.deploymentTarget', { name: legacyProduction.name })} initial="webhooks"
       onClose={() => setLegacyOpen(false)}
-      ci={<p>{t.production}<code>{legacyProduction.name}</code>{t.usesServiceConnectionSettingsAnd}</p>}
-      artifacts={<p>{t.noPhysicalTargetIsLinked}</p>}
+      ci={<p>{t('lines.production')}<code>{legacyProduction.name}</code>{t('lines.usesServiceConnectionSettingsAnd')}</p>}
+      artifacts={<p>{t('lines.noPhysicalTargetIsLinked')}</p>}
       webhooks={<TargetWebhooks workspaceId={board.workspaceId} boardId={board.id} targetId={legacyProduction.id} />} /> : null}
   </section>
 }
@@ -380,53 +379,53 @@ function StageFields({ stage, fixedKind, count, hasBatch, targets, index, length
   onMove: (offset: number) => void
   onRemove: () => void
 }) {
-  const name = stage.name || stage.id || t.newStage
+  const name = stage.name || stage.id || t('lines.newStage')
   const reasonId = useId()
   const deleteReasons = [
-    count ? t.itHasActiveAssignmentCount(count) : '',
-    hasBatch ? t.releaseBatchUsesThisStage : '',
-    length === 1 ? t.eachReleaseLineNeedsAt : '',
+    count ? t('lines.itHasActiveAssignmentCount', { count }) : '',
+    hasBatch ? t('lines.releaseBatchUsesThisStage') : '',
+    length === 1 ? t('lines.eachReleaseLineNeedsAt') : '',
   ].filter(Boolean)
   const choices = (selected?: string) => <>
     {selected && !targets.some(({ key }) => key === selected)
-      ? <option value={selected}>{t.notConfigured(savedTargetId(selected) ?? selected)}</option> : null}
+      ? <option value={selected}>{t('lines.notConfigured', { selected: savedTargetId(selected) ?? selected })}</option> : null}
     {targets.filter(({ id, key }) => id || key === selected).map((target) =>
-      <option key={target.key} value={target.key}>{target.name || target.id || t.newTarget}</option>)}
+      <option key={target.key} value={target.key}>{target.name || target.id || t('lines.newTarget')}</option>)}
   </>
   return <fieldset className="stage-settings">
-    <legend className="flow-sr">{t.stageSettings(name)}</legend>
+    <legend className="flow-sr">{t('lines.stageSettings', { name })}</legend>
     <div className="stage-settings-heading">
-      <h3>{t.stageSettings(name)}</h3>
+      <h3>{t('lines.stageSettings', { name })}</h3>
       <button className="button" type="button" disabled={deleteReasons.length > 0}
         aria-describedby={deleteReasons.length ? reasonId : undefined} onClick={onRemove}>
-        <Trash2 size={16} aria-hidden="true" />{t.deleteStage}
+        <Trash2 size={16} aria-hidden="true" />{t('lines.deleteStage')}
       </button>
     </div>
-    {deleteReasons.length ? <p className="muted stage-delete-reason" id={reasonId}>{t.deleteReason(deleteReasons.join(common.comma))}</p> : null}
+    {deleteReasons.length ? <p className="muted stage-delete-reason" id={reasonId}>{t('lines.deleteReason', { join: deleteReasons.join(t('common.comma')) })}</p> : null}
     <div className="field-grid">
-      <Identifier label={t.stageId} row={stage} onChange={(id) => onChange({ id })} />
-      <label>{common.stageName}<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
-      <label>{t.stagePurpose}<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0 || hasBatch}
+      <Identifier label={t('lines.stageId')} row={stage} onChange={(id) => onChange({ id })} />
+      <label>{t('common.stageName')}<input required name="stage-name" value={stage.name} onChange={(event) => onChange({ name: event.target.value })} /></label>
+      <label>{t('lines.stagePurpose')}<select name="stage-kind" value={stage.kind} disabled={Boolean(fixedKind) || count > 0 || hasBatch}
         onChange={(event) => onChange({ kind: event.target.value as StageKind, targetKey: undefined, upstreamKey: undefined })}>
         {Object.entries(stageKinds()).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      {stage.kind !== 'tracking' ? <label>{common.deploymentTarget}<select name="stage-target" required={stage.kind === 'deploy'}
+      {stage.kind !== 'tracking' ? <label>{t('common.deploymentTarget')}<select name="stage-target" required={stage.kind === 'deploy'}
         value={stage.targetKey ?? ''} onChange={(event) => onChange({ targetKey: event.target.value })}>
-        <option value="">{stage.kind === 'deploy' ? t.selectTarget : t.noDeploymentTarget2}</option>
+        <option value="">{stage.kind === 'deploy' ? t('lines.selectTarget') : t('lines.noDeploymentTarget2')}</option>
         {choices(stage.targetKey)}
       </select></label> : null}
-      {stage.kind === 'deploy' ? <label><span id="stage-upstream-label">{t.buildSources}</span><select aria-labelledby="stage-upstream-label" aria-describedby="stage-upstream-help" name="stage-upstream" value={stage.upstreamKey ?? ''}
+      {stage.kind === 'deploy' ? <label><span id="stage-upstream-label">{t('lines.buildSources')}</span><select aria-labelledby="stage-upstream-label" aria-describedby="stage-upstream-help" name="stage-upstream" value={stage.upstreamKey ?? ''}
         onChange={(event) => onChange({ upstreamKey: event.target.value })}>
-        <option value="">{common.baseBranch}</option>
+        <option value="">{t('common.baseBranch')}</option>
         {choices(stage.upstreamKey)}
-      </select><small id="stage-upstream-help" className="muted">{t.buildsIncludeLastSuccessfulVersion}</small></label> : null}
+      </select><small id="stage-upstream-help" className="muted">{t('lines.buildsIncludeLastSuccessfulVersion')}</small></label> : null}
     </div>
     <div className="settings-row-actions">
-      <span className="muted">{t.positionOf(index + 1, length)}</span>
+      <span className="muted">{t('lines.positionOf', { position: index + 1, count: length })}</span>
       <button className="button flow-order" type="button" disabled={index === 0} onClick={() => onMove(-1)}>
-        <ArrowLeft size={15} aria-hidden="true" />{t.moveEarlier}</button>
+        <ArrowLeft size={15} aria-hidden="true" />{t('lines.moveEarlier')}</button>
       <button className="button flow-order" type="button" disabled={index === length - 1} onClick={() => onMove(1)}>
-        {t.moveLater}<ArrowRight size={15} aria-hidden="true" /></button>
+        {t('lines.moveLater')}<ArrowRight size={15} aria-hidden="true" /></button>
     </div>
   </fieldset>
 }
@@ -438,9 +437,9 @@ function OrderButtons({ name, index, length, onMove }: {
   onMove: (offset: number) => void
 }) {
   return <>
-    <button className="icon-button" type="button" aria-label={common.moveUp(name)} title={common.moveUp2} disabled={index === 0}
+    <button className="icon-button" type="button" aria-label={t('common.moveUp', { name })} title={t('common.moveUp2')} disabled={index === 0}
       onClick={() => onMove(-1)}><ArrowUp size={16} aria-hidden="true" /></button>
-    <button className="icon-button" type="button" aria-label={common.moveDown(name)} title={common.moveDown2} disabled={index === length - 1}
+    <button className="icon-button" type="button" aria-label={t('common.moveDown', { name })} title={t('common.moveDown2')} disabled={index === length - 1}
       onClick={() => onMove(1)}><ArrowDown size={16} aria-hidden="true" /></button>
   </>
 }

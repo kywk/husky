@@ -38,6 +38,10 @@ export const targetRuntime = {
     "status": "queued",
     "candidateSha": "sample",
     "reason": "sample",
+    "reasonCode": "sample",
+    "reasonParams": {
+      "sample": "sample"
+    },
     "readyAt": "2026-01-02T03:04:05Z",
     "pipeline": {
       "id": "sample",
@@ -52,6 +56,10 @@ export const targetRuntime = {
     "status": "queued",
     "candidateSha": "sample",
     "reason": "sample",
+    "reasonCode": "sample",
+    "reasonParams": {
+      "sample": "sample"
+    },
     "readyAt": "2026-01-02T03:04:05Z",
     "pipeline": {
       "id": "sample",
@@ -67,6 +75,10 @@ export const targetRuntime = {
       "status": "queued",
       "candidateSha": "sample",
       "reason": "sample",
+      "reasonCode": "sample",
+      "reasonParams": {
+        "sample": "sample"
+      },
       "readyAt": "2026-01-02T03:04:05Z",
       "pipeline": {
         "id": "sample",

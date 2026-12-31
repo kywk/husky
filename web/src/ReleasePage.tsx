@@ -11,7 +11,7 @@ import { hasCode, isValidOperation, releaseCandidates, sameCandidate } from './r
 import { boardUrl, useBoard } from './routes'
 import { Empty, HotfixBadge, LoadError, Loading, Notice, listName } from './ui'
 import { useReleaseActions } from './useReleaseActions'
-import { releases as t } from './i18n/releases'
+import { t } from './i18n'
 
 export function ReleasePage() {
   const { board, stale } = useBoard()
@@ -37,8 +37,8 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
   })
   const actions = useReleaseActions({ board, releaseId, onPublished: (publish) => setSearch({ publish }, { replace: true }) })
   const base = boardUrl(board.workspaceId, board.id)
-  if (!release && !id) return <Empty title={t.releaseUnavailable}>
-    <Link to={`${base}/archives`}>{t.viewReleaseArchive}</Link>
+  if (!release && !id) return <Empty title={t('releases.releaseUnavailable')}>
+    <Link to={`${base}/archives`}>{t('releases.viewReleaseArchive')}</Link>
   </Empty>
 
   const { operation, priority } = actions
@@ -64,21 +64,21 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
 
   return <section className="page-stack" aria-labelledby="release-heading">
     <Link className="inline-link back-link" to={releaseScope ? `${base}?line=${encodeURIComponent(releaseScope.lineId)}` : base}>
-      <ArrowLeft size={16} aria-hidden="true" />{t.backToBoard}
+      <ArrowLeft size={16} aria-hidden="true" />{t('releases.backToBoard')}
     </Link>
     <div className="section-heading">
-      <div><h2 id="release-heading">{release ? listName(release) : t.releaseJob}</h2>
-        {release ? <p>{t.columnRevision(release.revision)}{hotfix ? <HotfixBadge /> : null}</p> : null}</div>
+      <div><h2 id="release-heading">{release ? listName(release) : t('releases.releaseJob')}</h2>
+        {release ? <p>{t('releases.columnRevision', { revision: release.revision })}{hotfix ? <HotfixBadge /> : null}</p> : null}</div>
       {release ? <button className="button" type="button"
         disabled={locked || priority.isPending || jobBusy || work?.status === 'retryable'}
-        onClick={() => priority.mutate(hotfix ? 'normal' : 'hotfix')}>{hotfix ? t.removeHotfix : t.markAsHotfix}</button> : null}
+        onClick={() => priority.mutate(hotfix ? 'normal' : 'hotfix')}>{hotfix ? t('releases.removeHotfix') : t('releases.markAsHotfix')}</button> : null}
     </div>
     {priority.error ? <Notice tone="danger">
-      {hasCode(priority.error, 'release_publishing') ? t.thisBatchStillHasRelease
-        : hasCode(priority.error, 'revision_conflict') ? t.boardHasChangedCheckIt
+      {hasCode(priority.error, 'release_publishing') ? t('releases.thisBatchStillHasRelease')
+        : hasCode(priority.error, 'revision_conflict') ? t('releases.boardHasChangedCheckIt')
         : priority.error.message}
     </Notice> : null}
-    {hotfix ? <p className="muted">{t.hotfixBatchesGoFirstIn(verification)}</p> : null}
+    {hotfix ? <p className="muted">{t('releases.hotfixBatchesGoFirstIn', { verification })}</p> : null}
     {release ? <>
       <ReleaseApproval {...section} scoped={scoped} confirmed={confirmed} current={current} />
       <RelatedServices workspaceId={board.workspaceId} boardId={board.id} releaseId={releaseId} revision={release.revision} />
@@ -87,9 +87,9 @@ function ReleaseOperations({ releaseId, board, stale }: { releaseId: string; boa
         finishing={jobBusy && isUnavailable(candidateQuery.error)}
         mayStart={mayStart} freeze={freeze} hotfix={hotfix} secondApprover={secondApprover} />
     </> : null}
-    {id && job.isPending ? <Loading label={t.loadingReleaseJob} /> : null}
+    {id && job.isPending ? <Loading label={t('releases.loadingReleaseJob')} /> : null}
     {job.isError ? <LoadError error={job.error} retry={() => void job.refetch()} /> : null}
-    {job.data && !job.isError && !work ? <Notice tone="danger">{t.thisReleaseJobIsUnavailable}</Notice> : null}
+    {job.data && !job.isError && !work ? <Notice tone="danger">{t('releases.thisReleaseJobIsUnavailable')}</Notice> : null}
     {work ? <PublishJobDetails {...section} work={work} busy={jobBusy} canRollback={Boolean(rollback.data?.enabled)} /> : null}
     {operation ? <ReleaseOperationDialog operation={operation} board={board} policy={policy.data} work={work} actions={actions}
       valid={!stale && isValidOperation(operation, { current, work, candidates, mayStart })}

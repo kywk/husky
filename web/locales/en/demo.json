@@ -1,0 +1,13 @@
+{
+  "roles.唯讀": "Viewer",
+  "roles.開發": "Developer",
+  "roles.管理": "Admin",
+  "chooseSyntheticIdentityToEnter": "Choose a synthetic identity to enter the demo workspace. No account is needed. Don’t enter real data.",
+  "signInAs": "Sign in as {name}",
+  "aboutThisDemo": "About this demo",
+  "syntheticDataNeverConnectsOr": "Synthetic data · {role} · Never connects or deploys · Reload to reset changes",
+  "switchIdentity": "Switch identity",
+  "demo": "Demo · {role}",
+  "signOut": "Sign out",
+  "thisActionIsntAvailableIn": "This action isn’t available in the demo. It never connects to GitLab, deploys or test-runs plugins."
+}

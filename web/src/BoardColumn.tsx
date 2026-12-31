@@ -10,8 +10,7 @@ import { entryId } from './lineBoard'
 import type { BoardColumn, BoardEntry } from './lineBoard'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl } from './routes'
 import { Badge, HotfixBadge, runStatuses, StatusBadge } from './ui'
-import { common } from './i18n/common'
-import { board as t } from './i18n/board'
+import { t, waitingText } from './i18n'
 
 const laneInks: Record<string, string> = { dev: 'blue', sit: 'amber', uat: 'green', release: 'green' }
 
@@ -64,36 +63,36 @@ export function KanbanColumn({
         <h3 id={titleId} title={column.name} aria-label={column.name}>
           {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : localColumn ? 'LOCAL' : shortName(column.name)}
         </h3>
-        <span className="ds-lane-count" aria-label={releaseStage ? t.releaseBatchCount(count) : t.ticketCount2(count)}>{count}</span>
+        <span className="ds-lane-count" aria-label={releaseStage ? t('board.releaseBatchCount', { count }) : t('board.ticketCount2', { count })}>{count}</span>
         {target ? <button className="ds-icon-button" type="button" aria-haspopup="dialog"
-          aria-label={t.columnSettings(column.name)} title={t.columnSettings2} onClick={(event) => { event.currentTarget.focus(); onTargetSettings(target.id) }}>
+          aria-label={t('board.columnSettings', { name: column.name })} title={t('board.columnSettings2')} onClick={(event) => { event.currentTarget.focus(); onTargetSettings(target.id) }}>
           <SlidersHorizontal size={16} aria-hidden="true" />
-        </button> : <Link className="ds-icon-button" aria-label={t.columnSettings(column.name)} title={t.columnSettings2} to={settings}>
+        </button> : <Link className="ds-icon-button" aria-label={t('board.columnSettings', { name: column.name })} title={t('board.columnSettings2')} to={settings}>
           <SlidersHorizontal size={16} aria-hidden="true" />
         </Link>}
-        {batch ? <Link className="ds-icon-button" aria-label={t.manage(column.name)} to={releaseHref(batch.id)}>
+        {batch ? <Link className="ds-icon-button" aria-label={t('board.manage', { name: column.name })} to={releaseHref(batch.id)}>
           <ChevronRight size={16} aria-hidden="true" />
         </Link> : null}
       </div>
       {batch?.priority === 'hotfix' ? <p className="column-note"><HotfixBadge /></p> : null}
-      {localColumn ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>{t.localBranchTracking}</Link></p> : null}
+      {localColumn ? <p className="column-note"><Link to={boardEnvironmentsUrl(board.workspaceId, board.id, 'LOCAL')}>{t('board.localBranchTracking')}</Link></p> : null}
       {target ? <button className="target-button" type="button" aria-haspopup="dialog"
-        aria-label={t.viewDeploymentTargetFor(target.name, batch ? t.acceptanceBatch : '', column.name)} onClick={() => onTarget({
-          id: target.id, title: t.deploymentDetails2(target.name),
-        })}><span title={target.name}>{shortName(target.name)}</span>{batch ? t.acceptanceBatch : ''}</button> : null}
+        aria-label={t('board.viewDeploymentTargetFor', { name: target.name, detail: batch ? t('board.acceptanceBatch') : '', name2: column.name })} onClick={() => onTarget({
+          id: target.id, title: t('board.deploymentDetails2', { name: target.name }),
+        })}><span title={target.name}>{shortName(target.name)}</span>{batch ? t('board.acceptanceBatch') : ''}</button> : null}
       {column.legacyEnvironment ? <div className="column-status">
         {current ? <Link to={runHref(current.runId)}><Badge tone="success">
-          {batch ? t.currentInUat : t.currentInEnvironment} #{compactId(current.runId)}
+          {batch ? t('board.currentInUat') : t('board.currentInEnvironment')} #{compactId(current.runId)}
         </Badge></Link> : null}
         {active ? <Link to={runHref(active.runId)}><Badge tone={state?.state === 'unknown' ? 'warning' : 'info'}>
-          #{compactId(active.runId)} {state?.state === 'unknown' ? common.unverified : common.deploying}
+          #{compactId(active.runId)} {state?.state === 'unknown' ? t('common.unverified') : t('common.deploying')}
         </Badge></Link> : null}
-        {queued ? <Badge tone="info">{t.revisionWaitingToBuild(queued.listRevision)}</Badge> : null}
+        {queued ? <Badge tone="info">{t('board.revisionWaitingToBuild', { listRevision: queued.listRevision })}</Badge> : null}
         {run && run.id !== active?.runId && (run.id !== current?.runId || run.status === 'ref_sync_pending')
-          ? <Link to={runHref(run.id)} aria-label={t.build(run.id, runStatuses()[run.status]?.[0] ?? '')}>
+          ? <Link to={runHref(run.id)} aria-label={t('board.build', { id: run.id, value: runStatuses()[run.status]?.[0] ?? '' })}>
             <StatusBadge value={runStatuses()[run.status]} />
           </Link> : null}
-        {state?.waitingReason ? <p className="waiting-reason">{state.waitingReason}</p> : null}
+        {state?.waitingReason ? <p className="waiting-reason">{waitingText(state)}</p> : null}
       </div> : null}
       {!localColumn && column.stage && column.stage.kind !== 'tracking' && summary(lineId, column.stage.id)}
     </header>
@@ -111,8 +110,8 @@ export function KanbanColumn({
         />
       })}
     </ol> : !releaseStage ? <p className="ds-empty">
-      {localColumn || column.location ? t.noCards
-        : canCreateBatch ? t.addReleaseToAssignCards : t.addProductionReleaseStageIn}
+      {localColumn || column.location ? t('board.noCards')
+        : canCreateBatch ? t('board.addReleaseToAssignCards') : t('board.addProductionReleaseStageIn')}
     </p> : null}
   </section>
 }
@@ -120,5 +119,5 @@ export function KanbanColumn({
 function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (id: string) => string }) {
   return batches.length ? <ul className="release-batch-links">{batches.map((batch) => <li key={batch.id}>
     <Link to={href(batch.id)}>release/{batch.releaseKey}</Link>{batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
-  </li>)}</ul> : <p className="ds-empty">{t.noReleaseBatches}</p>
+  </li>)}</ul> : <p className="ds-empty">{t('board.noReleaseBatches')}</p>
 }

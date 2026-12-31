@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 var ErrTargetBusy = errors.New("physical deployment target is busy")
@@ -46,9 +47,9 @@ func blockPhysicalTarget(ctx context.Context, tx pgx.Tx, run runLease) error {
 
 // An initial dispatch must still inherit the same confirmed deployment.
 // A retry keeps its pinned candidate.
-func runDispatchUpstream(ctx context.Context, tx pgx.Tx, runID string) (wait string, stale bool, err error) {
+func runDispatchUpstream(ctx context.Context, tx pgx.Tx, runID string) (wait message.Message, stale bool, err error) {
 	err = tx.QueryRow(ctx, `
-		SELECT orchestration_physical_upstream_wait(r.board_id, upstream.target_environment),
+		SELECT COALESCE(orchestration_physical_upstream_message(r.board_id, upstream.target_environment), '{}'::jsonb),
 		       r.candidate_run_id IS NULL AND (r.line_id IS NULL OR r.list_id IS NULL)
 		       AND (SELECT count(*) FROM orchestration_dispatches a WHERE a.run_id = r.id AND NOT a.publication) <= 1
 		       AND (r.snapshot->'upstream'->>'deploymentId' IS DISTINCT FROM v.deployment_id

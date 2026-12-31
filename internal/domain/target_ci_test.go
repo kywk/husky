@@ -2,8 +2,11 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
+
+	"husky/internal/message"
 )
 
 func TestCC07TargetCIDistinguishesOmissionFromCompleteSetting(t *testing.T) {
@@ -38,8 +41,16 @@ func TestCC07TargetCIDistinguishesOmissionFromCompleteSetting(t *testing.T) {
 	if err := topology.ValidateTargetCI(""); err != nil {
 		t.Fatal(err)
 	}
-	if err := topology.ValidateTargetCI("staging/canary"); err == nil {
-		t.Fatal("legacy production mapping allowed manual CI")
+	err := topology.ValidateTargetCI("staging/canary")
+	var problem message.Error
+	if !errors.As(err, &problem) || problem.ReasonCode != "target_ci_trigger_mismatch" || problem.ReasonParams["target"] != `"sit"` ||
+		err.Error() != `部署目標 "sit" 的 CI 觸發時機與發版用途不符` {
+		t.Fatalf("legacy production mapping: %v, %+v", err, problem)
+	}
+	broken := DeploymentTopology{Targets: []DeploymentTarget{{ID: "sit", CI: &TargetCI{TriggerMode: TriggerManual, ArtifactPaths: []string{"dist"}}}}}
+	if err := broken.ValidateTargetCI(""); !errors.As(err, &problem) || problem.ReasonCode != "target_ci_paths_need_job" ||
+		err.Error() != `部署目標 "sit"：設定產物收集路徑時須填寫部署 Job` {
+		t.Fatalf("incomplete CI settings: %v, %+v", err, problem)
 	}
 	topology.Lines = []DeploymentLine{{Stages: []DeploymentStage{{Kind: "release", TargetID: "sit"}}}}
 	if err := topology.ValidateTargetCI(""); err == nil {

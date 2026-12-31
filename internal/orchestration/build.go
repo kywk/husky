@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 	"husky/internal/store"
 	"husky/internal/webhooks"
@@ -108,11 +109,11 @@ func (s *Store) runTransaction(ctx context.Context, run runLease, now time.Time,
 	})
 }
 
-func (s *Store) deferRun(ctx context.Context, run runLease, now, next time.Time, reason string) error {
+func (s *Store) deferRun(ctx context.Context, run runLease, now, next time.Time, reason message.Message) error {
 	return s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			UPDATE orchestration_runs SET next_action_at = $2, lease_until = NULL, reason = $3 WHERE id = $1
-		`, run.id, next, reason)
+			UPDATE orchestration_runs SET next_action_at = $2, lease_until = NULL, reason = $3, reason_message = $4 WHERE id = $1
+		`, run.id, next, reason.Reason, reason)
 		return err
 	})
 }
@@ -172,13 +173,13 @@ func (w *Worker) build(ctx context.Context, run runLease) error {
 	now := w.now()
 	switch {
 	case callbackErr != nil:
-		return w.store.stopBuild(ctx, run, now, domain.RunFailed, "組版器回報與快照不符")
+		return w.store.stopBuild(ctx, run, now, domain.RunFailed, message.BuildReportMismatch)
 	case stopped == domain.StepConflict:
-		return w.store.stopBuild(ctx, run, now, domain.RunBlocked, "合併衝突")
+		return w.store.stopBuild(ctx, run, now, domain.RunBlocked, message.MergeConflict)
 	case stopped == domain.StepMissingBranch:
-		return w.store.stopBuild(ctx, run, now, domain.RunBlocked, "來源分支已刪除")
+		return w.store.stopBuild(ctx, run, now, domain.RunBlocked, message.SourceBranchDeleted)
 	case buildErr != nil || stopped != "" || candidate == "" || candidate != lastSHA || ordinal != len(expected):
-		return w.store.stopBuild(ctx, run, now, domain.RunFailed, "無法完成 Git 組版或發布預覽分支")
+		return w.store.stopBuild(ctx, run, now, domain.RunFailed, message.BuildFailed)
 	}
 	return w.store.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
@@ -203,7 +204,7 @@ func matchesStep(expected, reported domain.MergeStep) bool {
 	}
 }
 
-func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, status domain.RunStatus, reason string) error {
+func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, status domain.RunStatus, reason message.Message) error {
 	return s.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		if run.lineID != "" {
 			if err := blockPhysicalTarget(ctx, tx, run); err != nil {
@@ -220,7 +221,7 @@ func (s *Store) stopBuild(ctx context.Context, run runLease, now time.Time, stat
 	})
 }
 
-func stopRun(ctx context.Context, tx pgx.Tx, run runLease, status domain.RunStatus, reason string, next *time.Time) error {
+func stopRun(ctx context.Context, tx pgx.Tx, run runLease, status domain.RunStatus, reason message.Message, next *time.Time) error {
 	if err := releasePhysicalRun(ctx, tx, run); err != nil {
 		return err
 	}
@@ -245,11 +246,11 @@ func stopRun(ctx context.Context, tx pgx.Tx, run runLease, status domain.RunStat
 	return setRunStatus(ctx, tx, run.id, status, reason, next)
 }
 
-func setRunStatus(ctx context.Context, tx pgx.Tx, runID string, status domain.RunStatus, reason string, next *time.Time) error {
+func setRunStatus(ctx context.Context, tx pgx.Tx, runID string, status domain.RunStatus, reason message.Message, next *time.Time) error {
 	_, err := tx.Exec(ctx, `
-		UPDATE orchestration_runs SET status = $2, reason = $3, next_action_at = $4, lease_until = NULL
+		UPDATE orchestration_runs SET status = $2, reason = $3, reason_message = $5, next_action_at = $4, lease_until = NULL
 		 WHERE id = $1
-	`, runID, status, reason, next)
+	`, runID, status, reason.Reason, next, reason)
 	return err
 }
 
@@ -262,7 +263,7 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 	}
 	now := w.now()
 	if readErr != nil || !found || sha == "" {
-		return w.store.deferRun(ctx, run, now, now.Add(w.retry), "等待讀取基底分支")
+		return w.store.deferRun(ctx, run, now, now.Add(w.retry), message.BaseLookupPending)
 	}
 	return w.store.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		var revision domain.Revision
@@ -298,7 +299,7 @@ func (w *Worker) prepareDeployment(ctx context.Context, run runLease) error {
 					return err
 				}
 			}
-			return stopRun(ctx, tx, run, domain.RunSuperseded, "組版內容、基底或上游已變更", &now)
+			return stopRun(ctx, tx, run, domain.RunSuperseded, message.RunInputsChanged, &now)
 		}
 		return reserveDeployment(ctx, tx, run, now, shared)
 	})
@@ -332,7 +333,7 @@ func reserveDeployment(ctx context.Context, tx pgx.Tx, run runLease, now time.Ti
 	`, run.boardID, run.env, run.id); err != nil {
 		return err
 	}
-	return setRunStatus(ctx, tx, run.id, domain.RunDeploying, "", &now)
+	return setRunStatus(ctx, tx, run.id, domain.RunDeploying, message.Message{}, &now)
 }
 
 func registerRunAttempt(ctx context.Context, tx pgx.Tx, boardID string, request provider.DeploymentRequest, now time.Time) error {

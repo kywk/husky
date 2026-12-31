@@ -188,8 +188,5 @@ func writeCommandError(w http.ResponseWriter, err error) {
 		server.WriteError(w, err)
 		return
 	}
-	server.WriteJSON(w, http.StatusConflict, struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	}{issue.Code, issue.Reason})
+	server.WriteProblem(w, http.StatusConflict, issue.Code, issue.Message)
 }

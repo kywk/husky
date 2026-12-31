@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import type { BoardSummary, Workspace } from './contracts'
 import { DisplayPrefs } from './DisplayPrefs'
 import { lineSettingsUrl, workspaceUrl } from './routes'
-import { shell as t } from './i18n/shell'
+import { t } from './i18n'
 
 const supportsPopover = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
 
@@ -68,10 +68,10 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
 }) {
   const id = useId()
   const base = workspaceUrl(workspace.id)
-  return <RailMenu label={t.more} icon={<Ellipsis size={22} aria-hidden="true" />}>
+  return <RailMenu label={t('shell.more')} icon={<Ellipsis size={22} aria-hidden="true" />}>
     {(close) => <>
       <div className="utility-group" role="group" aria-labelledby={`${id}-workspaces`}>
-        <p id={`${id}-workspaces`}>{t.switchWorkspace}</p>
+        <p id={`${id}-workspaces`}>{t('shell.switchWorkspace')}</p>
         {workspaces.map((item) => <Link key={item.id} className="utility-option" to={workspaceUrl(item.id)}
           aria-current={item.id === workspace.id ? 'true' : undefined} onClick={close}>
           <span>{item.name}</span>
@@ -79,26 +79,26 @@ export function WorkspaceMenu({ workspace, workspaces, settingsBoard, account, o
         </Link>)}
       </div>
       {(workspace.canManageGitLab !== false || settingsBoard || workspace.canManageDeploymentTemplates) && <div className="utility-group">
-        <p>{t.manage}</p>
+        <p>{t('shell.manage')}</p>
         {workspace.canManageGitLab !== false ? <button className="utility-option" type="button" onClick={() => { close(); onCreate() }}>
-          <Plus size={20} aria-hidden="true" />{t.addWorkspace}
+          <Plus size={20} aria-hidden="true" />{t('shell.addWorkspace')}
         </button> : null}
         {workspace.canManageGitLab ? <Link className="utility-option" to={`${base}/gitlab`} onClick={close}>
-          <Settings size={20} aria-hidden="true" />{t.workspaceGitlab}
+          <Settings size={20} aria-hidden="true" />{t('shell.workspaceGitlab')}
         </Link> : null}
         {settingsBoard ? <Link className="utility-option"
           to={lineSettingsUrl(workspace.id, settingsBoard.id)} onClick={close}>
-          <Workflow size={20} aria-hidden="true" />{t.releaseLineSettings}
+          <Workflow size={20} aria-hidden="true" />{t('shell.releaseLineSettings')}
         </Link> : null}
         {workspace.canManageDeploymentTemplates ? <Link className="utility-option"
           to={`${base}/deployment-templates`} onClick={close}>
-          <PanelsTopLeft size={20} aria-hidden="true" />{t.deploymentTemplates}
+          <PanelsTopLeft size={20} aria-hidden="true" />{t('shell.deploymentTemplates')}
         </Link> : null}
         {workspace.canManageGitLab !== false ? <Link className="utility-option" to={`${base}/boards/new`} onClick={close}>
-          <GitBranch size={20} aria-hidden="true" />{t.connectService}
+          <GitBranch size={20} aria-hidden="true" />{t('shell.connectService')}
         </Link> : null}
       </div>}
-      <p className="utility-personal">{t.personal}</p>
+      <p className="utility-personal">{t('shell.personal')}</p>
       <DisplayPrefs />
       {account}
     </>}

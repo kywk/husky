@@ -9,6 +9,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/lines"
+	"husky/internal/message"
 	"husky/internal/store"
 )
 
@@ -85,7 +86,7 @@ func (draft *Draft) validate() error {
 func (config Configuration) validate() error {
 	patterns := config.branchPatterns()
 	if len(patterns) == 0 {
-		return invalid("至少需要一組分支比對規則")
+		return fmt.Errorf("%w: %w", store.ErrInvalid, message.BranchPatternRequired.Err())
 	}
 	if err := store.ValidateRepositoryBranches(config.BaseBranch, patterns...); err != nil {
 		return err

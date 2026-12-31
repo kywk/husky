@@ -5,7 +5,7 @@ import type { RollbackHold } from './governanceContracts'
 import { queries } from './queries'
 import { rollbackUrl } from './routes'
 import { Notice, Sha } from './ui'
-import { shell as t } from './i18n/shell'
+import { t } from './i18n'
 
 interface Scope {
   workspaceId: string
@@ -16,14 +16,14 @@ interface Scope {
 export function RollbackEntry({ workspaceId, boardId }: Scope) {
   const versions = useQuery(queries.rollbackVersions(workspaceId, boardId))
   return versions.data?.enabled
-    ? <Link className="button" to={rollbackUrl(workspaceId, boardId)}><Undo2 size={16} aria-hidden="true" />{t.rollBack}</Link>
+    ? <Link className="button" to={rollbackUrl(workspaceId, boardId)}><Undo2 size={16} aria-hidden="true" />{t('shell.rollBack')}</Link>
     : null
 }
 
 function holdSummary({ rollbackStatus }: RollbackHold) {
-  if (rollbackStatus === 'succeeded') return t.rolledBackTo
-  if (rollbackStatus === 'failed') return t.versionMayHaveChangedAnd
-  return t.rollingBackTo
+  if (rollbackStatus === 'succeeded') return t('shell.rolledBackTo')
+  if (rollbackStatus === 'failed') return t('shell.versionMayHaveChangedAnd')
+  return t('shell.rollingBackTo')
 }
 
 /** 退版保留期間，在服務看板各頁標示正式環境落後 main。 */
@@ -32,15 +32,15 @@ export function RollbackHoldNotice({ workspaceId, boardId }: Scope) {
   const holds = policy.data?.rollbackHolds ?? []
   const versions = useQuery({ ...queries.rollbackVersions(workspaceId, boardId), enabled: holds.length > 0 })
   if (!holds.length) return null
-  return <div className="rollback-hold" role="status" aria-label={t.rollbackHold}>
+  return <div className="rollback-hold" role="status" aria-label={t('shell.rollbackHold')}>
     <Notice tone="warning">
-      <strong>{t.productionIsBehindMain}</strong>
+      <strong>{t('shell.productionIsBehindMain')}</strong>
       {holds.map((hold) => <p key={hold.id}>
-        <code>{hold.targetEnvironment}</code>{t.release(holdSummary(hold), hold.releaseKey)}<Sha value={hold.sha} />{t.reason(hold.requestReason)}
+        <code>{hold.targetEnvironment}</code>{t('shell.release', { holdSummary: holdSummary(hold), releaseKey: hold.releaseKey })}<Sha value={hold.sha} />{t('shell.reason', { requestReason: hold.requestReason })}
       </p>)}
-      <p>{t.nextProductionReleaseNeedsNew}</p>
+      <p>{t('shell.nextProductionReleaseNeedsNew')}</p>
       {versions.data?.enabled
-        ? <Link className="inline-link" to={rollbackUrl(workspaceId, boardId)}>{t.viewRollbackHistory}</Link> : null}
+        ? <Link className="inline-link" to={rollbackUrl(workspaceId, boardId)}>{t('shell.viewRollbackHistory')}</Link> : null}
     </Notice>
   </div>
 }

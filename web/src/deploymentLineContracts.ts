@@ -1,4 +1,4 @@
-import type { Pipeline, ReleasePriority, RoutingObservation, RunStatus } from './contracts'
+import type { Pipeline, ReleasePriority, RoutingObservation, RunStatus, ServerMessage } from './contracts'
 
 export type StageKind = 'tracking' | 'deploy' | 'release'
 export type TriggerMode = 'after_merge' | 'manual' | 'approval_only'
@@ -111,14 +111,13 @@ export interface TargetVersion {
   archiveId?: string
 }
 
-export interface TargetRun {
+export interface TargetRun extends ServerMessage {
   runId?: string
   lineId: string
   stageId: string
   listId?: string
   status: RunStatus
   candidateSha?: string
-  reason?: string
   readyAt?: string
   pipeline?: Pipeline
 }

@@ -6,13 +6,12 @@ import type { BoardSummary, CardSnapshot } from './contracts'
 import { runQueryKey } from './queries'
 import { ticketUrl } from './routes'
 import { LoadError, Loading } from './ui'
-import { localError } from './i18n'
-import { environments as t } from './i18n/environments'
+import { localError, t } from './i18n'
 
 export function DeploymentVersionTickets({ board, runId, sha }: { board: BoardSummary; runId: string; sha: string }) {
   const [open, setOpen] = useState(false)
   return <details className="deployed-tickets" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>{t.viewTicketsInThisVersion}</summary>
+    <summary>{t('environments.viewTicketsInThisVersion')}</summary>
     {open ? <VersionTickets board={board} runId={runId} sha={sha} /> : null}
   </details>
 }
@@ -25,11 +24,11 @@ function VersionTickets({ board, runId, sha }: { board: BoardSummary; runId: str
       const snapshots: CardSnapshot[][] = []
       let version: { runId: string; sha: string } | undefined = { runId, sha }
       while (version) {
-        if (visited.has(version.runId)) throw localError(() => t.couldntVerifyCompleteTicketSnapshot)
+        if (visited.has(version.runId)) throw localError(() => t('environments.couldntVerifyCompleteTicketSnapshot'))
         const run = await api.run(board.id, version.runId, signal)
         if (run.boardId !== board.id || run.id !== version.runId || run.candidateSha !== version.sha ||
             (!Array.isArray(run.snapshot?.cards) && run.snapshot?.cards !== null)) {
-          throw localError(() => t.couldntVerifyCompleteTicketSnapshot)
+          throw localError(() => t('environments.couldntVerifyCompleteTicketSnapshot'))
         }
         visited.add(run.id)
         snapshots.push(run.snapshot.cards ?? [])
@@ -42,9 +41,9 @@ function VersionTickets({ board, runId, sha }: { board: BoardSummary; runId: str
       return [...cards.values()]
     },
   })
-  if (query.isPending) return <Loading label={t.loadingTicketsInThisVersion} />
+  if (query.isPending) return <Loading label={t('environments.loadingTicketsInThisVersion')} />
   if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  if (!query.data.length) return <p className="muted">{t.thisVersionHasNoTickets}</p>
+  if (!query.data.length) return <p className="muted">{t('environments.thisVersionHasNoTickets')}</p>
   return <ul className="deployed-ticket-list">
     {query.data.map(({ cardId, ticketKey, branchRef }) => <li key={cardId || branchRef}>
       {ticketKey ? <Link to={ticketUrl(board.workspaceId, ticketKey)}><code>{ticketKey}</code></Link> : null}

@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/store"
 )
 
@@ -117,7 +118,7 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if (request.GitLab == nil) == (request.WorkspaceGitLab == nil) {
-		WriteError(w, fmt.Errorf("%w: 請選擇一種 GitLab 接入方式", store.ErrInvalid))
+		WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.GitLabMethodRequired.Err()))
 		return
 	}
 	binding := request.GitLab
@@ -133,7 +134,7 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	var board store.Board
 	if s.connectBoard == nil {
 		if request.Topology != nil {
-			WriteError(w, fmt.Errorf("%w: 無法使用自訂部署線", store.ErrInvalid))
+			WriteError(w, fmt.Errorf("%w: %w", store.ErrInvalid, message.TopologyUnavailable.Err()))
 			return
 		}
 		board, err = s.db.CreateBoard(r.Context(), r.PathValue("id"), request.Name, *binding, request.Settings)

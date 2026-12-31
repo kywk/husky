@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 )
 
@@ -109,13 +110,13 @@ func activateQueuedLineRun(ctx context.Context, tx pgx.Tx, boardID, runID, targe
 	return reservePhysicalTarget(ctx, tx, boardID, target, &id, nil)
 }
 
-func (s *Store) deferLineIntent(ctx context.Context, i lineIntent, next time.Time, reason string) error {
+func (s *Store) deferLineIntent(ctx context.Context, i lineIntent, next time.Time, reason message.Message) error {
 	_, err := s.pool.Exec(ctx, `UPDATE deployment_line_rebuild_intents
 		SET scheduler_next_at = CASE WHEN source_revision = $4 AND config_revision = $5 AND last_changed_at = $6
 		    THEN $3 ELSE '-infinity'::timestamptz END,
 		    scheduler_reason = CASE WHEN source_revision = $4 AND config_revision = $5 AND last_changed_at = $6
-		    THEN $7 ELSE '' END WHERE board_id = $1 AND scheduler_generation = $2`,
-		i.boardID, i.generation, next, i.sourceRevision, i.configRevision, i.changedAt, reason)
+		    THEN $7 ELSE '' END, scheduler_message = $8 WHERE board_id = $1 AND scheduler_generation = $2`,
+		i.boardID, i.generation, next, i.sourceRevision, i.configRevision, i.changedAt, reason.Reason, reason)
 	return err
 }
 
@@ -136,7 +137,7 @@ func (w *Worker) ScheduleLine(ctx context.Context) error {
 	}
 	now = w.now()
 	if readErr != nil || !found || sha == "" {
-		return w.store.deferLineIntent(ctx, i, now.Add(w.retry), "等待讀取基底分支")
+		return w.store.deferLineIntent(ctx, i, now.Add(w.retry), message.BaseLookupPending)
 	}
 	var upstream *domain.DeploymentEvidence
 	if i.upstream != "" {
@@ -145,15 +146,15 @@ func (w *Worker) ScheduleLine(ctx context.Context) error {
 			return ctx.Err()
 		}
 		if err != nil {
-			return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), "等待核對上游部署")
+			return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), message.UpstreamLookupPending)
 		}
 	}
 	err = w.store.createLineRun(ctx, i, sha, upstream, w.now())
 	if errors.Is(err, errUpstreamUnconfirmed) {
-		return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), "等待核對上游部署")
+		return w.store.deferLineIntent(ctx, i, w.now().Add(w.retry), message.UpstreamLookupPending)
 	}
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrTargetBusy) {
-		return w.store.deferLineIntent(ctx, i, w.now(), "")
+		return w.store.deferLineIntent(ctx, i, w.now(), message.Message{})
 	}
 	return err
 }
@@ -199,18 +200,18 @@ func (s *Store) createLineRun(ctx context.Context, i lineIntent, baseSHA string,
 		if err := tx.QueryRow(ctx, `SELECT gen_random_uuid()::text`).Scan(&id); err != nil {
 			return err
 		}
-		status, reason := domain.RunMerging, ""
+		status, reason := domain.RunMerging, message.Message{}
 		next := &now
 		if releaseTarget {
-			status, reason, next = domain.RunBlocked, "正式部署目標須經發版核准", nil
+			status, reason, next = domain.RunBlocked, message.ReleaseApprovalNeeded, nil
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO orchestration_runs(id, board_id, list_id, release_key, environment, target_environment, created_at,
 			    snapshot, base_ref, preview_ref, status, reason, next_action_at, line_id, stage_id, target_id,
-			    config_revision, source_revision)
-			VALUES ($1,$2,NULLIF($3,'')::uuid,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+			    config_revision, source_revision, reason_message)
+			VALUES ($1,$2,NULLIF($3,'')::uuid,$4,$5,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 		`, id, i.boardID, i.listID, releaseKey, i.target, now, snapshot, i.baseRef, linePreviewRef(id),
-			status, reason, next, i.lineID, i.stageID, i.targetID, i.configRevision, i.sourceRevision)
+			status, reason.Reason, next, i.lineID, i.stageID, i.targetID, i.configRevision, i.sourceRevision, reason)
 		if err != nil {
 			return err
 		}

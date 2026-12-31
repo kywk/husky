@@ -65,7 +65,8 @@ func TestPublishRecoversRejectedAndUnconfirmedDispatches(t *testing.T) {
 	rejected := callRelease[Publish](t, api, http.MethodGet, path, nil, http.StatusOK)
 	if rejected.Status != Retryable || rejected.Code != "production_dispatch_rejected" ||
 		rejected.ApprovalID != approval.ID || rejected.MainSHA != git.candidate ||
-		!strings.Contains(rejected.Reason, "workflow") || len(platform.posts) != 1 || git.main(t) != git.candidate {
+		rejected.Reason != "GitLab 回報：CI 的 workflow 規則阻止建立 pipeline。請修正 CI 設定後續作同一批發版。" ||
+		rejected.ReasonCode != "production_workflow_filtered" || len(platform.posts) != 1 || git.main(t) != git.candidate {
 		t.Fatalf("recovered rejection: %+v, POST count %d", rejected, len(platform.posts))
 	}
 	checkPublicationReservation(t, db, first, false)

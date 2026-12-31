@@ -7,12 +7,14 @@ import (
 	"path"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/branchref"
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 type Settings struct {
@@ -125,7 +127,7 @@ func UpdateBoardSettingsTx(ctx context.Context, tx pgx.Tx, boardID string, patch
 			return Binding{}, err
 		}
 		if err := topology.ValidateTargetCI(updated.ProductionEnvironment); err != nil {
-			return Binding{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+			return Binding{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
 	return current, nil
@@ -199,7 +201,7 @@ func ValidateRepositoryBranches(baseBranch string, ticketBranchPatterns ...strin
 	}
 	for i, pattern := range ticketBranchPatterns {
 		if _, err := path.Match(pattern, ""); err != nil || !nonblank(pattern) {
-			return fmt.Errorf("%w: 第 %d 組分支比對規則須為有效的 glob", ErrInvalid, i+1)
+			return fmt.Errorf("%w: %w", ErrInvalid, message.BranchPatternInvalid.With("position", strconv.Itoa(i+1)).Err())
 		}
 	}
 	return nil

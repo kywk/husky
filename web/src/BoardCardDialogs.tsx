@@ -4,8 +4,7 @@ import type { CreateRelease, DeploymentLine } from './deploymentLineContracts'
 import { entryId, verificationStages } from './lineBoard'
 import type { BoardColumn, CardSelection } from './lineBoard'
 import { Dialog, Notice } from './ui'
-import { common } from './i18n/common'
-import { board as t } from './i18n/board'
+import { t } from './i18n'
 
 interface DialogState {
   busy: boolean
@@ -24,9 +23,9 @@ function Actions({ busy, locked, onClose, children, pendingLabel }: Omit<DialogS
   pendingLabel?: string
 }) {
   return <div className="form-actions">
-    <button className="button" type="button" onClick={onClose} disabled={busy}>{common.cancel}</button>
+    <button className="button" type="button" onClick={onClose} disabled={busy}>{t('common.cancel')}</button>
     <button className="button primary" type="submit" disabled={busy || locked}>
-      {busy ? pendingLabel ?? common.saving : children}
+      {busy ? pendingLabel ?? t('common.saving') : children}
     </button>
   </div>
 }
@@ -43,28 +42,28 @@ export function MoveDialog({ selection, groups, local, busy, error, locked, onCl
     .find(({ id }) => id === destinationId)
   const returningToLocal = destination?.id === local.id && Boolean(selection.entry.assignment)
   const neighbors = (destination?.entries ?? []).filter(({ card }) => card.id !== selection.entry.card.id)
-  return <Dialog title={t.moveCard3} busy={busy} onClose={onClose}>
+  return <Dialog title={t('board.moveCard3')} busy={busy} onClose={onClose}>
     <form className="form" onSubmit={(event) => {
       event.preventDefault()
       if (destination && !locked && !busy) onMove(selection, destination, before || undefined)
     }}>
       <p className="branch">{selection.entry.card.branchRef}</p>
-      <label>{t.destinationColumn}<select name="destination" value={destination ? destinationId : ''} required autoFocus
+      <label>{t('board.destinationColumn')}<select name="destination" value={destination ? destinationId : ''} required autoFocus
         disabled={busy} onChange={(event) => { setDestinationId(event.target.value); setBefore('') }}>
-        {!destination ? <option value="" disabled>{t.selectColumn}</option> : null}
+        {!destination ? <option value="" disabled>{t('board.selectColumn')}</option> : null}
         <option value={local.id}>local</option>
         {groups.filter(({ columns }) => columns.length).map(({ line, columns }) => <optgroup key={line.id} label={line.name}>
           {columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </optgroup>)}
       </select></label>
-      {returningToLocal ? <p className="muted">{t.movingBackToLocalRemoves}</p>
-        : <label>{t.position}<select name="position" value={before} disabled={busy}
+      {returningToLocal ? <p className="muted">{t('board.movingBackToLocalRemoves')}</p>
+        : <label>{t('board.position')}<select name="position" value={before} disabled={busy}
           onChange={(event) => setBefore(event.target.value)}>
-          <option value="">{t.endOfColumn}</option>
-          {neighbors.map((entry) => <option key={entryId(entry)} value={entryId(entry)}>{t.before(entry.card.branchRef)}</option>)}
+          <option value="">{t('board.endOfColumn')}</option>
+          {neighbors.map((entry) => <option key={entryId(entry)} value={entryId(entry)}>{t('board.before', { branchRef: entry.card.branchRef })}</option>)}
         </select></label>}
       {error ? <Notice tone="danger">{error.message}</Notice> : null}
-      <Actions busy={busy} locked={locked || !destination} onClose={onClose}>{t.savePosition}</Actions>
+      <Actions busy={busy} locked={locked || !destination} onClose={onClose}>{t('board.savePosition')}</Actions>
     </form>
   </Dialog>
 }
@@ -83,7 +82,7 @@ export function AddAssignmentsDialog({ selection, groups, busy, error, locked, o
     !assigned && selected.includes(column.id),
   ).map(({ column }) => column))
 
-  return <Dialog title={t.deployToMultiple2} busy={busy} onClose={onClose}>
+  return <Dialog title={t('board.deployToMultiple2')} busy={busy} onClose={onClose}>
     <form className="form" onSubmit={(event) => {
       event.preventDefault()
       if (!locked && !busy && destinations.length) onAdd(selection, destinations)
@@ -98,12 +97,12 @@ export function AddAssignmentsDialog({ selection, groups, busy, error, locked, o
               const checked = event.target.checked
               setSelected((current) => checked ? [...current, column.id] : current.filter((id) => id !== column.id))
             }} />
-          <span>{column.name}{assigned ? <small className="muted">{t.assigned}</small> : null}</span>
+          <span>{column.name}{assigned ? <small className="muted">{t('board.assigned')}</small> : null}</span>
         </label>)}
-      </fieldset>) : <p className="muted">{t.noColumnsAreAvailableFor}</p>}
+      </fieldset>) : <p className="muted">{t('board.noColumnsAreAvailableFor')}</p>}
       {error ? <Notice tone="danger">{error.message}</Notice> : null}
       <Actions busy={busy} locked={locked || destinations.length === 0} onClose={onClose}>
-        {destinations.length ? t.addAssignmentCount(destinations.length) : t.addAssignment}
+        {destinations.length ? t('board.addAssignmentCount', { count: destinations.length }) : t('board.addAssignment')}
       </Actions>
     </form>
   </Dialog>
@@ -122,7 +121,7 @@ export function ReleaseDialog({ busy, error, locked, scope, onClose, onCreate }:
   const releaseStages = scope?.line.stages.slice(sourceIndex + 1).filter(({ kind }) => kind === 'release') ?? []
   const releaseStageId = releaseStages.some(({ id }) => id === releaseStage) ? releaseStage : releaseStages[0]?.id ?? ''
   const releaseKey = key.trim()
-  return <Dialog title={t.addRelease} busy={busy} onClose={onClose}>
+  return <Dialog title={t('board.addRelease')} busy={busy} onClose={onClose}>
     <form className="form" onSubmit={(event) => {
       event.preventDefault()
       if (!releaseKey || busy || locked) return
@@ -130,19 +129,19 @@ export function ReleaseDialog({ busy, error, locked, scope, onClose, onCreate }:
       else if (stageId && releaseStageId) onCreate({ releaseKey, expectedRevision: scope.revision,
         lineId: scope.line.id, stageId, releaseStageId })
     }}>
-      <label>{t.releaseId}<input autoFocus required name="releaseKey" placeholder="20261205" value={key}
+      <label>{t('board.releaseId')}<input autoFocus required name="releaseKey" placeholder="20261205" value={key}
         onChange={(event) => setKey(event.target.value)} /></label>
       {scope ? <>
-        <p className="muted">{t.releaseLine(scope.line.name)}</p>
-        <label>{t.acceptanceStage}<select name="stageId" value={stageId} onChange={(event) => setStage(event.target.value)} required>
+        <p className="muted">{t('board.releaseLine', { name: scope.line.name })}</p>
+        <label>{t('board.acceptanceStage')}<select name="stageId" value={stageId} onChange={(event) => setStage(event.target.value)} required>
           {deploymentStages.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
         </select></label>
-        <label>{t.productionReleaseStage}<select name="releaseStageId" value={releaseStageId} onChange={(event) => setReleaseStage(event.target.value)} required>
+        <label>{t('board.productionReleaseStage')}<select name="releaseStageId" value={releaseStageId} onChange={(event) => setReleaseStage(event.target.value)} required>
           {releaseStages.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
         </select></label>
       </> : null}
       {error ? <Notice tone="danger">{error.message}</Notice> : null}
-      <Actions busy={busy} locked={locked} onClose={onClose} pendingLabel={common.creating}>{t.createRelease}</Actions>
+      <Actions busy={busy} locked={locked} onClose={onClose} pendingLabel={t('common.creating')}>{t('board.createRelease')}</Actions>
     </form>
   </Dialog>
 }

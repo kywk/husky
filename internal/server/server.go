@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"husky/internal/message"
 	"husky/internal/provider"
 	"husky/internal/secrets"
 	"husky/internal/store"
@@ -156,51 +157,74 @@ func ListenAndServe(ctx context.Context, address string, handler http.Handler) e
 }
 
 type errorResponse struct {
-	Code    string                           `json:"code"`
-	Message string                           `json:"message,omitempty"`
+	Code    string `json:"code"`
+	Message string `json:"message,omitempty"`
+	// Reason 是比 Code 更細的句子代碼，兩者相同時省略。
+	Reason  string                           `json:"reason,omitempty"`
+	Params  map[string]string                `json:"params,omitempty"`
 	Details *store.SuccessBranchOverlapError `json:"details,omitempty"`
+}
+
+func newErrorResponse(code string, body message.Message) errorResponse {
+	response := errorResponse{Code: code, Message: body.Reason, Params: body.ReasonParams}
+	if body.ReasonCode != code {
+		response.Reason = body.ReasonCode
+	}
+	return response
+}
+
+// WriteProblem 回報固定句的錯誤，附上供其他語言翻譯的代碼與參數。
+func WriteProblem(w http.ResponseWriter, status int, code string, body message.Message) {
+	WriteJSON(w, status, newErrorResponse(code, body))
 }
 
 func WriteError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
-	response := errorResponse{Code: "internal_error"}
+	code := "internal_error"
+	var body message.Message
+	var details *store.SuccessBranchOverlapError
 	var overlap *store.SuccessBranchOverlapError
 	switch {
 	case errors.Is(err, ErrUnauthenticated):
 		w.Header().Set("WWW-Authenticate", "Bearer")
-		status, response.Code = http.StatusUnauthorized, "unauthenticated"
+		status, code = http.StatusUnauthorized, "unauthenticated"
 	case errors.Is(err, ErrForbidden):
-		status, response.Code = http.StatusForbidden, "forbidden"
+		status, code = http.StatusForbidden, "forbidden"
 	case errors.Is(err, store.ErrNotFound):
-		status, response.Code = http.StatusNotFound, "not_found"
+		status, code = http.StatusNotFound, "not_found"
 	case errors.Is(err, store.ErrRepoRegistered):
-		status, response.Code = http.StatusConflict, "repository_already_registered"
+		status, code = http.StatusConflict, "repository_already_registered"
 	case errors.Is(err, store.ErrWorkspaceGitLabChanged):
-		status, response.Code = http.StatusConflict, "workspace_gitlab_changed"
-		response.Message = "工作區 GitLab 設定已更新，請重新載入後再試。"
+		status, code = http.StatusConflict, "workspace_gitlab_changed"
+		body = message.WorkspaceGitLabChanged
 	case errors.Is(err, store.ErrGitLabTokenKey):
-		status, response.Code = http.StatusServiceUnavailable, "gitlab_token_key_unavailable"
-		response.Message = "伺服器尚未配置有效的 GitLab 權杖加密金鑰。"
+		status, code = http.StatusServiceUnavailable, "gitlab_token_key_unavailable"
+		body = message.GitLabTokenKeyUnavailable
 	case errors.Is(err, store.ErrGitLabCredential):
-		status, response.Code = http.StatusServiceUnavailable, "gitlab_credential_unavailable"
-		response.Message = "無法讀取 GitLab 權杖，請檢查伺服器設定或重新儲存權杖。"
+		status, code = http.StatusServiceUnavailable, "gitlab_credential_unavailable"
+		body = message.GitLabCredentialUnreadable
 	case errors.Is(err, secrets.ErrRefNotAllowed):
-		status, response.Code = http.StatusBadRequest, "secret_ref_not_allowed"
-		response.Message = "此伺服器參照未列入白名單或屬保留名稱，請洽維運人員確認 HUSKY_ALLOWED_SECRET_REFS。"
+		status, code = http.StatusBadRequest, "secret_ref_not_allowed"
+		body = message.SecretRefNotAllowed
 	case errors.Is(err, secrets.ErrHostNotAllowed):
-		status, response.Code = http.StatusBadRequest, "gitlab_host_not_allowed"
-		response.Message = "此 GitLab 主機未列入白名單，請洽維運人員確認 HUSKY_GITLAB_ALLOWED_HOSTS。"
+		status, code = http.StatusBadRequest, "gitlab_host_not_allowed"
+		body = message.GitLabHostNotAllowed
 	case errors.Is(err, store.ErrReleasePublishing):
-		status, response.Code = http.StatusConflict, "release_publishing"
+		status, code = http.StatusConflict, "release_publishing"
 	case errors.As(err, &overlap):
-		status, response.Code = http.StatusBadRequest, "success_branch_overlap"
-		response.Message, response.Details = overlap.Error(), overlap
+		status, code = http.StatusBadRequest, "success_branch_overlap"
+		body, details = overlap.Message(), overlap
 	case errors.Is(err, store.ErrInvalid):
-		status, response.Code = http.StatusBadRequest, "invalid_request"
-		response.Message = strings.TrimPrefix(err.Error(), store.ErrInvalid.Error()+": ")
+		status, code = http.StatusBadRequest, "invalid_request"
+		var problem message.Error
+		errors.As(err, &problem)
+		body = problem.Message
+		body.Reason = strings.TrimPrefix(err.Error(), store.ErrInvalid.Error()+": ")
 	default:
 		slog.Error("request failed", "error", err)
 	}
+	response := newErrorResponse(code, body)
+	response.Details = details
 	WriteJSON(w, status, response)
 }
 

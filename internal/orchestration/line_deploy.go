@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 )
 
@@ -23,7 +24,7 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 		}
 		if err != nil || !found || baseSHA == "" {
 			now := w.now()
-			return w.store.deferRun(ctx, run, now, now.Add(w.retry), "等待讀取基底分支")
+			return w.store.deferRun(ctx, run, now, now.Add(w.retry), message.BaseLookupPending)
 		}
 	}
 	head, found, err := w.repository.LookupRef(call, run.repo, run.previewRef)
@@ -35,7 +36,7 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 	}
 	now := w.now()
 	if err != nil || (found && head != run.candidate) {
-		return w.store.stopBuild(ctx, run, now, domain.RunFailed, "無法核對固定的候選分支")
+		return w.store.stopBuild(ctx, run, now, domain.RunFailed, message.CandidateRefUnverified)
 	}
 	return w.store.runTransaction(ctx, run, now, func(tx pgx.Tx) error {
 		production, err := isReleaseTarget(ctx, tx, run.boardID, run.target)
@@ -43,7 +44,7 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 			return err
 		}
 		if production {
-			return stopRun(ctx, tx, run, domain.RunBlocked, "正式部署目標須經發版核准", nil)
+			return stopRun(ctx, tx, run, domain.RunBlocked, message.ReleaseApprovalNeeded, nil)
 		}
 		if !run.fromCandidate && !run.priorAttempt {
 			stale, err := lineRunStale(ctx, tx, run, baseSHA)
@@ -54,14 +55,14 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 				if err := requeueLine(ctx, tx, run, now); err != nil {
 					return err
 				}
-				return stopRun(ctx, tx, run, domain.RunSuperseded, "組版內容、基底或上游已變更", nil)
+				return stopRun(ctx, tx, run, domain.RunSuperseded, message.RunInputsChanged, nil)
 			}
 		}
 		wait, _, err := runDispatchUpstream(ctx, tx, run.id)
 		if err != nil {
 			return err
 		}
-		if wait != "" {
+		if wait.Reason != "" {
 			next := now.Add(w.retry)
 			return setRunStatus(ctx, tx, run.id, run.status, wait, &next)
 		}
@@ -76,7 +77,7 @@ func (w *Worker) prepareLineDeployment(ctx context.Context, run runLease) error 
 		if err := registerRunAttempt(ctx, tx, run.boardID, request, now); err != nil {
 			return err
 		}
-		return setRunStatus(ctx, tx, run.id, domain.RunDeploying, "", &now)
+		return setRunStatus(ctx, tx, run.id, domain.RunDeploying, message.Message{}, &now)
 	})
 }
 
@@ -126,9 +127,9 @@ func requeueLine(ctx context.Context, tx pgx.Tx, run runLease, now time.Time) er
 }
 
 func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, status domain.DeploymentStatus,
-	pipeline domain.Pipeline, deploymentID string, evidence *domain.DeploymentEvidence, reason string, now, next time.Time) error {
+	pipeline domain.Pipeline, deploymentID string, evidence *domain.DeploymentEvidence, reason message.Message, now, next time.Time) error {
 	if a.target != run.target {
-		status, evidence, reason = domain.DeploymentUnknown, nil, "部署目標與執行快照不符"
+		status, evidence, reason = domain.DeploymentUnknown, nil, message.TargetMismatch
 	}
 	var finished *time.Time
 	runStatus := domain.RunAwaitingReconciliation
@@ -155,7 +156,7 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 		if _, err := tx.Exec(ctx, `UPDATE orchestration_runs SET artifact_id = $2 WHERE id = $1`, run.id, evidence.ArtifactID); err != nil {
 			return err
 		}
-		return setRunStatus(ctx, tx, run.id, runStatus, "", &now)
+		return setRunStatus(ctx, tx, run.id, runStatus, message.Message{}, &now)
 	}
 	if status == domain.DeploymentFailed {
 		if err := observeLegacyAliases(ctx, tx, run.boardID, run.target, now); err != nil {
@@ -171,9 +172,9 @@ func saveLineAttempt(ctx context.Context, tx pgx.Tx, run runLease, a attempt, st
 func observeLegacyAliases(ctx context.Context, tx pgx.Tx, boardID, target string, now time.Time) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE orchestration_environments e SET state = 'unknown', observation_at = $3,
-		       observation_reason = '等待核對環境部署與產物'
+		       observation_reason = $4, observation_message = $5
 		  FROM orchestration_targets t WHERE e.board_id = $1 AND t.board_id = e.board_id
 		   AND e.environment = t.environment AND t.target_environment = $2 AND e.active_run_id IS NULL
-	`, boardID, target, now)
+	`, boardID, target, now, message.ObservationPending.Reason, message.ObservationPending)
 	return err
 }

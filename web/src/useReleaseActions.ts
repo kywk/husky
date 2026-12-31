@@ -4,8 +4,7 @@ import { ApiError, api, apiSessionScope } from './api'
 import type { Board, Candidate, PublishInput, PublishJob, ReleasePriority } from './contracts'
 import { queries } from './queries'
 import { sameCandidate, validationMessage, type Operation } from './releaseModel'
-import { localError } from './i18n'
-import { releases as t } from './i18n/releases'
+import { localError, t } from './i18n'
 
 export type ReleaseActions = ReturnType<typeof useReleaseActions>
 
@@ -57,7 +56,7 @@ export function useReleaseActions({ board, releaseId, onPublished }: {
     },
     onSuccess: (work) => {
       if (work.boardId !== board.id || work.releaseListId !== releaseId) {
-        throw localError(() => t.releaseJobReturnedByApi)
+        throw localError(() => t('releases.releaseJobReturnedByApi'))
       }
       cacheJob(work)
       onPublished(work.id)

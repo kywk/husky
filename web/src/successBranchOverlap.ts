@@ -1,6 +1,6 @@
 import { ApiError } from './api'
 import type { DeploymentTarget } from './deploymentLineContracts'
-import { lines as t } from './i18n/lines'
+import { t } from './i18n'
 
 export interface SuccessBranchOverlap {
   message: string
@@ -16,7 +16,7 @@ export function describeSuccessBranchOverlap(error: unknown, targets: Deployment
 
   function label(id: string) {
     const name = targets.find(target => target.id === id)?.name.trim()
-    return name && name !== id ? t.targetWithId(name, id) : id
+    return name && name !== id ? t('lines.targetWithId', { name, id }) : id
   }
 
   const targetIds = targets.filter(({ id, successBranch }) =>
@@ -24,7 +24,7 @@ export function describeSuccessBranchOverlap(error: unknown, targets: Deployment
     (id === otherTargetId && successBranch?.trim() === otherBranch),
   ).map(({ id }) => id)
   return {
-    message: t.successfulDeploymentBranchOfTarget(label(targetId), branch, label(otherTargetId), otherBranch),
+    message: t('lines.successfulDeploymentBranchOfTarget', { label: label(targetId), branch, label2: label(otherTargetId), otherBranch }),
     targetIds,
   }
 }

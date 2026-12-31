@@ -4,10 +4,9 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import type { Column, Service } from './controlCenterContracts'
 import { Notice, Time } from './ui'
 import './control-center.css'
-import { common } from './i18n/common'
-import { overview as t } from './i18n/overview'
+import { labels, t } from './i18n'
 
-const roleLabels = () => t.roleLabels
+const roleLabels = () => labels('overview.roleLabels')
 
 const staleAfter = 5 * 60_000
 
@@ -33,9 +32,9 @@ export function SnapshotTime({ asOf, reloadLabel }: { asOf: string; reloadLabel:
   }, [asOf])
 
   return <div className="cc-asof" aria-live="polite">
-    <p>{t.dataAsOf}<Time value={asOf} /></p>
+    <p>{t('overview.dataAsOf')}<Time value={asOf} /></p>
     {staleSnapshot === asOf ? <Notice tone="warning">
-      {t.thisDataIsMoreThan(reloadLabel)}
+      {t('overview.thisDataIsMoreThan', { reloadLabel })}
     </Notice> : null}
   </div>
 }
@@ -62,13 +61,13 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
 
   return <>
     {overflow ? <div className="cc-jump">
-      <label>{t.goToEnvironment}
+      <label>{t('overview.goToEnvironment')}
         <select value="" onChange={(event) => {
           const heading = table.current?.tHead?.rows[0].cells[event.target.selectedIndex]
           heading?.focus({ preventScroll: true })
           heading?.scrollIntoView({ inline: 'start', block: 'nearest' })
         }}>
-          <option value="" disabled>{t.selectEnvironment}</option>
+          <option value="" disabled>{t('overview.selectEnvironment')}</option>
           {columns.map((column) => <option key={column.id} value={column.id}>
             {column.label}{column.kind === 'target' ? ` · ${column.targetId}` : ''}
           </option>)}
@@ -90,7 +89,7 @@ export function MatrixTable({ label, variant, rowLabel, columns, children }: {
           <th scope="col">{rowLabel}</th>
           {columns.map((column) => <th key={column.id} scope="col" tabIndex={-1} data-kind={column.kind}>
             <span className="cc-column-label" data-role={column.role}>{column.label}</span>
-            {column.kind === 'local' ? <small>{t.localDevelopment}</small>
+            {column.kind === 'local' ? <small>{t('overview.localDevelopment')}</small>
               : column.role ? <small>{roleLabels()[column.role]}</small>
               : column.environment && column.environment !== column.label ? <small>{column.environment}</small> : null}
           </th>)}
@@ -122,14 +121,14 @@ export function MatrixPagination({ shown, total, noun, hasNext, busy, onNext }: 
   onNext: () => void
 }) {
   return <div className="cc-pagination">
-    <span role="status">{t.showingOf(shown, total, noun)}</span>
+    <span role="status">{t('overview.showingOf', { shown, total, noun })}</span>
     <button className="button cc-control" type="button" aria-disabled={!hasNext || busy}
       onClick={() => { if (hasNext && !busy) onNext() }}>
-      {busy ? common.loading2 : hasNext ? t.loadMore(noun) : t.allLoaded}
+      {busy ? t('common.loading2') : hasNext ? t('overview.loadMore', { noun }) : t('overview.allLoaded')}
     </button>
   </div>
 }
 
 export function serviceName({ name, repository }: Service) {
-  return name || repository.path?.split('/').at(-1) || repository.projectId || common.serviceBoard
+  return name || repository.path?.split('/').at(-1) || repository.projectId || t('common.serviceBoard')
 }

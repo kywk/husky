@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/store"
 )
 
@@ -75,13 +76,13 @@ func (w *Worker) Observe(ctx context.Context) error {
 type observedEnvironment struct {
 	state   domain.EnvironmentState
 	current *string
-	reason  string
+	message.Message
 }
 
 func resolveObservation(ctx context.Context, tx pgx.Tx, boardID string, env domain.Environment,
 	target string, evidence *domain.DeploymentEvidence, observeErr error) (observedEnvironment, error) {
 	if evidence != nil && evidence.Environment != env {
-		return observedEnvironment{state: domain.EnvironmentUnknown, reason: "等待核對環境部署與產物"}, nil
+		return observedEnvironment{state: domain.EnvironmentUnknown, Message: message.ObservationPending}, nil
 	}
 	// Legacy adapters normalize the reply to the requested logical role.
 	return resolvePhysicalObservation(ctx, tx, boardID, target, evidence, observeErr, true, false)
@@ -119,9 +120,9 @@ func (s *Store) finishObservation(ctx context.Context, obs observation, evidence
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE orchestration_environments SET state = $3, current_operation_id = $4, observation_at = $5,
-			       observation_reason = $6, observation_lease_until = NULL, observed_target = $7
+			       observation_reason = $6, observation_message = $8, observation_lease_until = NULL, observed_target = $7
 			 WHERE board_id = $1 AND environment = $2
-		`, obs.boardID, obs.env, result.state, result.current, next, result.reason, obs.target)
+		`, obs.boardID, obs.env, result.state, result.current, next, result.Reason, obs.target, result.Message)
 		if err != nil {
 			return err
 		}

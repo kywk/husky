@@ -4,8 +4,7 @@ import { api, isUnavailable, shareTagged } from './api'
 import type { Board, BoardRunSummary, Environment, PublishJob, Rollback, RollbackPage, Run } from './contracts'
 import type { DeploymentLines } from './deploymentLineContracts'
 import type { GovernancePolicy } from './governanceContracts'
-import { localError } from './i18n'
-import { shell as t } from './i18n/shell'
+import { localError, t } from './i18n'
 
 const pollMs = 5_000
 // 唯讀畫面離開後暫留，返回時先顯示上次內容並立即重讀。設定表單維持不暫留，避免以舊修訂版建立草稿。
@@ -40,7 +39,7 @@ export const queries = {
     queryKey: ['workspace', id, 'ticket', key, 'metadata'],
     queryFn: async ({ signal }) => {
       const data = await api.ticketMetadata(id, key, signal)
-      if (data.workspaceId !== id || data.ticketKey !== key) throw localError(() => t.responseDoesntMatchCurrentTicket)
+      if (data.workspaceId !== id || data.ticketKey !== key) throw localError(() => t('shell.responseDoesntMatchCurrentTicket'))
       return data
     },
   }),
@@ -81,7 +80,7 @@ export const queries = {
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'deployment-template'],
     queryFn: async ({ signal }) => {
       const data = await api.boardTemplate(boardId, signal)
-      if (data.boardId !== boardId) throw localError(() => t.templateDataReturnedByApi)
+      if (data.boardId !== boardId) throw localError(() => t('shell.templateDataReturnedByApi'))
       return data
     },
     enabled: Boolean(boardId),
@@ -93,7 +92,7 @@ export const queries = {
     structuralSharing: shareTagged<DeploymentLines>,
     queryFn: async ({ signal, client, queryKey }) => {
       const data = await api.deploymentLines(boardId, signal, client.getQueryData<DeploymentLines>(queryKey))
-      if (data.boardId !== boardId) throw localError(() => t.releaseLinesReturnedByApi)
+      if (data.boardId !== boardId) throw localError(() => t('shell.releaseLinesReturnedByApi'))
       return data
     },
     refetchInterval: poll,
@@ -102,7 +101,7 @@ export const queries = {
     queryKey: [...queries.lines(workspaceId, boardId).queryKey, 'targets', targetId],
     queryFn: async ({ signal }) => {
       const data = await api.targetRuntime(boardId, targetId, signal)
-      if (data.targetId !== targetId) throw localError(() => t.deploymentStatusReturnedByApi)
+      if (data.targetId !== targetId) throw localError(() => t('shell.deploymentStatusReturnedByApi'))
       return data
     },
     refetchInterval: poll,
@@ -113,7 +112,7 @@ export const queries = {
     structuralSharing: shareTagged<BoardRunSummary>,
     queryFn: async ({ signal, client, queryKey }) => {
       const data = await api.runSummary(boardId, signal, client.getQueryData<BoardRunSummary>(queryKey))
-      if (data.boardId !== boardId) throw localError(() => t.buildSummaryReturnedByApi)
+      if (data.boardId !== boardId) throw localError(() => t('shell.buildSummaryReturnedByApi'))
       return data
     },
     refetchInterval: poll,
@@ -123,7 +122,7 @@ export const queries = {
     gcTime: viewCacheMs,
     queryFn: async ({ signal }) => {
       const data = await api.runHistory(boardId, { cursor, targetId }, signal)
-      if (data.boardId !== boardId) throw localError(() => t.buildHistoryReturnedByApi)
+      if (data.boardId !== boardId) throw localError(() => t('shell.buildHistoryReturnedByApi'))
       return data
     },
     refetchOnWindowFocus: false,
@@ -133,7 +132,7 @@ export const queries = {
     queryFn: async ({ signal }) => {
       const data = await api.environmentRunFailure(boardId, environment, signal)
       if (data.boardId !== boardId || data.environment !== environment) {
-        throw localError(() => t.failureRecordReturnedByApi)
+        throw localError(() => t('shell.failureRecordReturnedByApi'))
       }
       return data
     },
@@ -156,7 +155,7 @@ export const queries = {
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'governance', 'policy'],
     queryFn: async ({ signal }) => {
       const data = await api.governancePolicy(boardId, signal)
-      if (data.boardId !== boardId) throw localError(() => t.governancePolicyReturnedByApi)
+      if (data.boardId !== boardId) throw localError(() => t('shell.governancePolicyReturnedByApi'))
       return data
     },
     // 退版保留由下一次正式部署成功解除，持續核對到提示消失。
@@ -192,7 +191,7 @@ export const queries = {
     gcTime: viewCacheMs,
     queryFn: async ({ signal }) => {
       const data = await api.archive(boardId, archiveId, signal)
-      if (data.id.toLowerCase() !== archiveId.toLowerCase()) throw localError(() => t.snapshotReturnedByApiDoesnt)
+      if (data.id.toLowerCase() !== archiveId.toLowerCase()) throw localError(() => t('shell.snapshotReturnedByApiDoesnt'))
       return data
     },
     refetchOnWindowFocus: false,
@@ -205,7 +204,7 @@ export const queries = {
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'candidates'],
     queryFn: async ({ signal }) => {
       const data = await api.releaseCandidates(releaseId, signal)
-      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw localError(() => t.candidatesReturnedByApiDont)
+      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw localError(() => t('shell.candidatesReturnedByApiDont'))
       return data
     },
     enabled,
@@ -215,7 +214,7 @@ export const queries = {
     queryKey: [...queries.board(workspaceId, boardId).queryKey, 'releases', releaseId, 'legacy-candidates', revision],
     queryFn: async ({ signal }) => {
       const data = await api.legacyReleaseCandidates(releaseId, signal)
-      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw localError(() => t.candidatesReturnedByApiDont)
+      if (data.boardId !== boardId || data.releaseListId !== releaseId) throw localError(() => t('shell.candidatesReturnedByApiDont'))
       return data
     },
     enabled: revision !== undefined,
@@ -230,7 +229,7 @@ export const queries = {
 }
 
 export async function cacheDeploymentLines(client: QueryClient, workspaceId: string, boardId: string, data: DeploymentLines) {
-  if (data.boardId !== boardId) throw localError(() => t.releaseLinesReturnedByApi)
+  if (data.boardId !== boardId) throw localError(() => t('shell.releaseLinesReturnedByApi'))
   const { queryKey } = queries.lines(workspaceId, boardId)
   await client.cancelQueries({ queryKey, exact: true })
   client.setQueryData<DeploymentLines>(queryKey, (current) =>

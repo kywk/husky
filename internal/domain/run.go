@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"husky/internal/message"
+)
 
 type RunStatus string
 
@@ -69,26 +73,26 @@ type MergeStep struct {
 // Run 的來源、環境、預覽 ref 與快照自建立起固定。
 // CandidateSHA 在全部步驟完成後設定。Deployments 依嘗試順序追加。
 type Run struct {
-	ID                    string              `json:"id"`
-	BoardID               string              `json:"boardId"`
-	ListID                string              `json:"listId"`
-	ReleaseKey            string              `json:"releaseKey,omitempty"`
-	Environment           Environment         `json:"environment"`
-	CreatedAt             time.Time           `json:"createdAt"`
-	Snapshot              RunSnapshot         `json:"snapshot"`
-	PreviewRef            string              `json:"previewRef"`
-	SuccessRef            string              `json:"successRef,omitempty"`
-	CandidateSHA          string              `json:"candidateSha,omitempty"`
-	Status                RunStatus           `json:"status"`
-	Steps                 []MergeStep         `json:"steps"`
-	Deployments           []DeploymentAttempt `json:"deployments"`
-	Reason                string              `json:"reason,omitempty"`
-	LineID                string              `json:"lineId,omitempty"`
-	StageID               string              `json:"stageId,omitempty"`
-	TargetID              string              `json:"targetId,omitempty"`
-	TargetEnvironment     string              `json:"targetEnvironment,omitempty"`
-	ConfigurationRevision int64               `json:"configurationRevision,omitempty"`
-	CandidateID           string              `json:"candidateId,omitempty"`
-	ArtifactID            string              `json:"artifactId,omitempty"`
-	TargetConfig          *TargetConfig       `json:"targetConfig,omitempty"`
+	ID           string              `json:"id"`
+	BoardID      string              `json:"boardId"`
+	ListID       string              `json:"listId"`
+	ReleaseKey   string              `json:"releaseKey,omitempty"`
+	Environment  Environment         `json:"environment"`
+	CreatedAt    time.Time           `json:"createdAt"`
+	Snapshot     RunSnapshot         `json:"snapshot"`
+	PreviewRef   string              `json:"previewRef"`
+	SuccessRef   string              `json:"successRef,omitempty"`
+	CandidateSHA string              `json:"candidateSha,omitempty"`
+	Status       RunStatus           `json:"status"`
+	Steps        []MergeStep         `json:"steps"`
+	Deployments  []DeploymentAttempt `json:"deployments"`
+	message.Message
+	LineID                string        `json:"lineId,omitempty"`
+	StageID               string        `json:"stageId,omitempty"`
+	TargetID              string        `json:"targetId,omitempty"`
+	TargetEnvironment     string        `json:"targetEnvironment,omitempty"`
+	ConfigurationRevision int64         `json:"configurationRevision,omitempty"`
+	CandidateID           string        `json:"candidateId,omitempty"`
+	ArtifactID            string        `json:"artifactId,omitempty"`
+	TargetConfig          *TargetConfig `json:"targetConfig,omitempty"`
 }

@@ -6,8 +6,7 @@ import type { Board } from './contracts'
 import type { AssignmentLocation, CreateRelease, DeploymentLine, DeploymentLines } from './deploymentLineContracts'
 import type { BoardColumn, CardSelection } from './lineBoard'
 import { cacheDeploymentLines, queries } from './queries'
-import { localError } from './i18n'
-import { board as t } from './i18n/board'
+import { localError, t } from './i18n'
 
 interface WriteOptions {
   board: Board
@@ -36,7 +35,7 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
 
   async function acceptBoard(updated: Board) {
     if (updated.id !== board.id || updated.workspaceId !== board.workspaceId) {
-      throw localError(() => t.boardIdReturnedByApi)
+      throw localError(() => t('board.boardIdReturnedByApi'))
     }
     await client.cancelQueries({ queryKey: boardKey, exact: true })
     client.setQueryData<Board>(boardKey, (current) =>
@@ -74,18 +73,18 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     onSuccess: (_, change) => {
       setAction(undefined)
       setFeedback({ get text() { return 'operation' in change && change.operation === 'add'
-        ? t.assignedToColumnCount(change.destinations.length) : t.cardPositionSaved }, transient: true })
+        ? t('board.assignedToColumnCount', { count: change.destinations.length }) : t('board.cardPositionSaved') }, transient: true })
     },
     onError: async (error) => {
       moveFocus.current = null
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         setAction(undefined)
-        setFeedback({ get text() { return t.boardOrderHasChangedReloading } })
+        setFeedback({ get text() { return t('board.boardOrderHasChangedReloading') } })
         try {
           await Promise.all([refresh(true), refreshDetail()])
-          setFeedback({ get text() { return t.boardOrderHasChangedAnd } })
+          setFeedback({ get text() { return t('board.boardOrderHasChangedAnd') } })
         } catch {
-          setFeedback({ get text() { return t.boardOrderHasChangedBut }, error: true })
+          setFeedback({ get text() { return t('board.boardOrderHasChangedBut') }, error: true })
         }
         return
       }
@@ -94,7 +93,7 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
         await refresh(true)
       } catch {
         setAction(undefined)
-        setFeedback({ get text() { return t.reloadingFailedRefreshBoard(error.message) }, error: true })
+        setFeedback({ get text() { return t('board.reloadingFailedRefreshBoard', { message: error.message }) }, error: true })
       }
     },
   })
@@ -105,13 +104,13 @@ export function useBoardWrites({ board, data, readOnly, focusedCard, laneRegion 
     },
     onSuccess: () => {
       setCreating(undefined)
-      setFeedback({ get text() { return t.releaseAdded }, transient: true })
+      setFeedback({ get text() { return t('board.releaseAdded') }, transient: true })
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.code === 'revision_conflict') {
         setCreating(undefined)
         await refresh()
-        setFeedback({ get text() { return t.releaseLinesOrBatchesHave }, error: true })
+        setFeedback({ get text() { return t('board.releaseLinesOrBatchesHave') }, error: true })
       }
     },
   })

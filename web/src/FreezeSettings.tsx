@@ -5,8 +5,7 @@ import type { Freeze } from './governanceContracts'
 import { queries } from './queries'
 import { useBoardSummary } from './routes'
 import { Dialog, LoadError, Loading, Notice, Time } from './ui'
-import { common } from './i18n/common'
-import { settings as t } from './i18n/settings'
+import { t } from './i18n'
 
 // 凍結期異動後，治理政策的 activeFreeze 與操作紀錄一併重新讀取。
 function useRefreshFreezes() {
@@ -25,15 +24,15 @@ export function FreezeSettings() {
   const items = freezes.data?.items.filter(({ boardId }) => !boardId || boardId === board.id) ?? []
 
   return <div className="section-stack" role="group" aria-labelledby="freeze-heading">
-    <h4 id="freeze-heading">{t.releaseFreezes}</h4>
-    <p className="muted">{t.newReleaseJobsCantBe}</p>
-    {freezes.isPending ? <Loading label={t.loadingFreezes} />
+    <h4 id="freeze-heading">{t('settings.releaseFreezes')}</h4>
+    <p className="muted">{t('settings.newReleaseJobsCantBe')}</p>
+    {freezes.isPending ? <Loading label={t('settings.loadingFreezes')} />
       : freezes.isError ? <LoadError error={freezes.error} retry={() => void freezes.refetch()} />
-      : items.length === 0 ? <p className="muted">{t.noCurrentOrUpcomingFreezes}</p>
+      : items.length === 0 ? <p className="muted">{t('settings.noCurrentOrUpcomingFreezes')}</p>
       : <ul className="section-stack" aria-labelledby="freeze-heading">{items.map((freeze) => <li key={freeze.id}>
-        <div><strong>{freeze.boardId ? common.thisBoard : common.entireWorkspace}</strong> · <Time value={freeze.startsAt} />{t.to}<Time value={freeze.endsAt} /></div>
-        <div>{t.reason(freeze.reason)}</div>
-        <button className="button" type="button" onClick={() => setCancelling(freeze)}>{t.cancelFreeze}</button>
+        <div><strong>{freeze.boardId ? t('common.thisBoard') : t('common.entireWorkspace')}</strong> · <Time value={freeze.startsAt} />{t('settings.to')}<Time value={freeze.endsAt} /></div>
+        <div>{t('settings.reason', { reason: freeze.reason })}</div>
+        <button className="button" type="button" onClick={() => setCancelling(freeze)}>{t('settings.cancelFreeze')}</button>
       </li>)}</ul>}
     <CreateFreezeForm />
     {cancelling ? <CancelFreezeDialog freeze={cancelling} onClose={() => setCancelling(undefined)} /> : null}
@@ -66,21 +65,21 @@ function CreateFreezeForm() {
   }
 
   return <form className="form" onSubmit={submit} onChange={() => { setInvalidRange(false); create.reset() }}>
-    <label>{t.appliesTo}
+    <label>{t('settings.appliesTo')}
       <select name="scope" defaultValue="board">
-        <option value="board">{common.thisBoard}</option>
-        <option value="workspace">{common.entireWorkspace}</option>
+        <option value="board">{t('common.thisBoard')}</option>
+        <option value="workspace">{t('common.entireWorkspace')}</option>
       </select>
     </label>
-    <p id="freeze-time-zone" className="muted">{t.enterStartAndEndTimes(timeZone)}</p>
-    <label>{t.startTime}<input type="datetime-local" aria-describedby="freeze-time-zone" name="startsAt" required /></label>
-    <label>{t.endTime}<input type="datetime-local" aria-describedby="freeze-time-zone" name="endsAt" required /></label>
-    <label>{t.freezeReason}<input name="reason" required maxLength={500} /></label>
-    {invalidRange ? <Notice tone="danger">{t.endTimeMustBeLater}</Notice> : null}
+    <p id="freeze-time-zone" className="muted">{t('settings.enterStartAndEndTimes', { timeZone })}</p>
+    <label>{t('settings.startTime')}<input type="datetime-local" aria-describedby="freeze-time-zone" name="startsAt" required /></label>
+    <label>{t('settings.endTime')}<input type="datetime-local" aria-describedby="freeze-time-zone" name="endsAt" required /></label>
+    <label>{t('settings.freezeReason')}<input name="reason" required maxLength={500} /></label>
+    {invalidRange ? <Notice tone="danger">{t('settings.endTimeMustBeLater')}</Notice> : null}
     {create.error ? <Notice tone="danger">{create.error.message}</Notice> : null}
-    {create.isSuccess ? <div role="status"><Notice tone="success">{t.freezeCreated}</Notice></div> : null}
+    {create.isSuccess ? <div role="status"><Notice tone="success">{t('settings.freezeCreated')}</Notice></div> : null}
     <div className="form-actions"><button className="button primary" disabled={create.isPending}>
-      {create.isPending ? common.creating : t.createFreeze}
+      {create.isPending ? t('common.creating') : t('settings.createFreeze')}
     </button></div>
   </form>
 }
@@ -94,17 +93,17 @@ function CancelFreezeDialog({ freeze, onClose }: { freeze: Freeze; onClose: () =
     onError: refresh,
   })
 
-  return <Dialog title={t.cancelFreeze} busy={cancel.isPending} onClose={onClose}>
+  return <Dialog title={t('settings.cancelFreeze')} busy={cancel.isPending} onClose={onClose}>
     <form className="form" onSubmit={(event) => {
       event.preventDefault()
       cancel.mutate(String(new FormData(event.currentTarget).get('reason')))
     }}>
-      <p>{t.isFrozenUntil(freeze.boardId ? common.thisBoard : common.entireWorkspace)}<Time value={freeze.endsAt} />{t.cancelingAllowsReleasesRightAway}</p>
-      <label>{t.cancellationReason}<input name="reason" required maxLength={500} autoFocus /></label>
+      <p>{t('settings.isFrozenUntil', { detail: freeze.boardId ? t('common.thisBoard') : t('common.entireWorkspace') })}<Time value={freeze.endsAt} />{t('settings.cancelingAllowsReleasesRightAway')}</p>
+      <label>{t('settings.cancellationReason')}<input name="reason" required maxLength={500} autoFocus /></label>
       {cancel.error ? <Notice tone="danger">{cancel.error.message}</Notice> : null}
       <div className="form-actions">
-        <button className="button" type="button" disabled={cancel.isPending} onClick={onClose}>{t.keepFreeze}</button>
-        <button className="button primary" disabled={cancel.isPending}>{cancel.isPending ? t.canceling : t.confirmCancellation}</button>
+        <button className="button" type="button" disabled={cancel.isPending} onClick={onClose}>{t('settings.keepFreeze')}</button>
+        <button className="button primary" disabled={cancel.isPending}>{cancel.isPending ? t('settings.canceling') : t('settings.confirmCancellation')}</button>
       </div>
     </form>
   </Dialog>

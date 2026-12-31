@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 
+	"husky/internal/message"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -58,7 +59,7 @@ type endpointList struct {
 func (h handler) list(w http.ResponseWriter, r *http.Request, target scope) {
 	raw := r.URL.Query().Get("includeDeleted")
 	if raw != "" && raw != "true" && raw != "false" {
-		server.WriteError(w, invalid("includeDeleted 必須為 true 或 false。"))
+		server.WriteError(w, invalid(message.IncludeDeletedInvalid))
 		return
 	}
 	items, err := h.ledger.list(r.Context(), target, raw == "true")
@@ -87,7 +88,7 @@ func (h handler) update(w http.ResponseWriter, r *http.Request, target scope) {
 	}
 	input, err := server.ReadJSON[updateRequest](w, r)
 	if err == nil && input.ExpectedRevision <= 0 {
-		err = invalid("expectedRevision 必須為正整數。")
+		err = invalid(message.ExpectedRevisionInvalid)
 	}
 	if err != nil {
 		server.WriteError(w, err)
@@ -114,7 +115,7 @@ func (h handler) update(w http.ResponseWriter, r *http.Request, target scope) {
 func (h handler) remove(w http.ResponseWriter, r *http.Request, target scope) {
 	expected, err := strconv.ParseInt(r.URL.Query().Get("expectedRevision"), 10, 64)
 	if err != nil || expected <= 0 {
-		server.WriteError(w, invalid("expectedRevision 必須為正整數。"))
+		server.WriteError(w, invalid(message.ExpectedRevisionInvalid))
 		return
 	}
 	respond(w, http.StatusNoContent, nil, h.ledger.remove(r.Context(), target, r.PathValue("endpointID"), expected))
@@ -147,9 +148,9 @@ func respond(w http.ResponseWriter, status int, value any, err error) {
 	case errors.Is(err, errNotRetryable):
 		server.WriteJSON(w, http.StatusConflict, map[string]string{"code": "delivery_not_retryable"})
 	case errors.Is(err, errInvalidCursor):
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"code": "invalid_cursor", "message": "投遞紀錄的分頁游標無效。"})
+		server.WriteProblem(w, http.StatusBadRequest, "invalid_cursor", message.DeliveryCursorInvalid)
 	case errors.Is(err, errInvalidLimit):
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"code": "invalid_limit", "message": "limit 必須介於 1 至 100。"})
+		server.WriteProblem(w, http.StatusBadRequest, "invalid_limit", message.InvalidLimit)
 	default:
 		server.WriteError(w, err)
 	}

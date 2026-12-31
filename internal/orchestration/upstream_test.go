@@ -2,12 +2,15 @@ package orchestration
 
 import (
 	"fmt"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 )
 
 func configureDependentLines(f *fixture, upstreamTarget string) {
@@ -108,7 +111,8 @@ func TestPostgresAC08ConfiguredUpstreamFailureWaitsForConfirmedSuccess(t *testin
 			}
 			waiting := lineTarget(f, "preview")
 			if waiting.Active != nil || waiting.Current == nil || waiting.Current.RunID != downstream.ID ||
-				len(waiting.Queue) != 1 || waiting.Queue[0].Reason != wantReason {
+				len(waiting.Queue) != 1 || waiting.Queue[0].Reason != wantReason ||
+				waiting.Queue[0].ReasonParams["target"] != "qa/internal" || !strings.HasPrefix(waiting.Queue[0].ReasonCode, "upstream_") {
 				t.Fatalf("downstream did not preserve its version and wait: %+v", waiting)
 			}
 
@@ -142,7 +146,7 @@ func TestPostgresAC08UnknownPhysicalUpstreamPreventsScheduleAndDispatch(t *testi
 	check(t, f.store.RequestReconcile(f.ctx, f.board.ID, domain.EnvUAT, f.now))
 	check(t, f.work.ScheduleLine(f.ctx))
 	target := lineTarget(f, "preview")
-	if target.Active != nil || len(target.Queue) != 1 || target.Queue[0].Reason != "等待核對 UAT" {
+	if target.Active != nil || len(target.Queue) != 1 || !reflect.DeepEqual(target.Queue[0].Message, message.UpstreamUnverified.With("target", "UAT")) {
 		t.Fatalf("downstream scheduled before upstream observation: %+v", target)
 	}
 	check(t, f.work.Observe(f.ctx))
@@ -162,7 +166,7 @@ func TestPostgresAC08UnknownPhysicalUpstreamPreventsScheduleAndDispatch(t *testi
 		t.Fatal("guard claimed a dispatch with unknown physical upstream")
 	}
 	check(t, f.work.step(f.ctx, leased))
-	if got := f.run(run.ID); ci.starts != 0 || got.Deployments[0].Status != domain.DeploymentPending || got.Reason != "等待核對 UAT" {
+	if got := f.run(run.ID); ci.starts != 0 || got.Deployments[0].Status != domain.DeploymentPending || !reflect.DeepEqual(got.Message, message.UpstreamUnverified.With("target", "UAT")) {
 		t.Fatalf("pending dispatch did not wait for upstream: %+v", got)
 	}
 

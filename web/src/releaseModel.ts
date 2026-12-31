@@ -1,6 +1,6 @@
 import { ApiError } from './api'
 import type { Board, BoardList, Candidate, ConfiguredReleaseCandidates, LegacyReleaseCandidates, PublishJob } from './contracts'
-import { releases as t } from './i18n/releases'
+import { t } from './i18n'
 
 export interface ReleaseCandidate extends Candidate {
   sha?: string
@@ -16,8 +16,8 @@ export function sameCandidate(left: Candidate | undefined, right: Candidate) {
 }
 
 export function validationMessage(code?: string, verification = 'UAT') {
-  if (code === 'main_changed') return t.mainBaseHasChangedRebuild(verification)
-  if (code === 'candidate_changed') return t.releaseContentsOrTargetSettings(verification)
+  if (code === 'main_changed') return t('releases.mainBaseHasChangedRebuild', { verification })
+  if (code === 'candidate_changed') return t('releases.releaseContentsOrTargetSettings', { verification })
 }
 
 export const hasCode = (error: unknown, code: string) => error instanceof ApiError && error.code === code
@@ -37,7 +37,7 @@ export function releaseCandidates({ board, releaseId, release, configured, legac
       && batch.releaseStageId === scope.releaseStageId ? configured : undefined
     return {
       scoped: true, confirmed: Boolean(matched), current: matched?.current, available: matched?.candidates ?? [],
-      verification: matched?.batch.verificationEnvironment ?? t.acceptanceEnvironment2,
+      verification: matched?.batch.verificationEnvironment ?? t('releases.acceptanceEnvironment2'),
     }
   }
   const uat = board.environments.UAT

@@ -73,23 +73,23 @@ func TestWorkspaceProjectCatalogContract(t *testing.T) {
 			expect("GET", search, adminToken, "", 200, firstPage)
 			expect("GET", search+"&cursor=2", adminToken, "", 200, secondPage)
 			expect("GET", list+"?revision=1&search=absent", adminToken, "", 200, `{"items":[]}`)
-			expect("GET", search+"&cursor=invalid", adminToken, "", 400, `{"code":"invalid_request","message":"GitLab 專案分頁參數無效"}`)
+			expect("GET", search+"&cursor=invalid", adminToken, "", 400, `{"code":"invalid_request","message":"GitLab 專案分頁參數無效","reason":"gitlab_cursor_invalid"}`)
 
 			for _, failure := range []catalogFailure{
-				{401, provider.ErrProjectAccessDenied, 502, "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"},
-				{403, provider.ErrProjectAccessDenied, 502, "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。"},
-				{404, provider.ErrProjectNotFound, 502, "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。"},
-				{429, provider.ErrProjectRateLimited, 503, "GitLab 暫時限制查詢頻率，請稍後重試。"},
-				{500, errors.New("upstream failure"), 502, "無法讀取 GitLab，請確認實例網址與連線狀態後重試。"},
+				{401, provider.ErrProjectAccessDenied, 502, "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。", "gitlab_access_denied"},
+				{403, provider.ErrProjectAccessDenied, 502, "GitLab 拒絕存取，請確認權杖是否有效並具備 API 讀取權限。", "gitlab_access_denied"},
+				{404, provider.ErrProjectNotFound, 502, "GitLab 找不到群組或專案，請確認路徑及權杖的可見範圍。", "gitlab_not_found"},
+				{429, provider.ErrProjectRateLimited, 503, "GitLab 暫時限制查詢頻率，請稍後重試。", "gitlab_rate_limited"},
+				{500, errors.New("upstream failure"), 502, "無法讀取 GitLab，請確認實例網址與連線狀態後重試。", "gitlab_unavailable"},
 			} {
 				fixture.failure = failure
-				body := fmt.Sprintf(`{"code":"gitlab_projects_unavailable","message":%q}`, failure.message)
+				body := fmt.Sprintf(`{"code":"gitlab_projects_unavailable","message":%q,"reason":%q}`, failure.message, failure.reason)
 				expect("GET", search, adminToken, "", failure.status, body)
 				expect("POST", boards, adminToken, selection(1), failure.status, body)
 			}
 			fixture.failure = catalogFailure{}
 			fixture.moved = true
-			expect("POST", boards, adminToken, selection(1), 400, `{"code":"invalid_request","message":"此 GitLab 專案已不在設定的群組範圍內"}`)
+			expect("POST", boards, adminToken, selection(1), 400, `{"code":"invalid_request","message":"此 GitLab 專案已不在設定的群組範圍內","reason":"gitlab_project_outside_group"}`)
 			expect("GET", boards, adminToken, "", 200, `[]`)
 
 			fixture.moved = false
@@ -116,6 +116,7 @@ type catalogFailure struct {
 	err            error
 	status         int
 	message        string
+	reason         string
 }
 
 type catalogFixture struct {

@@ -102,6 +102,10 @@ export const publishJob = {
   "status": "queued",
   "code": "sample",
   "reason": "sample",
+  "reasonCode": "sample",
+  "reasonParams": {
+    "sample": "sample"
+  },
   "mainSha": "sample",
   "archiveId": "sample",
   "pipeline": {
@@ -256,6 +260,10 @@ export const rollback = {
   "status": "queued",
   "code": "sample",
   "reason": "sample",
+  "reasonCode": "sample",
+  "reasonParams": {
+    "sample": "sample"
+  },
   "pipeline": {
     "id": "sample",
     "url": "sample"
@@ -282,6 +290,10 @@ export const rollbackPage = {
       "status": "queued",
       "code": "sample",
       "reason": "sample",
+      "reasonCode": "sample",
+      "reasonParams": {
+        "sample": "sample"
+      },
       "pipeline": {
         "id": "sample",
         "url": "sample"

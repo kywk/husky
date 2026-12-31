@@ -8,6 +8,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/governance"
+	"husky/internal/message"
 	"husky/internal/orchestration"
 	"husky/internal/store"
 )
@@ -140,7 +141,7 @@ func resumePublish(ctx context.Context, tx pgx.Tx, existing job, actor, approval
 	}
 	detail := releaseDetail(existing.candidate.Approval)
 	detail["previousCode"] = existing.Code
-	existing.Code, existing.Reason = "", ""
+	existing.Code, existing.Message = "", message.Message{}
 	return existing, recordPublish(ctx, tx, existing, actor, governance.ReleasePublishResumed, detail)
 }
 

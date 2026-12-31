@@ -10,11 +10,12 @@
   justify-items: center;
   gap: .875rem;
   padding: 2rem;
-  --ds-art-ground: light-dark(var(--accent-light), var(--ds-dark-art));
+  --ds-art-ground: #eff3f6;
 }
-.brand-login-name { font-size: clamp(2rem, 4vw, 3.375rem); line-height: 1.1; font-weight: 700; color: var(--sidebar); }
+.brand-login-name { font-size: clamp(2rem, 4vw, 3.375rem); line-height: 1.1; font-weight: 700; color: #17324d; }
 .brand-login-art { inline-size: min(100%, 42rem); block-size: min(48svh, 27rem); object-fit: contain; }
-.brand-login-caption { color: light-dark(var(--accent), #11161b); font-size: 1.25rem; font-weight: 600; }
+/* 插畫區固定淺底，名稱與副標用淺色主題的顏色。 */
+.brand-login-caption { color: #326894; font-size: 1.25rem; font-weight: 600; }
 .brand-login-panel { display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); padding: clamp(1rem, 4vw, 4rem); }
 .brand-login-actions { display: grid; gap: 1rem; inline-size: min(100%, 25rem); }
 .brand-login-actions h1 { font-size: 1.5rem; }

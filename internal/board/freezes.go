@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/governance"
+	"husky/internal/message"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -152,9 +153,7 @@ func (h handler) cancelFreeze(w http.ResponseWriter, r *http.Request) {
 		return recordFreeze(r, tx, workspace.ID, freeze, governance.FreezeCancelled, reason)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		server.WriteJSON(w, http.StatusConflict, map[string]string{
-			"code": "freeze_not_cancellable", "message": "這段凍結期已結束或已取消。",
-		})
+		server.WriteProblem(w, http.StatusConflict, "freeze_not_cancellable", message.FreezeNotCancellable)
 		return
 	}
 	respond(w, http.StatusOK, freeze, err)

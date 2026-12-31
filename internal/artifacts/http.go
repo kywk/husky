@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"husky/internal/message"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -274,10 +275,10 @@ func writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, errTooLarge):
 		status, body = http.StatusRequestEntityTooLarge, response{Code: "artifact_too_large"}
 	case errors.Is(err, errExpired):
-		status, body = http.StatusGone, response{Code: "artifact_expired", Message: "附件保存期限已到。"}
+		status, body = http.StatusGone, response{Code: "artifact_expired", Message: message.ArtifactExpired.Reason}
 	case errors.Is(err, errStorage):
 		slog.Error("artifact storage unavailable", "error", err)
-		status, body = http.StatusServiceUnavailable, response{Code: "artifact_storage_unavailable", Message: "附件儲存空間暫時無法使用。"}
+		status, body = http.StatusServiceUnavailable, response{Code: "artifact_storage_unavailable", Message: message.ArtifactStorageUnavailable.Reason}
 	case errors.Is(err, errPlatform):
 		slog.Error("artifact job verification unavailable", "error", err)
 		status, body = http.StatusServiceUnavailable, response{Code: "artifact_platform_unavailable"}

@@ -16,8 +16,7 @@ import { TargetDetails } from './TargetPanel'
 import { TargetSettingsDialog } from './TargetSettingsDialog'
 import { Empty, HotfixBadge, LoadError, Loading, Notice, PipelineLink, Sha, Time } from './ui'
 import './board-environments.css'
-import { common } from './i18n/common'
-import { environments as t } from './i18n/environments'
+import { t } from './i18n'
 
 const legacyProduction = '@legacy-prod'
 const localTracking = 'LOCAL'
@@ -53,39 +52,39 @@ export function BoardEnvironmentsPage() {
   return <section className="page-stack board-environments" aria-labelledby="environments-heading">
     <div className="sheet">
       <div className="sheet-bar">
-        <h2 id="environments-heading"><Server size={18} aria-hidden="true" />{t.environments}</h2>
+        <h2 id="environments-heading"><Server size={18} aria-hidden="true" />{t('environments.environments')}</h2>
         <div className="button-row">
           <RollbackEntry workspaceId={board.workspaceId} boardId={board.id} />
-          <Link className="button" to={`${base}/archives`}>{t.viewReleaseArchive}</Link>
-          {data && !lines.isError ? <label className="environment-filter"><span className="visually-hidden">{common.deploymentTarget}</span>
+          <Link className="button" to={`${base}/archives`}>{t('environments.viewReleaseArchive')}</Link>
+          {data && !lines.isError ? <label className="environment-filter"><span className="visually-hidden">{t('common.deploymentTarget')}</span>
         <select value={targetId} onChange={(event) => selectTarget(event.target.value)}>
-          <option value="">{t.allTargets}</option>
+          <option value="">{t('environments.allTargets')}</option>
           <option value={localTracking}>LOCAL</option>
-          {missingTarget ? <option value={targetId} disabled>{t.deploymentTargetNotFound}</option> : null}
+          {missingTarget ? <option value={targetId} disabled>{t('environments.deploymentTargetNotFound')}</option> : null}
           {data.targets.map((target) => <option key={target.id} value={target.id}>
             {target.name === target.environment ? target.name : `${target.name} · ${target.environment}`}
           </option>)}
-          {showProduction ? <option value={legacyProduction}>{t.productionReleases}</option> : null}
+          {showProduction ? <option value={legacyProduction}>{t('environments.productionReleases')}</option> : null}
         </select>
       </label> : null}
         </div>
       </div>
-    {lines.isPending ? <Loading label={common.loadingDeploymentTargets} /> : null}
+    {lines.isPending ? <Loading label={t('common.loadingDeploymentTargets')} /> : null}
     {lines.isError ? <LoadError error={lines.error} retry={() => void lines.refetch()} /> : null}
     {data && !lines.isError ? <>
-      {missingTarget ? <Notice tone="warning">{t.deploymentTargetNotFoundSelect}</Notice> : null}
-      {!data.targets.length && !showProduction && !targetId ? <Empty title={t.noPhysicalDeploymentTargets}>
-        {t.addTargetInReleaseLine}
+      {missingTarget ? <Notice tone="warning">{t('environments.deploymentTargetNotFoundSelect')}</Notice> : null}
+      {!data.targets.length && !showProduction && !targetId ? <Empty title={t('environments.noPhysicalDeploymentTargets')}>
+        {t('environments.addTargetInReleaseLine')}
       </Empty> : null}
-      {isLocal ? <Empty title={t.localBranchTracking}>
-        <p>{t.ticketsWaitInLocalUntil}</p>
-        <Link to={base}>{t.backToServiceBoard}</Link>
+      {isLocal ? <Empty title={t('environments.localBranchTracking')}>
+        <p>{t('environments.ticketsWaitInLocalUntil')}</p>
+        <Link to={base}>{t('environments.backToServiceBoard')}</Link>
       </Empty> : null}
       {(targetId ? target ? [target] : [] : data.targets).map((item) => {
         const group = batches?.get(item.id)
         const releaseGroups = [
-          { title: t.acceptanceBatches, items: group?.verification ?? [] },
-          { title: t.productionReleaseBatches, items: group?.release ?? [] },
+          { title: t('environments.acceptanceBatches'), items: group?.verification ?? [] },
+          { title: t('environments.productionReleaseBatches'), items: group?.release ?? [] },
         ]
         return <TargetRecord key={item.id + (targetId ? '/selected' : '')} title={item.name} environment={item.environment} initiallyOpen={Boolean(targetId)}
           state={current.get(item.id)}>
@@ -101,7 +100,7 @@ export function BoardEnvironmentsPage() {
         </TargetRecord>
       })}
       {showProduction && (!targetId || targetId === legacyProduction) ? <TargetRecord
-        key={targetId || 'production'} title={t.productionReleases} initiallyOpen={targetId === legacyProduction}>
+        key={targetId || 'production'} title={t('environments.productionReleases')} initiallyOpen={targetId === legacyProduction}>
         <ProductionArchive board={board} />
       </TargetRecord> : null}
     </> : null}
@@ -112,7 +111,7 @@ export function BoardEnvironmentsPage() {
 }
 
 const targetStates = (): Record<Target['state'], [string, string]> => ({
-  empty: [common.noDeployment, ''], confirmed: [t.deployed, 'success'], deploying: [common.deploying, 'info'], unknown: [common.unverified, 'warning'],
+  empty: [t('common.noDeployment'), ''], confirmed: [t('environments.deployed'), 'success'], deploying: [t('common.deploying'), 'info'], unknown: [t('common.unverified'), 'warning'],
 })
 
 function TargetRecord({ title, environment, state, initiallyOpen, children }: {
@@ -129,9 +128,9 @@ function TargetRecord({ title, environment, state, initiallyOpen, children }: {
     <summary>
       <span><strong>{title}</strong>{environment && environment !== title ? <small>{environment}</small> : null}</span>
       <span>{version ? <><code title={version.sha}>{version.label || version.sha.slice(0, 12)}</code>
-        <small>{common.build2(compactId(version.runId))}</small></> : null}</span>
+        <small>{t('common.build2', { runId: compactId(version.runId) })}</small></> : null}</span>
       <span>{status ? <span className="state-dot" data-tone={status[1]}>{status[0]}</span> : null}</span>
-      <span className="muted">{state?.tickets != null ? t.ticketCount(state.tickets) : null}</span>
+      <span className="muted">{state?.tickets != null ? t('environments.ticketCount', { count: state.tickets }) : null}</span>
       <ChevronRight className="row-chevron" size={16} aria-hidden="true" />
     </summary>
     {open ? <div className="environment-record-body section-stack">{children}</div> : null}
@@ -142,24 +141,24 @@ function ProductionArchive({ board }: { board: BoardSummary }) {
   const list = useQuery(queries.archivePage(board.workspaceId, board.id, ''))
   const id = list.isSuccess ? list.data.items[0]?.id : undefined
   const detail = useQuery({ ...queries.archive(board.workspaceId, board.id, id ?? ''), enabled: Boolean(id) })
-  if (list.isPending || (id && detail.isPending)) return <Loading label={t.loadingLatestReleaseArchive} />
+  if (list.isPending || (id && detail.isPending)) return <Loading label={t('environments.loadingLatestReleaseArchive')} />
   if (list.isError) return <LoadError error={list.error} retry={() => void list.refetch()} />
   if (detail.isError) return <LoadError error={detail.error} retry={() => void detail.refetch()} />
   const archive = detail.data
-  if (!archive) return <p className="muted">{t.noReleaseArchives}</p>
+  if (!archive) return <p className="muted">{t('environments.noReleaseArchives')}</p>
   const deployment = archive.productionDeployment
   return <div className="section-stack">
-    <h3>{t.latestReleaseArchiveRelease(archive.releaseKey)}</h3>
+    <h3>{t('environments.latestReleaseArchiveRelease', { releaseKey: archive.releaseKey })}</h3>
     {deployment ? <dl className="facts">
-      <div><dt>{common.gitlabEnvironment}</dt><dd>{deployment.environment}</dd></div>
-      <div><dt>{common.build}</dt><dd><Link to={runUrl(board.workspaceId, board.id, archive.runId)}>#{archive.runId}</Link></dd></div>
-      <div><dt>{t.versionSha}</dt><dd><Sha value={deployment.sha} full /></dd></div>
-      <div><dt>{common.deployedAt}</dt><dd><Time value={deployment.deployedAt} /></dd></div>
-      <div><dt>{common.artifact}</dt><dd><code>{deployment.artifactId}</code></dd></div>
+      <div><dt>{t('common.gitlabEnvironment')}</dt><dd>{deployment.environment}</dd></div>
+      <div><dt>{t('common.build')}</dt><dd><Link to={runUrl(board.workspaceId, board.id, archive.runId)}>#{archive.runId}</Link></dd></div>
+      <div><dt>{t('environments.versionSha')}</dt><dd><Sha value={deployment.sha} full /></dd></div>
+      <div><dt>{t('common.deployedAt')}</dt><dd><Time value={deployment.deployedAt} /></dd></div>
+      <div><dt>{t('common.artifact')}</dt><dd><code>{deployment.artifactId}</code></dd></div>
       <div><dt>CI/CD</dt><dd><PipelineLink pipeline={deployment.pipeline} /></dd></div>
-    </dl> : <p className="muted">{t.thisArchiveHasNoProduction}</p>}
+    </dl> : <p className="muted">{t('environments.thisArchiveHasNoProduction')}</p>}
     <Link to={`${boardUrl(board.workspaceId, board.id)}/archives?${new URLSearchParams({ archive: archive.id })}`}>
-      {t.viewArchivedTicketsAndRelease}
+      {t('environments.viewArchivedTicketsAndRelease')}
     </Link>
   </div>
 }

@@ -19,8 +19,7 @@ import type {
   CellTicketPage, CellTicketQuery, Overview, SnapshotPageQuery, RelatedServices, TicketIndexPage, TicketIndexQuery,
 } from './controlCenterContracts'
 import type { TargetWebhookEndpoints, WebhookDelivery, WebhookDeliveryPage, WebhookEndpoint, WebhookEndpointInput } from './webhookContracts'
-import { locale, localError, withMessage } from './i18n'
-import { shell as t } from './i18n/shell'
+import { i18n, localError, t, withMessage } from './i18n'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code?: string, readonly details?: unknown) {
@@ -100,7 +99,7 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     })
   } catch {
     ensureActive()
-    throw localError(() => t.couldntReachHuskyApiTry)
+    throw localError(() => t('shell.couldntReachHuskyApiTry'))
   }
   ensureActive()
   if (!response.ok && !(knownVersion && response.status === 304)) {
@@ -113,14 +112,14 @@ async function fetchFromHusky(path: string, options: RequestInit = {}) {
     }
     const error = body?.error ?? body
     const code = typeof error?.code === 'string' ? error.code : undefined
-    const details = error?.details ?? (error?.field || error?.reason ? error : undefined)
+    const details = error?.details ?? (error?.field || (error?.reason && !error.message) ? error : undefined)
     throw withMessage(new ApiError(response.status, '', code, details), () =>
-      code === 'repository_already_registered' ? t.thisGitlabProjectAlreadyHas
-        : response.status === 401 ? t.yourSessionHasExpiredSign
-        : response.status === 403 ? t.youDontHavePermissionTo
-        // 中文沿用後端訊息，英文以錯誤代碼對應。沒有對應的代碼顯示原文。
-        : locale() === 'en' && code && Object.hasOwn(t.serverErrors, code) ? t.serverErrors[code as keyof typeof t.serverErrors]
-        : typeof error?.message === 'string' ? error.message : t.huskyApiRespondedWithHttp(response.status))
+      code === 'repository_already_registered' ? t('shell.thisGitlabProjectAlreadyHas')
+        : response.status === 401 ? t('shell.yourSessionHasExpiredSign')
+        : response.status === 403 ? t('shell.youDontHavePermissionTo')
+        // reason 是比 code 更細的句子代碼。
+        : typeof error?.message === 'string' ? i18n.server(error.reason, error.params, i18n.server(code, error.params, error.message))
+        : t('shell.huskyApiRespondedWithHttp', { statusText: response.status }))
   }
   return { response, ensureActive }
 }
@@ -131,7 +130,7 @@ export function fetchApi(path: string, options?: RequestInit) {
 
 async function readJSON<T>(response: Response): Promise<T> {
   if (!(response.headers.get('content-type') ?? '').includes('json')) {
-    throw localError(() => t.huskyApiResponseHasInvalid)
+    throw localError(() => t('shell.huskyApiResponseHasInvalid'))
   }
   return response.json()
 }
@@ -178,7 +177,7 @@ function validateSession(session: NamedSession) {
   if (!session?.user?.id || typeof session.user.displayName !== 'string' ||
     typeof session.csrfToken !== 'string' || !session.csrfToken ||
     !Number.isFinite(Date.parse(session.expiresAt))) {
-    throw localError(() => t.signInSessionResponseHas)
+    throw localError(() => t('shell.signInSessionResponseHas'))
   }
   return session
 }
@@ -205,7 +204,7 @@ export async function loadBrowserSession(signal: AbortSignal): Promise<SessionSt
 
 export async function logoutBrowserSession() {
   const { response } = await fetchFromHusky('auth/logout', { method: 'POST', redirect: 'error' })
-  if (response.status !== 204) throw localError(() => t.signOutCouldntBeConfirmed)
+  if (response.status !== 204) throw localError(() => t('shell.signOutCouldntBeConfirmed'))
 }
 
 const boardPath = (id: string) => `/boards/${segment(id)}`
@@ -228,7 +227,7 @@ function write<T>(path: string, method: 'POST' | 'PATCH' | 'PUT', body?: object)
 async function submitCommand(path: string) {
   const { response } = await fetchApi(path, { method: 'POST' })
   if (response.status !== 202 && response.status !== 204) {
-    throw localError(() => t.huskyApiDidntConfirmAction)
+    throw localError(() => t('shell.huskyApiDidntConfirmAction'))
   }
 }
 
@@ -269,7 +268,7 @@ export const api = {
     write<CardComment>(commentPath(board, card, id), 'PATCH', { body }),
   deleteComment: async (board: string, card: string, id: string) => {
     const { response } = await fetchApi(commentPath(board, card, id), { method: 'DELETE' })
-    if (response.status !== 204) throw localError(() => t.couldntConfirmWhetherCommentWas)
+    if (response.status !== 204) throw localError(() => t('shell.couldntConfirmWhetherCommentWas'))
   },
   workspaces: (signal?: AbortSignal) => request<Workspace[]>('/workspaces', { signal }),
   workspaceGitLab: (id: string, signal: AbortSignal) =>

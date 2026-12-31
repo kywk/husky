@@ -9,9 +9,7 @@ import { enc, key, useList, useRead, write, type Run, type Schema, type Values, 
 import { categoryOf, effectiveValue, type Tone } from './flowModel'
 import { explain, explainCode } from './messages'
 import { states } from './Summary'
-import { live } from '../i18n'
-import { common } from '../i18n/common'
-import { flows as t } from '../i18n/flows'
+import { live, t } from '../i18n'
 
 const icons: Record<Tone | 'bolt', LucideIcon> = {
   scan: ShieldCheck, doc: FileText, mail: Mail, images: Package, library: ClipboardList, link: Link2, code: CodeXml, bolt: Zap,
@@ -55,7 +53,7 @@ export function SearchBox({ label, value, onChange }: { label: string; value: st
 export function Table({ label, columns, children }: { label: string; columns: string[]; children: ReactNode }) {
   return <div className="table" role="region" aria-label={label} tabIndex={0}>
     <table>
-      <thead><tr>{columns.map((name, i) => <th scope="col" key={i}>{name || <span className="sr">{common.actions}</span>}</th>)}</tr></thead>
+      <thead><tr>{columns.map((name, i) => <th scope="col" key={i}>{name || <span className="sr">{t('common.actions')}</span>}</th>)}</tr></thead>
       <tbody>{children}</tbody>
     </table>
   </div>
@@ -73,7 +71,7 @@ export function bytes(n?: number) {
   return `${unit && n < 100 ? Number(n.toFixed(1)) : Math.round(n)} ${units[unit]}`
 }
 
-export function Details({ data, title = t.details, open = false }: { data: unknown; title?: string; open?: boolean }) {
+export function Details({ data, title = t('flows.details'), open = false }: { data: unknown; title?: string; open?: boolean }) {
   return <details className="raw" open={open}>
     <summary>{title}</summary>
     <pre>{JSON.stringify(data, null, 2)}</pre>
@@ -95,7 +93,7 @@ export function useAction(base: string) {
     notify(null)
     try {
       const result = await task()
-      notify(result === undefined ? live(() => t.done) : result)
+      notify(result === undefined ? live(() => t('flows.done')) : result)
       if (result !== null) await client.invalidateQueries({ queryKey: key(base) })
       return result !== null
     } catch (e) {
@@ -111,15 +109,15 @@ export function useAction(base: string) {
     fail(undefined)
     notify(null)
   }
-  const dismiss = <button type="button" className="plain dismiss" aria-label={t.dismissMessage} onClick={clear}><X size={16} aria-hidden="true" /></button>
+  const dismiss = <button type="button" className="plain dismiss" aria-label={t('flows.dismissMessage')} onClick={clear}><X size={16} aria-hidden="true" /></button>
   const status = error ? <div className="message bad" role="alert">
     <div>
       {explain(error)}
-      {error instanceof ApiError && error.details != null ? <Details title={t.errorLocation} data={error.details} /> : null}
+      {error instanceof ApiError && error.details != null ? <Details title={t('flows.errorLocation')} data={error.details} /> : null}
     </div>
     {dismiss}
   </div> : note ? <div className="message ok" role="status"><div>{note}</div>{dismiss}</div>
-    : pending ? <div className="message" role="status">{t.processing}</div> : null
+    : pending ? <div className="message" role="status">{t('flows.processing')}</div> : null
   return { pending, error, status, act, clear }
 }
 
@@ -148,8 +146,8 @@ export function useAsk() {
         <input name={name} required pattern=".*\S.*" autoComplete="off" />
       </label>)}
       <footer>
-        <button type="button" onClick={closeDialog}>{common.cancel}</button>
-        <button className="primary">{question.ok ?? t.confirm}</button>
+        <button type="button" onClick={closeDialog}>{t('common.cancel')}</button>
+        <button className="primary">{question.ok ?? t('flows.confirm')}</button>
       </footer>
     </form>
   </Dialog> : null
@@ -163,10 +161,10 @@ export function closeDialog(e: { currentTarget: Element } | FormEvent<HTMLFormEl
 export async function changeState(
   ask: ReturnType<typeof useAsk>['ask'], title: string, path: string, revision: number, extra = {},
 ) {
-  const answer = await ask({ title, fields: [{ name: 'reason', label: t.reason }] })
+  const answer = await ask({ title, fields: [{ name: 'reason', label: t('flows.reason') }] })
   if (!answer) return null
   await write(path, { expectedRevision: revision, reason: answer.reason, ...extra }, path.endsWith('/lock') ? 'PUT' : 'POST')
-  return live(() => t.done)
+  return live(() => t('flows.done'))
 }
 
 export function ParameterInput({ name, parameter: p, value, disabled, optional, onChange }: {
@@ -182,8 +180,8 @@ export function ParameterInput({ name, parameter: p, value, disabled, optional, 
     const options = p.type === 'boolean' ? ['true', 'false'] : (p.choices ?? [])
     return <select aria-label={label} disabled={disabled} value={String(value ?? '')}
       onChange={(e) => onChange(p.type === 'boolean' ? e.target.value === 'true' : e.target.value)}>
-      {value === undefined ? <option value="" disabled>{common.selectOption}</option> : null}
-      {options.map((x) => <option key={x} value={x}>{p.type === 'boolean' ? (x === 'true' ? t.yes : t.no) : x}</option>)}
+      {value === undefined ? <option value="" disabled>{t('common.selectOption')}</option> : null}
+      {options.map((x) => <option key={x} value={x}>{p.type === 'boolean' ? (x === 'true' ? t('flows.yes') : t('flows.no')) : x}</option>)}
     </select>
   }
   const number = p.type === 'integer'
@@ -193,7 +191,7 @@ export function ParameterInput({ name, parameter: p, value, disabled, optional, 
 }
 
 export const shown = (value: Values[string] | undefined) =>
-  value === undefined || value === '' ? t.notSet : value === true ? t.yes : value === false ? t.no : String(value)
+  value === undefined || value === '' ? t('flows.notSet') : value === true ? t('flows.yes') : value === false ? t('flows.no') : String(value)
 
 export function Fields({ schema, values, change, defaults = {}, preview = false }: {
   schema?: Schema
@@ -205,19 +203,19 @@ export function Fields({ schema, values, change, defaults = {}, preview = false 
   return <>{Object.entries(schema?.parameters ?? {}).map(([k, p]) => {
     const own = Object.hasOwn(values, k)
     const locked = !preview && !p.overridable
-    const fallback = Object.hasOwn(defaults, k) ? t.boardDefaultValue(shown(defaults[k])) : t.templateDefaultValue(shown(p.default))
+    const fallback = Object.hasOwn(defaults, k) ? t('flows.boardDefaultValue', { value: shown(defaults[k]) }) : t('flows.templateDefaultValue', { value: shown(p.default) })
     return <div className="field" key={k}>
       <label>{p.label || k}
         <ParameterInput name={k} parameter={p} disabled={locked} value={effectiveValue(schema, k, values, defaults)}
           onChange={(v) => change({ ...values, [k]: v })} />
       </label>
       {preview ? null : <div className="row">
-        <small>{locked ? t.lockedByTemplate : fallback}</small>
-        {own && !locked ? <button type="button" className="plain" aria-label={t.restoreValue(p.label || k)} onClick={() => {
+        <small>{locked ? t('flows.lockedByTemplate') : fallback}</small>
+        {own && !locked ? <button type="button" className="plain" aria-label={t('flows.restoreValue', { name: p.label || k })} onClick={() => {
           const next = { ...values }
           delete next[k]
           change(next)
-        }}>{t.restore}</button> : <small>{locked ? '' : t.inherited}</small>}
+        }}>{t('flows.restore')}</button> : <small>{locked ? '' : t('flows.inherited')}</small>}
       </div>}
     </div>
   })}</>
@@ -226,7 +224,7 @@ export function Fields({ schema, values, change, defaults = {}, preview = false 
 export function checkText(r: { check?: string; score?: number | null; threshold?: number | null }) {
   const verdict = r.check && (states()[r.check] || r.check)
   if (r.score == null) return verdict || '—'
-  return t.score(r.score, verdict ? ' · ' + verdict : '', r.threshold == null ? '' : t.threshold(r.threshold))
+  return t('flows.score', { score: r.score, detail: verdict ? ' · ' + verdict : '', detail2: r.threshold == null ? '' : t('flows.threshold', { threshold: r.threshold }) })
 }
 
 export function TestResult({ base, id }: { base: string; id: string }) {
@@ -234,15 +232,15 @@ export function TestResult({ base, id }: { base: string; id: string }) {
   const versions = useList<Version>(base, '/templates')
   const run = q.data
   return <div className="test-result">
-    <strong>{t.isolatedTestRun(shortId(id))}</strong>{' '}
+    <strong>{t('flows.isolatedTestRun', { id: shortId(id) })}</strong>{' '}
     {run ? <Pill tone={runTone(run.execution, run.check)}>{states()[run.execution] || run.execution}</Pill> : null}
     {q.error ? <p>{explain(q.error)}</p> : null}
     <ul>{run?.steps?.map((s) => <li key={s.id}>
-      <span>{versions.data?.find((v) => v.versionId === s.versionId)?.displayName ?? t.draftComponent}</span>
+      <span>{versions.data?.find((v) => v.versionId === s.versionId)?.displayName ?? t('flows.draftComponent')}</span>
       <Pill tone={runTone(s.execution, s.check)}>{states()[s.execution] || s.execution}</Pill>
       <small>{checkText(s)}{s.reason ? ' · ' + (explainCode(s.reason) ?? s.reason) : ''}</small>
     </li>)}</ul>
-    {run ? <Details title={t.rawTestRunData} data={run} /> : null}
+    {run ? <Details title={t('flows.rawTestRunData')} data={run} /> : null}
   </div>
 }
 

@@ -11,7 +11,7 @@ async function monitor(page, errors) {
   await page.context().route('**/*', route => {
     const request = route.request()
     if (request.url().startsWith(url) && request.method() === 'GET' &&
-      !/\/(api|auth)\//.test(request.url()) && !['xhr', 'fetch'].includes(request.resourceType())) return route.continue()
+      !/\/(api|auth)\//.test(request.url()) && (request.url().startsWith(url + 'locales/') || !['xhr', 'fetch'].includes(request.resourceType()))) return route.continue()
     errors.push(request.url())
     return route.abort()
   })
@@ -42,8 +42,11 @@ try {
         if (await menu.isVisible()) await menu.click()
         await page.locator('[data-locale="zh-TW"]').click()
         await page.keyboard.press('Escape')
-        assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hant-TW')
+        await page.locator(`html[lang=${lang}]`).waitFor()
+        assert.equal(await page.locator('.locale-btn[aria-pressed=true]').getAttribute('data-locale'), lang)
       }
+      const demoLinks = await page.locator('a[href*="./demo/"]').evaluateAll(links => links.map(link => new URL(link.href).searchParams.get('lang')))
+      assert.deepEqual(demoLinks, Array(5).fill(lang))
       assert.equal(await css('.site-header', 'height'), '64px')
       assert.equal(await css('.frame-brand img', 'width'), '34px')
       assert.equal(await css('.frame-brand', 'fontWeight'), '700')

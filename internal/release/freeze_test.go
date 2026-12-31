@@ -13,6 +13,8 @@ import (
 
 type frozenResponse struct {
 	Code    string
+	Message string
+	Params  map[string]string
 	Details struct {
 		FreezeID string `json:"freezeId"`
 		EndsAt   time.Time
@@ -56,6 +58,11 @@ func TestPostgresReleaseFreeze(t *testing.T) {
 	refused := callReleaseForSubject[frozenResponse](t, api, "bob", http.MethodPost, fixture.path("publish"), request, http.StatusConflict)
 	if refused.Code != "release_frozen" || refused.Details.FreezeID != own.ID || !refused.Details.EndsAt.Equal(own.EndsAt) || refused.Details.Reason != "年終結帳" {
 		t.Fatalf("refusal = %+v, want freeze %+v", refused, own)
+	}
+	endsAt := own.EndsAt.Format(time.RFC3339)
+	if refused.Params["endsAt"] != endsAt || refused.Params["reason"] != "年終結帳" ||
+		refused.Message != "目前在發版凍結期，無法建立新的發版工作。解除時間 "+endsAt+"；原因：年終結帳" {
+		t.Fatalf("refusal text = %q, %v", refused.Message, refused.Params)
 	}
 	cancel(own.ID, http.StatusOK)
 	cancel(own.ID, http.StatusConflict)
@@ -141,7 +148,8 @@ func TestPostgresHotfixFreezeOverride(t *testing.T) {
 	blank.FreezeOverride = &FreezeOverrideRequest{Reason: " "}
 	publish("bob", blank, http.StatusBadRequest)
 	// 看板未開雙人規則，覆寫時仍強制。
-	if body := publish("alice", request, http.StatusConflict); !strings.Contains(body, "second_approver_required") {
+	if body := publish("alice", request, http.StatusConflict); !strings.Contains(body, `"code":"second_approver_required"`) ||
+		!strings.Contains(body, `"reason":"freeze_second_approver_required"`) || !strings.Contains(body, "凍結期覆寫要求核准者與發版者不同。") {
 		t.Fatal(body)
 	}
 	started := callReleaseForSubject[Publish](t, api, "bob", http.MethodPost, fixture.path("publish"), request, http.StatusAccepted)

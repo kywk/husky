@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/provider"
 )
 
@@ -124,7 +125,7 @@ func recordPhysicalObservation(ctx context.Context, tx pgx.Tx, boardID, target s
 
 func resolvePhysicalObservation(ctx context.Context, tx pgx.Tx, boardID, target string, evidence *domain.DeploymentEvidence,
 	observeErr error, legacy, production bool) (observedEnvironment, error) {
-	result := observedEnvironment{state: domain.EnvironmentUnknown, reason: "等待核對環境部署與產物"}
+	result := observedEnvironment{state: domain.EnvironmentUnknown, Message: message.ObservationPending}
 	if observeErr != nil {
 		return result, nil
 	}
@@ -155,7 +156,7 @@ func resolvePhysicalObservation(ctx context.Context, tx pgx.Tx, boardID, target 
 	`, boardID, target, evidence.DeploymentID, evidence.SHA, evidence.ArtifactID, evidence.Pipeline.ID,
 		dbTime(evidence.DeployedAt), legacy, evidence.Environment, production).Scan(&operationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		result.reason = "實際部署尚未對應至 Husky 組版"
+		result.Message = message.DeploymentUnattributed
 		return result, nil
 	}
 	if err != nil {

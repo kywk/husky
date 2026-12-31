@@ -13,9 +13,7 @@ import { brokenReference, categoryOf, firstIncomplete, latestVersions, placeStep
 import { closeDialog, Details, Failure, Pill, SearchBox, TestResult, Tile, useAction } from './Shared'
 import { StepInspector, type Defaults } from './StepInspector'
 import { draftKey, flowPath, triggers } from './Summary'
-import { live } from '../i18n'
-import { common } from '../i18n/common'
-import { flows as t } from '../i18n/flows'
+import { live, t } from '../i18n'
 
 export function Editor(props: PanelProps) {
   const { workspace, board, base } = props
@@ -31,7 +29,7 @@ export function Editor(props: PanelProps) {
   const flows = useList<Flow>(base, '/flows')
   const versions = useList<Version>(scope(workspace), '/templates')
   if (lines.error || versions.error) return <Failure error={lines.error || versions.error} />
-  if (lines.isPending || versions.isPending) return <Loading label={t.loadingFlow} />
+  if (lines.isPending || versions.isPending) return <Loading label={t('flows.loadingFlow')} />
 
   // 計數與畫布一致，尚未儲存的草稿也計入。
   const count = (id: string, current?: Flow) => {
@@ -43,25 +41,25 @@ export function Editor(props: PanelProps) {
   const head = ({ pill, actions, current }: HeadSlots) => <header className="editor-head">
     <div className="row">
       <div className="actions">
-        <h2>{t.followUpFlow2}</h2>
-        <select aria-label={t.releaseLine} value={line?.id ?? ''} onChange={(e) => set({ line: e.target.value })}>
-          {line ? null : <option value="" disabled>{t.selectReleaseLine}</option>}
+        <h2>{t('flows.followUpFlow2')}</h2>
+        <select aria-label={t('flows.releaseLine')} value={line?.id ?? ''} onChange={(e) => set({ line: e.target.value })}>
+          {line ? null : <option value="" disabled>{t('flows.selectReleaseLine')}</option>}
           {options.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
         {pill}
       </div>
       <div className="actions">{actions}</div>
     </div>
-    <div className="stages ds-switch" role="group" aria-label={t.deploymentStage}>
+    <div className="stages ds-switch" role="group" aria-label={t('flows.deploymentStage')}>
       {stages.map((s) => <button className="ds-option" type="button" aria-pressed={s === stage} key={s.id} onClick={() => set({ line: line!.id, stage: s.id })}>
-        {s.name}<b className="ds-tab-count" aria-label={t.componentCount2(count(s.id, s === stage ? current : undefined))}>{count(s.id, s === stage ? current : undefined)}</b>
+        {s.name}<b className="ds-tab-count" aria-label={t('flows.componentCount2', { count: count(s.id, s === stage ? current : undefined) })}>{count(s.id, s === stage ? current : undefined)}</b>
       </button>)}
     </div>
   </header>
 
-  if (!stage) return <>{head({})}<p className="empty-note">{t.selectStageThatDeploys}</p></>
+  if (!stage) return <>{head({})}<p className="empty-note">{t('flows.selectStageThatDeploys')}</p></>
   if (q.error) return <>{head({})}<Failure error={q.error} /></>
-  if (!q.data) return <>{head({})}<Loading label={t.loadingFlow} /></>
+  if (!q.data) return <>{head({})}<Loading label={t('flows.loadingFlow')} /></>
   return <Workbench key={path} {...props} path={path} stage={stage} saved={q.data} versions={versions.data} head={head} />
 }
 
@@ -127,7 +125,7 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
   function arrange(next: Flow['groups']) {
     const broken = brokenReference(next, find)
     if (broken) {
-      warn(live(() => t.stillUsesThisOutputRemove(find(broken)?.displayName ?? t.laterComponent)))
+      warn(live(() => t('flows.stillUsesThisOutputRemove', { find: find(broken)?.displayName ?? t('flows.laterComponent') })))
       return false
     }
     warn(undefined)
@@ -149,12 +147,12 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
     warn(undefined)
     const invalid = inspector.current?.querySelector<HTMLInputElement>(':is(input, select):invalid')
     if (invalid) return void invalid.reportValidity()
-    if (command === '/test' && !steps.some((s) => s.enabled)) return warn(live(() => t.addAndEnableAtLeast))
+    if (command === '/test' && !steps.some((s) => s.enabled)) return warn(live(() => t('flows.addAndEnableAtLeast')))
     const incomplete = firstIncomplete(groups, find)
     if (incomplete) {
       action.clear()
       choose(incomplete.step.id)
-      return warn(live(() => t.isMissingRequiredInputChoose(find(incomplete.step)?.displayName ?? '', incomplete.inputs.join(common.comma))))
+      return warn(live(() => t('flows.isMissingRequiredInputChoose', { displayName: find(incomplete.step)?.displayName ?? '', join: incomplete.inputs.join(t('common.comma')) })))
     }
     void action.act(async () => {
       const { source, artifacts, trigger, enabled, topologyRevision, defaultsRevision, revision } = flow
@@ -170,12 +168,12 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
         })),
       }
       const res = await write<{ testRunId?: string; errors?: unknown[] }>(base + path + command, payload, command ? 'POST' : 'PUT')
-      if (res.errors?.length) return <Details open title={t.fixFlow} data={res.errors} />
+      if (res.errors?.length) return <Details open title={t('flows.fixFlow')} data={res.errors} />
       if (res.testRunId) return <TestResult base={scope(workspace)} id={res.testRunId} />
-      if (command) return live(() => t.checkPassedYouCanSave)
+      if (command) return live(() => t('flows.checkPassedYouCanSave'))
       setLocal(undefined)
       client.removeQueries({ queryKey: draft, exact: true })
-      return live(() => t.savedNewSettingsApplyTo)
+      return live(() => t('flows.savedNewSettingsApplyTo'))
     })
   }
   const conflict = action.error instanceof ApiError && action.error.code === 'revision_conflict'
@@ -183,45 +181,45 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
   return <>
     {head({
       current: flow,
-      pill: caps.edit ? dirty ? <Pill tone="warn">{t.unsaved}</Pill> : null : <Pill>{t.readOnly}</Pill>,
+      pill: caps.edit ? dirty ? <Pill tone="warn">{t('flows.unsaved')}</Pill> : null : <Pill>{t('flows.readOnly')}</Pill>,
       actions: caps.edit ? <fieldset className="actions" disabled={action.pending}>
-        <label className="inline"><input type="checkbox" checked={!!flow.enabled} onChange={(e) => update({ enabled: e.target.checked })} />{t.enableFlow}</label>
-        {dirty ? <button type="button" aria-label={t.discardUnsavedDraft} onClick={reset}>{t.discard}</button> : null}
-        <button type="button" onClick={() => submit('/validate')}>{t.check}</button>
-        <button type="button" title={t.sendsNoNotificationsAndDoesnt} onClick={() => submit('/test')}><Play size={16} aria-hidden="true" />{t.isolatedTestRun2}</button>
-        <button type="button" className="primary" onClick={() => submit('')}>{t.saveFlow}</button>
-      </fieldset> : <Pill tone={flow.enabled ? 'ok' : undefined}>{flow.enabled ? common.enabled : t.disabled}</Pill>,
+        <label className="inline"><input type="checkbox" checked={!!flow.enabled} onChange={(e) => update({ enabled: e.target.checked })} />{t('flows.enableFlow')}</label>
+        {dirty ? <button type="button" aria-label={t('flows.discardUnsavedDraft')} onClick={reset}>{t('flows.discard')}</button> : null}
+        <button type="button" onClick={() => submit('/validate')}>{t('flows.check')}</button>
+        <button type="button" title={t('flows.sendsNoNotificationsAndDoesnt')} onClick={() => submit('/test')}><Play size={16} aria-hidden="true" />{t('flows.isolatedTestRun2')}</button>
+        <button type="button" className="primary" onClick={() => submit('')}>{t('flows.saveFlow')}</button>
+      </fieldset> : <Pill tone={flow.enabled ? 'ok' : undefined}>{flow.enabled ? t('common.enabled') : t('flows.disabled')}</Pill>,
     })}
     <div className="editor-messages">
       {requested ? <div className="message" role="status">
-        <div>{t.addToDraft(requested.displayName, requested.version, stage.name)}</div>
+        <div>{t('flows.addToDraft', { displayName: requested.displayName, version: requested.version, name: stage.name })}</div>
         <button type="button" className="primary" disabled={action.pending} onClick={() => {
           add(requested.versionId)
           params.delete('version')
           route(params, { replace: true })
-        }}>{t.addComponent}</button>
+        }}>{t('flows.addComponent')}</button>
       </div> : null}
       {warning ? <p className="message warn" role="alert">{warning}</p> : null}
       {action.status}
       {conflict ? <div className="message warn conflict">
         <div className="actions">
-          <button type="button" onClick={() => client.invalidateQueries({ queryKey: draft.slice(1) })}>{t.reloadCurrentSettings}</button>
+          <button type="button" onClick={() => client.invalidateQueries({ queryKey: draft.slice(1) })}>{t('flows.reloadCurrentSettings')}</button>
           <button type="button" onClick={() => {
             update({ revision: saved.revision, topologyRevision: saved.topologyRevision, defaultsRevision: saved.defaultsRevision })
             action.clear()
-          }}>{t.keepDraftOnLatestRevision}</button>
+          }}>{t('flows.keepDraftOnLatestRevision')}</button>
         </div>
-        <Details title={t.serverVersion} data={saved} />
-        <Details title={t.myDraft} data={flow} />
+        <Details title={t('flows.serverVersion')} data={saved} />
+        <Details title={t('flows.myDraft')} data={flow} />
       </div> : null}
     </div>
     <div className={'editor' + (caps.edit ? '' : ' viewer')}>
-      {caps.edit ? <section className="palette" aria-label={t.componentLibrary}>
-        <h3 className="panel-title">{t.componentLibrary}</h3>
-        <SearchBox label={t.searchComponents} value={search} onChange={filter} />
+      {caps.edit ? <section className="palette" aria-label={t('flows.componentLibrary')}>
+        <h3 className="panel-title">{t('flows.componentLibrary')}</h3>
+        <SearchBox label={t('flows.searchComponents')} value={search} onChange={filter} />
         {templates.filter((v) => (v.displayName + v.category + categoryOf(v.category).label).toLowerCase().includes(search.toLowerCase()))
           .map((v) => <button type="button" className="item" key={v.versionId} disabled={action.pending} draggable
-            aria-label={t.addVersion(v.displayName, categoryOf(v.category).label, v.version)} title={t.dragIntoFlowOrSelect}
+            aria-label={t('flows.addVersion', { displayName: v.displayName, label: categoryOf(v.category).label, version: v.version })} title={t('flows.dragIntoFlowOrSelect')}
             onDragStart={(e) => {
               e.dataTransfer.setData('version', v.versionId)
               e.dataTransfer.effectAllowed = 'copy'
@@ -230,8 +228,8 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
             <Tile category={v.category} /><span>{v.displayName}<small>{categoryOf(v.category).label}</small></span>
             <Plus size={17} aria-hidden="true" />
           </button>)}
-        {templates.length ? <p>{t.dragIntoFlowOrSelectTo}</p> : <p>{t.noPublishedComponents}</p>}
-        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>{t.manageComponentLibrary}<ArrowUpRight size={14} aria-hidden="true" /></Link>
+        {templates.length ? <p>{t('flows.dragIntoFlowOrSelectTo')}</p> : <p>{t('flows.noPublishedComponents')}</p>}
+        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>{t('flows.manageComponentLibrary')}<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </section> : null}
       <FlowCanvas stage={stage.name} flow={flow} find={find} selected={step?.id} disabled={action.pending} readOnly={!caps.edit}
         defaults={new Map(used.map((id) => [id, defaultsOf(id)?.data?.overrides ?? {}]))}
@@ -241,16 +239,16 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
           if (moved && caps.edit && !action.pending) place(moved, target)
         }}
         onDropVersion={add} onTrigger={() => open({ kind: 'trigger' })} onSource={() => open({ kind: 'source' })} />
-      <section className="inspector" aria-label={t.componentSettings} ref={inspector}>
+      <section className="inspector" aria-label={t('flows.componentSettings')} ref={inspector}>
         {step ? <StepInspector key={step.id} base={base} step={step} index={index} groups={groups} versions={versions}
           defaults={defaultsOf(step.versionId)?.data} defaultsError={defaultsOf(step.versionId)?.error ?? null}
           disabled={action.pending} readOnly={!caps.edit} onPlace={place}
           onReorder={(to) => arrange(swapGroups(groups, index, to))} onCopy={() => place({ ...step, id: newId() }, index)}
           onDefaults={(delta) => { if (dirty) update({ defaultsRevision: flow.defaultsRevision + delta }) }} />
-          : <><h3 className="panel-title">{t.componentSettings}</h3><p>{t.selectActionFromComponentLibrary}</p></>}
+          : <><h3 className="panel-title">{t('flows.componentSettings')}</h3><p>{t('flows.selectActionFromComponentLibrary')}</p></>}
       </section>
     </div>
-    {panel?.kind === 'choose' ? <Dialog title={panel.target === groups.length ? t.addNextGroup : t.addToGroupInParallel(panel.target + 1)} onClose={() => open(undefined)}>
+    {panel?.kind === 'choose' ? <Dialog title={panel.target === groups.length ? t('flows.addNextGroup') : t('flows.addToGroupInParallel', { position: panel.target + 1 })} onClose={() => open(undefined)}>
       {templates.map((v) => <button type="button" className="item" key={v.versionId} onClick={(e) => {
         add(v.versionId, panel.target)
         closeDialog(e)
@@ -258,19 +256,19 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
         <Tile category={v.category} /><span>{v.displayName}<small>{categoryOf(v.category).label} · {v.version}</small></span>
         <Plus size={17} aria-hidden="true" />
       </button>)}
-      {templates.length ? null : <p>{t.noPublishedComponents}</p>}
+      {templates.length ? null : <p>{t('flows.noPublishedComponents')}</p>}
     </Dialog> : null}
-    {panel?.kind === 'trigger' ? <Dialog title={t.whenFollowUpFlowStarts} onClose={() => open(undefined)}>
+    {panel?.kind === 'trigger' ? <Dialog title={t('flows.whenFollowUpFlowStarts')} onClose={() => open(undefined)}>
       <form onSubmit={(e) => {
         e.preventDefault()
         update({ trigger: String(new FormData(e.currentTarget).get('trigger')) })
         closeDialog(e)
       }}>
         <fieldset disabled={!caps.edit}>
-          <label>{t.stageEvent}<select name="trigger" defaultValue={flow.trigger}>
+          <label>{t('flows.stageEvent')}<select name="trigger" defaultValue={flow.trigger}>
             {Object.entries(triggers()).map(([v, t]) => <option value={v} key={v}>{t}</option>)}
           </select></label>
-          <p>{t.huskyReceivesAndVerifiesEvent}</p>
+          <p>{t('flows.huskyReceivesAndVerifiesEvent')}</p>
           <DialogActions editable={caps.edit} />
         </fieldset>
       </form>
@@ -281,8 +279,8 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
 
 function DialogActions({ editable }: { editable: boolean }) {
   return editable ? <footer>
-    <button type="button" onClick={closeDialog}>{t.canceled}</button>
-    <button className="primary">{common.apply}</button>
+    <button type="button" onClick={closeDialog}>{t('flows.canceled')}</button>
+    <button className="primary">{t('common.apply')}</button>
   </footer> : null
 }
 
@@ -294,7 +292,7 @@ function SourceDialog({ flow, scripts, editable, onApply, onClose }: {
   onClose: () => void
 }) {
   const [mode, setMode] = useState(flow.source?.mode ?? 'sha')
-  return <Dialog title={t.sourceCodeSettings} onClose={onClose}>
+  return <Dialog title={t('flows.sourceCodeSettings')} onClose={onClose}>
     <form onSubmit={(e) => {
       e.preventDefault()
       const data = new FormData(e.currentTarget)
@@ -306,21 +304,21 @@ function SourceDialog({ flow, scripts, editable, onApply, onClose }: {
       closeDialog(e)
     }}>
       <fieldset disabled={!editable}>
-        <label>{t.sourceMethod}<select value={mode} onChange={(e) => setMode(e.target.value)}>
-          <option value="sha">{t.getAutomaticallyByVersion}</option>
-          <option value="prepared">{t.approvedPreparationScript}</option>
-          <option value="none">{t.dontGetSourceCode}</option>
+        <label>{t('flows.sourceMethod')}<select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <option value="sha">{t('flows.getAutomaticallyByVersion')}</option>
+          <option value="prepared">{t('flows.approvedPreparationScript')}</option>
+          <option value="none">{t('flows.dontGetSourceCode')}</option>
         </select></label>
-        {mode === 'prepared' ? <label>{t.preparationScriptVersion}
+        {mode === 'prepared' ? <label>{t('flows.preparationScriptVersion')}
           <select name="script" required defaultValue={flow.source?.scriptVersionId ?? ''}>
-            <option value="" disabled>{common.selectOption}</option>
+            <option value="" disabled>{t('common.selectOption')}</option>
             {scripts.map((v) => <option key={v.versionId} value={v.versionId}>{v.displayName} · {v.version}</option>)}
           </select>
         </label> : null}
-        <p>{t.pinnedToThisCommitSha}</p>
+        <p>{t('flows.pinnedToThisCommitSha')}</p>
         <hr />
-        <label>{t.finalArtifactJob}<input name="job" defaultValue={flow.artifacts?.job ?? ''} autoComplete="off" /></label>
-        <label>{t.artifactPathsOnePerLine}<textarea name="paths" rows={3} spellCheck={false} defaultValue={flow.artifacts?.paths?.join('\n') ?? ''} /></label>
+        <label>{t('flows.finalArtifactJob')}<input name="job" defaultValue={flow.artifacts?.job ?? ''} autoComplete="off" /></label>
+        <label>{t('flows.artifactPathsOnePerLine')}<textarea name="paths" rows={3} spellCheck={false} defaultValue={flow.artifacts?.paths?.join('\n') ?? ''} /></label>
         <DialogActions editable={editable} />
       </fieldset>
     </form>

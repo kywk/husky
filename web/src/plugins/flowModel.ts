@@ -1,24 +1,23 @@
 import type { Flow, Schema, Step, Values, Version } from './api'
-import { common } from '../i18n/common'
-import { flows as t } from '../i18n/flows'
+import { t } from '../i18n'
 
 type Groups = Flow['groups']
 type Find = (step: Step) => Version | undefined
 export type Tone = 'scan' | 'doc' | 'mail' | 'images' | 'library' | 'link' | 'code'
 
 const categories: [pattern: RegExp, tone: Tone, label: () => string][] = [
-  [/secur|scan|安全|弱點/i, 'scan', () => t.securityChecks],
-  [/doc|文件/i, 'doc', () => t.documentation],
-  [/notif|mail|通知|郵件/i, 'mail', () => t.notifications],
-  [/artifact|image|產物|映像/i, 'images', () => t.artifactChecks],
-  [/report|audit|報告|稽核/i, 'library', () => t.reports],
-  [/sync|link|integration|跨系統|同步/i, 'link', () => t.integrations],
+  [/secur|scan|安全|弱點/i, 'scan', () => t('flows.securityChecks')],
+  [/doc|文件/i, 'doc', () => t('flows.documentation')],
+  [/notif|mail|通知|郵件/i, 'mail', () => t('flows.notifications')],
+  [/artifact|image|產物|映像/i, 'images', () => t('flows.artifactChecks')],
+  [/report|audit|報告|稽核/i, 'library', () => t('flows.reports')],
+  [/sync|link|integration|跨系統|同步/i, 'link', () => t('flows.integrations')],
 ]
 
 export function categoryOf(category = ''): { tone: Tone; label: string } {
   const known = categories.find(([pattern]) => pattern.test(category))
   if (known) return { tone: known[1], label: /[^\x00-\x7f]/.test(category) ? category : known[2]() }
-  return { tone: 'code', label: !category || category === 'custom' ? t.custom : category }
+  return { tone: 'code', label: !category || category === 'custom' ? t('flows.custom') : category }
 }
 
 export function compareVersions(a: string, b: string) {
@@ -98,14 +97,14 @@ export function effectiveValue(schema: Schema | undefined, name: string, overrid
 }
 
 export function stepSummary(step: Step, version?: Version, defaults?: Values) {
-  if (!version) return t.versionNotFound
-  if (!step.enabled) return t.disabled
+  if (!version) return t('flows.versionNotFound')
+  if (!step.enabled) return t('flows.disabled')
   const missing = missingInputs(step, version)
-  if (missing.length) return t.missingInput(missing.join(common.comma))
+  if (missing.length) return t('flows.missingInput', { names: missing.join(t('common.comma')) })
   const { schema } = version
   const check = schema.completion?.check?.parameter
   const name = check && schema.parameters?.[check] ? check : Object.keys(schema.parameters ?? {})[0]
   const value = name && effectiveValue(schema, name, step.overrides, defaults)
   if (value === undefined || value === '') return 'v' + version.version
-  return name === check ? t.recommended(String(value)) : String(value)
+  return name === check ? t('flows.recommended', { value: String(value) }) : String(value)
 }

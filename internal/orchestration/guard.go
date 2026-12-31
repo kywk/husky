@@ -75,14 +75,15 @@ func (s *Store) RecordPublicationAttempt(ctx context.Context, tx pgx.Tx, boardID
 	}
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO orchestration_deployments(operation_id, status, started_at, finished_at, pipeline_id, pipeline_url,
-		    deployment_id, reason)
-		SELECT d.operation_id, $3, $4, $5, $6, $7, $8, $9 FROM orchestration_dispatches d
+		    deployment_id, reason, reason_message)
+		SELECT d.operation_id, $3, $4, $5, $6, $7, $8, $9, $10 FROM orchestration_dispatches d
 		 WHERE d.board_id = $1 AND d.operation_id = $2 AND d.publication
 		ON CONFLICT (operation_id) DO UPDATE SET status = EXCLUDED.status, finished_at = EXCLUDED.finished_at,
 		    pipeline_id = EXCLUDED.pipeline_id, pipeline_url = EXCLUDED.pipeline_url,
-		    deployment_id = EXCLUDED.deployment_id, reason = EXCLUDED.reason
+		    deployment_id = EXCLUDED.deployment_id, reason = EXCLUDED.reason,
+		    reason_message = EXCLUDED.reason_message
 	`, boardID, attempt.OperationID, attempt.Status, attempt.StartedAt, attempt.FinishedAt, pipeline.ID, pipeline.URL,
-		attempt.DeploymentID, attempt.Reason)
+		attempt.DeploymentID, attempt.Reason, attempt.Message)
 	if err == nil && tag.RowsAffected() != 1 {
 		return pgx.ErrNoRows
 	}
@@ -121,7 +122,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, repo domain.RepositoryID, req
 		}
 		if !publication {
 			wait, stale, err := runDispatchUpstream(ctx, tx, runID)
-			if err != nil || wait != "" || stale {
+			if err != nil || wait.Reason != "" || stale {
 				return err
 			}
 		}

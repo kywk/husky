@@ -125,13 +125,20 @@ test('受保護 API 回 401 時在目前路徑回到登入', async ({ page }) =>
   const archiveLink = page.getByRole('link', { name: '發版封存', exact: true })
   await expect(archiveLink).toBeVisible()
 
-  mocked.expire()
+  // 換頁請求送達時才失效，避免背景更新先收到 401 而移除連結。
+  let rejected = false
+  await page.route('**/archives/page', async (route) => {
+    rejected = true
+    mocked.expire()
+    await route.fallback()
+  })
   await archiveLink.click()
   const login = page.getByLabel('企業帳號')
   await expect(login).toBeVisible()
   await expect(page.getByText('登入已失效，請重新登入。')).toBeVisible()
   await expect(page).toHaveURL(new URL(prefix + base + '/archives', page.url()).href)
   await expect(page.getByRole('navigation', { name: '服務看板功能' })).toHaveCount(0)
+  expect(rejected).toBe(true)
 })
 
 test('API 探測異常時顯示重試並保留登入模式判斷', async ({ page }) => {

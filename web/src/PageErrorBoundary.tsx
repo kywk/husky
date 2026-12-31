@@ -2,7 +2,7 @@ import { RotateCw } from 'lucide-react'
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { Dialog, Notice } from './ui'
-import { shell as t } from './i18n/shell'
+import { t } from './i18n'
 
 // Chrome、Firefox、Safari 與 Vite 預載在分段檔案載入失敗時的訊息。
 const chunkError = /dynamically imported module|Importing a module script failed|Unable to preload CSS/i
@@ -40,10 +40,10 @@ export class PageErrorBoundary extends Component<Props, State> {
     const prompt = <div role="alert">
       <Notice tone={outdated ? 'warning' : 'danger'}>
         <p>{outdated
-          ? t.thisPageCouldntBeLoaded
-          : t.somethingWentWrongAndThis}</p>
+          ? t('shell.thisPageCouldntBeLoaded')
+          : t('shell.somethingWentWrongAndThis')}</p>
         <button className="button" type="button" onClick={() => window.location.reload()}>
-          <RotateCw size={15} aria-hidden="true" />{t.reloadPage}
+          <RotateCw size={15} aria-hidden="true" />{t('shell.reloadPage')}
         </button>
       </Notice>
     </div>

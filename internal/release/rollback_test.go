@@ -145,7 +145,8 @@ func TestPostgresRollback(t *testing.T) {
 	}
 	callRelease[Rollback](t, api, http.MethodPost, path+"/retry", nil, http.StatusAccepted)
 	failed = attempt(domain.DeploymentFailed)
-	if failed.Status != RollbackFailed || holds() != 1 {
+	if failed.Status != RollbackFailed || holds() != 1 || failed.Code != "production_failed" ||
+		failed.ReasonCode != "rollback_failed" || failed.Reason != "退版部署失敗，請處理 pipeline 問題後重試。" {
 		t.Fatalf("deployment failure = %+v, holds %d", failed, holds())
 	}
 	if got := count(t, db, `SELECT count(*) FROM control_center_deployment_attempts

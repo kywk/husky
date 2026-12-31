@@ -1,5 +1,4 @@
 import { useOutletContext } from 'react-router'
-import { common } from './i18n/common'
 import type { Board, BoardSummary, Workspace } from './contracts'
 
 const segment = encodeURIComponent
@@ -9,8 +8,6 @@ export const boardUrl = (workspaceId: string, boardId: string) =>
   `${workspaceUrl(workspaceId)}/boards/${segment(boardId)}`
 export const cardDetailUrl = (workspaceId: string, boardId: string, cardId: string) =>
   `${boardUrl(workspaceId, boardId)}?${new URLSearchParams({ card: cardId, detail: '1' })}`
-export const boardName = ({ name, repository }: BoardSummary) =>
-  name || repository.path?.split('/').at(-1) || repository.projectId || common.serviceBoard
 export const boardEnvironmentsUrl = (workspaceId: string, boardId: string, targetId?: string) =>
   `${boardUrl(workspaceId, boardId)}/environments${targetId ? `?${new URLSearchParams({ target: targetId })}` : ''}`
 export const runHistoryUrl = (workspaceId: string, boardId: string, targetId?: string, cursor?: string) => {

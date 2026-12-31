@@ -8,15 +8,16 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/governance"
+	"husky/internal/message"
 )
 
-var errApprovalPredatesRollback = &problem{"approval_predates_rollback", "這個核准早於退版保留，請重新核准後再發版。"}
+var errApprovalPredatesRollback = newProblem(message.ApprovalPredatesRollback)
 
 // heldError 要求發版者以保留 ID 與處理說明確認退版保留。
 type heldError struct{ holdID string }
 
 func (e *heldError) Error() string {
-	return "正式環境因退版而落後 main，發版時須確認退版保留並說明本批如何處理問題。"
+	return message.RollbackAcknowledgement.Reason
 }
 
 func (e *heldError) response() any {

@@ -11,9 +11,7 @@ import type { GitLabProject, WorkspaceGitLab } from './contracts'
 import { boardUrl, useWorkspace, workspaceUrl } from './routes'
 import { Empty, LoadError, Loading, Notice } from './ui'
 import './workspace-gitlab.css'
-import { localError } from './i18n'
-import { common } from './i18n/common'
-import { settings as t } from './i18n/settings'
+import { localError, t } from './i18n'
 
 const gitLabQuery = (workspaceId: string) => queryOptions({
   queryKey: ['workspace-gitlab', workspaceId],
@@ -27,10 +25,10 @@ function settingsChanged(error: unknown) {
 export function WorkspaceGitLabPage() {
   const { workspace } = useWorkspace()
   const query = useQuery({ ...gitLabQuery(workspace.id), enabled: workspace.canManageGitLab === true })
-  if (!workspace.canManageGitLab) return <Empty title={t.youDontHavePermissionTo} />
+  if (!workspace.canManageGitLab) return <Empty title={t('settings.youDontHavePermissionTo')} />
   return <section className="page-stack" aria-labelledby="workspace-gitlab-title">
-    <h1 className="visually-hidden" id="workspace-gitlab-title">{t.gitlabSettings}</h1>
-    {query.isPending ? <Loading label={t.loadingGitlabSettings} /> : null}
+    <h1 className="visually-hidden" id="workspace-gitlab-title">{t('settings.gitlabSettings')}</h1>
+    {query.isPending ? <Loading label={t('settings.loadingGitlabSettings')} /> : null}
     {query.isError ? <LoadError error={query.error} retry={() => void query.refetch()} /> : null}
     {query.data && !query.isError ? <GitLabSettingsForm key={query.data.revision} config={query.data} /> : null}
     <TicketTemplate key={workspace.id} workspaceId={workspace.id} />
@@ -78,7 +76,7 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
       client.setQueryData(gitLabQuery(workspace.id).queryKey, updated)
       navigate(`${workspaceUrl(workspace.id)}/boards/new`)
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure : localError(() => t.gitlabSettingsCouldntBeSaved))
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure : localError(() => t('settings.gitlabSettingsCouldntBeSaved')))
     } finally {
       request.current = null
       if (!controller.signal.aborted) setSaving(false)
@@ -87,54 +85,54 @@ function GitLabSettingsForm({ config }: { config: WorkspaceGitLab }) {
 
   return <form method="post" className="surface form settings-form gitlab-settings" aria-labelledby="workspace-gitlab-title" onSubmit={save}>
     <fieldset disabled={saving}>
-      <legend>{t.instanceAndProjectScope}</legend>
+      <legend>{t('settings.instanceAndProjectScope')}</legend>
       <div className="field-grid">
-        <label>{t.gitlabInstanceUrl}<input name="baseUrl" type="url" value={baseUrl} onChange={(event) => changeBaseUrl(event.target.value)}
+        <label>{t('settings.gitlabInstanceUrl')}<input name="baseUrl" type="url" value={baseUrl} onChange={(event) => changeBaseUrl(event.target.value)}
           required placeholder="https://gitlab.example.com" spellCheck={false} /></label>
-        <label>{t.gitlabGroupOptional}<input name="groupIdentifier" value={group} onChange={(event) => setGroup(event.target.value)}
+        <label>{t('settings.gitlabGroupOptional')}<input name="groupIdentifier" value={group} onChange={(event) => setGroup(event.target.value)}
           maxLength={1024} placeholder="team/platform" spellCheck={false} aria-describedby="gitlab-group-hint" /></label>
       <label className="gitlab-checkbox"><input type="checkbox" name="includeSubgroups" disabled={!group.trim()}
-        defaultChecked={config.includeSubgroups} />{t.includeProjectsInSubgroups}</label>
+        defaultChecked={config.includeSubgroups} />{t('settings.includeProjectsInSubgroups')}</label>
       <label className="gitlab-checkbox">
         <input type="checkbox" name="skipTlsVerify" checked={skipTLSVerify} onChange={(event) => setSkipTLSVerify(event.target.checked)}
           disabled={!/^https:\/\//i.test(baseUrl.trim())} aria-describedby="gitlab-tls-hint" />
-        {t.skipTlsCertificateVerification}
+        {t('settings.skipTlsCertificateVerification')}
       </label>
       </div>
-      <p className="muted" id="gitlab-group-hint">{t.enterGroupIdOrFull}</p>
-      <p className="muted" id="gitlab-tls-hint">{t.skipsVerificationOfServerCertificate}</p>
+      <p className="muted" id="gitlab-group-hint">{t('settings.enterGroupIdOrFull')}</p>
+      <p className="muted" id="gitlab-tls-hint">{t('settings.skipsVerificationOfServerCertificate')}</p>
     </fieldset>
     <fieldset disabled={saving}>
-      <legend>{t.authentication}</legend>
+      <legend>{t('settings.authentication')}</legend>
       <div className="field-grid">
-        <label>{t.method}<select name="authentication" value={authentication}
+        <label>{t('settings.method')}<select name="authentication" value={authentication}
           onChange={(event) => setAuthentication(event.target.value as WorkspaceGitLab['authentication'])}>
-          <option value="none">{t.nonePublicProjectsOnly}</option>
+          <option value="none">{t('settings.nonePublicProjectsOnly')}</option>
           <option value="token">GitLab Access Token</option>
-          <option value="environment">{t.serverTokenReference}</option>
+          <option value="environment">{t('settings.serverTokenReference')}</option>
         </select></label>
         {authentication === 'token' ? <label>GitLab Access Token
           <input name="accessToken" type="password" autoComplete="new-password" maxLength={4096}
-            required={!keepsToken} placeholder={keepsToken ? t.set : undefined} aria-describedby="gitlab-token-hint" />
+            required={!keepsToken} placeholder={keepsToken ? t('settings.set') : undefined} aria-describedby="gitlab-token-hint" />
         </label> : null}
-        {authentication === 'environment' ? <label>{t.tokenReference}<input name="credentialRef" required
+        {authentication === 'environment' ? <label>{t('settings.tokenReference')}<input name="credentialRef" required
           defaultValue={config.credentialRef} placeholder="env:GITLAB_ACCESS_TOKEN" pattern="env:[A-Za-z_][A-Za-z0-9_]*"
           spellCheck={false} /></label> : null}
-        <label>{t.webhookVerificationReferenceOptional}<input name="webhookSecretRef" defaultValue={config.webhookSecretRef}
+        <label>{t('settings.webhookVerificationReferenceOptional')}<input name="webhookSecretRef" defaultValue={config.webhookSecretRef}
           placeholder="env:GITLAB_WEBHOOK_SECRET" pattern="env:[A-Za-z_][A-Za-z0-9_]*" spellCheck={false} /></label>
       </div>
       {authentication === 'token' ? <p className="muted" id="gitlab-token-hint">
-        {t.listingProjectsRequires(keepsToken ? t.leaveBlankToKeepCurrent : t.youCanUsePersonalGroup)}<code>read_api</code>{t.or}<code>api</code>{t.scope}
+        {t('settings.listingProjectsRequires', { detail: keepsToken ? t('settings.leaveBlankToKeepCurrent') : t('settings.youCanUsePersonalGroup') })}<code>read_api</code>{t('settings.or')}<code>api</code>{t('settings.scope')}
       </p> : null}
-      {config.revision > 0 ? <p className="muted">{t.changingCredentialsForSameInstance}</p> : null}
+      {config.revision > 0 ? <p className="muted">{t('settings.changingCredentialsForSameInstance')}</p> : null}
     </fieldset>
     {error ? <Notice tone="danger">
       <p>{error.message}</p>
       {settingsChanged(error) ? <button className="button" type="button"
-        onClick={() => void client.invalidateQueries({ queryKey: gitLabQuery(workspace.id).queryKey })}>{t.reloadSettings}</button> : null}
+        onClick={() => void client.invalidateQueries({ queryKey: gitLabQuery(workspace.id).queryKey })}>{t('settings.reloadSettings')}</button> : null}
     </Notice> : null}
     <div className="form-actions">
-      <button className="button primary" type="submit" disabled={saving}>{saving ? common.saving : t.saveAndViewProjects}</button>
+      <button className="button primary" type="submit" disabled={saving}>{saving ? t('common.saving') : t('settings.saveAndViewProjects')}</button>
     </div>
   </form>
 }
@@ -145,13 +143,13 @@ export function ConnectBoardPage() {
   const base = workspaceUrl(workspace.id)
   const manual = params.get('mode') === 'manual' || workspace.canManageGitLab === undefined
   return <section className="page-stack" aria-labelledby="connect-title">
-    <Link className="inline-link back-link" to={base}><ArrowLeft size={16} aria-hidden="true" />{t.serviceBoards}</Link>
+    <Link className="inline-link back-link" to={base}><ArrowLeft size={16} aria-hidden="true" />{t('settings.serviceBoards')}</Link>
     <header className="ds-head">
-      <h1 className="ds-title" id="connect-title">{t.connectGitlabService}</h1>
-      <p className="ds-lead">{t.selectGitlabProjectToCreate(workspace.name)}</p>
+      <h1 className="ds-title" id="connect-title">{t('settings.connectGitlabService')}</h1>
+      <p className="ds-lead">{t('settings.selectGitlabProjectToCreate', { name: workspace.name })}</p>
     </header>
-    {workspace.canManageGitLab === false ? <Empty title={t.youDontHavePermissionToConnect} /> : manual ? <>
-      {workspace.canManageGitLab ? <Link className="inline-link" to={`${base}/boards/new`}>{t.connectFromGitlabProjectList}</Link> : null}
+    {workspace.canManageGitLab === false ? <Empty title={t('settings.youDontHavePermissionToConnect')} /> : manual ? <>
+      {workspace.canManageGitLab ? <Link className="inline-link" to={`${base}/boards/new`}>{t('settings.connectFromGitlabProjectList')}</Link> : null}
       <ConnectBoardForm />
     </> : <WorkspaceProjects />}
   </section>
@@ -161,12 +159,12 @@ function WorkspaceProjects() {
   const { workspace } = useWorkspace()
   const query = useQuery(gitLabQuery(workspace.id))
   const base = workspaceUrl(workspace.id)
-  if (query.isPending) return <Loading label={t.loadingGitlabSettings} />
+  if (query.isPending) return <Loading label={t('settings.loadingGitlabSettings')} />
   if (query.isError) return <LoadError error={query.error} retry={() => void query.refetch()} />
-  if (query.data.revision === 0) return <Empty title={t.setUpWorkspacesGitlabConnection}>
+  if (query.data.revision === 0) return <Empty title={t('settings.setUpWorkspacesGitlabConnection')}>
     <div className="button-row gitlab-empty-actions">
-      <Link className="button primary" to={`${base}/gitlab`}>{t.setUpGitlab}</Link>
-      <Link className="button" to="?mode=manual">{t.connectManually}</Link>
+      <Link className="button primary" to={`${base}/gitlab`}>{t('settings.setUpGitlab')}</Link>
+      <Link className="button" to="?mode=manual">{t('settings.connectManually')}</Link>
     </div>
   </Empty>
   return <GitLabProjectPicker key={query.data.revision} config={query.data} reload={() => void query.refetch()} />
@@ -191,27 +189,27 @@ function GitLabProjectPicker({ config, reload }: { config: WorkspaceGitLab; relo
     <section className="surface settings-form section-stack gitlab-project-picker" aria-labelledby="gitlab-projects-title" hidden={Boolean(project)}>
       <div className="section-heading">
         <div className="gitlab-source">
-          <h2 id="gitlab-projects-title" ref={heading} tabIndex={-1}>{t.gitlabProjects}</h2>
-          <p className="muted">{config.baseUrl} · {config.groupIdentifier || t.entireInstance}
-            {config.includeSubgroups ? t.includingSubgroups : ''}</p>
+          <h2 id="gitlab-projects-title" ref={heading} tabIndex={-1}>{t('settings.gitlabProjects')}</h2>
+          <p className="muted">{config.baseUrl} · {config.groupIdentifier || t('settings.entireInstance')}
+            {config.includeSubgroups ? t('settings.includingSubgroups') : ''}</p>
         </div>
-        <Link className="button" to={`${base}/gitlab`}><Settings size={16} aria-hidden="true" />{t.editGitlabSettings}</Link>
+        <Link className="button" to={`${base}/gitlab`}><Settings size={16} aria-hidden="true" />{t('settings.editGitlabSettings')}</Link>
       </div>
       <search>
         <form className="search-form gitlab-search" method="get" onSubmit={(event) => {
           event.preventDefault()
           setSearch(String(new FormData(event.currentTarget).get('search') ?? '').trim())
         }}>
-          <label>{t.searchProjects}<input type="search" name="search" maxLength={128} placeholder={t.enterPartOfProjectName} /></label>
-          <button className="button" type="submit"><Search size={16} aria-hidden="true" />{t.search}</button>
+          <label>{t('settings.searchProjects')}<input type="search" name="search" maxLength={128} placeholder={t('settings.enterPartOfProjectName')} /></label>
+          <button className="button" type="submit"><Search size={16} aria-hidden="true" />{t('settings.search')}</button>
         </form>
       </search>
       <div role="status">
-        {query.isPending ? <Loading label={t.loadingGitlabProjects} /> : null}
+        {query.isPending ? <Loading label={t('settings.loadingGitlabProjects')} /> : null}
         {query.isSuccess && items.length === 0 ? <p className="muted">
-          {search ? t.noProjectsMatchYourSearch : t.noAccessibleProjectsInCurrent}
+          {search ? t('settings.noProjectsMatchYourSearch') : t('settings.noAccessibleProjectsInCurrent')}
         </p> : null}
-        {query.isSuccess && items.length > 0 ? <p className="muted">{t.projectCountLoaded(items.length)}</p> : null}
+        {query.isSuccess && items.length > 0 ? <p className="muted">{t('settings.projectCountLoaded', { count: items.length })}</p> : null}
       </div>
       {items.length > 0 ? <ul className="gitlab-projects">
         {items.map((item) => <li key={item.id}>
@@ -219,18 +217,18 @@ function GitLabProjectPicker({ config, reload }: { config: WorkspaceGitLab; relo
             <strong title={item.name || item.path}>{shortName(item.name || item.path)}</strong>
             <span className="muted" title={item.path}>{shortName(item.path)}</span>
           </div>
-          {item.boardId ? <Link className="button" to={boardUrl(workspace.id, item.boardId)}>{t.openBoard}</Link>
-            : item.registered ? <span className="muted">{t.connectedToAnotherWorkspace}</span>
-              : item.archived ? <span className="muted">{common.archived}</span>
-                : <button className="button" type="button" aria-label={t.select(item.path)} onClick={() => setProject(item)}>{t.select2}<ArrowRight size={15} aria-hidden="true" /></button>}
+          {item.boardId ? <Link className="button" to={boardUrl(workspace.id, item.boardId)}>{t('settings.openBoard')}</Link>
+            : item.registered ? <span className="muted">{t('settings.connectedToAnotherWorkspace')}</span>
+              : item.archived ? <span className="muted">{t('common.archived')}</span>
+                : <button className="button" type="button" aria-label={t('settings.select', { path: item.path })} onClick={() => setProject(item)}>{t('settings.select2')}<ArrowRight size={15} aria-hidden="true" /></button>}
         </li>)}
       </ul> : null}
       {query.error ? <LoadError error={query.error} retry={settingsChanged(query.error) ? reload
         : query.isFetchNextPageError ? () => void query.fetchNextPage() : () => void query.refetch()} /> : null}
       <div className="gitlab-project-actions">
-        <Link className="inline-link" to="?mode=manual">{t.connectManually}</Link>
+        <Link className="inline-link" to="?mode=manual">{t('settings.connectManually')}</Link>
         {query.hasNextPage && !query.isFetchNextPageError ? <button className="button" type="button" disabled={query.isFetching}
-          onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? common.loading2 : common.loadMore}</button> : null}
+          onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? t('common.loading2') : t('common.loadMore')}</button> : null}
       </div>
     </section>
     {selection ? <ConnectBoardForm selection={selection} onBack={() => {
@@ -257,19 +255,19 @@ function TicketTemplate({ workspaceId }: { workspaceId: string }) {
       return refreshTickets(client, workspaceId)
     },
   })
-  if (settings.isPending) return <Loading label={t.loadingExternalIssueSettings} />
+  if (settings.isPending) return <Loading label={t('settings.loadingExternalIssueSettings')} />
   if (settings.isError) return <LoadError error={settings.error} retry={() => void settings.refetch()} />
   return <form className="surface form settings-form" onSubmit={event => {
     event.preventDefault()
     if (valid) save.mutate()
   }}>
-    <fieldset disabled={save.isPending}><legend>{t.externalIssueLinks}</legend>
-    <label>{t.externalIssueLinkTemplate}<input name="ticketUrlTemplate" maxLength={512} value={value} disabled={save.isPending}
+    <fieldset disabled={save.isPending}><legend>{t('settings.externalIssueLinks')}</legend>
+    <label>{t('settings.externalIssueLinkTemplate')}<input name="ticketUrlTemplate" maxLength={512} value={value} disabled={save.isPending}
       placeholder="https://jira.example.com/browse/{ticketKey}" aria-invalid={!valid}
       onChange={event => { setDraft(event.target.value); save.reset() }} /></label>
-    <p className="muted">{t.useHttpOrHttpsUrl}<code>{'{ticketKey}'}</code>{t.leaveBlankToClearTemplate}</p></fieldset>
+    <p className="muted">{t('settings.useHttpOrHttpsUrl')}<code>{'{ticketKey}'}</code>{t('settings.leaveBlankToClearTemplate')}</p></fieldset>
     {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
-    {save.isSuccess ? <p role="status">{t.externalIssueLinkTemplateSaved}</p> : null}
-    <div className="form-actions"><button className="button primary" disabled={save.isPending || !valid}>{t.saveLinkTemplate}</button></div>
+    {save.isSuccess ? <p role="status">{t('settings.externalIssueLinkTemplateSaved')}</p> : null}
+    <div className="form-actions"><button className="button primary" disabled={save.isPending || !valid}>{t('settings.saveLinkTemplate')}</button></div>
   </form>
 }

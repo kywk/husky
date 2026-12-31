@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"husky/internal/message"
+)
 
 type Environment string
 
@@ -56,7 +60,7 @@ type DeploymentAttempt struct {
 	StartedAt    time.Time           `json:"startedAt"`
 	FinishedAt   *time.Time          `json:"finishedAt,omitempty"`
 	Evidence     *DeploymentEvidence `json:"evidence,omitempty"`
-	Reason       string              `json:"reason,omitempty"`
+	message.Message
 }
 
 type DeploymentVersion struct {
@@ -101,4 +105,7 @@ type EnvironmentStatus struct {
 	Active         *ActiveDeployment  `json:"active"`
 	Queue          []QueuedRebuild    `json:"queue"`
 	WaitingReason  string             `json:"waitingReason,omitempty"`
+	// 等待原因的代碼與參數，供其他語言的介面翻譯。
+	WaitingReasonCode   string            `json:"waitingReasonCode,omitempty"`
+	WaitingReasonParams map[string]string `json:"waitingReasonParams,omitempty"`
 }

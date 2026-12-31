@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/governance"
+	"husky/internal/message"
 	"husky/internal/server"
 	"husky/internal/store"
 )
@@ -21,8 +22,7 @@ const (
 	abandonedCleanupDelay = time.Minute
 )
 
-var errNotAbandonable = &problem{"publish_not_abandonable",
-	"只有 main 已快轉、正式部署確定停下並等待續作的發版工作可以放棄。部署結果未知時請先核對。"}
+var errNotAbandonable = newProblem(message.PublishNotAbandonable)
 
 // abandonable 回報工作是否停在可放棄狀態。main_applied 且沒有排程表示派送已結案、
 // 目標席位已釋放；結果未知的派送停在 deploying，不可放棄。

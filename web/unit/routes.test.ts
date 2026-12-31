@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { boardEnvironmentsUrl, boardName, boardUrl, cardDetailUrl, lineSettingsUrl, rollbackUrl, runHistoryUrl, runUrl, ticketUrl } from '../src/routes'
+import { boardName } from '../src/boardName'
+import { boardEnvironmentsUrl, boardUrl, cardDetailUrl, lineSettingsUrl, rollbackUrl, runHistoryUrl, runUrl, ticketUrl } from '../src/routes'
 
 test('路徑片段與查詢參數一律編碼', () => {
   expect(boardUrl('w/1', 'b?2')).toBe('/workspaces/w%2F1/boards/b%3F2')

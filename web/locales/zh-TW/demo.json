@@ -1,0 +1,13 @@
+{
+  "roles.唯讀": "唯讀",
+  "roles.開發": "開發",
+  "roles.管理": "管理",
+  "chooseSyntheticIdentityToEnter": "選擇合成身分進入展示工作區。無須帳密，請勿輸入真實資料。",
+  "signInAs": "以{name}身分登入",
+  "aboutThisDemo": "展示說明",
+  "syntheticDataNeverConnectsOr": "合成資料 · {role} · 不連線或執行部署 · 重整即重設變更",
+  "switchIdentity": "切換身分",
+  "demo": "展示 · {role}",
+  "signOut": "登出",
+  "thisActionIsntAvailableIn": "展示版未提供這項操作，不會連線至 GitLab、執行部署或試跑外掛。"
+}

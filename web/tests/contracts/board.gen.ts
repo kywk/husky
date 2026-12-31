@@ -103,7 +103,11 @@ export const board = {
           "readyAt": "2026-01-02T03:04:05Z"
         }
       ],
-      "waitingReason": "sample"
+      "waitingReason": "sample",
+      "waitingReasonCode": "sample",
+      "waitingReasonParams": {
+        "sample": "sample"
+      }
     }
   }
 } satisfies Board
@@ -177,10 +181,18 @@ export const run = {
           "observedAt": "2026-01-02T03:04:05Z"
         }
       },
-      "reason": "sample"
+      "reason": "sample",
+      "reasonCode": "sample",
+      "reasonParams": {
+        "sample": "sample"
+      }
     }
   ],
   "reason": "sample",
+  "reasonCode": "sample",
+  "reasonParams": {
+    "sample": "sample"
+  },
   "lineId": "sample",
   "stageId": "sample",
   "targetId": "sample",
@@ -254,6 +266,10 @@ export const runFailure = {
     "status": "ci_failed",
     "at": "2026-01-02T03:04:05Z",
     "reason": "sample",
+    "reasonCode": "sample",
+    "reasonParams": {
+      "sample": "sample"
+    },
     "pipeline": {
       "id": "sample",
       "url": "sample"
@@ -310,7 +326,11 @@ export const ticket = [
             "id": "sample",
             "url": "sample"
           },
-          "reason": "sample"
+          "reason": "sample",
+          "reasonCode": "sample",
+          "reasonParams": {
+            "sample": "sample"
+          }
         },
         "current": {
           "runId": "sample",
@@ -377,7 +397,11 @@ export const ticket = [
       "id": "sample",
       "url": "sample"
     },
-    "reason": "sample"
+    "reason": "sample",
+    "reasonCode": "sample",
+    "reasonParams": {
+      "sample": "sample"
+    }
   }
 ] satisfies TicketEntry[]
 
@@ -441,7 +465,11 @@ export const cardDetail = {
           "id": "sample",
           "url": "sample"
         },
-        "reason": "sample"
+        "reason": "sample",
+        "reasonCode": "sample",
+        "reasonParams": {
+          "sample": "sample"
+        }
       },
       "current": {
         "runId": "sample",

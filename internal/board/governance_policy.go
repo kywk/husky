@@ -8,6 +8,7 @@ import (
 
 	"husky/internal/domain"
 	"husky/internal/governance"
+	"husky/internal/message"
 	"husky/internal/server"
 )
 
@@ -80,9 +81,7 @@ func (h handler) putGovernance(w http.ResponseWriter, r *http.Request) {
 	}
 	required := *input.RequireSecondApprover
 	if !required && h.server.SecondApproverForced() {
-		server.WriteJSON(w, http.StatusConflict, map[string]string{
-			"code": "second_approver_forced", "message": "部署設定要求所有看板啟用雙人規則，無法在看板關閉。",
-		})
+		server.WriteProblem(w, http.StatusConflict, "second_approver_forced", message.SecondApproverForced)
 		return
 	}
 	subject, _ := server.SubjectFromContext(ctx)

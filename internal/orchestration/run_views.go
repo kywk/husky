@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"husky/internal/domain"
+	"husky/internal/message"
 	"husky/internal/store"
 )
 
@@ -178,11 +179,11 @@ func (q *Queries) RunHistoryForTarget(ctx context.Context, boardID, targetID, cu
 }
 
 type EnvironmentFailure struct {
-	RunID    string                  `json:"runId"`
-	Status   domain.DeploymentStatus `json:"status"`
-	At       time.Time               `json:"at"`
-	Reason   string                  `json:"reason,omitempty"`
-	Pipeline *domain.Pipeline        `json:"pipeline,omitempty"`
+	RunID  string                  `json:"runId"`
+	Status domain.DeploymentStatus `json:"status"`
+	At     time.Time               `json:"at"`
+	message.Message
+	Pipeline *domain.Pipeline `json:"pipeline,omitempty"`
 }
 
 // LatestLegacyEnvironmentFailure serves the legacy dialog fallback. A run with
@@ -194,7 +195,7 @@ func (q *Queries) LatestLegacyEnvironmentFailure(ctx context.Context, boardID st
 	}
 	var failure EnvironmentFailure
 	err = q.db.QueryRow(ctx, `
-		SELECT r.id::text, d.status, COALESCE(d.finished_at, d.started_at), d.reason,
+		SELECT r.id::text, d.status, COALESCE(d.finished_at, d.started_at), reason_fields(d.reason, d.reason_message),
 		       CASE WHEN d.pipeline_id <> '' THEN jsonb_build_object('id', d.pipeline_id, 'url', d.pipeline_url) END
 		FROM orchestration_deployments d
 		JOIN orchestration_dispatches request USING (operation_id)
@@ -202,7 +203,7 @@ func (q *Queries) LatestLegacyEnvironmentFailure(ctx context.Context, boardID st
 		WHERE request.board_id = $1 AND r.environment = $2 AND r.line_id IS NULL AND NOT request.publication
 		  AND d.status IN ('ci_failed', 'deployment_failed')
 		ORDER BY COALESCE(d.finished_at, d.started_at) DESC, d.attempt_order DESC LIMIT 1
-	`, board, env).Scan(&failure.RunID, &failure.Status, &failure.At, &failure.Reason, &failure.Pipeline)
+	`, board, env).Scan(&failure.RunID, &failure.Status, &failure.At, &failure.Message, &failure.Pipeline)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

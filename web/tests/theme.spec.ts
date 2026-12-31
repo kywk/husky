@@ -14,7 +14,9 @@ async function signedIn(page: Page) {
 
 /** 列出可見文字中對比低於 4.5:1，以及輸入框邊框低於 3:1 的項目。停用的控制項不計。 */
 function lowContrast(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // 換色過場結束後才量測。
+    await Promise.allSettled(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished))
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
     const rgba = (value: string) => {
       canvas.clearRect(0, 0, 1, 1)
@@ -109,6 +111,10 @@ test('登入頁的顯示設定切換主題時保留輸入', async ({ page }) => 
   await page.keyboard.press('Escape')
   await expect(theme).toBeHidden()
   await expect(page.getByLabel('企業帳號')).toHaveValue('demo')
+  // 插畫區在深色主題仍是淺底，文字用淺色主題的顏色。
+  await expect(page.locator('.brand-login-visual')).toHaveCSS('background-color', 'rgb(239, 243, 246)')
+  await expect(page.locator('.brand-login-name')).toHaveCSS('color', 'rgb(23, 50, 77)')
+  await expect(page.locator('.brand-login-caption')).toHaveCSS('color', 'rgb(50, 104, 148)')
   expect((await lowContrast(page)).failures).toEqual([])
 })
 

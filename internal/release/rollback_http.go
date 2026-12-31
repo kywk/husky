@@ -85,7 +85,7 @@ func writeRollback(w http.ResponseWriter, status int, value any, err error) {
 	case err == nil:
 		server.WriteJSON(w, status, value)
 	case errors.As(err, &issue) && issue.Code == "invalid_cursor":
-		server.WriteJSON(w, http.StatusBadRequest, map[string]string{"code": issue.Code, "message": issue.Reason})
+		server.WriteProblem(w, http.StatusBadRequest, issue.Code, issue.Message)
 	default:
 		writeCommandError(w, err)
 	}

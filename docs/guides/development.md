@@ -31,6 +31,18 @@ HUSKY_UPDATE_CONTRACTS=1 go test ./internal/... -run APIContract
 cd web && npm run typecheck
 ```
 
+### 語言包與後端代碼
+
+介面文字在 `web/locales/<語言>/`，官網文字在 `site/locales/`，中文為基準。新增語言時複製 `en` 資料夾、翻譯內容，再登記到同層的 `manifest.json`。
+
+`npm run check:locales` 核對各語言的檔案、鍵、參數與複數形式，並確認每個後端代碼都有英文譯文。`npm run build` 會先執行它。官網文字由 `npm run check:site-locales` 檢查，`web.sh` 會執行。
+
+後端送往介面的固定句集中在 [internal/message/catalog.go](../../internal/message/catalog.go)，代碼與中文一起定義。測試會擋下寫在別處的中文句。新增或修改句子後：
+
+1. 執行 `HUSKY_UPDATE_CONTRACTS=1 go test ./internal/message`，更新 `web/tests/contracts/server-codes.json`。
+2. 在 `web/locales/en/server.json` 補上同名譯文，參數名稱須相同。
+3. 流程只用代碼判斷，不比對中文。已使用的代碼不改名。
+
 `scripts/ci/go.sh` 依序執行各套件，因為 PostgreSQL 整合測試共用同一個資料庫，平行執行時資料庫層級的操作會互相干擾。要在本機分批平行執行，為每一批準備獨立的資料庫，並核對各批合計涵蓋全部測試。
 
 GitLab adapter 的回應契約 fixtures 在 `internal/gitlab/testdata/contract/`。
