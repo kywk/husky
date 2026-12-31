@@ -11,6 +11,8 @@ import type { BoardColumn, BoardEntry } from './lineBoard'
 import { boardEnvironmentsUrl, boardUrl, lineSettingsUrl, runUrl } from './routes'
 import { Badge, HotfixBadge, runStatuses, StatusBadge } from './ui'
 
+const laneInks: Record<string, string> = { dev: 'blue', sit: 'amber', uat: 'green', release: 'green' }
+
 export function KanbanColumn({
   titleId, column, localColumn, board, lineId, target, run, locked, dragging, savingCardId, canAdd, canCreateBatch,
   isFocused, summary, onCard, onTarget, onTargetSettings, onDragOver, onDrop, onDragLeave,
@@ -45,30 +47,30 @@ export function KanbanColumn({
   const steps = new Map(run?.steps.map((step) => [step.cardId, step]))
   const batch = column.batch
   const releaseStage = column.stage?.kind === 'release'
+  const kind = batch ? 'release' : column.stage?.id ?? 'local'
   const count = column.releaseBatches?.length ?? column.entries.length
   const runHref = (id: string) => runUrl(board.workspaceId, board.id, id)
   const releaseHref = (id: string) => `${boardUrl(board.workspaceId, board.id)}/releases/${encodeURIComponent(id)}`
   const settings = localColumn ? `${boardUrl(board.workspaceId, board.id)}/settings`
     : lineSettingsUrl(board.workspaceId, board.id, { line: lineId, stage: column.stage?.id })
-  return <section className="kanban-column" aria-labelledby={titleId} tabIndex={-1} data-empty={!column.entries.length}
-    data-column-id={column.id} data-kind={batch ? 'release' : column.stage?.id ?? 'local'}
+  return <section className="kanban-column ds-lane" aria-labelledby={titleId} tabIndex={-1} data-empty={!column.entries.length}
+    data-column-id={column.id} data-kind={kind} data-ink={laneInks[kind]}
     onDragOver={onDragOver} onDrop={onDrop}
     onDragLeave={onDragLeave}>
-    <header className="column-head">
-      <div className="column-title">
-        <span className="lane-mark" aria-hidden="true" />
+    <header className="ds-lane-head">
+      <div className="ds-lane-title">
         <h3 id={titleId} title={column.name} aria-label={column.name}>
-          {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : shortName(column.name)}
+          {batch ? <>release/<wbr />{shortName(batch.releaseKey)}</> : localColumn ? 'LOCAL' : shortName(column.name)}
         </h3>
-        <span className="count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
-        {target ? <button className="icon-button column-settings" type="button" aria-haspopup="dialog"
+        <span className="ds-lane-count" aria-label={releaseStage ? `${count} 批發版` : `${count} 張工單`}>{count}</span>
+        {target ? <button className="ds-icon-button" type="button" aria-haspopup="dialog"
           aria-label={`${column.name} 欄位設定`} title="欄位設定" onClick={(event) => { event.currentTarget.focus(); onTargetSettings(target.id) }}>
           <SlidersHorizontal size={16} aria-hidden="true" />
-        </button> : <Link className="icon-button column-settings" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
+        </button> : <Link className="ds-icon-button" aria-label={`${column.name} 欄位設定`} title="欄位設定" to={settings}>
           <SlidersHorizontal size={16} aria-hidden="true" />
         </Link>}
-        {batch ? <Link className="icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
-          <ChevronRight size={17} aria-hidden="true" />
+        {batch ? <Link className="ds-icon-button" aria-label={`管理 ${column.name}`} to={releaseHref(batch.id)}>
+          <ChevronRight size={16} aria-hidden="true" />
         </Link> : null}
       </div>
       {batch?.priority === 'hotfix' ? <p className="column-note"><HotfixBadge /></p> : null}
@@ -94,7 +96,7 @@ export function KanbanColumn({
       {!localColumn && column.stage && column.stage.kind !== 'tracking' && summary(lineId, column.stage.id)}
     </header>
     {column.releaseBatches ? <ReleaseBatchLinks batches={column.releaseBatches} href={releaseHref} /> : null}
-    {column.entries.length ? <ol role="list" className="cards">
+    {column.entries.length ? <ol role="list" className="cards ds-cards">
       {column.entries.map((entry) => {
         const id = entryId(entry)
         const step = steps.get(entry.card.id)
@@ -106,7 +108,7 @@ export function KanbanColumn({
           runHref={run && step?.inputSha === entry.card.sha ? runHref(run.id) : undefined}
         />
       })}
-    </ol> : !releaseStage ? <p className="column-empty">
+    </ol> : !releaseStage ? <p className="ds-empty">
       {localColumn || column.location ? '沒有卡片'
         : canCreateBatch ? '新增 release 後可指派卡片。' : '請在發佈線設定加入正式發版階段。'}
     </p> : null}
@@ -116,5 +118,5 @@ export function KanbanColumn({
 function ReleaseBatchLinks({ batches, href }: { batches: ReleaseBatch[]; href: (id: string) => string }) {
   return batches.length ? <ul className="release-batch-links">{batches.map((batch) => <li key={batch.id}>
     <Link to={href(batch.id)}>release/{batch.releaseKey}</Link>{batch.priority === 'hotfix' ? <> <HotfixBadge /></> : null}
-  </li>)}</ul> : <p className="column-empty">沒有發版批次</p>
+  </li>)}</ul> : <p className="ds-empty">沒有發版批次</p>
 }

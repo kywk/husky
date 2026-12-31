@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { createQueryClient } from './queryClient'
 import { Session } from './Session'
+import './dogstack.css'
 
 const client = createQueryClient()
 

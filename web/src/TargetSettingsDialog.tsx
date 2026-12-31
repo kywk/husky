@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, SlidersHorizontal, Webhook } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { api, ApiError } from './api'
 import type { BoardSummary } from './contracts'
 import type { DeploymentLines, DeploymentTarget, DeploymentTopology, TriggerMode } from './deploymentLineContracts'
 import { cacheDeploymentLines, queries, runQueryKey } from './queries'
 import { isFormalTarget, triggerLabels } from './targetCI'
+import { TabList, TabPanel } from './Tabs'
 import { Dialog, LoadError, Loading, Notice } from './ui'
 import { TargetArtifacts } from './TargetPanel'
 import { TargetWebhooks } from './TargetWebhooks'
@@ -30,38 +31,15 @@ export function TargetDialog({ title, busy, onClose, initial = 'ci', ...panels }
   const [active, setActive] = useState<TargetTab>(initial)
   const [visited, setVisited] = useState<TargetTab[]>([initial])
   const uid = useId()
-  const tabs = useRef<HTMLDivElement>(null)
-  const nativeFocus = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'focusGroup')
-
-  function moveFocus(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (nativeFocus) return
-    const count = targetTabs.length
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? count - 1
-      : event.key === 'ArrowLeft' ? (index + count - 1) % count
-      : event.key === 'ArrowRight' ? (index + 1) % count : undefined
-    if (next === undefined) return
-    event.preventDefault()
-    tabs.current?.querySelectorAll('button')[next]?.focus()
-  }
 
   return <Dialog title={title} busy={busy} onClose={onClose}>
-    <div className="target-tabs" role="tablist" aria-label="部署目標" ref={tabs}
-      {...(nativeFocus ? { focusgroup: 'tablist nomemory' } : {})}>
-      {targetTabs.map(({ id, title, Icon }, index) => <button key={id} id={`${uid}-${id}-tab`} type="button" role="tab"
-        aria-controls={`${uid}-${id}-panel`} aria-selected={id === active}
-        tabIndex={nativeFocus ? undefined : id === active ? 0 : -1}
-        {...(nativeFocus && id === active ? { focusgroupstart: '' } : {})}
-        onClick={() => {
-          setActive(id)
-          if (!visited.includes(id)) setVisited([...visited, id])
-        }} onKeyDown={(event) => moveFocus(event, index)}>
-        <Icon size={16} aria-hidden="true" />{title}
-      </button>)}
-    </div>
-    {targetTabs.map(({ id }) => <div key={id} id={`${uid}-${id}-panel`} role="tabpanel"
-      aria-labelledby={`${uid}-${id}-tab`} hidden={active !== id} tabIndex={active === id ? 0 : undefined}>
+    <TabList uid={uid} label="部署目標" tabs={targetTabs} active={active} onSelect={(id) => {
+      setActive(id)
+      if (!visited.includes(id)) setVisited([...visited, id])
+    }} />
+    {targetTabs.map(({ id }) => <TabPanel key={id} uid={uid} id={id} active={active}>
       {visited.includes(id) ? panels[id] : null}
-    </div>)}
+    </TabPanel>)}
   </Dialog>
 }
 

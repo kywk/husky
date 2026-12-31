@@ -164,7 +164,6 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await page.getByRole('button', { name: '載入最新設定並捨棄草稿' }).click()
   await expect(page.getByLabel('部署線名稱')).toHaveValue('正式')
 
-  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
   const newTarget = page.getByRole('dialog', { name: /新部署目標/ })
   await newTarget.getByLabel('目標識別碼').fill('staging')
@@ -172,7 +171,6 @@ test('部署線設定保留草稿直到重讀，可新增線、實體目標與�
   await newTarget.getByLabel('成功部署分支').fill('deploy/staging')
   await newTarget.getByLabel('環境顯示名稱').fill('Internal Staging')
   await page.getByRole('button', { name: '套用至部署線草稿' }).click()
-  await page.getByRole('button', { name: '部署流程', exact: true }).click()
   await page.getByRole('button', { name: '新增部署線' }).click()
   const newLine = page.getByRole('group', { name: '新部署線', exact: true })
   await newLine.getByLabel('部署線名稱').fill('內測')
@@ -227,7 +225,6 @@ test('逐字輸入新目標 dev2 會保留既有 dev 的部署及組版來源', 
     },
   })
   await signIn(page, `${base}/lines/settings`)
-  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: '新增目標' }).click()
   const target = page.getByRole('dialog', { name: /新部署目標/ })
   await target.getByLabel('目標識別碼').pressSequentially('dev2')

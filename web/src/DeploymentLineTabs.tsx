@@ -32,13 +32,14 @@ export function DeploymentLineTabs({ lines, active, onSelect, tools, children }:
   }
 
   return <>
-    <div className="line-bar"><div className="line-tabs" role="tablist" aria-label="部署線">
+    <div className="ds-toolbar"><div className="line-tabs"><div className={lines.length > 1 ? 'ds-switch' : 'line-scope'} role="tablist" aria-label="部署線">
       {lines.map((line, index) => <button
         key={line.id}
         ref={(node) => {
           if (node) buttons.current.set(line.id, node)
           else buttons.current.delete(line.id)
         }}
+        className="ds-option"
         type="button"
         role="tab"
         id={`${id}-line-${line.id}`}
@@ -50,7 +51,7 @@ export function DeploymentLineTabs({ lines, active, onSelect, tools, children }:
         title={line.name}
         aria-label={line.name}
       >{shortName(line.name)}</button>)}
-    </div>{tools}</div>
+    </div></div>{tools}</div>
     {lines.map((line) => <div
       key={line.id}
       role="tabpanel"

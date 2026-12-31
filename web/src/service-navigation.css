@@ -1,33 +1,6 @@
 .service-surface { min-inline-size: 0; }
-.service-navigation {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: .75rem;
-  margin-block-end: 1.0625rem;
-  border-block-end: 1px solid var(--border);
-}
-.shell .service-tabs { min-inline-size: 0; margin: 0 0 -1px; gap: 0 clamp(.75rem, 1.7vw, 1.75rem); border: 0; }
-.shell .service-tabs a { min-block-size: 2.75rem; }
-.service-line-settings {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: .45rem;
-  min-block-size: 2.75rem;
-  color: var(--accent);
-  font-size: .875rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.service-line-settings:hover { text-decoration: underline; }
-.rollback-hold { margin-block-end: 1.15rem; }
-
+.rollback-hold { margin-block-end: 1.25rem; }
 @media (max-width: 48rem) {
-  .service-navigation { gap: .5rem; margin-block-end: .875rem; }
   .service-line-settings { justify-content: center; min-inline-size: 2.75rem; }
   .service-line-settings span { display: none; }
-}
-@media (min-width: 48.01rem) {
-  .shell .service-tabs { flex-wrap: wrap; }
 }

@@ -94,7 +94,7 @@ export function Operations({ base, workspace, caps }: PanelProps) {
       <div className="bar" role="img" aria-label={limited ? `含預留使用率 ${percent.toFixed(1)}%` : '各類用量占比'}>
         {parts.map(([name, size], i) => size ? <i key={name} data-part={i} style={{ width: `${(100 * size) / scale}%` }} /> : null)}
       </div>
-      <div className="actions legend">{parts.map(([name, size], i) => <span key={name}><b data-part={i} aria-hidden="true">●</b> {name} {bytes(size)}</span>)}</div>
+      <div className="actions legend">{parts.map(([name, size], i) => <span key={name}><b data-part={i} aria-hidden="true" />{name} {bytes(size)}</span>)}</div>
     </section> : <Loading label="讀取容量…" />}
     <h2 className="section-title">保留政策</h2>
     <p>達 80% 提醒，達 95% 限制新增。容器、暫存與原流程產物副本在執行結束時清除，已鎖定的項目不列入清理。</p>

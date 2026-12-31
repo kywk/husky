@@ -21,8 +21,9 @@ export function Tile({ category, bolt }: { category?: string; bolt?: boolean }) 
 }
 
 type PillTone = 'ok' | 'warn' | 'bad'
+const pillTones = { ok: 'success', warn: 'warning', bad: 'danger' }
 export function Pill({ tone, children }: { tone?: PillTone; children: ReactNode }) {
-  return <span className={'pill' + (tone ? ' ' + tone : '')}>{children}</span>
+  return <span className="ds-status" data-tone={tone && pillTones[tone]}>{children}</span>
 }
 
 export function runTone(execution?: string, check?: string): PillTone | undefined {
@@ -34,9 +35,10 @@ export function runTone(execution?: string, check?: string): PillTone | undefine
 /** page：工作區層級的外掛頁沒有其他頁面標題，改用 h1。看板內頁的 h1 在頂列。 */
 export function Heading({ title, page, note, children }: { title: string; page?: boolean; note?: ReactNode; children?: ReactNode }) {
   const Title = page ? 'h1' : 'h2'
-  return <div className="row heading">
-    <div><Title>{title}</Title>{note ? <p>{note}</p> : null}</div>
-    {children ? <div className="actions">{children}</div> : null}
+  return <div className="ds-head">
+    <Title className="ds-title">{title}</Title>
+    {children ? <div className="ds-actions">{children}</div> : null}
+    {note ? <p className="ds-lead">{note}</p> : null}
   </div>
 }
 

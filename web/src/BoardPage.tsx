@@ -3,7 +3,7 @@ import './board-workspace.css'
 import { createPortal } from 'react-dom'
 import { compactId } from './displayText'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CircleCheck, Layers, Plus, RadioTower, RefreshCw } from 'lucide-react'
+import { ChevronDown, CircleCheck, Layers, Plus, RadioTower, RefreshCw } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { DragEvent } from 'react'
 import { useSearchParams } from 'react-router'
@@ -208,10 +208,10 @@ function BoardWorkspace() {
       {focusedCard && !detailOpen && !placements.sourceCards.has(focusedCard)
         ? <Notice tone="warning">這張卡片已不在活動看板，請從工單摘要查看封存。</Notice> : null}
       <DeploymentLineTabs lines={data.lines} active={activeLine.id} onSelect={selectLine} tools={
-        <div className="lane-tools">
+        <div className="lane-tools ds-toolbar-end">
           <input ref={filterInput} type="search" aria-label="搜尋單號或分支" placeholder="搜尋單號或分支" value={filter}
             onChange={event => setFilter(event.target.value)} />
-          <label className="occupied-toggle" title="合併衝突或分支已刪除">
+          <label className="ds-check" title="合併衝突或分支已刪除">
             <input type="checkbox" aria-label="僅看異常（衝突／分支已刪除）" checked={abnormal} onChange={event => setAbnormal(event.target.checked)} />
             僅看異常
           </label>
@@ -223,7 +223,7 @@ function BoardWorkspace() {
               filterInput.current?.focus()
             }}>清除篩選</button>
           </> : null}
-          {occupiedLanes > 0 ? <label className="occupied-toggle">
+          {occupiedLanes > 0 ? <label className="ds-check">
             <input type="checkbox" checked={onlyOccupied} onChange={(event) => setOnlyOccupied(event.target.checked)} />
             只看有工單
           </label> : null}
@@ -233,7 +233,7 @@ function BoardWorkspace() {
               event.currentTarget.querySelector('summary')?.focus()
             }
           }}>
-            <summary><Layers size={16} aria-hidden="true" />前往欄位<ChevronRight size={14} aria-hidden="true" /></summary>
+            <summary><Layers size={16} aria-hidden="true" />前往欄位<ChevronDown size={14} aria-hidden="true" /></summary>
             <ul>{columns.map((column, index) => <li key={column.id}>
               <button type="button" onClick={(event) => {
                 const lane = laneRegion.current?.children[index]
@@ -268,13 +268,13 @@ function BoardWorkspace() {
               create.reset()
               setCreating(canCreateDefaultBatch ? {} : { scope: { line: activeLine, revision: data.revision } })
             }}>
-            <Plus size={17} aria-hidden="true" />新增 release
+            <Plus size={16} aria-hidden="true" />新增 release
           </button> : null}
         </div>
         </div>
       }>
         {filtering && !occupiedLanes ? <p className="muted">沒有符合的工單。請調整關鍵字或清除篩選。</p> : null}
-        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban" role="region" aria-label="工單欄位" tabIndex={0}>
+        <div data-only-occupied={onlyOccupied && occupiedLanes > 0} ref={laneRegion} className="kanban ds-board" role="region" aria-label="工單欄位" tabIndex={0}>
           {columns.map((column, index) => <KanbanColumn key={column.id} titleId={`list-title-${index}`} column={column} localColumn={column.id === local.id} board={board}
             lineId={activeLine.id} target={column.stage?.targetId ? targets.get(column.stage.targetId) : undefined}
             run={column.legacyList && latest.get(column.legacyList.id)} locked={locked} dragging={dragging}

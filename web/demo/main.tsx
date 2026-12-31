@@ -9,6 +9,7 @@ import { LoginPage } from '../src/LoginPage'
 import { PageErrorBoundary } from '../src/PageErrorBoundary'
 import { createQueryClient } from '../src/queryClient'
 import { preview, role, roles, selectRole } from './transport'
+import '../src/dogstack.css'
 
 if (preview) document.body.classList.add('preview')
 

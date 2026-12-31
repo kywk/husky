@@ -57,7 +57,7 @@ export function FlowCanvas({ stage, flow, find, defaults, selected, disabled, re
         <div className="row">
           <strong>第 {i + 1} 組<span>{group.steps.length > 1 ? '平行執行' : '依序執行'}</span></strong>
           {readOnly ? null : <button type="button" className="plain" aria-haspopup="dialog" disabled={disabled} aria-label={`平行加入第 ${i + 1} 組`}
-            onClick={() => onChoose(i)}>＋ 平行加入</button>}
+            onClick={() => onChoose(i)}><Plus size={14} aria-hidden="true" />平行加入</button>}
         </div>
         <div className="nodes">{group.steps.map((step) => {
           const version = find(step)

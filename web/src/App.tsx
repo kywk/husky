@@ -13,7 +13,6 @@ import type { BoardRouteScope, BoardScope } from './routes'
 import { RollbackHoldNotice } from './RollbackNotices'
 import { ServiceNavigation } from './ServiceNavigation'
 import { Dialog, Empty, LoadError, Loading, Notice } from './ui'
-import logo from './brand/logo.webp'
 import { ControlCenterHomePage } from './ControlCenterHomePage'
 import { CrossServiceProgressPage } from './CrossServiceProgressPage'
 import { loadLastWorkspace, rememberWorkspace } from './workspacePreference'
@@ -41,7 +40,7 @@ export function App({ account, userId }: { account: ReactNode; userId?: string }
     <Route element={<WorkspacesBoundary account={account} />}>
       <Route index element={<WorkspaceStart account={account} userId={userId} />} />
       <Route path="workspaces/:workspaceId" element={<WorkspaceLayout account={account} userId={userId} />}>
-        <Route index element={<ControlCenterHomePage logoSrc={logo} />} />
+        <Route index element={<ControlCenterHomePage />} />
         <Route path="tickets" element={<CrossServiceProgressPage />} />
         <Route path="tickets/:ticketKey" element={<TicketPage />} />
         <Route path="deployment-templates" element={<DeploymentTemplatesPage />} />

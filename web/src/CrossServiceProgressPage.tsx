@@ -38,12 +38,10 @@ function WorkspaceProgress({ workspaceId, services }: { workspaceId: string; ser
   }, [issue])
 
   return <section className="cc-page" aria-labelledby="cc-progress-title">
-    <header className="cc-intro cc-progress-intro">
-      <div>
-        <h1 id="cc-progress-title">跨服務開發進度</h1>
-        <p>每個服務標在目前已部署的最高環境，點選服務可查看工單細節。</p>
-      </div>
-      <search aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
+    <header className="ds-head">
+      <h1 className="ds-title" id="cc-progress-title">跨服務開發進度</h1>
+      <search className="ds-actions" aria-label="全域工單搜尋"><TicketSearch workspaceId={workspaceId} /></search>
+      <p className="ds-lead">每個服務標在目前已部署的最高環境，點選服務可查看工單細節。</p>
     </header>
     <div className="cc-sheet">
       <div className="cc-summary cc-progress-summary">

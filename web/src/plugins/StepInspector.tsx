@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { enc, write, type Flow, type Step, type Values, type Version } from './api'
 import { compareVersions, missingInputs } from './flowModel'
@@ -99,8 +100,8 @@ export function StepInspector({ base, step, index, groups, versions, defaults, d
         </select>
       </label>
       {readOnly ? null : <div className="actions step-actions">
-        <button type="button" aria-label="整組往前" title="整組往前" disabled={!index} onClick={() => onReorder(index - 1)}>↑</button>
-        <button type="button" aria-label="整組往後" title="整組往後" disabled={index === groups.length - 1} onClick={() => onReorder(index + 1)}>↓</button>
+        <button type="button" aria-label="整組往前" title="整組往前" disabled={!index} onClick={() => onReorder(index - 1)}><ArrowUp size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label="整組往後" title="整組往後" disabled={index === groups.length - 1} onClick={() => onReorder(index + 1)}><ArrowDown size={16} aria-hidden="true" /></button>
         <button type="button" onClick={onCopy}>複製</button>
         <button type="button" className="danger" onClick={() => onPlace(step, -1)}>移除</button>
       </div>}

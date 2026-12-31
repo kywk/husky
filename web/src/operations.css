@@ -30,9 +30,8 @@
   margin: 0 0 1.125rem;
   padding: .5rem 1.375rem;
   border-block-end: 1px solid var(--border);
-  background: var(--panel-bar);
   color: var(--ink);
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 700;
 }
 .settings-form > fieldset:not(:first-child) > legend, .settings-form > div > fieldset > legend { border-block-start: 1px solid var(--border); }

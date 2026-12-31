@@ -1,6 +1,6 @@
 .artifact-disclosure > summary {
   cursor: pointer;
-  font-weight: 650;
+  font-weight: 600;
   padding-block: .45rem;
 }
 
@@ -9,36 +9,6 @@
 .artifact-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; }
 .artifact-toolbar > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .artifact-toolbar h3, .artifact-toolbar p { margin: 0; }
-.target-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-  margin-block-end: 1rem;
-  border-block-end: 1px solid var(--border);
-}
-
-.target-tabs button {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: .45rem;
-  min-block-size: 40px;
-  padding-inline: .65rem;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.target-tabs button:focus-visible { outline-offset: -3px; }
-.target-tabs button[aria-selected="true"]::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  border-block-end: 3px solid currentColor;
-}
-
 .artifact-target-context label { display: grid; gap: .35rem; max-inline-size: 24rem; }
 .artifact-target-context select { min-block-size: 40px; }
 .artifact-list { display: grid; margin: 0; padding: 0; list-style: none; }

@@ -20,9 +20,9 @@ export function TicketPage() {
   const query = useQuery(queries.ticket(workspace.id, ticketKey))
 
   return <section className="page-stack ticket-lookup" aria-labelledby="ticket-heading">
-    <header className="standalone-heading">
-      <h1 id="ticket-heading">工單摘要</h1>
-      <p>依工單編號查詢各服務的卡片、組版與正式發版紀錄。</p>
+    <header className="ds-head">
+      <h1 className="ds-title" id="ticket-heading">工單摘要</h1>
+      <p className="ds-lead">依工單編號查詢各服務的卡片、組版與正式發版紀錄。</p>
     </header>
     <search><TicketSearch key={ticketKey} workspaceId={workspace.id} ticketKey={ticketKey} /></search>
     {ticketKey ? query.isPending ? <Loading label="查詢工單…" />

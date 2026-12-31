@@ -17,7 +17,7 @@
 
 .webhook-heading p { margin-block-start: .25rem; }
 .webhook-heading :is(h2, h3), .webhook-editor h3 { overflow-wrap: anywhere; }
-.webhook-heading h2 { font-size: 1.25rem; }
+.webhook-heading h2 { font-size: 1.125rem; }
 .webhook-feedback:empty { margin: 0; block-size: 0; }
 .webhook-feedback:empty + * { margin-block-start: -.85rem; }
 .webhook-feedback { color: #1c5e43; }
@@ -52,7 +52,7 @@
 .webhook-events { display: flex; flex-wrap: wrap; column-gap: 1rem; }
 .webhook-error { color: #85283b; }
 .webhook-editor, .webhook-history { padding-block-start: .85rem; border-block-start: 1px solid var(--border); }
-.webhook-removed summary { cursor: pointer; font-weight: 650; padding-block: .4rem; }
+.webhook-removed summary { cursor: pointer; font-weight: 600; padding-block: .4rem; }
 
 @media (max-width: 34rem) {
   .webhooks-panel .field-grid { grid-template-columns: minmax(0, 1fr); }

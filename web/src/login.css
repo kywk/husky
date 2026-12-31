@@ -10,14 +10,14 @@
   justify-items: center;
   gap: .875rem;
   padding: 2rem;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-light), white), var(--accent-light));
+  background: var(--accent-light);
 }
-.brand-login-name { font-size: clamp(2rem, 4vw, 3.375rem); line-height: 1.1; font-weight: 700; letter-spacing: -.04em; color: var(--sidebar); }
+.brand-login-name { font-size: clamp(2rem, 4vw, 3.375rem); line-height: 1.1; font-weight: 700; color: var(--sidebar); }
 .brand-login-art { inline-size: min(100%, 42rem); block-size: min(48svh, 27rem); object-fit: contain; mix-blend-mode: multiply; }
-.brand-login-caption { color: var(--accent); font-size: 1.25rem; letter-spacing: .1em; font-weight: 600; }
+.brand-login-caption { color: var(--accent); font-size: 1.25rem; font-weight: 600; }
 .brand-login-panel { display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); padding: clamp(1rem, 4vw, 4rem); }
 .brand-login-actions { display: grid; gap: 1rem; inline-size: min(100%, 25rem); }
-.brand-login-actions h1 { font-size: 1.75rem; }
+.brand-login-actions h1 { font-size: 1.5rem; }
 .brand-login-actions > p { color: var(--muted); font-size: .9375rem; }
 .brand-login-actions .button { min-block-size: 3rem; font-size: 1rem; }
 .brand-login-actions .form { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }

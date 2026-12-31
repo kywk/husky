@@ -1,6 +1,6 @@
 import './operations.css'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Clock3, Layers, RotateCw, Settings2 } from 'lucide-react'
+import { BookOpen, Clock3, Layers, Link2, RotateCw, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -210,6 +210,8 @@ export function BoardSettingsPage() {
     <h2 className="visually-hidden" id="settings-title">接入設定</h2>
     {config.isPending ? <Loading label="讀取接入設定…" /> : null}
     {config.isError ? <LoadError error={config.error} retry={() => void config.refetch()} /> : null}
+    <div>
+    <div className="ds-group">
     {settings && !config.isError ? <form className="surface form settings-form" onSubmit={submit}>
       <SettingsFields settings={settings} disabled={busy} aside={<code>{board.repository.path || board.repository.projectId}</code>} />
       {save.error ? <Notice tone="danger">{save.error.message}</Notice> : null}
@@ -218,14 +220,6 @@ export function BoardSettingsPage() {
         {save.isPending ? '儲存中…' : '儲存設定'}
       </button></div>
     </form> : null}
-    {settings && !config.isError ? <details className="fold">
-      <summary><h3>GitLab 連線與入站 Webhook</h3></summary>
-      <dl className="facts">
-        <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
-        <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
-        <div><dt>Webhook 路徑</dt><dd><WebhookPath path={`${import.meta.env.BASE_URL}api/v1/hooks/gitlab/${settings.connection.id}`} /></dd></div>
-      </dl>
-    </details> : null}
     {settings && !config.isError ? <details className="fold">
       <summary><h3>回溯重算既有卡片單號</h3></summary>
       <p>依已儲存的規則 <code>{settings.ticketKeyPattern}</code> 重新擷取活動卡片單號，不影響封存快照。</p>
@@ -244,7 +238,19 @@ export function BoardSettingsPage() {
         </> : null}
       </> : reextract.data ? <p role="status">已重算並變更 {reextract.data.changedCount} 張卡片。</p> : null}
     </details> : null}
-    <BoardGovernanceSettings />
+    </div>
+    <div className="ds-group">
+    {settings && !config.isError ? <section className="surface settings-form section-stack" aria-labelledby="webhook-heading">
+      <h3 id="webhook-heading" className="settings-field-heading"><Link2 size={16} aria-hidden="true" focusable="false" />GitLab 連線與入站 Webhook</h3>
+      <dl className="facts">
+        <div><dt>GitLab 實例</dt><dd>{settings.connection.baseUrl}</dd></div>
+        <div><dt>GitLab Project ID</dt><dd><code>{board.repository.projectId}</code></dd></div>
+        <div><dt>Webhook 路徑</dt><dd><WebhookPath path={`${import.meta.env.BASE_URL}api/v1/hooks/gitlab/${settings.connection.id}`} /></dd></div>
+      </dl>
+    </section> : null}
+    </div>
+    <div className="ds-group"><BoardGovernanceSettings /></div>
+    <div className="ds-group">
     <section className="surface settings-form section-stack" aria-labelledby="environment-heading">
       <div className="section-heading">
         <h3 id="environment-heading" className="settings-field-heading"><Layers size={16} aria-hidden="true" focusable="false" />GitLab 環境映射</h3>
@@ -273,6 +279,8 @@ export function BoardSettingsPage() {
         已送出 {reconcile.variables} 核對要求。可在看板追蹤環境狀態。
       </Notice></div> : null}
     </details> : null}
+    </div>
+    </div>
   </section>
 }
 

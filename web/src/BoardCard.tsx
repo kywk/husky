@@ -34,7 +34,7 @@ export const BoardCard = memo(function BoardCard({ id, card, columnId, focused, 
     detailButton.current?.focus({ preventScroll: true })
     onCard('details', columnId, id)
   }
-  return <li ref={ref} className="work-card" draggable={!disabled}
+  return <li ref={ref} className="work-card ds-card" draggable={!disabled}
     data-entry-id={id} data-card-id={card.id}
     onPointerDownCapture={event => {
       pressedControl.current = event.target instanceof Element && Boolean(event.target.closest('button, a'))
@@ -51,33 +51,33 @@ export const BoardCard = memo(function BoardCard({ id, card, columnId, focused, 
       if (event.target instanceof Element && !event.target.closest('button, a')) openDetails()
     }}
     data-focused={focused} data-dragging={dragging} data-saving={saving || undefined}>
-    <div className="card-top">
-      <span className="card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
-      <div className="card-actions">
-        <button className="icon-button" data-move-card type="button" disabled={disabled} onClick={() => onCard('move', columnId, id)}
+    <div className="ds-card-top">
+      <span className="card-key ds-card-key"><span title={card.ticketKey}>{shortName(card.ticketKey ?? '待辨識')}</span></span>
+      <div className="ds-card-actions">
+        <button className="ds-icon-button" data-move-card type="button" disabled={disabled} onClick={() => onCard('move', columnId, id)}
           aria-label={`移動 ${name}`} aria-haspopup="dialog" aria-describedby={branchId} title={`移動卡片 ${name}`}>
           <ArrowRightLeft size={16} aria-hidden="true" />
         </button>
-        {canAdd ? <button className="icon-button" type="button" disabled={disabled} onClick={() => onCard('add', columnId, id)}
+        {canAdd ? <button className="ds-icon-button" type="button" disabled={disabled} onClick={() => onCard('add', columnId, id)}
           aria-label={`同時發佈 ${name} 到多個欄位`} aria-haspopup="dialog" aria-describedby={branchId} title={`同時發佈 ${name} 到多個欄位`}>
-          <Plus size={17} aria-hidden="true" />
+          <Plus size={16} aria-hidden="true" />
         </button> : null}
-        <button ref={detailButton} className="icon-button" type="button" onClick={openDetails}
+        <button ref={detailButton} className="ds-icon-button" type="button" onClick={openDetails}
           aria-label={`開啟 ${name} 詳情`} aria-describedby={branchId} aria-haspopup="dialog" title={`開啟 ${name} 詳情`}>
-          <MoreHorizontal size={18} aria-hidden="true" />
+          <MoreHorizontal size={16} aria-hidden="true" />
         </button>
       </div>
     </div>
-    {card.ticketTitle || card.externalUrl ? <div className="card-ticket-title">
+    {card.ticketTitle || card.externalUrl ? <div className="ds-card-title">
       {card.ticketTitle}<ExternalTicket url={card.externalUrl} ticketKey={card.ticketKey} />
     </div> : null}
-    <p id={branchId} className="branch" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
-    <footer className="card-meta">
-      {!card.branchPresent || status ? <div className="card-status">
+    <p id={branchId} className="branch ds-card-note" title={card.branchRef}><GitBranch size={13} aria-hidden="true" /><span>{card.branchRef.replace(/^refs\/heads\//, '')}</span></p>
+    <footer className="card-meta ds-card-meta">
+      {!card.branchPresent || status ? <div className="ds-card-status">
         {!card.branchPresent ? <Badge tone="danger">分支已刪除</Badge> : null}
         {status && runHref ? <Link to={runHref}><StatusBadge value={stepStatuses[status]} /></Link> : null}
       </div> : null}
-      <span className="card-version"><Sha value={card.sha} /><Time value={card.updatedAt} short /></span>
+      <Sha value={card.sha} /><Time value={card.updatedAt} short />
     </footer>
   </li>
 })

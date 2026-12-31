@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { GitBranch } from 'lucide-react'
+import { ArrowRight, ChevronRight, GitBranch } from 'lucide-react'
 import { Link } from 'react-router'
 import { boardUrl } from '../routes'
 import { scope, enc, useRead, useList, key, type Capabilities, type Flow, type Result } from './api'
@@ -54,12 +54,13 @@ export function useSummary(workspace: string, board: string) {
           {flow?.latest ? <Link className="lane-result" data-check={flow.latest.check || flow.latest.execution}
             to={url + '/runs/' + enc(flow.latest.id)} title={result(flow.latest)}>
             {flow.latest.execution === 'succeeded' && flow.latest.check ? states[flow.latest.check] ?? flow.latest.check
-              : states[flow.latest.execution] || flow.latest.execution} ›
+              : states[flow.latest.execution] || flow.latest.execution}
+            <ChevronRight size={14} aria-hidden="true" />
           </Link> : null}
         </div>
-        {count ? <div className="lane-steps" title="＋ 同時執行，→ 依序執行">
+        {count ? <div className="lane-steps" title="加號表示同時執行，箭頭表示依序執行">
           <small>{triggers[flow!.trigger]}{flow!.trigger === 'manual' ? '' : '後'}</small>
-          {groups.map((names, i) => <span key={i}>{i ? <b aria-hidden="true">→ </b> : null}{names.join(' ＋ ')}</span>)}
+          {groups.map((names, i) => <span key={i}>{i ? <ArrowRight size={12} aria-hidden="true" /> : null}{names.join(' ＋ ')}</span>)}
         </div> : null}
       </div>
     )

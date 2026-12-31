@@ -46,12 +46,13 @@ export function DeploymentTemplatesPage() {
   }
 
   return <section className="page-stack templates-page">
-    <header className="section-heading standalone-heading">
-      <div><h1>部署樣板</h1><p>管理 {workspace.name} 的接入預設與部署設定版本。</p></div>
+    <header className="ds-head">
+      <h1 className="ds-title">部署樣板</h1>
       {catalog.isSuccess && !editor ? <button className="button primary" type="button" onClick={() => {
         setSaved('')
         setEditor({})
       }}><Plus size={17} aria-hidden="true" />新增樣板</button> : null}
+      <p className="ds-lead">管理 {workspace.name} 的接入預設與部署設定版本。</p>
     </header>
     <div role="status" className="template-feedback">{saved ? <Notice tone="success">{saved}</Notice> : null}</div>
     {catalog.isPending ? <Loading label="讀取部署樣板…" /> : null}

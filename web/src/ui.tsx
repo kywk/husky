@@ -37,7 +37,7 @@ export const deploymentStatuses: Record<DeploymentStatus, Status> = {
 }
 
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: Tone }) {
-  return <span className={`badge badge-${tone}`}><span className="badge-dot" aria-hidden="true" />{children}</span>
+  return <span className="badge ds-status" data-tone={tone === 'neutral' ? undefined : tone}>{children}</span>
 }
 
 export function HotfixBadge() {
@@ -107,7 +107,7 @@ export function Notice({ children, tone = 'neutral' }: { children: ReactNode; to
 /** page：整頁只有這段內容時使用，標題即為頁面的 h1。 */
 export function Empty({ title, page, children }: { title: string; page?: boolean; children?: ReactNode }) {
   const Title = page ? 'h1' : 'h2'
-  return <section className="empty">
+  return <section className="empty ds-empty">
     <Title>{title}</Title>
     {children ? <div className="muted">{children}</div> : null}
   </section>

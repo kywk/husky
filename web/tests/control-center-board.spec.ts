@@ -102,7 +102,6 @@ test('CC-AC04 服務分頁、取消拖卡和鍵盤移卡，依固定版本展開
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(tabs.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
   }
-  await page.getByText('GitLab 連線與入站 Webhook').click()
   await expect(page.getByText('/api/v1/hooks/gitlab/cc04', { exact: false })).toBeVisible()
   await tabs.getByRole('link', { name: '看板', exact: true }).click()
   const local = page.getByRole('region', { name: 'local', exact: true })
@@ -111,7 +110,9 @@ test('CC-AC04 服務分頁、取消拖卡和鍵盤移卡，依固定版本展開
   const detailButton = { name: `開啟 ${localCard.ticketKey} 詳情`, exact: true }
   await card.locator('.branch').dblclick()
   await expect(detail.getByText(localCard.branchRef, { exact: true })).toBeVisible()
+  await detail.getByRole('tab', { name: '討論串' }).click()
   await expect(detail.getByText('還沒有留言。')).toBeVisible()
+  await detail.getByRole('tab', { name: '概要' }).click()
   await expect(detail.getByRole('link', { name: '查看工單的部署進度' }))
     .toHaveAttribute('href', prefix + ticketUrl(staff.workspaceId, localCard.ticketKey))
   await expect(page).toHaveURL(({ searchParams }) => searchParams.get('line') === 'default' &&
@@ -278,7 +279,16 @@ test('環境部署直達可重試，區分待核對與空目標', async ({ page 
   await expect(page.getByRole('link', { name: `組版 #${confirmed.runId}` }))
     .toHaveAttribute('href', prefix + runUrl(staff.workspaceId, staff.id, confirmed.runId))
   await expect(page.getByText('現行版本', { exact: true })).toHaveCount(0)
-  await page.getByRole('combobox', { name: '部署目標', exact: true }).selectOption('sit')
+  // 下拉選單用共用箭頭，可用鍵盤選取，選取後寬度不變。
+  const filter = page.getByRole('combobox', { name: '部署目標', exact: true })
+  await expect(filter).toHaveCSS('background-image', /linear-gradient/)
+  await expect(filter).toHaveCSS('padding-right', '34px')
+  const filterWidth = (await filter.boundingBox())!.width
+  await filter.click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(filter).toHaveValue('sit')
+  expect((await filter.boundingBox())!.width).toBe(filterWidth)
   await expect(page.getByText('尚無成功部署', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: '發佈線的實體目標設定' }).click()
   await expect(page).toHaveURL(`${prefix}${staffBase}/lines/settings?section=targets&target=sit`)

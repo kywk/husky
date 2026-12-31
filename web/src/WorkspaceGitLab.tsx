@@ -144,9 +144,9 @@ export function ConnectBoardPage() {
   const manual = params.get('mode') === 'manual' || workspace.canManageGitLab === undefined
   return <section className="page-stack" aria-labelledby="connect-title">
     <Link className="inline-link back-link" to={base}><ArrowLeft size={16} aria-hidden="true" />服務看板</Link>
-    <header className="standalone-heading">
-      <h1 id="connect-title">接入 GitLab 服務</h1>
-      <p>選擇要在 {workspace.name} 建立看板的 GitLab 專案。</p>
+    <header className="ds-head">
+      <h1 className="ds-title" id="connect-title">接入 GitLab 服務</h1>
+      <p className="ds-lead">選擇要在 {workspace.name} 建立看板的 GitLab 專案。</p>
     </header>
     {workspace.canManageGitLab === false ? <Empty title="你的身分無法接入 GitLab 專案" /> : manual ? <>
       {workspace.canManageGitLab ? <Link className="inline-link" to={`${base}/boards/new`}>從 GitLab 專案清單接入</Link> : null}

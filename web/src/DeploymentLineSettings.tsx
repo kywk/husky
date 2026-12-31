@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Flag, GitBranch, Layers, ListChecks, PanelsTopLeft, Plus, Trash2, Settings2, Webhook } from 'lucide-react'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, api, isUnavailable } from './api'
@@ -38,8 +38,7 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   const client = useQueryClient()
   const config = useQuery(queries.lines(board.workspaceId, board.id))
   const [draft, setDraft] = useState<Draft>()
-  const [section, setSection] = useState<'flow' | 'targets'>(params.get('section') === 'targets' ? 'targets' : 'flow')
-  const settings = useQuery({ ...queries.settings(board.workspaceId, board.id), enabled: section === 'targets' })
+  const settings = useQuery(queries.settings(board.workspaceId, board.id))
   const [lineKey, setLineKey] = useState(() => `line-${params.get('line') ?? ''}`)
   const [stageKey, setStageKey] = useState(() => `stage-${params.get('stage') ?? ''}`)
   const [targetKey, setTargetKey] = useState(() => savedTargetKey(params.get('target') ?? ''))
@@ -49,6 +48,10 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
   const pipeline = useRef<HTMLOListElement>(null)
   const errorSummary = useRef<HTMLDivElement>(null)
   const errorId = useId()
+  const targetsHeading = useRef<HTMLHeadingElement>(null)
+  const openTargets = params.get('section') === 'targets'
+  const loaded = Boolean(config.data)
+  useEffect(() => { if (openTargets && loaded) showTargets() }, [openTargets, loaded])
   const [validationError, setValidationError] = useState('')
   const [revisionConflict, setRevisionConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -99,6 +102,11 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
     const { lineId, stageId, releaseStageId } = batchScope(batch)
     return [`${lineId}/${stageId}`, `${lineId}/${releaseStageId}`]
   }))
+  function showTargets() {
+    targetsHeading.current?.scrollIntoView({ block: 'start' })
+    targetsHeading.current?.focus({ preventScroll: true })
+  }
+
   function newRow(): DraftRow { return { key: `new-${++sequence.current}`, isNew: true } }
 
   function newStage(): StageDraft { return { ...newRow(), id: '', name: '', kind: 'tracking' } }
@@ -164,7 +172,6 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
         const target = activeTarget && overlap.targetIds.includes(activeTarget.id)
           ? activeTarget : current.targets.find(({ id }) => overlap.targetIds.includes(id))
         if (target) {
-          setSection('targets')
           setTargetKey(target.key)
         }
         requestAnimationFrame(() => errorSummary.current?.focus())
@@ -178,6 +185,9 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
       <div className="sheet-bar">
         <h2 id="line-settings-title"><GitBranch size={18} aria-hidden="true" />發佈線設定</h2>
         <small className="muted">設定版本 {data.configRevision}</small>
+        {workspace.canManageDeploymentTemplates ? <Link className="button" to={`${workspaceUrl(workspace.id)}/deployment-templates`}>
+          <PanelsTopLeft size={16} aria-hidden="true" />工作區樣板
+        </Link> : null}
       </div>
       <div id={errorId} ref={errorSummary} tabIndex={-1} className="line-settings-feedback">
         {outdated ? <Notice tone="warning">
@@ -188,15 +198,8 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
           ? '仍有活動指派或發版批次使用這個階段。請先處理後再調整設定。' : branchOverlap?.message ?? save.error.message}</Notice> : null}
         {save.isSuccess ? <div role="status"><Notice tone="success">已儲存部署線設定。</Notice></div> : null}
       </div>
-      <div className="flow-switch" role="group" aria-label="設定項目">
-        <button type="button" aria-pressed={section === 'flow'} onClick={() => setSection('flow')}><GitBranch size={16} aria-hidden="true" />部署流程</button>
-        <button type="button" aria-pressed={section === 'targets'} onClick={() => setSection('targets')}><Layers size={16} aria-hidden="true" />實體目標</button>
-        {workspace.canManageDeploymentTemplates ? <Link to={`${workspaceUrl(workspace.id)}/deployment-templates`}>
-          <PanelsTopLeft size={16} aria-hidden="true" />工作區樣板
-        </Link> : null}
-      </div>
-      {section === 'flow' ? (
-      <section className="form flow-pane" aria-labelledby="lines-heading">
+      <section className="form flow-pane" aria-labelledby="flow-heading">
+        <h3 id="flow-heading">部署流程</h3>
         <div className="settings-group-heading">
           <label><span id="lines-heading">部署線</span><select aria-labelledby="lines-heading" value={activeLine?.key ?? ''} onChange={e => { setLineKey(e.target.value); setStageKey('') }}>
             {current.lines.map(l => <option key={l.key} value={l.key}>{l.name || '新部署線'}</option>)}
@@ -280,15 +283,14 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
             </div>
             {activeStage?.targetKey && <button type="button" className="button" onClick={() => {
               setTargetKey(activeStage.targetKey ?? '')
-              setSection('targets')
+              showTargets()
             }}><Layers size={15} aria-hidden="true" />編輯此部署目標</button>}
           </fieldset>
         })}
       </section>
-      ) : (
       <section className="form flow-pane" aria-labelledby="targets-heading">
         <div className="settings-group-heading">
-          <div><h3 id="targets-heading">實體部署目標</h3>
+          <div><h3 id="targets-heading" ref={targetsHeading} tabIndex={-1}>實體部署目標</h3>
             <p className="muted">部署到同一 GitLab 環境的階段可共用目標。</p>
           </div>
           <button className="button" type="button" disabled={locked || outdated} aria-haspopup="dialog" onClick={(event) => {
@@ -330,7 +332,6 @@ function DeploymentLineSettingsForm({ params }: { params: URLSearchParams }) {
           </fieldset>
         })}
       </section>
-      )}
       <div className="form-actions">
         {outdated ? <button className="button" type="button" disabled={busy}
           onClick={() => void reload()}>{reloading ? '載入中…' : '載入最新設定並捨棄草稿'}</button>

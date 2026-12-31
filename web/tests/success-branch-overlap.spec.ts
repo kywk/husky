@@ -24,13 +24,11 @@ test('RR-07 部署線保留路徑衝突草稿並可重新儲存', async ({ page 
     },
   })
   await signIn(page, `${base}/lines/settings`)
-  await page.getByRole('button', { name: '實體目標', exact: true }).click()
   await page.getByRole('button', { name: 'DEV', exact: true }).click()
   await page.getByRole('button', { name: '部署目標設定' }).click()
   const branch = page.getByRole('dialog').getByLabel('成功部署分支')
   await branch.fill('deploy/staging/next')
   await page.getByRole('button', { name: '套用至部署線草稿' }).click()
-  await page.getByRole('button', { name: '部署流程', exact: true }).click()
   const save = page.getByRole('button', { name: '儲存部署線設定' })
   await save.click()
   const overlap = page.getByRole('alert')

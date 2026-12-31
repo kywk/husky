@@ -12,6 +12,7 @@ interface DropTarget {
 function clearIndicator(target: DropTarget | null) {
   if (!target) return
   delete target.lane.dataset.target
+  delete target.lane.dataset.drop
   if (target.before) delete target.before.dataset.before
 }
 
@@ -43,6 +44,7 @@ export function useBoardDrag({ laneRegion, columns, localId, locked, isNoOp, mov
     clearIndicator(previous)
     indicator.current = next
     if (next) {
+      next.lane.dataset.drop = ''
       next.lane.dataset.target = next.before ? 'before' : 'end'
       if (next.before) next.before.dataset.before = 'true'
     }

@@ -34,7 +34,7 @@ try {
     if (capture && [1440, 390].includes(width)) await page.screenshot({ path: capture + '/' + width + '-hero.png' })
     const demo = page.frameLocator('#preview iframe')
     const tabs = page.getByRole('tab')
-    const views = ['.cc-home-intro', '.cc-progress-intro', '.board-workspace', '.pipeline-node', '.flow-page']
+    const views = ['#cc-overview-title', '#cc-progress-title', '.board-workspace', '.pipeline-node', '.flow-page']
     assert.equal(await tabs.count(), views.length)
     for (const lang of ['en', 'zh-TW']) {
       if (lang !== 'en') {

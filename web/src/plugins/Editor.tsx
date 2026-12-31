@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Play, Plus } from 'lucide-react'
+import { ArrowUpRight, Play, Plus } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, request } from '../api'
@@ -49,9 +49,9 @@ export function Editor(props: PanelProps) {
       </div>
       <div className="actions">{actions}</div>
     </div>
-    <div className="stages" role="group" aria-label="部署階段">
-      {stages.map((s) => <button type="button" aria-pressed={s === stage} key={s.id} onClick={() => set({ line: line!.id, stage: s.id })}>
-        {s.name}<b aria-label={`${count(s.id, s === stage ? current : undefined)} 個元件`}>{count(s.id, s === stage ? current : undefined)}</b>
+    <div className="stages ds-switch" role="group" aria-label="部署階段">
+      {stages.map((s) => <button className="ds-option" type="button" aria-pressed={s === stage} key={s.id} onClick={() => set({ line: line!.id, stage: s.id })}>
+        {s.name}<b className="ds-tab-count" aria-label={`${count(s.id, s === stage ? current : undefined)} 個元件`}>{count(s.id, s === stage ? current : undefined)}</b>
       </button>)}
     </div>
   </header>
@@ -228,7 +228,7 @@ function Workbench({ base, path, stage, saved, versions, caps, workspace, head }
             <Plus size={17} aria-hidden="true" />
           </button>)}
         {templates.length ? <p>拖到流程中，或按 ＋ 加在最後一組之後。</p> : <p>尚無已發布的元件。</p>}
-        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>管理元件庫 ↗</Link>
+        <Link className="plain" to={workspaceUrl(workspace) + '/plugins/templates'}>管理元件庫<ArrowUpRight size={14} aria-hidden="true" /></Link>
       </section> : null}
       <FlowCanvas stage={stage.name} flow={flow} find={find} selected={step?.id} disabled={action.pending} readOnly={!caps.edit}
         defaults={new Map(used.map((id) => [id, defaultsOf(id)?.data?.overrides ?? {}]))}

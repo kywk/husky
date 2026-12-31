@@ -1,4 +1,4 @@
-import { BookMarked } from 'lucide-react'
+import { BookMarked, Ellipsis } from 'lucide-react'
 import { ExternalTicket, TicketSearch } from './TicketTools'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { memo, useRef, useState } from 'react'
@@ -21,12 +21,12 @@ interface CellSelection {
 
 type OpenCell = (trigger: HTMLButtonElement, targets: Target[], targetId?: string) => void
 
-export function ControlCenterHomePage({ logoSrc }: { logoSrc: string }) {
+export function ControlCenterHomePage() {
   const { workspace } = useWorkspace()
-  return <WorkspaceOverview key={workspace.id} workspace={workspace} logoSrc={logoSrc} />
+  return <WorkspaceOverview key={workspace.id} workspace={workspace} />
 }
 
-function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoSrc: string }) {
+function WorkspaceOverview({ workspace }: { workspace: Workspace }) {
   const overview = useQuery(overviewQuery(workspace.id))
   const [selected, setSelected] = useState<CellSelection | null>(null)
   const cell = useInfiniteQuery(overviewCellQuery(workspace.id, selected?.scope ?? null))
@@ -51,12 +51,9 @@ function WorkspaceOverview({ workspace, logoSrc }: { workspace: Workspace; logoS
   }
 
   return <section className="cc-page" aria-labelledby="cc-overview-title">
-    <header className="cc-intro cc-home-intro">
-      <div>
-        <h1 id="cc-overview-title">環境部署總覽</h1>
-        <p>依部署證據核對各服務的現行版本與工單。</p>
-      </div>
-      <img src={logoSrc} width={1014} height={872} alt="" />
+    <header className="ds-head">
+      <h1 className="ds-title" id="cc-overview-title">環境部署總覽</h1>
+      <p className="ds-lead">依部署證據核對各服務的現行版本與工單。</p>
     </header>
 
     <div className="cc-section-heading">
@@ -184,7 +181,7 @@ function OverviewCell({ workspaceId, row, column, cell, onOpen }: {
         </span>)}
       {totalTickets !== null && totalTickets > 5 ? <button className="cc-more" type="button" aria-label={moreLabel}
         aria-haspopup="dialog" onClick={(event) => onOpen(event.currentTarget, targets, targets.length === 1 ? targets[0].targetId : undefined)}>
-        …
+        <Ellipsis size={16} aria-hidden="true" />
       </button> : null}
     </div>
   </td>

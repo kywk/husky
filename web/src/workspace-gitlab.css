@@ -44,7 +44,7 @@
 .gitlab-projects li + li { border-block-start: 1px solid var(--border); }
 .gitlab-projects li > :last-child { flex-shrink: 0; }
 .gitlab-project-name { display: grid; gap: .2rem; }
-.gitlab-project-name span { font-size: .82rem; }
+.gitlab-project-name span { font-size: .8125rem; }
 .gitlab-projects .button { min-block-size: 2.75rem; min-inline-size: 3rem; }
 
 @media (max-width: 480px) {

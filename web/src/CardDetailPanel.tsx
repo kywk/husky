@@ -1,6 +1,6 @@
 import './card-detail.css'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, GitBranch, GitPullRequest } from 'lucide-react'
+import { ArrowUpRight, GitBranch, GitPullRequest, Info, MessageSquare } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
@@ -10,9 +10,18 @@ import { TicketInfo } from './TicketTools'
 import type { CardComment, CardCommentInput, CardDetail, CardMergeRequest, CardScope } from './cardDetailContracts'
 import type { BoardSummary } from './contracts'
 import { runUrl, ticketUrl } from './routes'
+import { TabList, TabPanel } from './Tabs'
 import { Badge, Dialog, LoadError, Loading, Notice, Sha, Time } from './ui'
 
 type DetailScope = { board: BoardSummary; cardId: string; session: ReturnType<typeof apiSessionScope> }
+
+const detailTabs = [
+  { id: 'overview', title: '概要', Icon: Info },
+  { id: 'merge-requests', title: '合併請求', Icon: GitPullRequest },
+  { id: 'discussion', title: '討論串', Icon: MessageSquare },
+] as const
+
+type DetailTab = (typeof detailTabs)[number]['id']
 
 const readOptions = {
   initialPageParam: '', gcTime: 0, retry: false as const, refetchOnWindowFocus: false, refetchOnReconnect: false,
@@ -51,22 +60,26 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
   const service = board.name || board.repository.path
   const heading = card?.title || card?.ticketKey
   const conflictTitle = useId()
+  const tabsId = useId()
+  const [tab, setTab] = useState<DetailTab>('overview')
   const runHref = (runId: string) => runUrl(board.workspaceId, board.id, runId)
 
   return <Dialog title={heading && !unavailable ? `工單詳情 · ${heading}` : '工單詳情'} onClose={onClose}>
     <div className="card-detail">
+      {unavailable ? <LoadError error={detail.error!} /> : <>
+      <TabList uid={tabsId} label="工單詳情" tabs={detailTabs} active={tab} onSelect={setTab} follow />
+      <TabPanel uid={tabsId} id="overview" active={tab}>
       {detail.isPending ? <Loading label="讀取工單詳情…" /> : null}
-      {unavailable ? <LoadError error={detail.error!} /> : null}
-      {detail.isError && !unavailable && !card
+      {detail.isError && !card
         ? <LoadError error={detail.error} retry={() => void detail.refetch()} /> : null}
-      {card && !unavailable ? <>
-        <dl className="card-detail-facts">
-          <div><dt>服務</dt><dd>{service}{card.archived ? <Badge>已封存</Badge> : null}</dd></div>
-          <div><dt>GitLab 專案</dt><dd><code>{card.repository.path || card.repository.projectId}</code></dd></div>
-          <div><dt>主單號</dt><dd><code>{card.ticketKey || '待辨識'}</code></dd></div>
-          <div><dt>工單分支</dt><dd><GitBranch size={15} aria-hidden="true" /><code>{card.branchRef}</code></dd></div>
-          <div><dt>規劃位置</dt><dd><PlannedPositions card={card} /></dd></div>
-          <div><dt>已部署環境</dt><dd>{card.positions.length ? <ul>
+      {card ? <>
+        <dl className="card-detail-facts ds-facts">
+          <dt>服務</dt><dd>{service}{card.archived ? <Badge>已封存</Badge> : null}</dd>
+          <dt>GitLab 專案</dt><dd><code>{card.repository.path || card.repository.projectId}</code></dd>
+          <dt>主單號</dt><dd><code>{card.ticketKey || '待辨識'}</code></dd>
+          <dt>工單分支</dt><dd><GitBranch size={15} aria-hidden="true" /><code>{card.branchRef}</code></dd>
+          <dt>規劃位置</dt><dd><PlannedPositions card={card} /></dd>
+          <dt>已部署環境</dt><dd>{card.positions.length ? <ul>
             {card.positions.map(({ columnId, targetId, version }) => {
               const environment = columnId.replace(/^(role|env):/, '')
               const name = environment.toLowerCase() === targetId.toLowerCase() ? environment : `${environment} · ${targetId}`
@@ -74,7 +87,7 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
                 <Link to={runHref(version.runId)}>{name}</Link> {' '}<Sha value={version.sha} />
               </li>
             })}
-          </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd></div>
+          </ul> : <span className="muted">尚無可確認的現行部署。</span>}</dd>
         </dl>
         {!card.archived ? <>
           <div ref={actionsRef} />
@@ -100,10 +113,10 @@ export default function CardDetailPanel({ board, cardId, actionsRef, onClose }: 
             load={() => void detail.fetchNextPage()} /> : null}
         </section>
       </> : null}
-      {!unavailable ? <>
-        <MergeRequests scope={scope} branchRef={card?.branchRef} />
-        <Discussion scope={scope} />
-      </> : null}
+      </TabPanel>
+      <TabPanel uid={tabsId} id="merge-requests" active={tab}><MergeRequests scope={scope} branchRef={card?.branchRef} /></TabPanel>
+      <TabPanel uid={tabsId} id="discussion" active={tab}><Discussion scope={scope} /></TabPanel>
+      </>}
     </div>
   </Dialog>
 }
@@ -166,7 +179,7 @@ function MergeRequests({ scope, branchRef }: { scope: DetailScope; branchRef?: s
     : expired ? '合併請求清單已過期，請重新整理。'
     : code === 'mr_unavailable' ? '暫時無法從 GitLab 取得合併請求。' : query.error?.message
   return <section className="card-detail-section" aria-labelledby={titleId}>
-    <h2 id={titleId}><GitPullRequest size={18} aria-hidden="true" />合併請求</h2>
+    <h2 id={titleId}>合併請求</h2>
     {branchRef ? <p className="muted">GitLab 目標分支 <code>{branchRef.replace(/^refs\/heads\//, '')}</code></p> : null}
     {query.isPending ? <Loading label="查詢 GitLab 合併請求…" /> : null}
     {query.isError ? <Notice tone="danger"><p>{message}</p></Notice> : null}

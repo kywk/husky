@@ -32,7 +32,7 @@
   align-items: end;
   gap: .6rem;
 }
-.ticket-results caption { font-weight: 650; color: var(--ink); }
+.ticket-results caption { font-weight: 600; color: var(--ink); }
 .ticket-results th[scope="row"] { border-inline-end: 1px solid var(--border); }
 .ticket-results .branch { margin-block-start: .35rem; color: var(--muted); }
 @media (max-width: 40rem) {

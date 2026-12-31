@@ -8,7 +8,7 @@
 .template-version-row label { flex: 0 1 19rem; min-inline-size: 0; }
 .template-version-row .muted { font-size: .875rem; padding-block: .45rem; }
 .template-facts { border-block-start: 1px solid var(--border); padding-block-start: .85rem; }
-.template-line h3 code { margin-inline-start: .3rem; color: var(--muted); font-weight: 450; }
+.template-line h3 code { margin-inline-start: .3rem; color: var(--muted); font-weight: 400; }
 .template-stages { margin-block: .35rem 0; padding-inline-start: 1.4rem; font-size: .875rem; }
 .template-stages li { padding-block: .35rem; overflow-wrap: anywhere; }
 .template-stages li + li { border-block-start: 1px solid var(--border); }
@@ -25,6 +25,5 @@
 }
 .template-selector select { flex: 0 1 24rem; min-inline-size: 0; max-inline-size: 100%; }
 .template-stages { padding-inline-start: 0; list-style-position: inside; }
-.template-stages li::marker { color: var(--accent); font-family: var(--mono); font-weight: 650; }
-.template-line { border-inline-start: 3px solid var(--accent); padding-inline-start: 1rem; }
+.template-stages li::marker { color: var(--accent); font-family: var(--mono); font-weight: 600; }
 .template-line > h3 { margin-block-end: .45rem; }

@@ -1,12 +1,12 @@
 .board-environments :is(.button, select) { min-block-size: 40px; }
-.environment-filter select { inline-size: auto; min-inline-size: 10rem; max-inline-size: 16rem; }
+.environment-filter select { inline-size: 14rem; max-inline-size: 100%; }
 .environment-record-body { padding: 1rem 1.375rem 1.25rem; background: #f3f8fa; }
 .environment-record-body :is(p, dd, code) { overflow-wrap: anywhere; }
 .environment-record-body :is(.target-details, .uat-panel) { inline-size: 100%; }
 .environment-record-body .target-details .button-row { align-items: center; }
 .environment-record-body .target-environment { margin: 0; }
 .deployed-tickets { margin-block-start: .65rem; }
-.deployed-tickets summary { font-weight: 650; }
+.deployed-tickets summary { font-weight: 600; }
 .deployed-ticket-list { display: grid; gap: .45rem; padding-inline-start: 1rem; margin-block-end: 0; }
 .deployed-ticket-list li { overflow-wrap: anywhere; font-size: .875rem; }
 .deployed-ticket-list li a { margin-inline-end: .5rem; }
